@@ -278,7 +278,7 @@ describe("Student Assessment Results Experience (/attempts/:id/results)", () => 
       expect(screen.getByText("Inférences logiques B1")).toBeInTheDocument()
       expect(screen.getByText("Temps du passé")).toBeInTheDocument()
 
-      const practiceBtns = screen.getAllByRole("button", { name: "Pratiquer" })
+      const practiceBtns = screen.getAllByRole("button", { name: /S'entraîner sur ce point/i })
       fireEvent.click(practiceBtns[0])
       expect(onPractice).toHaveBeenCalledWith("Inférences logiques B1")
     })

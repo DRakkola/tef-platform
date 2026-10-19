@@ -586,6 +586,11 @@ class ExerciseVersion(UUIDModel):
         String(50),
         nullable=False,
     )
+    domain: Mapped[str] = mapped_column(
+        String(50),
+        default="reading",
+        nullable=False,
+    )
     level: Mapped[str] = mapped_column(
         String(10),
         nullable=False,
@@ -611,6 +616,20 @@ class ExerciseVersion(UUIDModel):
         default=list,
         nullable=False,
     )
+    response_type: Mapped[str] = mapped_column(
+        String(50),
+        default="single_choice",
+        server_default="single_choice",
+        nullable=False,
+    )
+    passage_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+    media_url: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -624,6 +643,24 @@ class ExerciseVersion(UUIDModel):
 
     exercise: Mapped[Exercise] = relationship("Exercise", back_populates="versions")
     author: Mapped[User] = relationship("User", foreign_keys=[created_by_user_id])
+
+    def __init__(self, **kwargs: Any) -> None:
+        if "domain" in kwargs and "category" not in kwargs:
+            dom = kwargs["domain"]
+            dom_str = dom.value if hasattr(dom, "value") else str(dom)
+            kwargs["domain"] = dom_str
+            kwargs["category"] = dom_str
+        elif "category" in kwargs and "domain" not in kwargs:
+            cat = kwargs["category"]
+            cat_str = cat.value if hasattr(cat, "value") else str(cat)
+            kwargs["category"] = cat_str
+            kwargs["domain"] = cat_str
+        elif "category" in kwargs and "domain" in kwargs:
+            if not kwargs["domain"] and kwargs["category"]:
+                cat = kwargs["category"]
+                kwargs["domain"] = cat.value if hasattr(cat, "value") else str(cat)
+        super().__init__(**kwargs)
+
 
 
 class WritingTaskVersion(UUIDModel):
@@ -822,4 +859,8 @@ from app.modules.admin.beta_models import (  # noqa: F401
 )
 from app.modules.admin.speaking_config_models import SpeakingExaminerConfig  # noqa: F401
 from app.modules.admin.speaking_scenario_models import SpeakingScenario  # noqa: F401
+from app.modules.admin.exercise_import_models import (  # noqa: F401
+    ExerciseImportJob,
+    ExerciseImportRow,
+)
 

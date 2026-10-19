@@ -13,6 +13,7 @@ import type {
   ExerciseAttemptResult,
   ExerciseState,
   NextRecommendedActivity,
+  ReassessmentRecommendation,
 } from "./types"
 
 export interface UseExercisePlayerReturn {
@@ -24,6 +25,7 @@ export interface UseExercisePlayerReturn {
   result: ExerciseAttemptResult | null
   pastAttempts: ExerciseAttemptResult[]
   recommendation: NextRecommendedActivity | null
+  reassessment: ReassessmentRecommendation | null
   timeSpentSeconds: number
   error: string | null
   networkError: string | null
@@ -39,7 +41,10 @@ export interface UseExercisePlayerReturn {
   refetch: () => Promise<void>
 }
 
-export function useExercisePlayer(exerciseId: string | undefined): UseExercisePlayerReturn {
+export function useExercisePlayer(
+  exerciseId: string | undefined,
+  targetedSkillId?: string | null
+): UseExercisePlayerReturn {
   const queryClient = useQueryClient()
 
   const [exercise, setExercise] = useState<ExerciseDetail | null>(null)
@@ -50,12 +55,14 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
   const [result, setResult] = useState<ExerciseAttemptResult | null>(null)
   const [pastAttempts, setPastAttempts] = useState<ExerciseAttemptResult[]>([])
   const [recommendation, setRecommendation] = useState<NextRecommendedActivity | null>(null)
+  const [reassessment, setReassessment] = useState<ReassessmentRecommendation | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [networkError, setNetworkError] = useState<string | null>(null)
   const [timeSpentSeconds, setTimeSpentSeconds] = useState<number>(0)
 
   const startTimeRef = useRef<number>(Date.now())
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const submissionKeyRef = useRef<string | null>(null)
 
   const storageKey = exerciseId ? `tef_exercise_attempt_${exerciseId}` : null
 
@@ -88,6 +95,14 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
       }
 
       const exData: ExerciseDetail = await resp.json()
+
+      // Enforce supported response format boundary in this phase
+      if (exData.response_type && exData.response_type !== "single_choice") {
+        throw new Error(
+          `Le format d'exercice "${exData.response_type}" n'est pas encore pris en charge pour l'entraînement.`
+        )
+      }
+
       setExercise(exData)
 
       // Telemetry: Exercise viewed & started
@@ -124,6 +139,9 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
             if (parsed.selectedOptionIndex !== undefined) setSelectedOptionIndex(parsed.selectedOptionIndex)
             if (parsed.textResponse !== undefined) setTextResponse(parsed.textResponse)
             if (parsed.result) setResult(parsed.result)
+            if (parsed.recommendation) setRecommendation(parsed.recommendation)
+            if (parsed.reassessment) setReassessment(parsed.reassessment)
+            if (parsed.submissionKey) submissionKeyRef.current = parsed.submissionKey
             if (parsed.state && parsed.state !== "loading") {
               setState(parsed.state)
               return
@@ -179,12 +197,24 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
           textResponse,
           result,
           state,
+          submissionKey: submissionKeyRef.current,
+          recommendation,
+          reassessment,
         })
       )
     } catch {
       // Ignore quota errors
     }
-  }, [storageKey, selectedOptionIndex, selectedOptionIndices, textResponse, result, state])
+  }, [
+    storageKey,
+    selectedOptionIndex,
+    selectedOptionIndices,
+    textResponse,
+    result,
+    state,
+    recommendation,
+    reassessment,
+  ])
 
   // Option selection handlers
   const selectOption = useCallback((index: number) => {
@@ -211,8 +241,19 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
     setState("submitting")
     setNetworkError(null)
 
+    // Ensure a stable idempotency key for this logical submission attempt
+    if (!submissionKeyRef.current) {
+      submissionKeyRef.current =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `sub_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
+    }
+    const idempotencyKey = submissionKeyRef.current
+
     // Construct submission payload
-    const payload: { selected_option_index?: number; user_response?: string } = {}
+    const payload: { selected_option_index?: number; user_response?: string; idempotency_key?: string } = {
+      idempotency_key: idempotencyKey,
+    }
     if (exercise.question_type === "text_input") {
       payload.user_response = textResponse.trim()
     } else {
@@ -222,21 +263,33 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
       }
     }
 
+    if (exercise.response_type && exercise.response_type !== "single_choice") {
+      setNetworkError(`Le format d'exercice "${exercise.response_type}" n'est pas pris en charge pour l'évaluation.`)
+      setState("network_error")
+      return
+    }
+
     try {
       const resp = await fetch(`/api/v1/exercises/${exercise.id}/attempts`, {
         method: "POST",
-        headers: authHeaders,
+        headers: {
+          ...authHeaders,
+          "Idempotency-Key": idempotencyKey,
+        },
         credentials: "include",
         body: JSON.stringify(payload),
       })
 
       if (!resp.ok) {
-        throw new Error("Votre réponse n'a pas pu être enregistrée.")
+        const errJson = await resp.json().catch(() => null)
+        const errMsg = errJson?.error?.message || errJson?.detail || "Votre réponse n'a pas pu être enregistrée."
+        throw new Error(errMsg)
       }
 
       const attemptResult: ExerciseAttemptResult = await resp.json()
       setResult(attemptResult)
       setState("feedback")
+      submissionKeyRef.current = null
 
       // Telemetry
       telemetry.track("exercise_answer_checked", {
@@ -256,7 +309,7 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
         })
       }
     } catch (err: any) {
-      // On network or server error: retain answer, enter network_error state
+      // On network or server error: retain answer and idempotency key, enter network_error state
       setNetworkError(err.message || "Votre réponse n'a pas pu être enregistrée.")
       setState("network_error")
     }
@@ -270,6 +323,7 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
   // 4. Retry Question (re-attempt after incorrect answer)
   const retryQuestion = useCallback(() => {
     if (!exercise) return
+    submissionKeyRef.current = null
     setSelectedOptionIndex(null)
     setSelectedOptionIndices([])
     setTextResponse("")
@@ -305,6 +359,23 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
       duration_seconds: timeSpentSeconds,
     })
 
+    // Authoritative reassessment eligibility lookup
+    try {
+      const reassessUrl = targetedSkillId
+        ? `/api/v1/students/me/readiness/reassessment?skill_id=${targetedSkillId}`
+        : `/api/v1/exercises/${exercise.id}/reassessment-eligibility`
+      const reassessResp = await fetch(reassessUrl, {
+        credentials: "include",
+        headers: authHeaders,
+      })
+      if (reassessResp.ok) {
+        const reassessData: ReassessmentRecommendation = await reassessResp.json()
+        setReassessment(reassessData)
+      }
+    } catch {
+      // Graceful degradation: exercise completion remains valid even if reassessment check fails
+    }
+
     // Fetch active next recommendation
     try {
       let recResp = await fetch("/api/v1/recommendations?status=active", {
@@ -338,18 +409,20 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
     } catch {
       // Graceful degradation: exercise completion remains valid even if recommendation lookup fails
     }
-  }, [exercise, result, timeSpentSeconds, queryClient])
+  }, [exercise, result, timeSpentSeconds, queryClient, targetedSkillId])
 
   // 6. Restart Exercise (clears session and resets)
   const restartExercise = useCallback(() => {
     if (storageKey) {
       sessionStorage.removeItem(storageKey)
     }
+    submissionKeyRef.current = null
     setSelectedOptionIndex(null)
     setSelectedOptionIndices([])
     setTextResponse("")
     setResult(null)
     setRecommendation(null)
+    setReassessment(null)
     setNetworkError(null)
     setError(null)
     setState("ready")
@@ -366,6 +439,7 @@ export function useExercisePlayer(exerciseId: string | undefined): UseExercisePl
     result,
     pastAttempts,
     recommendation,
+    reassessment,
     timeSpentSeconds,
     error,
     networkError,

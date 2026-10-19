@@ -1,0 +1,98 @@
+{
+  "schema_version": "tef.exercise.import.v1",
+  "metadata": {
+    "source": "Audit Validation Fixture",
+    "target_cert": "TEF Canada",
+    "created_at": "2026-10-17T00:00:00Z"
+  },
+  "exercises": [
+    {
+      "external_id": "DRILL-CE-B1-001",
+      "title": "Compréhension écrite : Horaires de la bibliothèque municipale",
+      "instructions": "Lisez attentivement l'extrait puis répondez à la question posée.",
+      "category": "reading",
+      "level": "B1",
+      "difficulty": 3,
+      "response_type": "single_choice",
+      "passage_text": "La bibliothèque municipale modifie ses horaires d'ouverture à partir du 1er novembre.\nL'accès sera désormais possible le jeudi soir jusqu'à 21h00 afin de permettre aux étudiants et actifs de profiter des espaces d'étude.",
+      "media_url": null,
+      "prompt": "Quelle est la principale nouveauté concernant les horaires de la bibliothèque ?",
+      "explanation": "Le texte indique expressément une ouverture nocturne le jeudi jusqu'à 21h00.",
+      "points": 2,
+      "options": [
+        {
+          "id": "opt-1",
+          "content": "Une ouverture prolongée le jeudi soir",
+          "is_correct": true,
+          "distractor_rationale": null
+        },
+        {
+          "id": "opt-2",
+          "content": "Une fermeture hebdomadaire le lundi matin",
+          "is_correct": false,
+          "distractor_rationale": "Le lundi n'est pas mentionné dans la note d'information."
+        },
+        {
+          "id": "opt-3",
+          "content": "L'ouverture continue les dimanches après-midi",
+          "is_correct": false,
+          "distractor_rationale": "Aucune mention du dimanche n'est présente."
+        }
+      ],
+      "taxonomy": {
+        "primary_skill": "CE_LOC_DETAIL",
+        "subskill": "CE_LOC_FACT",
+        "secondary_skills": [
+          {
+            "code": "LEX_ADMIN",
+            "weight": 0.5
+          }
+        ]
+      }
+    },
+    {
+      "external_id": "DRILL-CO-A2-002",
+      "title": "Compréhension orale : Annonce en gare",
+      "instructions": "Écoutez l'enregistrement sonore et choisissez la bonne réponse.",
+      "category": "listening",
+      "level": "A2",
+      "difficulty": 2,
+      "response_type": "single_choice",
+      "passage_text": null,
+      "media_url": "https://storage.tef-prep.internal/audio/station_announcement_01.mp3",
+      "prompt": "Pourquoi le train à destination de Lyon a-t-il du retard ?",
+      "explanation": "L'annonce informe les voyageurs d'un problème technique sur la motrice.",
+      "points": 1,
+      "options": [
+        {
+          "id": "opt-a",
+          "content": "En raison de conditions météorologiques défavorables",
+          "is_correct": false,
+          "distractor_rationale": "La météo n'est pas la cause annoncée."
+        },
+        {
+          "id": "opt-b",
+          "content": "En raison d'un incident technique",
+          "is_correct": true,
+          "distractor_rationale": null
+        },
+        {
+          "id": "opt-c",
+          "content": "En raison d'un mouvement de grève",
+          "is_correct": false,
+          "distractor_rationale": "Aucun préavis de grève n'a été signalé."
+        },
+        {
+          "id": "opt-d",
+          "content": "En raison d'un afflux exceptionnel de voyageurs",
+          "is_correct": false,
+          "distractor_rationale": "L'affluence n'est pas mentionnée."
+        }
+      ],
+      "taxonomy": {
+        "primary_skill": "CO_GLOBAL",
+        "subskill": "CO_LOC_REASON"
+      }
+    }
+  ]
+}

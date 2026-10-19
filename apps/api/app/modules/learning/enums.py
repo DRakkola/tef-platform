@@ -3,8 +3,8 @@
 from enum import Enum
 
 
-class SkillCategory(str, Enum):
-    """Core skill categories supported by the TEF preparation platform."""
+class SkillDomain(str, Enum):
+    """Canonical skill and exercise domains supported by the TEF preparation platform."""
 
     READING = "reading"
     LISTENING = "listening"
@@ -13,6 +13,10 @@ class SkillCategory(str, Enum):
     VOCABULARY = "vocabulary"
     GRAMMAR = "grammar"
     CONJUGATION = "conjugation"
+
+
+# Backward-compatible alias for existing imports
+SkillCategory = SkillDomain
 
 
 class RecommendationType(str, Enum):

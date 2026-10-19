@@ -16,11 +16,49 @@ from fastapi import (
 )
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.exceptions import AppException
 from app.core.storage import StorageService, get_storage
+from app.modules.admin.ai_exercise_schemas import (
+    AIBatchQuestionGenerationRequest,
+    AIBatchQuestionGenerationResponse,
+    AIExerciseGenerationRequest,
+    AIExerciseGenerationResponse,
+)
+from app.modules.admin.ai_exercise_service import AIExerciseGenerationService
+from app.modules.admin.exercise_import_models import (
+    ExerciseImportJob,
+    ExerciseImportRow,
+)
+from app.modules.admin.exercise_import_schemas import (
+    CommitEligibilityItem,
+    CommitJobRequest,
+    CommitRowOutcome,
+    CommitRowsBatchRequest,
+    DeleteImportJobResponse,
+    DeleteStagedRowResponse,
+    DeleteStagedRowsBatchRequest,
+    DeleteStagedRowsBatchResponse,
+    DuplicateResolutionRequest,
+    ExerciseImportJobListResponse,
+    ExerciseImportJobResponse,
+    ExerciseImportPasteJsonRequest,
+    ExerciseImportRowListResponse,
+    ExerciseImportRowResponse,
+    JobCommitEligibilityResponse,
+    JobCommitResponse,
+    JobDuplicatePreviewResponse,
+    RowsCommitResponse,
+    TaxonomyResolutionTriggerRequest,
+    TaxonomyReviewRequest,
+)
+from app.modules.admin.exercise_import_service import ExerciseImportService
+from app.modules.admin.exercise_taxonomy_service import ExerciseTaxonomyService
+from app.modules.admin.exercise_duplicate_service import ExerciseDuplicateService
+from app.modules.admin.exercise_commit_service import ExerciseCommitService
 from app.modules.admin.ai_question_schemas import (
     AIBatchGenerationResponse,
     AIGenerationJobCreateRequest,
@@ -146,6 +184,7 @@ async def get_admin_system_overview(
 async def list_audit_logs(
     action: str | None = Query(None, description="Filter by action: CREATE, UPDATE, ROLE_CHANGE, etc."),
     entity_type: str | None = Query(None, description="Filter by entity type: assessment, user, etc."),
+    entity_id: uuid.UUID | None = Query(None, description="Filter by specific entity ID"),
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 50,
     db: AsyncSession = Depends(get_db),
@@ -156,6 +195,7 @@ async def list_audit_logs(
         db=db,
         action=action,
         entity_type=entity_type,
+        entity_id=entity_id,
         page=page,
         page_size=page_size,
     )
@@ -1398,6 +1438,54 @@ async def delete_skill(
 
 
 @router.post(
+    "/content/exercises/ai-generate",
+    response_model=AIExerciseGenerationResponse,
+    summary="Generate targeted practice exercise drill candidate using AI",
+)
+@router.post(
+    "/exercises/ai-generate",
+    response_model=AIExerciseGenerationResponse,
+    include_in_schema=False,
+)
+async def ai_generate_exercise(
+    payload: AIExerciseGenerationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> AIExerciseGenerationResponse:
+    """Generate a single-choice formative drill candidate targeting a canonical skill."""
+    return await AIExerciseGenerationService.generate_exercise_candidate(
+        db=db,
+        request=payload,
+        actor_id=current_admin.id,
+    )
+
+
+@router.post(
+    "/content/exercises/generate-batch",
+    response_model=AIBatchQuestionGenerationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Generate a batch of TEF questions for a skill using Gemini",
+)
+@router.post(
+    "/exercises/generate-batch",
+    response_model=AIBatchQuestionGenerationResponse,
+    include_in_schema=False,
+)
+async def generate_exercise_batch(
+    payload: AIBatchQuestionGenerationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> AIBatchQuestionGenerationResponse:
+    """Generates a progressive difficulty batch of drills formatted as tef.exercise.import.v1."""
+    return await AIExerciseGenerationService.generate_batch_questions(
+        db=db,
+        request=payload,
+        actor_id=current_admin.id,
+    )
+
+
+
+@router.post(
     "/content/exercises",
     response_model=AdminExerciseResponse,
     status_code=status.HTTP_201_CREATED,
@@ -1421,10 +1509,18 @@ async def create_exercise(
     response_model=AdminExerciseListResponse,
     summary="List exercises for management",
 )
+@router.get(
+    "/exercises",
+    response_model=AdminExerciseListResponse,
+    include_in_schema=False,
+)
 async def list_exercises(
-    category: str | None = None,
+    q: str | None = Query(None, description="Search query in title or prompt"),
+    domain: str | None = Query(None, description="Filter by domain (reading, listening, writing, speaking, vocabulary, grammar, conjugation)"),
+    category: str | None = Query(None, description="Legacy alias for domain filter"),
     level: str | None = None,
     status_filter: ContentStatus | None = Query(None, alias="status"),
+    skill_id: uuid.UUID | None = Query(None, description="Filter by canonical skill ID"),
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     db: AsyncSession = Depends(get_db),
@@ -1432,9 +1528,12 @@ async def list_exercises(
 ) -> AdminExerciseListResponse:
     items, total = await AdminContentService.list_exercises(
         db=db,
+        q=q,
+        domain=domain,
         category=category,
         level=level,
         status=status_filter,
+        skill_id=skill_id,
         page=page,
         page_size=page_size,
     )
@@ -1451,12 +1550,24 @@ async def list_exercises(
     response_model=AdminExerciseResponse,
     summary="Get exercise detail",
 )
+@router.get(
+    "/exercises/{exercise_id}",
+    response_model=AdminExerciseResponse,
+    include_in_schema=False,
+)
 async def get_exercise_detail(
     exercise_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> AdminExerciseResponse:
-    stmt = select(Exercise).where(Exercise.id == exercise_id)
+    stmt = (
+        select(Exercise)
+        .where(Exercise.id == exercise_id)
+        .options(
+            selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
+            selectinload(Exercise.skills).selectinload(ExerciseSkill.subskill),
+        )
+    )
     ex = (await db.execute(stmt)).scalar_one_or_none()
     if not ex:
         raise AppException(message="Exercise not found", code="NOT_FOUND", status_code=404)
@@ -1468,6 +1579,11 @@ async def get_exercise_detail(
     response_model=AdminExerciseResponse,
     summary="Update exercise",
 )
+@router.put(
+    "/exercises/{exercise_id}",
+    response_model=AdminExerciseResponse,
+    include_in_schema=False,
+)
 async def update_exercise(
     exercise_id: uuid.UUID,
     payload: AdminExerciseUpdate,
@@ -1478,6 +1594,39 @@ async def update_exercise(
         db=db,
         exercise_id=exercise_id,
         payload=payload,
+        actor_id=current_admin.id,
+    )
+    # Reload with skills
+    stmt = (
+        select(Exercise)
+        .where(Exercise.id == ex.id)
+        .options(
+            selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
+            selectinload(Exercise.skills).selectinload(ExerciseSkill.subskill),
+        )
+    )
+    loaded_ex = (await db.execute(stmt)).scalar_one_or_none() or ex
+    return AdminExerciseResponse.model_validate(loaded_ex)
+
+
+@router.post(
+    "/content/exercises/{exercise_id}/archive",
+    response_model=AdminExerciseResponse,
+    summary="Archive an exercise",
+)
+@router.post(
+    "/exercises/{exercise_id}/archive",
+    response_model=AdminExerciseResponse,
+    include_in_schema=False,
+)
+async def archive_exercise(
+    exercise_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> AdminExerciseResponse:
+    ex = await AdminContentService.archive_exercise(
+        db=db,
+        exercise_id=exercise_id,
         actor_id=current_admin.id,
     )
     return AdminExerciseResponse.model_validate(ex)
@@ -1531,6 +1680,566 @@ async def list_exercise_versions(
 ) -> list[ExerciseVersionResponse]:
     versions = await AdminContentService.list_exercise_versions(db, exercise_id)
     return [ExerciseVersionResponse.model_validate(v) for v in versions]
+
+
+# ---------------------------------------------------------------------------
+# Exercise Import Studio Endpoints (Phase 1)
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/content/exercises/import/upload",
+    response_model=ExerciseImportJobResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload and stage mass exercise import file (JSON or CSV)",
+)
+@router.post(
+    "/exercises/import/upload",
+    response_model=ExerciseImportJobResponse,
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
+async def upload_exercise_import_file(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportJobResponse:
+    """Parses and stages a bulk exercise file with deterministic row validation."""
+    max_bytes = ExerciseImportService.MAX_FILE_BYTES
+    content_bytes = await file.read(max_bytes + 1)
+    if len(content_bytes) > max_bytes:
+        raise AppException(
+            message=f"Le fichier dépasse la taille maximale autorisée de {max_bytes // (1024 * 1024)} Mo.",
+            code="FILE_TOO_LARGE",
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        )
+
+    job = await ExerciseImportService.parse_and_stage_file(
+        db=db,
+        content_bytes=content_bytes,
+        filename=file.filename or "import_exercises.json",
+        actor_id=current_admin.id,
+    )
+    return ExerciseImportJobResponse.model_validate(job)
+
+
+@router.post(
+    "/content/exercises/import/paste-json",
+    response_model=ExerciseImportJobResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Stage mass exercise import from pasted JSON text",
+)
+@router.post(
+    "/exercises/import/paste-json",
+    response_model=ExerciseImportJobResponse,
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
+async def paste_exercise_import_json(
+    payload: ExerciseImportPasteJsonRequest,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportJobResponse:
+    """Parses and stages exercises from raw JSON text with deterministic row validation."""
+    content_bytes = payload.json_content.strip().encode("utf-8")
+    job = await ExerciseImportService.parse_and_stage_file(
+        db=db,
+        content_bytes=content_bytes,
+        filename=payload.filename or "pasted_exercises.json",
+        actor_id=current_admin.id,
+    )
+    return ExerciseImportJobResponse.model_validate(job)
+
+
+@router.get(
+    "/content/exercises/import/jobs",
+    response_model=ExerciseImportJobListResponse,
+    summary="List exercise import staging jobs",
+)
+@router.get(
+    "/exercises/import/jobs",
+    response_model=ExerciseImportJobListResponse,
+    include_in_schema=False,
+)
+async def list_exercise_import_jobs(
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportJobListResponse:
+    """Lists exercise import staging jobs with pagination."""
+    items, total = await ExerciseImportService.list_import_jobs(db=db, page=page, page_size=page_size)
+    return ExerciseImportJobListResponse(
+        items=[ExerciseImportJobResponse.model_validate(j) for j in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get(
+    "/content/exercises/import/jobs/{job_id}",
+    response_model=ExerciseImportJobResponse,
+    summary="Get exercise import staging job summary",
+)
+@router.get(
+    "/exercises/import/jobs/{job_id}",
+    response_model=ExerciseImportJobResponse,
+    include_in_schema=False,
+)
+async def get_exercise_import_job(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportJobResponse:
+    """Retrieves import job metadata and execution summary."""
+    job = await ExerciseImportService.get_import_job(db=db, job_id=job_id)
+    return ExerciseImportJobResponse.model_validate(job)
+
+
+@router.get(
+    "/content/exercises/import/jobs/{job_id}/rows",
+    response_model=ExerciseImportRowListResponse,
+    summary="List staged exercise rows with validation status and errors",
+)
+@router.get(
+    "/exercises/import/jobs/{job_id}/rows",
+    response_model=ExerciseImportRowListResponse,
+    include_in_schema=False,
+)
+async def list_exercise_import_staged_rows(
+    job_id: uuid.UUID,
+    validation_status: str | None = Query(None, description="Filter by status: valid, invalid"),
+    status: str | None = Query(None, description="Alias for validation_status"),
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=500)] = 50,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportRowListResponse:
+    """Fetches paginated staged rows for an import job with validation error details."""
+    effective_status = validation_status or status
+    rows, total = await ExerciseImportService.list_staged_rows(
+        db=db,
+        job_id=job_id,
+        validation_status=effective_status,
+        page=page,
+        page_size=page_size,
+    )
+    return ExerciseImportRowListResponse(
+        items=[ExerciseImportRowResponse.model_validate(r) for r in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get(
+    "/content/exercises/import/rows",
+    response_model=ExerciseImportRowListResponse,
+    summary="List all staged exercise rows across all lots with optional filters",
+)
+@router.get(
+    "/exercises/import/rows",
+    response_model=ExerciseImportRowListResponse,
+    include_in_schema=False,
+)
+async def list_all_exercise_import_staged_rows(
+    job_id: uuid.UUID | None = Query(None, description="Optional job ID filter"),
+    validation_status: str | None = Query(None, description="Filter by status: valid, invalid"),
+    status: str | None = Query(None, description="Alias for validation_status"),
+    duplicate_status: str | None = Query(None, description="Filter by duplicate status"),
+    commit_status: str | None = Query(None, description="Filter by commit status"),
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=500)] = 50,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportRowListResponse:
+    """Fetches paginated staged exercise rows across all import lots or filtered by lot."""
+    effective_status = validation_status or status
+    rows, total = await ExerciseImportService.list_staged_rows(
+        db=db,
+        job_id=job_id,
+        validation_status=effective_status,
+        duplicate_status=duplicate_status,
+        commit_status=commit_status,
+        page=page,
+        page_size=page_size,
+    )
+    return ExerciseImportRowListResponse(
+        items=[ExerciseImportRowResponse.model_validate(r) for r in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get(
+    "/content/exercises/import/rows/{row_id}",
+    response_model=ExerciseImportRowResponse,
+    summary="Get single staged exercise row with full taxonomy review details",
+)
+@router.get(
+    "/exercises/import/rows/{row_id}",
+    response_model=ExerciseImportRowResponse,
+    include_in_schema=False,
+)
+async def get_exercise_import_row(
+    row_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportRowResponse:
+    """Retrieve full details of a single staged row."""
+    stmt = (
+        select(ExerciseImportRow)
+        .where(ExerciseImportRow.id == row_id)
+        .options(
+            selectinload(ExerciseImportRow.resolved_skill),
+            selectinload(ExerciseImportRow.resolved_subskill),
+        )
+    )
+    row = (await db.execute(stmt)).scalar_one_or_none()
+    if not row:
+        raise AppException(message="Ligne d'import introuvable.", code="NOT_FOUND", status_code=404)
+    return ExerciseImportRowResponse.model_validate(row)
+
+
+@router.post(
+    "/content/exercises/import/jobs/{job_id}/resolve-taxonomy",
+    response_model=ExerciseImportJobResponse,
+    summary="Trigger deterministic taxonomy resolution and AI auto-tagging for a staging job",
+)
+@router.post(
+    "/exercises/import/jobs/{job_id}/resolve-taxonomy",
+    response_model=ExerciseImportJobResponse,
+    include_in_schema=False,
+)
+async def resolve_job_taxonomy_endpoint(
+    job_id: uuid.UUID,
+    payload: TaxonomyResolutionTriggerRequest = TaxonomyResolutionTriggerRequest(),
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportJobResponse:
+    """Executes deterministic taxonomy resolution and bounded AI classification on staged rows."""
+    job = await ExerciseTaxonomyService.resolve_job_taxonomy(
+        db=db,
+        job_id=job_id,
+        force_reclassify=payload.force_reclassify,
+        include_ai=payload.include_ai,
+        max_ai_batch_size=payload.max_ai_batch_size,
+        actor_id=current_admin.id,
+    )
+    return ExerciseImportJobResponse.model_validate(job)
+
+
+@router.post(
+    "/content/exercises/import/rows/{row_id}/resolve-taxonomy",
+    response_model=ExerciseImportRowResponse,
+    summary="Resolve or classify taxonomy for a single staged row",
+)
+@router.post(
+    "/exercises/import/rows/{row_id}/resolve-taxonomy",
+    response_model=ExerciseImportRowResponse,
+    include_in_schema=False,
+)
+async def resolve_row_taxonomy_endpoint(
+    row_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportRowResponse:
+    """Executes deterministic mapping then AI suggestion for a single row."""
+    row = await db.get(ExerciseImportRow, row_id)
+    if not row:
+        raise AppException(message="Ligne d'import introuvable.", code="NOT_FOUND", status_code=404)
+
+    resolved = await ExerciseTaxonomyService.resolve_row_taxonomy_deterministic(db, row)
+    if not resolved:
+        await ExerciseTaxonomyService.classify_row_taxonomy_ai(db, row)
+
+    await db.commit()
+    await db.refresh(row)
+    return ExerciseImportRowResponse.model_validate(row)
+
+
+@router.post(
+    "/content/exercises/import/rows/{row_id}/review-taxonomy",
+    response_model=ExerciseImportRowResponse,
+    summary="Accept, reject, or override taxonomy for a staged row (Human Review)",
+)
+@router.post(
+    "/exercises/import/rows/{row_id}/review-taxonomy",
+    response_model=ExerciseImportRowResponse,
+    include_in_schema=False,
+)
+async def review_row_taxonomy_endpoint(
+    row_id: uuid.UUID,
+    payload: TaxonomyReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportRowResponse:
+    """Applies an audited human review decision (accept, reject, override) to a row's taxonomy."""
+    row = await ExerciseTaxonomyService.review_row_taxonomy(
+        db=db,
+        row_id=row_id,
+        review=payload,
+        actor_id=current_admin.id,
+    )
+    return ExerciseImportRowResponse.model_validate(row)
+
+
+# --- Phase 3 Duplicate Detection & Safe Batch Commit Endpoints ---
+
+
+@router.post(
+    "/content/exercises/import/jobs/{job_id}/detect-duplicates",
+    response_model=JobDuplicatePreviewResponse,
+    summary="Detect potential in-batch, cross-job, and canonical duplicate exercises",
+)
+@router.post(
+    "/exercises/import/jobs/{job_id}/detect-duplicates",
+    response_model=JobDuplicatePreviewResponse,
+    include_in_schema=False,
+)
+async def detect_duplicates_for_job(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> JobDuplicatePreviewResponse:
+    job = await ExerciseDuplicateService.detect_duplicates_for_job(db, job_id)
+    stmt = (
+        select(ExerciseImportRow)
+        .where(ExerciseImportRow.job_id == job_id)
+        .order_by(ExerciseImportRow.row_number.asc())
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    summary = job.duplicate_summary or {}
+    return JobDuplicatePreviewResponse(
+        job_id=job.id,
+        total_rows=len(rows),
+        unique_rows=summary.get("unique_rows", 0),
+        exact_duplicates=summary.get("exact_duplicates", 0),
+        similar_warnings=summary.get("similar_warnings", 0),
+        resolved_rows=summary.get("resolved_rows", 0),
+        rows=[ExerciseImportRowResponse.model_validate(r) for r in rows],
+    )
+
+
+@router.get(
+    "/content/exercises/import/jobs/{job_id}/duplicate-preview",
+    response_model=JobDuplicatePreviewResponse,
+    summary="Retrieve duplicate detection findings and row-level match details",
+)
+@router.get(
+    "/exercises/import/jobs/{job_id}/duplicate-preview",
+    response_model=JobDuplicatePreviewResponse,
+    include_in_schema=False,
+)
+async def get_job_duplicate_preview(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> JobDuplicatePreviewResponse:
+    job_stmt = select(ExerciseImportJob).where(ExerciseImportJob.id == job_id)
+    job = (await db.execute(job_stmt)).scalar_one_or_none()
+    if not job:
+        raise AppException(message="Job d'import introuvable.", code="NOT_FOUND", status_code=404)
+
+    stmt = (
+        select(ExerciseImportRow)
+        .where(ExerciseImportRow.job_id == job_id)
+        .order_by(ExerciseImportRow.row_number.asc())
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    summary = job.duplicate_summary or {}
+    return JobDuplicatePreviewResponse(
+        job_id=job.id,
+        total_rows=len(rows),
+        unique_rows=summary.get("unique_rows", 0),
+        exact_duplicates=summary.get("exact_duplicates", 0),
+        similar_warnings=summary.get("similar_warnings", 0),
+        resolved_rows=summary.get("resolved_rows", 0),
+        rows=[ExerciseImportRowResponse.model_validate(r) for r in rows],
+    )
+
+
+@router.post(
+    "/content/exercises/import/rows/{row_id}/resolve-duplicate",
+    response_model=ExerciseImportRowResponse,
+    summary="Resolve a duplicate finding for an individual staging row",
+)
+@router.post(
+    "/exercises/import/rows/{row_id}/resolve-duplicate",
+    response_model=ExerciseImportRowResponse,
+    include_in_schema=False,
+)
+async def resolve_row_duplicate(
+    row_id: uuid.UUID,
+    payload: DuplicateResolutionRequest,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> ExerciseImportRowResponse:
+    row = await ExerciseDuplicateService.resolve_row_duplicate(
+        db=db,
+        row_id=row_id,
+        resolution=payload.resolution,
+        actor_id=current_admin.id,
+        notes=payload.notes,
+    )
+    return ExerciseImportRowResponse.model_validate(row)
+
+
+@router.get(
+    "/content/exercises/import/jobs/{job_id}/commit-eligibility",
+    response_model=JobCommitEligibilityResponse,
+    summary="Retrieve aggregate and row-level commit eligibility summary",
+)
+@router.get(
+    "/exercises/import/jobs/{job_id}/commit-eligibility",
+    response_model=JobCommitEligibilityResponse,
+    include_in_schema=False,
+)
+async def get_job_commit_eligibility(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> JobCommitEligibilityResponse:
+    return await ExerciseCommitService.get_job_commit_eligibility(db, job_id)
+
+
+@router.post(
+    "/content/exercises/import/jobs/{job_id}/commit",
+    response_model=JobCommitResponse,
+    summary="Commit eligible staging rows into canonical unpublished Exercise drafts",
+)
+@router.post(
+    "/exercises/import/jobs/{job_id}/commit",
+    response_model=JobCommitResponse,
+    include_in_schema=False,
+)
+async def commit_exercise_import_job(
+    job_id: uuid.UUID,
+    payload: CommitJobRequest = CommitJobRequest(),
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> JobCommitResponse:
+    return await ExerciseCommitService.commit_job_batch(
+        db=db,
+        job_id=job_id,
+        row_ids=payload.row_ids,
+        batch_size=payload.batch_size,
+        actor_id=current_admin.id,
+    )
+
+
+@router.post(
+    "/content/exercises/import/commit-rows",
+    response_model=RowsCommitResponse,
+    summary="Commit selected staging rows across any lots into unpublished Exercise drafts",
+)
+@router.post(
+    "/exercises/import/commit-rows",
+    response_model=RowsCommitResponse,
+    include_in_schema=False,
+)
+async def commit_exercise_import_rows_endpoint(
+    payload: CommitRowsBatchRequest,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_role(UserRole.ADMIN)),
+) -> RowsCommitResponse:
+    return await ExerciseCommitService.commit_arbitrary_rows(
+        db=db,
+        row_ids=payload.row_ids,
+        actor_id=current_admin.id,
+    )
+
+
+@router.get(
+    "/content/exercises/import/jobs/{job_id}/commit-outcomes",
+    response_model=list[CommitRowOutcome],
+    summary="Retrieve persisted row-level commit outcomes for an import job",
+)
+@router.get(
+    "/exercises/import/jobs/{job_id}/commit-outcomes",
+    response_model=list[CommitRowOutcome],
+    include_in_schema=False,
+)
+async def get_job_commit_outcomes(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> list[CommitRowOutcome]:
+    stmt = (
+        select(ExerciseImportRow)
+        .where(ExerciseImportRow.job_id == job_id)
+        .order_by(ExerciseImportRow.row_number.asc())
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    return [
+        CommitRowOutcome(
+            row_id=r.id,
+            row_number=r.row_number,
+            status=r.commit_status,
+            exercise_id=r.created_exercise_id,
+            error=r.commit_error,
+        )
+        for r in rows
+    ]
+
+
+@router.delete(
+    "/content/exercises/import/rows/{row_id}",
+    response_model=DeleteStagedRowResponse,
+    summary="Delete a single staged exercise row and auto-purge parent job if empty",
+)
+@router.delete(
+    "/exercises/import/rows/{row_id}",
+    response_model=DeleteStagedRowResponse,
+    include_in_schema=False,
+)
+async def delete_exercise_import_row_endpoint(
+    row_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> DeleteStagedRowResponse:
+    res = await ExerciseImportService.delete_staged_row(db=db, row_id=row_id)
+    return DeleteStagedRowResponse(**res)
+
+
+@router.post(
+    "/content/exercises/import/rows/batch-delete",
+    response_model=DeleteStagedRowsBatchResponse,
+    summary="Batch delete multiple staged exercise rows and auto-purge empty parent lots",
+)
+@router.post(
+    "/exercises/import/rows/batch-delete",
+    response_model=DeleteStagedRowsBatchResponse,
+    include_in_schema=False,
+)
+async def batch_delete_exercise_import_rows_endpoint(
+    payload: DeleteStagedRowsBatchRequest,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> DeleteStagedRowsBatchResponse:
+    res = await ExerciseImportService.delete_staged_rows_batch(db=db, row_ids=payload.row_ids)
+    return DeleteStagedRowsBatchResponse(**res)
+
+
+@router.delete(
+    "/content/exercises/import/jobs/{job_id}",
+    response_model=DeleteImportJobResponse,
+    summary="Delete an entire exercise import lot and cascade-delete its staged rows",
+)
+@router.delete(
+    "/exercises/import/jobs/{job_id}",
+    response_model=DeleteImportJobResponse,
+    include_in_schema=False,
+)
+async def delete_exercise_import_job_endpoint(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> DeleteImportJobResponse:
+    res = await ExerciseImportService.delete_import_job(db=db, job_id=job_id)
+    return DeleteImportJobResponse(**res)
 
 
 # ---------------------------------------------------------------------------

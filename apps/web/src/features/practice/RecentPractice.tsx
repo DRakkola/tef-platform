@@ -72,7 +72,7 @@ export const RecentPractice: React.FC<RecentPracticeProps> = ({
       <CardContent className="p-5 pt-1">
         <div className="divide-y divide-border/60">
           {attempts.slice(0, 4).map((attempt) => {
-            const meta = getCategoryMeta(attempt.category)
+            const meta = getCategoryMeta((attempt as any).domain || attempt.category)
             const Icon = meta.icon
 
             return (

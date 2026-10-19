@@ -846,11 +846,21 @@ class QuestionSkillTag(TimeStampedUUIDModel):
 
     @property
     def skill_code(self) -> str | None:
-        return self.skill.code if self.skill else None
+        skill_obj = self.__dict__.get("skill")
+        return skill_obj.code if skill_obj else None
 
     @property
     def skill_name(self) -> str | None:
-        return self.skill.name if self.skill else None
+        skill_obj = self.__dict__.get("skill")
+        return skill_obj.name if skill_obj else None
+
+    @property
+    def subskill(self) -> str | None:
+        """Derive subskill name safely from canonical skill hierarchy without triggering async lazy-load."""
+        skill_obj = self.__dict__.get("skill")
+        if skill_obj and getattr(skill_obj, "parent_id", None) is not None:
+            return skill_obj.name
+        return None
 
 
 

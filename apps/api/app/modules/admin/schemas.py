@@ -4,7 +4,7 @@ import datetime
 import uuid
 from typing import Any
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.admin.enums import ContentStatus, MediaType, ReviewStatus
 from app.modules.assessments.enums import (
@@ -305,6 +305,7 @@ class AdminQuestionSkillTagCreate(BaseModel):
 
 class AdminExerciseSkillTagCreate(BaseModel):
     skill_id: uuid.UUID
+    subskill_id: uuid.UUID | None = None
     role: str = "primary"  # SkillTagRole.PRIMARY
     weight: float = 1.0
     context: dict | None = None
@@ -318,6 +319,7 @@ class AdminQuestionCreate(BaseModel):
     prompt: str
     instructions: str | None = None
     stimulus_text: str | None = None
+    stimulus_title: str | None = None
     audio_url: str | None = None
     media_url: str | None = None
     order_index: int = 0
@@ -345,6 +347,7 @@ class AdminStandaloneQuestionCreate(BaseModel):
     prompt: str
     instructions: str | None = None
     stimulus_text: str | None = None
+    stimulus_title: str | None = None
     audio_url: str | None = None
     media_url: str | None = None
     order_index: int = 0
@@ -663,6 +666,9 @@ class ExerciseVersionResponse(BaseModel):
     level: str
     difficulty: int
     prompt: str
+    response_type: str = "single_choice"
+    passage_text: str | None = None
+    media_url: str | None = None
     explanation: str | None = None
     points: int
     options_payload: list[dict[str, Any]] = Field(default_factory=list)
@@ -737,10 +743,14 @@ class PublishValidationResponse(BaseModel):
 class AdminExerciseCreate(BaseModel):
     title: str
     prompt: str
-    category: SkillCategory
+    category: SkillCategory | None = None
+    domain: str | None = None
     level: str = "B1"
     difficulty: int = 3
     question_type: QuestionType = QuestionType.SINGLE_CHOICE
+    response_type: str = "single_choice"
+    passage_text: str | None = None
+    media_url: str | None = None
     instructions: str | None = None
     explanation: str | None = None
     points: int = 10
@@ -750,14 +760,38 @@ class AdminExerciseCreate(BaseModel):
     skill_ids: list[uuid.UUID] = Field(default_factory=list)  # Deprecated: use skill_tags
     skill_tags: list[AdminExerciseSkillTagCreate] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def harmonize_domain_and_category(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            dom = data.get("domain")
+            cat = data.get("category")
+            if dom and not cat:
+                try:
+                    data["category"] = SkillCategory(dom.lower().strip())
+                except Exception:
+                    data["category"] = SkillCategory.READING
+                data["domain"] = dom.lower().strip()
+            elif cat and not dom:
+                cat_val = cat.value if hasattr(cat, "value") else str(cat)
+                data["domain"] = cat_val
+            elif not dom and not cat:
+                data["domain"] = "reading"
+                data["category"] = SkillCategory.READING
+        return data
+
 
 class AdminExerciseUpdate(BaseModel):
     title: str | None = None
     prompt: str | None = None
     category: SkillCategory | None = None
+    domain: str | None = None
     level: str | None = None
     difficulty: int | None = None
     question_type: QuestionType | None = None
+    response_type: str | None = None
+    passage_text: str | None = None
+    media_url: str | None = None
     instructions: str | None = None
     explanation: str | None = None
     points: int | None = None
@@ -767,6 +801,52 @@ class AdminExerciseUpdate(BaseModel):
     skill_ids: list[uuid.UUID] | None = None  # Deprecated: use skill_tags
     skill_tags: list[AdminExerciseSkillTagCreate] | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def harmonize_domain_and_category(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            dom = data.get("domain")
+            cat = data.get("category")
+            if dom and not cat:
+                try:
+                    data["category"] = SkillCategory(dom.lower().strip())
+                except Exception:
+                    pass
+                data["domain"] = dom.lower().strip()
+            elif cat and not dom:
+                cat_val = cat.value if hasattr(cat, "value") else str(cat)
+                data["domain"] = cat_val
+        return data
+
+
+class AdminExerciseSkillResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    skill_id: uuid.UUID
+    subskill_id: uuid.UUID | None = None
+    role: str = "primary"
+    weight: float = 1.0
+    context: dict | None = None
+    skill_code: str | None = None
+    skill_name: str | None = None
+    subskill_code: str | None = None
+    subskill_name: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def populate_skill_fields(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            d = dict(data.__dict__) if hasattr(data, "__dict__") else {}
+            skill_obj = getattr(data, "skill", None)
+            subskill_obj = getattr(data, "subskill", None)
+            d["skill_code"] = getattr(skill_obj, "code", None) if skill_obj else None
+            d["skill_name"] = getattr(skill_obj, "name", None) if skill_obj else None
+            d["subskill_code"] = getattr(subskill_obj, "code", None) if subskill_obj else None
+            d["subskill_name"] = getattr(subskill_obj, "name", None) if subskill_obj else None
+            return d
+        return data
+
 
 class AdminExerciseResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -775,9 +855,13 @@ class AdminExerciseResponse(BaseModel):
     title: str
     prompt: str
     category: SkillCategory
+    domain: str = "reading"
     level: str
     difficulty: int
     question_type: QuestionType
+    response_type: str = "single_choice"
+    passage_text: str | None = None
+    media_url: str | None = None
     instructions: str | None = None
     explanation: str | None = None
     points: int
@@ -788,7 +872,36 @@ class AdminExerciseResponse(BaseModel):
     created_by_user_id: uuid.UUID | None = None
     updated_by_user_id: uuid.UUID | None = None
     created_at: datetime.datetime
-    updated_at: datetime.datetime
+    skills: list[AdminExerciseSkillResponse] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def safe_skills_and_domain_loader(cls, data: Any) -> Any:
+        if not isinstance(data, dict) and hasattr(data, "__dict__"):
+            d = {k: v for k, v in data.__dict__.items() if not k.startswith("_")}
+            if "skills" not in data.__dict__:
+                d["skills"] = []
+            if "domain" not in d or not d["domain"]:
+                cat = d.get("category")
+                d["domain"] = cat.value if hasattr(cat, "value") else str(cat or "reading")
+            if "category" not in d or not d["category"]:
+                dom = d.get("domain", "reading")
+                try:
+                    d["category"] = SkillCategory(dom)
+                except Exception:
+                    d["category"] = SkillCategory.READING
+            return d
+        elif isinstance(data, dict):
+            if "domain" not in data or not data["domain"]:
+                cat = data.get("category")
+                data["domain"] = cat.value if hasattr(cat, "value") else str(cat or "reading")
+            if "category" not in data or not data["category"]:
+                dom = data.get("domain", "reading")
+                try:
+                    data["category"] = SkillCategory(dom)
+                except Exception:
+                    data["category"] = SkillCategory.READING
+        return data
 
 
 class AdminExerciseListResponse(BaseModel):

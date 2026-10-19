@@ -605,18 +605,20 @@ class RecommendationEngineV2:
                 else (f"Révision : {r.skill.name}" if r.skill else "Activité de perfectionnement")
             )
 
-            # Category resolution: avoid hardcoded fallbacks
-            category_val: str | None = None
-            if ex and ex.category:
-                category_val = ex.category.value if hasattr(ex.category, "value") else str(ex.category)
+            # Domain and category resolution: unified taxonomy
+            domain_val: str | None = None
+            if ex and getattr(ex, "domain", None):
+                domain_val = ex.domain.value if hasattr(ex.domain, "value") else str(ex.domain)
+            elif ex and ex.category:
+                domain_val = ex.category.value if hasattr(ex.category, "value") else str(ex.category)
             elif r.skill:
                 if r.skill.domain:
-                    category_val = r.skill.domain
+                    domain_val = r.skill.domain
                 elif r.skill.modalities:
                     prim = next((m.modality for m in r.skill.modalities if m.is_primary), None)
-                    category_val = prim or r.skill.modalities[0].modality
+                    domain_val = prim or r.skill.modalities[0].modality
                 elif r.skill.category:
-                    category_val = (
+                    domain_val = (
                         r.skill.category.value
                         if hasattr(r.skill.category, "value")
                         else str(r.skill.category)
@@ -645,17 +647,13 @@ class RecommendationEngineV2:
                         if r.skill and hasattr(r.skill, "dimension") and r.skill.dimension
                         else None
                     ),
-                    "domain": (
-                        r.skill.domain
-                        if r.skill and hasattr(r.skill, "domain")
-                        else None
-                    ),
+                    "domain": domain_val or (r.skill.domain if r.skill else None),
                     "applicable_modalities": applicable_modalities,
                     "recommendation_type": r.recommendation_type,
                     "entity_type": r.entity_type,
                     "entity_id": r.entity_id,
                     "title": title,
-                    "category": category_val,
+                    "category": domain_val,
                     "level": level,
                     "difficulty": difficulty,
                     "descriptor": descriptor,

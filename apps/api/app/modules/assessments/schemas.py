@@ -323,6 +323,18 @@ class RecommendedExerciseResultResponse(BaseModel):
     priority: str = "medium"
 
 
+class StructuredWeaknessResponse(BaseModel):
+    skill_id: uuid.UUID | None = None
+    skill_code: str
+    skill_name: str
+    score_percentage: float
+    subskill_name: str | None = None
+    section_title: str | None = None
+    task_type: str | None = None
+    exercise_id: uuid.UUID | None = None
+    exercise_title: str | None = None
+
+
 class AttemptResultsResponse(BaseModel):
     attempt_id: uuid.UUID
     assessment_id: uuid.UUID
@@ -339,6 +351,7 @@ class AttemptResultsResponse(BaseModel):
     )
     strengths: list[str] = Field(default_factory=list)
     weaknesses: list[str] = Field(default_factory=list)
+    structured_weaknesses: list[StructuredWeaknessResponse] = Field(default_factory=list)
     mistakes: list[MistakeItemResponse] = Field(default_factory=list)
     recommended_exercises: list[RecommendedExerciseResultResponse] = Field(default_factory=list)
 

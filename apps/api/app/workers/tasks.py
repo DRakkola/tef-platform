@@ -79,6 +79,29 @@ def run_ai_question_generation_job_task(self, job_id: str) -> dict[str, Any]:
     return result
 
 
+@celery_app.task(name="tasks.run_exercise_import_taxonomy_resolution_job", bind=True)
+def run_exercise_import_taxonomy_resolution_job_task(
+    self, job_id: str, force_reclassify: bool = False, include_ai: bool = True
+) -> dict[str, Any]:
+    """Execute taxonomy resolution and AI classification batch for an exercise import job."""
+
+    async def _run() -> dict[str, Any]:
+        async with async_session_factory() as db:
+            from app.modules.admin.exercise_taxonomy_service import ExerciseTaxonomyService
+
+            job = await ExerciseTaxonomyService.resolve_job_taxonomy(
+                db=db,
+                job_id=uuid.UUID(job_id),
+                force_reclassify=force_reclassify,
+                include_ai=include_ai,
+            )
+            return {"status": "success", "job_id": str(job.id)}
+
+    result = run_async(_run())
+    result["task_id"] = str(self.request.id)
+    return result
+
+
 async def cleanup_expired_practice_requests_core(db: AsyncSession) -> int:
     """Core logic to expire lapsed practice requests."""
     now_utc = datetime.datetime.now(datetime.UTC)

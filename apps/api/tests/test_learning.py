@@ -144,7 +144,7 @@ async def test_assessment_submission_logs_mistakes_skills_and_recommendations(
     student_skills = skills_resp.json()
     assert len(student_skills) > 0
     reading_skill = next(
-        (s for s in student_skills if s["skill_code"] == "reading_comprehension"), None
+        (s for s in student_skills if s["skill_code"] in ["reading_comprehension", "reasoning_global_comprehension", "reasoning_identify_specific_detail"]), None
     )
     assert reading_skill is not None
     assert reading_skill["attempts_count"] == 1
@@ -155,7 +155,7 @@ async def test_assessment_submission_logs_mistakes_skills_and_recommendations(
     assert history_resp.status_code == 200
     history = history_resp.json()
     assert len(history) > 0
-    snap = next((h for h in history if h["skill_code"] == "reading_comprehension"), None)
+    snap = next((h for h in history if h["skill_code"] in ["reading_comprehension", "reasoning_global_comprehension", "reasoning_identify_specific_detail"]), None)
     assert snap is not None
     assert snap["source_type"] == "assessment_attempt"
     assert snap["source_id"] == attempt_id
@@ -167,7 +167,7 @@ async def test_assessment_submission_logs_mistakes_skills_and_recommendations(
     if reading_skill["mastery_score"] < 70.0:
         assert len(recs) > 0
         assert recs[0]["priority"] >= 1
-        assert recs[0]["skill_code"] in ["reading_detail", "reading_gist", "reading_comprehension"]
+        assert recs[0]["skill_code"] in ["reading_detail", "reading_gist", "reading_comprehension", "reasoning_identify_specific_detail", "reasoning_global_comprehension", "lang_vocab_in_context", "reasoning_locate_information"]
 
 
 @pytest.mark.asyncio

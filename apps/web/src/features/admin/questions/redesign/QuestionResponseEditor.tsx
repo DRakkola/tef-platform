@@ -2,8 +2,6 @@ import React, { useState } from "react";
 import {
   Plus,
   Trash2,
-  CheckCircle2,
-  ArrowRight,
   Sparkles,
   ChevronDown,
   ChevronUp,
@@ -15,6 +13,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { regenerateDraftComponent } from "@/features/admin/api";
 import { GapFillEditor } from "../GapFillEditor";
+import { MatchingEditor } from "../MatchingEditor";
+import { ShortTextEditor } from "../ShortTextEditor";
+import { WritingTaskEditor } from "../WritingTaskEditor";
+import { SpeakingTaskEditor } from "../SpeakingTaskEditor";
 import type { QuestionOption } from "../../types";
 
 export const MISCONCEPTION_TYPES = [
@@ -184,53 +186,7 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
     onOptionsChange(reindexed);
   };
 
-  // 2. Matching Handlers
-  const rawPairs = scoringPayload?.pairs || [];
-  const matchingPairs: Array<{ left: string; right: string }> = Array.isArray(rawPairs)
-    ? rawPairs.map((p: any) => ({
-        left: p.left || p.left_text || p.source_id || "",
-        right: p.right || p.right_text || p.target_id || "",
-      }))
-    : Object.entries(rawPairs).map(([k, v]) => ({ left: k, right: String(v) }));
-
-  const updateMatchingPairs = (nextPairs: Array<{ left: string; right: string }>) => {
-    const formatted = nextPairs.map((p) => ({
-      left: p.left,
-      right: p.right,
-      source_id: p.left,
-      target_id: p.right,
-      left_text: p.left,
-      right_text: p.right,
-    }));
-    onScoringPayloadChange({ ...scoringPayload, pairs: formatted });
-    // Keep options array in sync for backward compatibility
-    onOptionsChange(
-      nextPairs.map((p, idx) => ({
-        content: `${p.left} -> ${p.right}`,
-        is_correct: true,
-        order_index: idx,
-      }))
-    );
-  };
-
-  const handleAddPair = () => {
-    const idx = matchingPairs.length + 1;
-    updateMatchingPairs([
-      ...matchingPairs,
-      { left: `Élément ${idx}`, right: `Correspondance ${idx}` },
-    ]);
-  };
-
-  const handleRemovePair = (index: number) => {
-    updateMatchingPairs(matchingPairs.filter((_, i) => i !== index));
-  };
-
-  const handlePairChange = (index: number, field: "left" | "right", val: string) => {
-    const updated = matchingPairs.map((p, i) => (i === index ? { ...p, [field]: val } : p));
-    updateMatchingPairs(updated);
-  };
-
-  // 3. Ordering Handlers
+  // 2. Ordering Handlers
   const sequence: string[] = scoringPayload?.sequence || options.map((o) => o.content);
 
   const updateSequence = (nextSeq: string[]) => {
@@ -257,21 +213,6 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
     updateSequence(nextSeq);
   };
 
-  // 4. Gap Fill / Short text
-  const acceptedAnswers: string[] =
-    scoringPayload?.accepted_answers || options.filter((o) => o.is_correct).map((o) => o.content);
-
-  const updateAcceptedAnswers = (answers: string[]) => {
-    onScoringPayloadChange({ ...scoringPayload, accepted_answers: answers });
-    onOptionsChange(
-      answers.map((ans, i) => ({
-        content: ans,
-        is_correct: true,
-        order_index: i,
-      }))
-    );
-  };
-
   const isGapFill =
     responseType === "gap_fill" ||
     responseType === "cloze" ||
@@ -293,10 +234,14 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
               : responseType === "multiple_choice"
               ? "Précisez les choix et cochez toutes les réponses valides."
               : responseType === "matching"
-              ? "Définissez les paires exactes à associer par le candidat."
+              ? "Configurez le réservoir de propositions cibles (avec distracteurs) et associez chaque élément source."
               : responseType === "ordering"
               ? "Définissez la séquence ordonnée exacte attendue."
-              : "Précisez la ou les réponses exactes tolérées."}
+              : responseType === "long_text"
+              ? "Définissez les contraintes de mots (80-120 ou 200-250) et la grille d'évaluation officielle du TEF."
+              : responseType === "spoken_response"
+              ? "Configurez le scénario du jeu de rôle officiel TEF, les temps de parole et la grille d'évaluation."
+              : "Précisez la ou les réponses exactes tolérées avec les règles de tolérance."}
           </p>
         </div>
 
@@ -511,53 +456,17 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
 
       {/* Matching Editor */}
       {responseType === "matching" && (
-        <div className="space-y-3">
-          <div className="space-y-2.5">
-            {matchingPairs.map((pair, idx) => (
-              <div key={idx} className="flex items-center gap-2.5 p-2.5 rounded-xl border border-border/70 bg-background">
-                <span className="text-2xs font-mono font-bold text-muted-foreground w-6 text-center">
-                  #{idx + 1}
-                </span>
-                <Input
-                  value={pair.left}
-                  onChange={(e) => handlePairChange(idx, "left", e.target.value)}
-                  placeholder="Élément gauche (ex: Annonce 1)"
-                  disabled={disabled}
-                  className="text-xs h-8 flex-1"
-                />
-                <ArrowRight className="h-4 w-4 text-primary shrink-0" />
-                <Input
-                  value={pair.right}
-                  onChange={(e) => handlePairChange(idx, "right", e.target.value)}
-                  placeholder="Correspondance droite (ex: Profil A)"
-                  disabled={disabled}
-                  className="text-xs h-8 flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleRemovePair(idx)}
-                  disabled={disabled || matchingPairs.length <= 2}
-                  className="h-8 w-8 p-0 text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))}
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleAddPair}
-            disabled={disabled}
-            className="text-xs h-8 gap-1.5 font-semibold"
-          >
-            <Plus className="h-3.5 w-3.5" /> Ajouter une paire d'association
-          </Button>
-        </div>
+        <MatchingEditor
+          metadata={scoringPayload || {}}
+          options={options}
+          onChange={(newMeta, synthesizedOptions) => {
+            onScoringPayloadChange(newMeta);
+            if (synthesizedOptions) {
+              onOptionsChange(synthesizedOptions);
+            }
+          }}
+          disabled={disabled}
+        />
       )}
 
       {/* Ordering Editor */}
@@ -621,52 +530,47 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
 
       {/* Free Text Input (Non-Gap Fill) */}
       {!isGapFill && (responseType === "short_text" || responseType === "text_input") && (
-        <div className="space-y-3">
-          <Label className="text-xs font-semibold text-foreground">
-            Réponses correctes acceptées (mots exacts tolérés)
-          </Label>
-          <div className="space-y-2">
-            {acceptedAnswers.map((ans, idx) => (
-              <div key={idx} className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <Input
-                  value={ans}
-                  onChange={(e) => {
-                    const next = [...acceptedAnswers];
-                    next[idx] = e.target.value;
-                    updateAcceptedAnswers(next);
-                  }}
-                  placeholder="ex: soit"
-                  disabled={disabled}
-                  className="text-xs h-8 flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    updateAcceptedAnswers(acceptedAnswers.filter((_, i) => i !== idx));
-                  }}
-                  disabled={disabled || acceptedAnswers.length <= 1}
-                  className="h-8 w-8 p-0 text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))}
-          </div>
+        <ShortTextEditor
+          metadata={scoringPayload || {}}
+          options={options}
+          onChange={(newMeta, synthesizedOptions) => {
+            onScoringPayloadChange(newMeta);
+            if (synthesizedOptions) {
+              onOptionsChange(synthesizedOptions);
+            }
+          }}
+          disabled={disabled}
+        />
+      )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => updateAcceptedAnswers([...acceptedAnswers, ""])}
-            disabled={disabled}
-            className="text-xs h-8 gap-1.5 font-semibold"
-          >
-            <Plus className="h-3.5 w-3.5" /> Ajouter une variante acceptée
-          </Button>
-        </div>
+      {/* Writing Task Editor */}
+      {responseType === "long_text" && (
+        <WritingTaskEditor
+          metadata={scoringPayload || {}}
+          options={options}
+          onChange={(newMeta, synthesizedOptions) => {
+            onScoringPayloadChange(newMeta);
+            if (synthesizedOptions) {
+              onOptionsChange(synthesizedOptions);
+            }
+          }}
+          disabled={disabled}
+        />
+      )}
+
+      {/* Speaking Task Editor */}
+      {responseType === "spoken_response" && (
+        <SpeakingTaskEditor
+          metadata={scoringPayload || {}}
+          options={options}
+          onChange={(newMeta, synthesizedOptions) => {
+            onScoringPayloadChange(newMeta);
+            if (synthesizedOptions) {
+              onOptionsChange(synthesizedOptions);
+            }
+          }}
+          disabled={disabled}
+        />
       )}
     </div>
   );

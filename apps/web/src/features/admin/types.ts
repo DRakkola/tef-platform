@@ -94,6 +94,7 @@ export interface SkillItem {
   code: string;
   name: string;
   category: string;
+  domain?: string;
   description?: string | null;
   parent_id?: string | null;
   is_active?: boolean;
@@ -208,6 +209,7 @@ export interface QuestionCreatePayload {
   response_type?: QuestionResponseType;
   stimulus_id?: string | null;
   stimulus_text?: string | null;
+  stimulus_title?: string | null;
   audio_url?: string | null;
   media_url?: string | null;
   order_index?: number;
@@ -298,21 +300,188 @@ export interface ValidationReport {
   warnings: ValidationErrorItem[];
 }
 
+export interface ExerciseSkillTagItem {
+  id: string;
+  skill_id: string;
+  subskill_id?: string | null;
+  role: string;
+  weight: number;
+  context?: any;
+  skill_code?: string | null;
+  skill_name?: string | null;
+  subskill_code?: string | null;
+  subskill_name?: string | null;
+}
+
 export interface ExerciseItem {
   id: string;
   title: string;
   prompt: string;
   instructions?: string | null;
   explanation?: string | null;
+  domain?: string;
   category: string;
   difficulty: number;
   level: string;
   points: number;
   options_payload: any[];
+  response_type?: string;
+  passage_text?: string | null;
+  media_url?: string | null;
   status: ContentStatus;
   version: number;
+  is_published?: boolean;
+  skills?: ExerciseSkillTagItem[];
   created_at: string;
   updated_at: string;
+}
+
+export interface ExerciseImportRowItem {
+  id: string;
+  job_id: string;
+  job_filename?: string | null;
+  row_number: number;
+  row_index?: number;
+  external_id?: string | null;
+  validation_status: "pending" | "valid" | "invalid";
+  validation_errors: Array<{ field?: string; message: string; code?: string }>;
+  taxonomy_status: string;
+  resolved_skill_id?: string | null;
+  resolved_subskill_id?: string | null;
+  taxonomy_suggested_skill_id?: string | null;
+  taxonomy_suggested_subskill_id?: string | null;
+  ai_confidence?: number | null;
+  taxonomy_confidence?: number | null;
+  ai_rationale?: string | null;
+  taxonomy_reasoning?: string | null;
+  taxonomy_suggestions?: any;
+  approved_taxonomy?: any;
+  taxonomy_issues?: Array<{ code: string; message: string }>;
+  is_human_reviewed: boolean;
+  content_hash?: string | null;
+  duplicate_status: string;
+  duplicate_resolution?: string | null;
+  duplicate_matched_exercise_id?: string | null;
+  duplicate_matches?: Array<{
+    type: string;
+    source: string;
+    exercise_id?: string;
+    exercise_title?: string;
+    exercise_status?: string;
+    version?: number;
+    row_number?: number;
+    reason: string;
+  }>;
+  commit_status: string;
+  status?: string;
+  commit_error?: any;
+  created_exercise_id?: string | null;
+  raw_payload: any;
+  normalized_payload?: any;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExerciseImportJobItem {
+  id: string;
+  file_name: string;
+  filename?: string;
+  file_format: string;
+  format?: string;
+  status: "staged" | "ready_to_commit" | "committing" | "committed" | "partially_committed" | "failed";
+  schema_version: string;
+  total_rows: number;
+  valid_rows: number;
+  ready_rows?: number;
+  invalid_rows: number;
+  error_rows?: number;
+  committed_rows: number;
+  suggested_count?: number;
+  duplicate_summary?: {
+    total_rows: number;
+    unique_rows: number;
+    exact_duplicates: number;
+    similar_warnings: number;
+    resolved_rows: number;
+  } | null;
+  error_summary?: any;
+  import_metadata?: any;
+  created_by_user_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CommitEligibilityItem {
+  row_id: string;
+  row_number: number;
+  is_eligible: boolean;
+  blocking_reasons: string[];
+  duplicate_status: string;
+  duplicate_resolution?: string | null;
+  taxonomy_status: string;
+  is_human_reviewed: boolean;
+}
+
+export interface JobCommitEligibilityResult {
+  job_id: string;
+  total_rows: number;
+  eligible_rows: number;
+  ineligible_rows?: number;
+  blocked_rows: number;
+  already_committed_rows: number;
+  items: CommitEligibilityItem[];
+}
+
+export interface CommitRowOutcomeItem {
+  row_id: string;
+  row_number: number;
+  status: string;
+  exercise_id?: string | null;
+  error?: any;
+}
+
+export interface JobCommitResult {
+  job_id: string;
+  job_status: string;
+  total_processed: number;
+  committed_count: number;
+  skipped_count: number;
+  failed_count: number;
+  already_committed_count: number;
+  created_exercises?: any[];
+  outcomes: CommitRowOutcomeItem[];
+}
+
+export interface DeleteStagedRowResponse {
+  message: string;
+  row_id: string;
+  parent_job_deleted: boolean;
+  remaining_rows_in_job: number;
+}
+
+export interface DeleteStagedRowsBatchResponse {
+  message: string;
+  deleted_count: number;
+  deleted_row_ids: string[];
+  auto_deleted_jobs: string[];
+}
+
+export interface DeleteImportJobResponse {
+  message: string;
+  job_id: string;
+  deleted_rows_count: number;
+}
+
+export interface AuditLogItem {
+  id: string;
+  actor_user_id?: string | null;
+  actor_email?: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  payload?: any;
+  ip_address?: string | null;
+  created_at: string;
 }
 
 export interface WritingTaskItem {
@@ -699,5 +868,97 @@ export interface BulkImportCommitResponse {
   }>;
 }
 
+// ---------------------------------------------------------------------------
+// AI Exercise Drill Generation (Phase 4)
+// ---------------------------------------------------------------------------
+
+export interface AIExerciseGenerationRequest {
+  skill_id: string;
+  subskill_id?: string | null;
+  cefr_level?: string;
+  response_type?: string;
+  difficulty?: number | null;
+  task_type_id?: string | null;
+  passage_text?: string | null;
+  instructions?: string | null;
+  model?: string;
+  temperature?: number;
+  force_simulation?: boolean;
+  save_as_draft?: boolean;
+}
+
+export interface GeneratedExerciseOption {
+  text: string;
+  is_correct: boolean;
+  rationale?: string | null;
+}
+
+export interface GeneratedExerciseCandidate {
+  title: string;
+  prompt: string;
+  category: string;
+  level: string;
+  difficulty: number;
+  response_type: string;
+  passage_text?: string | null;
+  media_url?: string | null;
+  instructions?: string | null;
+  explanation?: string | null;
+  points: number;
+  options_payload: GeneratedExerciseOption[];
+  skill_tags: Array<{
+    skill_id: string;
+    subskill_id?: string | null;
+    role: string;
+    weight: number;
+  }>;
+}
+
+export interface AIExerciseGenerationMetadata {
+  model: string;
+  prompt_template_version: string;
+  latency_ms: number;
+  is_simulation: boolean;
+  generated_at?: string;
+  validation_warnings?: string[];
+}
+
+export interface AIExerciseGenerationResponse {
+  candidate: GeneratedExerciseCandidate;
+  metadata: AIExerciseGenerationMetadata;
+  persisted_exercise_id?: string | null;
+  status: string;
+  is_published: boolean;
+}
+
+export interface ExerciseImportPasteJsonRequest {
+  json_content: string;
+  filename?: string;
+}
+
+export interface AIBatchQuestionGenerationRequest {
+  skill_id: string;
+  number_of_questions?: number;
+  cefr_min_level?: string;
+  cefr_max_level?: string;
+  generate_for_subskills?: boolean;
+  subskill_ids?: string[];
+  instructions?: string | null;
+  model?: string;
+  temperature?: number;
+  force_simulation?: boolean;
+  auto_stage?: boolean;
+}
+
+export interface AIBatchQuestionGenerationResponse {
+  prompt_preview: string;
+  import_payload: Record<string, any>;
+  staged_job_id?: string | null;
+  total_generated: number;
+  metadata: AIExerciseGenerationMetadata;
+}
+
 export type { TaskType } from "./skills/types";
+
+
 

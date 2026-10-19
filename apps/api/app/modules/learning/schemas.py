@@ -4,13 +4,14 @@ import datetime
 import uuid
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.assessments.enums import QuestionType
 from app.modules.learning.enums import (
     RecommendationStatus,
     RecommendationType,
     SkillCategory,
+    SkillDomain,
 )
 
 
@@ -87,19 +88,39 @@ class ExerciseResponse(BaseModel):
     id: uuid.UUID
     title: str
     instructions: str | None = None
+    domain: SkillDomain = Field(default=SkillDomain.READING)
     category: SkillCategory
     level: str
     difficulty: int
     question_type: QuestionType
+    response_type: str = "single_choice"
+    passage_text: str | None = None
+    media_url: str | None = None
     prompt: str
     points: int
     options: list[ExerciseOptionTakingView] = []
     skills: list[str] = []
 
+    @model_validator(mode="before")
+    @classmethod
+    def harmonize_domain_category(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            dom = data.get("domain") or data.get("category")
+            if dom is not None:
+                data.setdefault("domain", dom)
+                data.setdefault("category", dom)
+        elif hasattr(data, "category") and not getattr(data, "domain", None):
+            try:
+                setattr(data, "domain", getattr(data, "category", None))
+            except Exception:
+                pass
+        return data
+
 
 class ExerciseAttemptRequest(BaseModel):
     selected_option_index: int | None = None
     user_response: str | None = None
+    idempotency_key: str | None = None
 
 
 class ExerciseAttemptResponse(BaseModel):
@@ -108,11 +129,14 @@ class ExerciseAttemptResponse(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     exercise_id: uuid.UUID
+    exercise_version_id: uuid.UUID | None = None
+    idempotency_key: str | None = None
     is_correct: bool
     points_awarded: float
     user_response: str | None = None
     correct_answer: str | None = None
     explanation: str | None = None
+    distractor_rationale: str | None = None
     attempted_at: datetime.datetime
 
 

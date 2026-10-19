@@ -195,14 +195,20 @@ class DailyPlanV2Response(BaseModel):
 
 
 class ReassessmentRecommendationResponse(BaseModel):
-    """Smart assessment recommendation trigger."""
+    """Smart assessment recommendation trigger and checkpoint eligibility."""
 
     should_reassess: bool
+    status: str = "eligible"
     reason: str | None = None
     skill_id: uuid.UUID | None = None
     skill_name: str | None = None
+    practice_count: int = 0
+    required_practice_count: int = 5
     suggested_assessment_id: uuid.UUID | None = None
     suggested_assessment_title: str | None = None
+    active_attempt_id: uuid.UUID | None = None
+    cooldown_days_remaining: int | None = None
+    last_attempt_date: datetime.datetime | None = None
     generated_at: datetime.datetime | None = None
 
 

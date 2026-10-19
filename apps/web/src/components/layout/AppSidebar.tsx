@@ -30,6 +30,7 @@ import {
   Image as ImageIcon,
   ExternalLink,
   ChevronRight,
+  Upload,
 } from "lucide-react"
 import {
   Sidebar,
@@ -217,6 +218,11 @@ const adminContentNavigation = [
     title: "Exercices Drill",
     url: "/admin/exercises",
     icon: Dumbbell,
+  },
+  {
+    title: "Lots & Staging IA",
+    url: "/admin/exercises/import",
+    icon: Upload,
   },
   {
     title: "Sujets d'écriture",

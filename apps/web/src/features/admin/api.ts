@@ -13,6 +13,15 @@ import type {
   ContentReviewItem,
   ContentStatus,
   ExerciseItem,
+  ExerciseImportJobItem,
+  ExerciseImportRowItem,
+  DeleteStagedRowResponse,
+  DeleteStagedRowsBatchResponse,
+  DeleteImportJobResponse,
+  JobCommitEligibilityResult,
+  JobCommitResult,
+  CommitRowOutcomeItem,
+  AuditLogItem,
   MediaAssetItem,
   QuestionCreatePayload,
   QuestionFilterParams,
@@ -41,6 +50,11 @@ import type {
   BulkImportQuestionItem,
   BulkParseResponse,
   AIAutoTagAndFormatResponse,
+  AIExerciseGenerationRequest,
+  AIExerciseGenerationResponse,
+  AIBatchQuestionGenerationRequest,
+  AIBatchQuestionGenerationResponse,
+  ExerciseImportPasteJsonRequest,
 } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -468,16 +482,22 @@ export async function createStimulus(payload: Partial<AdminStimulus>): Promise<A
 // ---------------------------------------------------------------------------
 
 export async function fetchExercises(params?: {
+  q?: string;
+  domain?: string;
   category?: string;
   level?: string;
   status?: ContentStatus;
+  skill_id?: string;
   page?: number;
   page_size?: number;
 }): Promise<{ items: ExerciseItem[]; total: number }> {
   const query = new URLSearchParams();
+  if (params?.q) query.set("q", params.q);
+  if (params?.domain) query.set("domain", params.domain);
   if (params?.category) query.set("category", params.category);
   if (params?.level) query.set("level", params.level);
   if (params?.status) query.set("status", params.status);
+  if (params?.skill_id) query.set("skill_id", params.skill_id);
   if (params?.page) query.set("page", params.page.toString());
   if (params?.page_size) query.set("page_size", params.page_size.toString());
 
@@ -487,19 +507,47 @@ export async function fetchExercises(params?: {
   );
 }
 
+export async function fetchExercise(id: string): Promise<ExerciseItem> {
+  return apiClient<ExerciseItem>(`/admin/content/exercises/${id}`);
+}
+
 export async function createExercise(payload: {
   title: string;
   prompt: string;
+  domain?: string;
   category: string;
   level: string;
   difficulty: number;
+  response_type?: string;
+  passage_text?: string | null;
+  media_url?: string | null;
   points?: number;
   instructions?: string;
   explanation?: string;
   options_payload: any[];
   status?: ContentStatus;
+  skill_tags?: any[];
+  skill_ids?: string[];
 }): Promise<ExerciseItem> {
   return apiClient<ExerciseItem>("/admin/content/exercises", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function aiGenerateExercise(
+  payload: AIExerciseGenerationRequest
+): Promise<AIExerciseGenerationResponse> {
+  return apiClient<AIExerciseGenerationResponse>("/admin/content/exercises/ai-generate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function generateExerciseBatch(
+  payload: AIBatchQuestionGenerationRequest
+): Promise<AIBatchQuestionGenerationResponse> {
+  return apiClient<AIBatchQuestionGenerationResponse>("/admin/content/exercises/generate-batch", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -521,6 +569,12 @@ export async function publishExercise(id: string): Promise<ExerciseItem> {
   });
 }
 
+export async function archiveExercise(id: string): Promise<ExerciseItem> {
+  return apiClient<ExerciseItem>(`/admin/content/exercises/${id}/archive`, {
+    method: "POST",
+  });
+}
+
 export async function forkExerciseVersion(id: string): Promise<ExerciseItem> {
   return apiClient<ExerciseItem>(`/admin/content/exercises/${id}/new-version`, {
     method: "POST",
@@ -529,6 +583,251 @@ export async function forkExerciseVersion(id: string): Promise<ExerciseItem> {
 
 export async function fetchExerciseVersions(id: string): Promise<any[]> {
   return apiClient<any[]>(`/admin/content/exercises/${id}/versions`);
+}
+
+export async function fetchExerciseAuditLogs(
+  exerciseId: string
+): Promise<{ items: AuditLogItem[]; total: number }> {
+  return apiClient<{ items: AuditLogItem[]; total: number }>(
+    `/admin/audit-logs?entity_type=exercise&entity_id=${exerciseId}&page_size=50`
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Exercise Mass Import Studio APIs
+// ---------------------------------------------------------------------------
+
+export async function fetchExerciseImportJobs(
+  page: number = 1,
+  pageSize: number = 20
+): Promise<{ items: ExerciseImportJobItem[]; total: number }> {
+  return apiClient<{ items: ExerciseImportJobItem[]; total: number }>(
+    `/admin/content/exercises/import/jobs?page=${page}&page_size=${pageSize}`
+  );
+}
+
+export async function fetchExerciseImportJob(jobId: string): Promise<ExerciseImportJobItem> {
+  return apiClient<ExerciseImportJobItem>(`/admin/content/exercises/import/jobs/${jobId}`);
+}
+
+export async function fetchExerciseImportRows(
+  jobId: string,
+  params?: {
+    status?: string;
+    page?: number;
+    pageSize?: number;
+    page_size?: number;
+  }
+): Promise<{ items: ExerciseImportRowItem[]; total: number }> {
+  const query = new URLSearchParams();
+  if (params?.status) query.set("status", params.status);
+  if (params?.page) query.set("page", params.page.toString());
+  const ps = params?.pageSize ?? params?.page_size;
+  if (ps) query.set("page_size", ps.toString());
+
+  const qs = query.toString();
+  return apiClient<{ items: ExerciseImportRowItem[]; total: number }>(
+    `/admin/content/exercises/import/jobs/${jobId}/rows${qs ? `?${qs}` : ""}`
+  );
+}
+
+export async function fetchAllExerciseImportRows(
+  params?: {
+    jobId?: string;
+    job_id?: string;
+    status?: string;
+    validation_status?: string;
+    duplicate_status?: string;
+    commit_status?: string;
+    page?: number;
+    pageSize?: number;
+    page_size?: number;
+  }
+): Promise<{ items: ExerciseImportRowItem[]; total: number }> {
+  const query = new URLSearchParams();
+  const jid = params?.jobId ?? params?.job_id;
+  if (jid) query.set("job_id", jid);
+  const st = params?.status ?? params?.validation_status;
+  if (st) query.set("status", st);
+  if (params?.duplicate_status) query.set("duplicate_status", params.duplicate_status);
+  if (params?.commit_status) query.set("commit_status", params.commit_status);
+  if (params?.page) query.set("page", params.page.toString());
+  const ps = params?.pageSize ?? params?.page_size;
+  if (ps) query.set("page_size", ps.toString());
+
+  const qs = query.toString();
+  return apiClient<{ items: ExerciseImportRowItem[]; total: number }>(
+    `/admin/content/exercises/import/rows${qs ? `?${qs}` : ""}`
+  );
+}
+
+export async function commitArbitraryExerciseImportRows(
+  rowIds: string[]
+): Promise<{
+  total_processed: number;
+  committed_count: number;
+  skipped_count: number;
+  failed_count: number;
+  already_committed_count: number;
+  outcomes: any[];
+}> {
+  return apiClient(`/admin/content/exercises/import/commit-rows`, {
+    method: "POST",
+    body: JSON.stringify({ row_ids: rowIds }),
+  });
+}
+
+export async function fetchExerciseImportRow(rowId: string): Promise<ExerciseImportRowItem> {
+  return apiClient<ExerciseImportRowItem>(`/admin/content/exercises/import/rows/${rowId}`);
+}
+
+export async function uploadExerciseImportFile(file: File): Promise<ExerciseImportJobItem> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiClient<ExerciseImportJobItem>("/admin/content/exercises/import/upload", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function pasteExerciseImportJson(
+  payload: ExerciseImportPasteJsonRequest
+): Promise<ExerciseImportJobItem> {
+  return apiClient<ExerciseImportJobItem>("/admin/content/exercises/import/paste-json", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function resolveJobTaxonomy(
+  jobId: string,
+  params?: {
+    include_ai?: boolean;
+    force_reclassify?: boolean;
+    provider?: string;
+    model?: string;
+  }
+): Promise<ExerciseImportJobItem> {
+  return apiClient<ExerciseImportJobItem>(
+    `/admin/content/exercises/import/jobs/${jobId}/resolve-taxonomy`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        include_ai: params?.include_ai ?? true,
+        force_reclassify: params?.force_reclassify ?? false,
+      }),
+    }
+  );
+}
+
+export async function reviewRowTaxonomy(
+  rowId: string,
+  payload: {
+    action: "accept" | "reject" | "override";
+    primary_skill_id?: string;
+    skill_id?: string;
+    subskill_id?: string;
+    notes?: string;
+  }
+): Promise<ExerciseImportRowItem> {
+  const bodyPayload = {
+    action: payload.action,
+    primary_skill_id: payload.primary_skill_id || payload.skill_id,
+    subskill_id: payload.subskill_id,
+    notes: payload.notes,
+  };
+  return apiClient<ExerciseImportRowItem>(
+    `/admin/content/exercises/import/rows/${rowId}/review-taxonomy`,
+    {
+      method: "POST",
+      body: JSON.stringify(bodyPayload),
+    }
+  );
+}
+
+export async function detectJobDuplicates(jobId: string): Promise<any> {
+  return apiClient<any>(
+    `/admin/content/exercises/import/jobs/${jobId}/detect-duplicates`,
+    {
+      method: "POST",
+    }
+  );
+}
+
+export async function resolveRowDuplicate(
+  rowId: string,
+  payload: {
+    resolution: "keep_as_new" | "skip";
+    notes?: string;
+  }
+): Promise<ExerciseImportRowItem> {
+  return apiClient<ExerciseImportRowItem>(
+    `/admin/content/exercises/import/rows/${rowId}/resolve-duplicate`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchJobCommitEligibility(
+  jobId: string
+): Promise<JobCommitEligibilityResult> {
+  return apiClient<JobCommitEligibilityResult>(
+    `/admin/content/exercises/import/jobs/${jobId}/commit-eligibility`
+  );
+}
+
+export async function commitExerciseImportJob(
+  jobId: string,
+  payload?: {
+    row_ids?: string[];
+    batch_size?: number;
+  }
+): Promise<JobCommitResult> {
+  return apiClient<JobCommitResult>(
+    `/admin/content/exercises/import/jobs/${jobId}/commit`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }
+  );
+}
+
+export async function fetchJobCommitOutcomes(
+  jobId: string
+): Promise<CommitRowOutcomeItem[]> {
+  return apiClient<CommitRowOutcomeItem[]>(
+    `/admin/content/exercises/import/jobs/${jobId}/commit-outcomes`
+  );
+}
+
+export async function deleteExerciseImportRow(
+  rowId: string
+): Promise<DeleteStagedRowResponse> {
+  return apiClient<DeleteStagedRowResponse>(`/admin/content/exercises/import/rows/${rowId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function deleteExerciseImportRowsBatch(
+  rowIds: string[]
+): Promise<DeleteStagedRowsBatchResponse> {
+  return apiClient<DeleteStagedRowsBatchResponse>(
+    "/admin/content/exercises/import/rows/batch-delete",
+    {
+      method: "POST",
+      body: JSON.stringify({ row_ids: rowIds }),
+    }
+  );
+}
+
+export async function deleteExerciseImportJob(
+  jobId: string
+): Promise<DeleteImportJobResponse> {
+  return apiClient<DeleteImportJobResponse>(`/admin/content/exercises/import/jobs/${jobId}`, {
+    method: "DELETE",
+  });
 }
 
 // ---------------------------------------------------------------------------

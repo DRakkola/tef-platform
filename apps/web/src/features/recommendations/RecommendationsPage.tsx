@@ -19,6 +19,7 @@ interface RecommendationItem {
   entity_type: string;
   entity_id: string;
   title?: string;
+  domain?: string;
   category?: string;
   level?: string;
   difficulty?: number;
@@ -233,9 +234,9 @@ export const RecommendationsPage: React.FC = () => {
                       <span>
                         Compétence : <strong className="text-foreground">{rec.skill_name}</strong>
                       </span>
-                      {rec.category && (
+                      {(rec.domain || rec.category) && (
                         <span className="uppercase text-[10px] bg-muted px-2 py-0.5 rounded font-medium">
-                          {rec.category}
+                          {rec.domain || rec.category}
                         </span>
                       )}
                     </div>

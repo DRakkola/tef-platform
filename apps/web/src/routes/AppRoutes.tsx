@@ -47,9 +47,12 @@ import {
   AssessmentEditorPage,
   QuestionsListPage,
   QuestionWorkspacePage,
-  CreateQuestionStreamlinedPage,
   AIGenerationPage,
   ExercisesListPage,
+  ExerciseEditorPage,
+  ExerciseDetailPage,
+  ExerciseImportStudioPage,
+  ExerciseImportJobDetailPage,
   WritingTasksListPage,
   MediaManagerPage,
   ReviewsManagerPage,
@@ -205,9 +208,14 @@ export const AppRoutes: React.FC = () => {
         <Route path="/admin/assessments/:id" element={<AssessmentEditorPage />} />
         <Route path="/admin/questions" element={<QuestionsListPage />} />
         <Route path="/admin/questions/generate" element={<AIGenerationPage />} />
-        <Route path="/admin/questions/new" element={<CreateQuestionStreamlinedPage />} />
+        <Route path="/admin/questions/new" element={<QuestionWorkspacePage mode="create" />} />
         <Route path="/admin/questions/:id" element={<QuestionWorkspacePage mode="edit" />} />
         <Route path="/admin/exercises" element={<ExercisesListPage />} />
+        <Route path="/admin/exercises/new" element={<ExerciseEditorPage mode="create" />} />
+        <Route path="/admin/exercises/import" element={<ExerciseImportStudioPage />} />
+        <Route path="/admin/exercises/import/jobs/:jobId" element={<ExerciseImportJobDetailPage />} />
+        <Route path="/admin/exercises/:id" element={<ExerciseDetailPage />} />
+        <Route path="/admin/exercises/:id/edit" element={<ExerciseEditorPage mode="edit" />} />
         <Route path="/admin/writing-tasks" element={<WritingTasksListPage />} />
         <Route path="/admin/media" element={<MediaManagerPage />} />
         <Route path="/admin/reviews" element={<ReviewsManagerPage />} />

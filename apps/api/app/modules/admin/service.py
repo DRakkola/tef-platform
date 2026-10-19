@@ -104,6 +104,7 @@ class AuditService:
         db: AsyncSession,
         action: str | None = None,
         entity_type: str | None = None,
+        entity_id: uuid.UUID | None = None,
         page: int = 1,
         page_size: int = 50,
     ) -> tuple[list[AuditEvent], int]:
@@ -113,12 +114,16 @@ class AuditService:
             stmt = stmt.where(AuditEvent.action == action)
         if entity_type:
             stmt = stmt.where(AuditEvent.entity_type == entity_type)
+        if entity_id:
+            stmt = stmt.where(AuditEvent.entity_id == entity_id)
 
         count_stmt = select(func.count(AuditEvent.id))
         if action:
             count_stmt = count_stmt.where(AuditEvent.action == action)
         if entity_type:
             count_stmt = count_stmt.where(AuditEvent.entity_type == entity_type)
+        if entity_id:
+            count_stmt = count_stmt.where(AuditEvent.entity_id == entity_id)
 
         total = (await db.execute(count_stmt)).scalar() or 0
         paged_stmt = stmt.offset((page - 1) * page_size).limit(page_size)
@@ -1666,13 +1671,19 @@ class AdminContentService:
     ) -> Exercise:
         """Create drill exercise."""
         now = datetime.datetime.now(datetime.UTC)
+        domain_val = getattr(payload, "domain", None) or payload.category
+        domain_str = domain_val.value if hasattr(domain_val, "value") else str(domain_val)
         ex = Exercise(
             title=payload.title,
             prompt=payload.prompt,
-            category=payload.category,
+            domain=domain_str,
+            category=domain_val,
             level=payload.level,
             difficulty=payload.difficulty,
             question_type=payload.question_type,
+            response_type=getattr(payload, "response_type", "single_choice") or "single_choice",
+            passage_text=getattr(payload, "passage_text", None),
+            media_url=getattr(payload, "media_url", None),
             instructions=payload.instructions,
             explanation=payload.explanation,
             points=payload.points,
@@ -1703,6 +1714,7 @@ class AdminContentService:
                 es = ExerciseSkill(
                     exercise_id=ex.id,
                     skill_id=tag.skill_id,
+                    subskill_id=getattr(tag, "subskill_id", None),
                     role=SkillTagRole(role_val) if isinstance(role_val, str) else role_val,
                     weight=tag.weight,
                     context=getattr(tag, "context", None),
@@ -1729,9 +1741,22 @@ class AdminContentService:
             action=AuditAction.CREATE,
             entity_type="exercise",
             entity_id=ex.id,
-            payload={"title": ex.title, "category": ex.category.value, "status": ex.status},
+            payload={
+                "title": ex.title,
+                "domain": ex.domain,
+                "category": ex.category.value if hasattr(ex.category, "value") else str(ex.category),
+                "status": ex.status,
+            },
         )
-        return ex
+        stmt_load = (
+            select(Exercise)
+            .where(Exercise.id == ex.id)
+            .options(
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.subskill),
+            )
+        )
+        return (await db.execute(stmt_load)).scalar_one()
 
     @staticmethod
     async def update_exercise(
@@ -1749,14 +1774,23 @@ class AdminContentService:
             ex.title = payload.title
         if payload.prompt is not None:
             ex.prompt = payload.prompt
-        if payload.category is not None:
-            ex.category = payload.category
+        new_domain = getattr(payload, "domain", None) or payload.category
+        if new_domain is not None:
+            dom_str = new_domain.value if hasattr(new_domain, "value") else str(new_domain)
+            ex.domain = dom_str
+            ex.category = new_domain
         if payload.level is not None:
             ex.level = payload.level
         if payload.difficulty is not None:
             ex.difficulty = payload.difficulty
         if payload.question_type is not None:
             ex.question_type = payload.question_type
+        if payload.response_type is not None:
+            ex.response_type = payload.response_type
+        if payload.passage_text is not None:
+            ex.passage_text = payload.passage_text
+        if payload.media_url is not None:
+            ex.media_url = payload.media_url
         if payload.instructions is not None:
             ex.instructions = payload.instructions
         if payload.explanation is not None:
@@ -1788,6 +1822,7 @@ class AdminContentService:
                 db.add(ExerciseSkill(
                     exercise_id=ex.id,
                     skill_id=tag.skill_id,
+                    subskill_id=getattr(tag, "subskill_id", None),
                     role=SkillTagRole(role_val) if isinstance(role_val, str) else role_val,
                     weight=tag.weight,
                     context=getattr(tag, "context", None),
@@ -1810,7 +1845,15 @@ class AdminContentService:
             entity_id=ex.id,
             payload={"title": ex.title, "status": ex.status},
         )
-        return ex
+        stmt_load = (
+            select(Exercise)
+            .where(Exercise.id == ex.id)
+            .options(
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.subskill),
+            )
+        )
+        return (await db.execute(stmt_load)).scalar_one()
 
     @staticmethod
     async def publish_exercise(
@@ -1826,16 +1869,39 @@ class AdminContentService:
         if not ex.prompt or not ex.prompt.strip():
             raise AppException(message="Exercise prompt cannot be empty", code="VALIDATION_FAILED", status_code=422)
 
+        resp_type = getattr(ex, "response_type", "single_choice") or "single_choice"
+        if resp_type == "single_choice":
+            opts = ex.options_payload or []
+            if len(opts) < 2:
+                raise AppException(
+                    message="Single-choice exercise must have at least 2 options to be published",
+                    code="VALIDATION_FAILED",
+                    status_code=422,
+                )
+            correct_count = sum(1 for o in opts if bool(o.get("is_correct") or o.get("isCorrect")))
+            if correct_count != 1:
+                raise AppException(
+                    message=f"Single-choice exercise must have exactly one correct answer to be published (found {correct_count})",
+                    code="VALIDATION_FAILED",
+                    status_code=422,
+                )
+
         # Record immutable snapshot
+        cat_str = ex.category.value if hasattr(ex.category, "value") else str(ex.category)
+        dom_str = getattr(ex, "domain", None) or cat_str
         ver = ExerciseVersion(
             exercise_id=ex.id,
             version=ex.version,
             title=ex.title,
             instructions=ex.instructions,
-            category=ex.category.value,
+            domain=dom_str,
+            category=cat_str,
             level=ex.level,
             difficulty=ex.difficulty,
             prompt=ex.prompt,
+            response_type=getattr(ex, "response_type", "single_choice"),
+            passage_text=getattr(ex, "passage_text", None),
+            media_url=getattr(ex, "media_url", None),
             explanation=ex.explanation,
             points=ex.points,
             options_payload=ex.options_payload or [],
@@ -1871,9 +1937,46 @@ class AdminContentService:
         if not ex:
             raise AppException(message="Exercise not found", code="NOT_FOUND", status_code=404)
 
+        # 1. Ensure snapshot of current version exists if it was published
+        existing_ver = await db.scalar(
+            select(ExerciseVersion).where(
+                ExerciseVersion.exercise_id == ex.id,
+                ExerciseVersion.version == ex.version,
+            )
+        )
+        if not existing_ver and (ex.is_published or ex.status == ContentStatus.PUBLISHED.value):
+            f_cat_str = ex.category.value if hasattr(ex.category, "value") else str(ex.category)
+            f_dom_str = getattr(ex, "domain", None) or f_cat_str
+            ver = ExerciseVersion(
+                exercise_id=ex.id,
+                version=ex.version,
+                title=ex.title,
+                instructions=ex.instructions,
+                domain=f_dom_str,
+                category=f_cat_str,
+                level=ex.level,
+                difficulty=ex.difficulty,
+                prompt=ex.prompt,
+                response_type=getattr(ex, "response_type", "single_choice"),
+                passage_text=getattr(ex, "passage_text", None),
+                media_url=getattr(ex, "media_url", None),
+                explanation=ex.explanation,
+                points=ex.points,
+                options_payload=ex.options_payload or [],
+                created_by_user_id=actor_id,
+                created_at=datetime.datetime.now(datetime.UTC),
+            )
+            db.add(ver)
+
+        # 2. Advance version. In accordance with platform publication lifecycle guarantees,
+        # drafting/forking a new exercise version does not unpublish the active published version.
+        was_published = ex.is_published or ex.status == ContentStatus.PUBLISHED.value
         ex.version += 1
         ex.status = ContentStatus.DRAFT.value
-        ex.is_published = False
+        if was_published:
+            ex.is_published = True
+        else:
+            ex.is_published = False
         ex.updated_by_user_id = actor_id
         ex.updated_at = datetime.datetime.now(datetime.UTC)
         await db.flush()
@@ -1884,7 +1987,7 @@ class AdminContentService:
             action="content.fork_version",
             entity_type="exercise",
             entity_id=ex.id,
-            payload={"new_version": ex.version},
+            payload={"new_version": ex.version, "is_published": ex.is_published},
         )
         return ex
 
@@ -1898,29 +2001,82 @@ class AdminContentService:
         return list((await db.execute(stmt)).scalars().all())
 
     @staticmethod
+    async def archive_exercise(
+        db: AsyncSession,
+        exercise_id: uuid.UUID,
+        actor_id: uuid.UUID | None = None,
+    ) -> Exercise:
+        stmt = (
+            select(Exercise)
+            .where(Exercise.id == exercise_id)
+            .options(
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.subskill),
+            )
+        )
+        ex = (await db.execute(stmt)).scalar_one_or_none()
+        if not ex:
+            raise AppException(message="Exercise not found", code="NOT_FOUND", status_code=404)
+        ex.status = ContentStatus.ARCHIVED.value
+        ex.is_published = False
+        ex.updated_by_user_id = actor_id
+        ex.updated_at = datetime.datetime.now(datetime.UTC)
+        await db.flush()
+        await AuditService.log_event(
+            db=db,
+            actor_user_id=actor_id,
+            action="archive",
+            entity_type="exercise",
+            entity_id=ex.id,
+            payload={"status": ex.status},
+        )
+        return ex
+
+    @staticmethod
     async def list_exercises(
         db: AsyncSession,
+        q: str | None = None,
+        domain: str | None = None,
         category: str | None = None,
         level: str | None = None,
         status: ContentStatus | None = None,
+        skill_id: uuid.UUID | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Exercise], int]:
-        stmt = select(Exercise).order_by(Exercise.created_at.desc())
-        if category:
-            stmt = stmt.where(Exercise.category == category)
+        stmt = (
+            select(Exercise)
+            .options(
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.subskill),
+            )
+            .order_by(Exercise.created_at.desc())
+        )
+        if q and q.strip():
+            pat = f"%{q.strip()}%"
+            stmt = stmt.where(or_(Exercise.title.ilike(pat), Exercise.prompt.ilike(pat)))
+        filter_domain = domain or category
+        if filter_domain:
+            stmt = stmt.where(or_(Exercise.domain == filter_domain, Exercise.category == filter_domain))
         if level:
             stmt = stmt.where(Exercise.level == level)
         if status:
             stmt = stmt.where(Exercise.status == status.value)
+        if skill_id:
+            stmt = stmt.join(Exercise.skills).where(ExerciseSkill.skill_id == skill_id)
 
         count_stmt = select(func.count(Exercise.id))
-        if category:
-            count_stmt = count_stmt.where(Exercise.category == category)
+        if q and q.strip():
+            pat = f"%{q.strip()}%"
+            count_stmt = count_stmt.where(or_(Exercise.title.ilike(pat), Exercise.prompt.ilike(pat)))
+        if filter_domain:
+            count_stmt = count_stmt.where(or_(Exercise.domain == filter_domain, Exercise.category == filter_domain))
         if level:
             count_stmt = count_stmt.where(Exercise.level == level)
         if status:
             count_stmt = count_stmt.where(Exercise.status == status.value)
+        if skill_id:
+            count_stmt = count_stmt.join(Exercise.skills).where(ExerciseSkill.skill_id == skill_id)
 
         total = (await db.execute(count_stmt)).scalar() or 0
         paged = stmt.offset((page - 1) * page_size).limit(page_size)

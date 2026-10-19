@@ -18,6 +18,7 @@ import { SectionResults } from "./components/SectionResults"
 import { SkillBreakdown } from "./components/SkillBreakdown"
 import { StrengthsSection } from "./components/StrengthsSection"
 import { WeaknessesSection } from "./components/WeaknessesSection"
+import type { StructuredWeaknessItem } from "./types"
 import { MistakesSummary } from "./components/MistakesSummary"
 import { MistakeReview } from "./components/MistakeReview"
 import { NextStepCard } from "./components/NextStepCard"
@@ -222,10 +223,35 @@ export const AssessmentResultsPage: React.FC = () => {
               onExplorePractice={() => navigate("/practice")}
             />
 
-            {/* 2. Priority Weaknesses */}
+            {/* 2. Priority Weaknesses with direct drill navigation */}
             <WeaknessesSection
               weaknesses={results.weaknesses}
-              onPracticeClick={() => navigate("/practice")}
+              structuredWeaknesses={results.structured_weaknesses}
+              onPracticeClick={(weakness: StructuredWeaknessItem | string) => {
+                if (typeof weakness === "object" && weakness.exercise_id) {
+                  navigate(`/exercises/${weakness.exercise_id}`, {
+                    state: {
+                      fromAttemptId: attemptId,
+                      skillId: weakness.skill_id,
+                      skillName: weakness.skill_name,
+                    },
+                  })
+                  return
+                }
+
+                if (typeof weakness === "object" && weakness.skill_id) {
+                  navigate(`/practice?skill_id=${weakness.skill_id}`, {
+                    state: {
+                      fromAttemptId: attemptId,
+                      skillId: weakness.skill_id,
+                      skillName: weakness.skill_name,
+                    },
+                  })
+                  return
+                }
+
+                navigate("/practice")
+              }}
             />
 
             {/* 3. Readiness Profile Update Notification */}

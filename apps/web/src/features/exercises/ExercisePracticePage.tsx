@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect } from "react"
-import { useParams, useNavigate } from "react-router-dom"
+import { useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom"
 import { AlertTriangle, WifiOff, RotateCcw, ArrowLeft, History } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FocusedPracticeShell } from "@/components/layout/FocusedPracticeShell"
@@ -24,6 +24,20 @@ import { telemetry } from "@/features/analytics/telemetry"
 export const ExercisePracticePage: React.FC = () => {
   const { id: exerciseId } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
+
+  const fromAttemptId = location.state?.fromAttemptId || searchParams.get("fromAttempt")
+  const targetedSkillName = location.state?.skillName || searchParams.get("skillName")
+  const targetedSkillId = location.state?.skillId || searchParams.get("skillId")
+
+  const handleReturn = () => {
+    if (fromAttemptId) {
+      navigate(`/attempts/${fromAttemptId}/results`)
+    } else {
+      navigate("/practice")
+    }
+  }
 
   const {
     exercise,
@@ -34,6 +48,7 @@ export const ExercisePracticePage: React.FC = () => {
     result,
     pastAttempts,
     recommendation,
+    reassessment,
     timeSpentSeconds,
     error,
     networkError,
@@ -47,7 +62,7 @@ export const ExercisePracticePage: React.FC = () => {
     completeExercise,
     restartExercise,
     refetch,
-  } = useExercisePlayer(exerciseId)
+  } = useExercisePlayer(exerciseId, targetedSkillId)
 
   // Redirect writing/speaking exercises to dedicated feature routes
   useEffect(() => {
@@ -65,7 +80,7 @@ export const ExercisePracticePage: React.FC = () => {
     return (
       <FocusedPracticeShell
         title="Chargement de l'exercice..."
-        onExitClick={() => navigate("/practice")}
+        onExitClick={handleReturn}
       >
         <ExerciseSkeleton />
       </FocusedPracticeShell>
@@ -78,7 +93,7 @@ export const ExercisePracticePage: React.FC = () => {
     return (
       <FocusedPracticeShell
         title="Exercice"
-        onExitClick={() => navigate("/practice")}
+        onExitClick={handleReturn}
       >
         <div
           role="alert"
@@ -113,11 +128,11 @@ export const ExercisePracticePage: React.FC = () => {
             )}
             <Button
               size="sm"
-              onClick={() => navigate("/practice")}
+              onClick={handleReturn}
               className="w-full sm:w-auto cursor-pointer rounded-xl font-semibold gap-1.5"
             >
               <ArrowLeft className="size-3.5" />
-              <span>Retour à la pratique</span>
+              <span>{fromAttemptId ? "Retour aux résultats" : "Retour à la pratique"}</span>
             </Button>
           </div>
         </div>
@@ -137,7 +152,7 @@ export const ExercisePracticePage: React.FC = () => {
         category={exercise.category}
         level={exercise.level}
         estimatedDurationMinutes={exercise.estimated_duration_minutes || (exercise.difficulty ? exercise.difficulty * 3 : 5)}
-        onExitClick={() => navigate("/practice")}
+        onExitClick={handleReturn}
       >
         <ExerciseCompletion
           score={scoreAwarded}
@@ -148,15 +163,42 @@ export const ExercisePracticePage: React.FC = () => {
           category={exercise.category}
           isCorrect={result?.is_correct ?? false}
           recommendation={recommendation}
+          reassessment={reassessment}
+          onStartValidation={(reassessmentRec) => {
+            telemetry.track("reassessment_validation_clicked", {
+              source_exercise_id: exercise.id,
+              skill_id: reassessmentRec.skill_id,
+              status: reassessmentRec.status,
+              suggested_assessment_id: reassessmentRec.suggested_assessment_id,
+              active_attempt_id: reassessmentRec.active_attempt_id,
+            })
+            if (reassessmentRec.status === "in_progress" && reassessmentRec.active_attempt_id) {
+              navigate(`/attempts/${reassessmentRec.active_attempt_id}`)
+            } else if (reassessmentRec.suggested_assessment_id) {
+              navigate(`/assessments/${reassessmentRec.suggested_assessment_id}`, {
+                state: {
+                  fromExerciseId: exercise.id,
+                  targetSkillId: reassessmentRec.skill_id,
+                  targetSkillName: reassessmentRec.skill_name,
+                },
+              })
+            }
+          }}
           onStartRecommendation={(rec) => {
             telemetry.track("exercise_recommendation_clicked", {
               source_exercise_id: exercise.id,
               target_entity_id: rec.entity_id,
             })
-            navigate(`/exercises/${rec.entity_id}`)
+            navigate(`/exercises/${rec.entity_id}`, {
+              state: {
+                fromAttemptId,
+                skillId: targetedSkillId,
+                skillName: targetedSkillName,
+              },
+            })
           }}
           onRestart={restartExercise}
-          onReturnToPractice={() => navigate("/practice")}
+          onReturnToPractice={handleReturn}
         />
       </FocusedPracticeShell>
     )
@@ -175,9 +217,27 @@ export const ExercisePracticePage: React.FC = () => {
       estimatedDurationMinutes={exercise.estimated_duration_minutes || (exercise.difficulty ? exercise.difficulty * 3 : 5)}
       questionNumber={1}
       totalQuestions={1}
-      onExitClick={() => navigate("/practice")}
+      onExitClick={handleReturn}
     >
       <div className="space-y-6">
+        {/* Targeted Weakness Banner */}
+        {targetedSkillName && (
+          <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-2.5 flex items-center justify-between text-xs text-primary shadow-2xs">
+            <span className="font-semibold">
+              Entraînement ciblé : {targetedSkillName}
+            </span>
+            {fromAttemptId && (
+              <button
+                type="button"
+                onClick={handleReturn}
+                className="text-[11px] underline underline-offset-2 hover:text-primary/80 cursor-pointer font-medium"
+              >
+                Retour aux résultats
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Progress indicator */}
         <ExerciseProgress current={1} total={1} />
 

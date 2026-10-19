@@ -68,6 +68,24 @@ export const ExerciseFeedback: React.FC<ExerciseFeedbackProps> = ({
         )}
       </div>
 
+      {/* Student's submitted response (when incorrect) */}
+      {!isCorrect && result.user_response && (
+        <div className="text-xs sm:text-sm font-medium pt-1">
+          <span className="text-muted-foreground">Votre réponse : </span>
+          <span className="text-foreground font-semibold line-through decoration-amber-600/50">
+            {result.user_response}
+          </span>
+        </div>
+      )}
+
+      {/* Distractor Rationale (specific feedback for student's misconception) */}
+      {!isCorrect && result.distractor_rationale && (
+        <div className="text-xs sm:text-sm text-amber-900/90 dark:text-amber-200/90 pt-1 leading-relaxed">
+          <span className="font-semibold">À noter : </span>
+          <span>{result.distractor_rationale}</span>
+        </div>
+      )}
+
       {/* Correct Answer Display (if incorrect & allowed by backend) */}
       {!isCorrect && showCorrectAnswer && result.correct_answer && (
         <div className="text-xs sm:text-sm font-medium pt-1 border-t border-amber-500/20">

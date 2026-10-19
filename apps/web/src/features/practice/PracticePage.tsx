@@ -78,12 +78,14 @@ export const PracticePage: React.FC = () => {
     error,
   } = usePractice()
 
-  // Compute live count of exercises per category
+  // Compute live count of exercises per category/domain
   const exerciseCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     exercises.forEach((ex) => {
-      const cat = ex.category.toLowerCase()
-      counts[cat] = (counts[cat] || 0) + 1
+      const dom = ((ex as any).domain || ex.category || "").toLowerCase()
+      if (dom) {
+        counts[dom] = (counts[dom] || 0) + 1
+      }
     })
     return counts
   }, [exercises])

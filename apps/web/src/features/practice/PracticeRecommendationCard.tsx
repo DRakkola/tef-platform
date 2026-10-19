@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button"
 import type { PracticeRecommendationItem } from "./types"
 
 export function getCategoryMeta(category: string) {
-  const normalized = category.toLowerCase()
+  const normalized = (category || "").toLowerCase()
   switch (normalized) {
     case "reading":
       return { label: "Compréhension écrite", icon: BookOpen }
@@ -36,9 +36,11 @@ export function getCategoryMeta(category: string) {
     case "conjugation":
       return { label: "Conjugaison", icon: GraduationCap }
     default:
-      return { label: category, icon: BookOpen }
+      return { label: category || "Pratique", icon: BookOpen }
   }
 }
+
+export const getDomainMeta = getCategoryMeta
 
 export interface PracticeRecommendationCardProps {
   recommendation: PracticeRecommendationItem
@@ -52,7 +54,8 @@ export const PracticeRecommendationCard: React.FC<PracticeRecommendationCardProp
   onStart,
 }) => {
   const navigate = useNavigate()
-  const meta = getCategoryMeta(recommendation.category)
+  const domainVal = (recommendation as any).domain || recommendation.category || ""
+  const meta = getCategoryMeta(domainVal)
   const Icon = meta.icon
 
   const handleStart = () => {

@@ -23,11 +23,12 @@ from app.modules.assessments.models import (
     AttemptScore,
     Question,
     QuestionSkillTag,
+    Skill,
 )
 from app.modules.assessments.schemas import AnswerSubmitRequest
 from app.modules.assessments.scoring import ScoringEngine
 from app.modules.learning.enums import RecommendationStatus
-from app.modules.learning.models import Exercise, Recommendation
+from app.modules.learning.models import Exercise, ExerciseSkill, Recommendation
 from app.modules.learning.service import LearningService
 
 logger = structlog.get_logger("tef-api.assessments")
@@ -839,23 +840,7 @@ class AssessmentService:
                 }
             )
 
-        # Strengths and weaknesses evaluation
-        strengths: list[str] = []
-        weaknesses: list[str] = []
-        for skill_key, s_data in (attempt.score.skill_scores or {}).items():
-            if isinstance(s_data, dict):
-                pct = float(s_data.get("percentage", 0.0))
-                s_name = s_data.get("name", skill_key)
-            else:
-                pct = float(s_data)
-                s_name = skill_key
-
-            if pct >= 75.0:
-                strengths.append(f"{s_name} ({int(pct)}%)")
-            elif pct < 70.0:
-                weaknesses.append(f"{s_name} ({int(pct)}%)")
-
-        # Fetch active recommendations for this student
+        # Fetch active recommendations for this student first to associate with weaknesses where applicable
         recs_stmt = (
             select(Recommendation)
             .where(
@@ -866,13 +851,100 @@ class AssessmentService:
                 selectinload(Recommendation.skill),
             )
             .order_by(Recommendation.priority.desc(), desc(Recommendation.generated_at))
-            .limit(5)
+            .limit(10)
         )
         recs_result = await db.execute(recs_stmt)
         recs = recs_result.scalars().all()
 
+        # Strengths and weaknesses evaluation
+        strengths: list[str] = []
+        weaknesses: list[str] = []
+        structured_weaknesses: list[dict[str, Any]] = []
+
+        for skill_key, s_data in (attempt.score.skill_scores or {}).items():
+            if isinstance(s_data, dict):
+                pct = float(s_data.get("percentage", 0.0))
+                s_name = s_data.get("name")
+            else:
+                pct = float(s_data)
+                s_name = None
+
+            canonical_skill: Skill | None = None
+            try:
+                parsed_uuid = uuid.UUID(str(skill_key))
+                canonical_skill = await db.get(Skill, parsed_uuid)
+            except (ValueError, TypeError):
+                canonical_skill = (
+                    await db.execute(select(Skill).where(Skill.code == str(skill_key)))
+                ).scalar_one_or_none()
+
+            final_skill_name = canonical_skill.name if canonical_skill else (s_name or str(skill_key))
+            final_skill_code = canonical_skill.code if canonical_skill else str(skill_key)
+
+            if pct >= 75.0:
+                strengths.append(f"{final_skill_name} ({int(pct)}%)")
+            elif pct < 70.0:
+                weaknesses.append(f"{final_skill_name} ({int(pct)}%)")
+
+                # Extract subskill name if present in skill_scores
+                subskill_name = None
+                if isinstance(s_data, dict) and s_data.get("subskills"):
+                    sub_items = s_data["subskills"]
+                    if isinstance(sub_items, dict) and sub_items:
+                        sorted_subs = sorted(
+                            sub_items.items(),
+                            key=lambda item: float(item[1].get("percentage", 0.0))
+                            if isinstance(item[1], dict)
+                            else float(item[1]),
+                        )
+                        sub_key = sorted_subs[0][0]
+                        try:
+                            sub_uuid = uuid.UUID(str(sub_key))
+                            sub_skill = await db.get(Skill, sub_uuid)
+                            subskill_name = sub_skill.name if sub_skill else sub_key
+                        except (ValueError, TypeError):
+                            subskill_name = sub_key
+
+                # Drill lookup: prefer active recommendation for this skill; fallback to published single_choice drill
+                matching_drill: Exercise | None = None
+                if canonical_skill:
+                    for r in recs:
+                        if r.entity_type == "exercise" and r.skill_id == canonical_skill.id:
+                            candidate = await db.get(Exercise, r.entity_id)
+                            if candidate and candidate.is_published and candidate.response_type == "single_choice":
+                                matching_drill = candidate
+                                break
+
+                    if not matching_drill:
+                        drill_stmt = (
+                            select(Exercise)
+                            .join(ExerciseSkill, ExerciseSkill.exercise_id == Exercise.id)
+                            .where(
+                                ExerciseSkill.skill_id == canonical_skill.id,
+                                Exercise.is_published.is_(True),
+                                Exercise.response_type == "single_choice",
+                            )
+                            .order_by(Exercise.created_at.desc())
+                            .limit(1)
+                        )
+                        matching_drill = (await db.execute(drill_stmt)).scalar_one_or_none()
+
+                structured_weaknesses.append(
+                    {
+                        "skill_id": canonical_skill.id if canonical_skill else None,
+                        "skill_code": final_skill_code,
+                        "skill_name": final_skill_name,
+                        "score_percentage": pct,
+                        "subskill_name": subskill_name,
+                        "section_title": None,
+                        "task_type": None,
+                        "exercise_id": matching_drill.id if matching_drill else None,
+                        "exercise_title": matching_drill.title if matching_drill else None,
+                    }
+                )
+
         recommended_exercises_data = []
-        for r in recs:
+        for r in recs[:5]:
             if r.entity_type != "exercise":
                 continue
             ex = await db.get(Exercise, r.entity_id)
@@ -925,6 +997,7 @@ class AssessmentService:
             ),
             "strengths": strengths,
             "weaknesses": weaknesses,
+            "structured_weaknesses": structured_weaknesses,
             "mistakes": mistakes_data,
             "recommended_exercises": recommended_exercises_data,
         }

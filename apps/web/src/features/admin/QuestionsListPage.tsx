@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
   HelpCircle,
   Plus,
@@ -56,6 +56,7 @@ import { QuestionSheetGuideModal } from "./questions/QuestionSheetGuideModal";
 
 export const QuestionsListPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Questions & Pagination State
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
@@ -87,7 +88,11 @@ export const QuestionsListPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
-  const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(
+    location.state?.successMessage
+      ? { type: "success", text: location.state.successMessage }
+      : null
+  );
 
   useEffect(() => {
     fetchTaskTypes(modality !== "all" ? modality : undefined)

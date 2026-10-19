@@ -170,6 +170,18 @@ export interface RecommendedExerciseResult {
   priority: string;
 }
 
+export interface StructuredWeaknessItem {
+  skill_id?: string | null;
+  skill_code: string;
+  skill_name: string;
+  score_percentage: number;
+  subskill_name?: string | null;
+  section_title?: string | null;
+  task_type?: string | null;
+  exercise_id?: string | null;
+  exercise_title?: string | null;
+}
+
 export interface AttemptResults {
   attempt_id: string;
   assessment_id: string;
@@ -193,6 +205,7 @@ export interface AttemptResults {
   disclaimer: string;
   strengths: string[];
   weaknesses: string[];
+  structured_weaknesses?: StructuredWeaknessItem[];
   mistakes: MistakeItem[];
   recommended_exercises: RecommendedExerciseResult[];
 }

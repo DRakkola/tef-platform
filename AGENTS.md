@@ -1,468 +1,90 @@
-# TEF Platform — Engineering Contract
-
-## Mission
-
-Build a production-grade TEF preparation platform.
-
-The platform provides:
-
-- TEF-style reading assessments
-- TEF-style listening assessments
-- timed exam simulations
-- writing exam simulations
-- human and AI writing correction
-- human and AI speaking practice
-- student-to-student speaking practice
-- teacher profiles and availability
-- teacher booking
-- adaptive exercise recommendations
-- student skill tracking
-- historical performance and improvement measurement
-- subscriptions, credits and future marketplace functionality
-
-## Architecture
-
-Use a modular monolith architecture.
-
-Backend:
-- Python
-- FastAPI
-- SQLAlchemy 2
-- PostgreSQL
-- Alembic
-- Redis
-- Celery
-
-Frontend:
-- React
-- TypeScript
-- Vite
-- shadcn/ui
-- Tailwind
-- TanStack Query
-- React Hook Form
-- Zod
-
-Storage:
-- MinIO using S3-compatible APIs
-
-Realtime:
-- WebSocket for application signaling/events
-- WebRTC for live audio
-
-Infrastructure:
-- Docker
-- Docker Compose
-
-## Core principle
-
-PostgreSQL is the system of record.
-
-Redis is ephemeral infrastructure.
-
-MinIO stores binary/object data.
-
-Never store large audio/files directly in PostgreSQL unless there is a very specific reason.
-
-Never use Redis as the authoritative source of persistent business data.
-
-## Backend organization
-
-Organize backend code by business domain:
-
-app/
-  core/
-  modules/
-    auth/
-    users/
-    assessments/
-    learning/
-    exercises/
-    writing/
-    speaking/
-    teachers/
-    bookings/
-    practice_pool/
-    notifications/
-    billing/
-    admin/
-  workers/
-  integrations/
-
-Do not create a microservice architecture.
-
-## Security requirements
-
-Security is mandatory, not a future task.
-
-Never:
-- hard-code secrets
-- commit .env files
-- expose database credentials
-- expose MinIO credentials
-- trust client-side authorization
-- trust client-side exam timers
-- use localStorage for long-lived authentication secrets
-- expose private object storage publicly
-- construct SQL using string interpolation
-- return internal exception details to clients
-- log passwords, tokens, secrets or private student content
-
-Authentication must use:
-- strong password hashing
-- short-lived access authentication
-- secure refresh/session handling
-- HttpOnly cookies where appropriate
-- Secure cookies in production
-- SameSite policy
-- CSRF protection for cookie-authenticated state-changing requests
-- server-side authorization checks
-
-Use RBAC:
-- student
-- teacher
-- admin
-
-Every protected resource must verify ownership/authorization on the server.
-
-## Validation
-
-Validate all external input with Pydantic/Zod.
-
-Do not trust:
-- request bodies
-- query params
-- headers
-- cookies
-- WebSocket messages
-- uploaded filenames
-- MIME types
-- object-storage paths
-
-File uploads must:
-- validate size
-- validate content type
-- sanitize filenames
-- generate server-side object keys
-- never trust the client-provided path
-- use private buckets
-- use presigned URLs where needed
-
-## Exam timing
-
-The browser timer is display-only.
-
-The authoritative exam state is stored server-side.
-
-Each timed attempt must have:
-- started_at
-- expires_at
-- status
-
-The backend must reject answers/actions after expiration.
-
-Refreshing a page must not reset the timer.
-
-Automatic expiration/submission must be handled server-side.
-
-## Database
-
-Use:
-- UUID primary keys
-- timezone-aware timestamps
-- foreign keys
-- explicit indexes
-- unique constraints
-- check constraints where useful
-- database transactions for business-critical operations
-
-Teacher bookings must protect against double booking using transactional/database guarantees.
-
-Do not rely on frontend checks or Redis alone to prevent duplicate bookings.
-
-## Migrations
-
-All schema changes use Alembic.
-
-Never modify production schema manually.
-
-Every migration must:
-- be reversible when practical
-- have a clear name
-- be tested
-
-## API
-
-API prefix:
-
-/api/v1/
-
-Use consistent response/error structures.
-
-Never expose ORM objects directly.
-
-Use explicit Pydantic request/response schemas.
-
-Pagination must be implemented for collection endpoints.
-
-Do not return unbounded datasets.
-
-## Error handling
-
-Use centralized exception handling.
-
-Client responses must contain safe, useful errors.
-
-Internal stack traces belong in logs only.
-
-Use structured logging.
-
-Include request/correlation IDs.
-
-## Observability
-
-Log:
-- request ID
-- user ID when available
-- route
-- status
-- latency
-- background job ID
-- important domain events
-
-Never log:
-- passwords
-- access tokens
-- refresh tokens
-- cookies
-- secrets
-- private student writing
-- private audio content
-
-## Background processing
-
-Use Celery for:
-- AI correction
-- transcription
-- audio processing
-- recommendation recalculation
-- email
-- notification jobs
-- other expensive operations
-
-HTTP endpoints must not block on expensive AI/audio operations.
-
-Jobs must be:
-- retryable
-- idempotent where possible
-- observable
-- safely recoverable
-
-## Storage
-
-Use an S3-compatible abstraction.
-
-Implement MinIO first.
-
-Application code must depend on the storage interface, not directly on MinIO implementation details.
-
-Objects are private by default.
-
-Use server-generated object keys.
-
-## Realtime
-
-Use:
-- WebSockets for signaling/events
-- WebRTC for live audio
-
-Do NOT pipe live audio through FastAPI HTTP endpoints.
-
-Authenticate WebSocket connections.
-
-A user may only join rooms they are authorized to join.
-
-## Student skill model
-
-Do not model performance only as test scores.
-
-Support:
-- skills
-- subskills
-- student skill estimates
-- confidence
-- assessment history
-- mistakes
-- exercises
-- recommendations
-
-The learning loop is:
-
-ASSESS
-→ ANALYZE
-→ IDENTIFY WEAKNESS
-→ RECOMMEND
-→ PRACTICE
-→ REASSESS
-→ MEASURE IMPROVEMENT
-
-## Assessment architecture
-
-Reading and listening must use a reusable assessment engine.
-
-Do not implement separate duplicated assessment logic for every test.
-
-Assessment:
-- test
-- sections
-- questions
-- answers/options
-- metadata
-- duration
-- scoring rules
-
-Attempt:
-- started
-- answers
-- submission
-- score
-- skill analysis
-
-Questions may be tagged with:
-- CEFR level
-- difficulty
-- skill
-- subskill
-- question type
-
-## Writing
-
-Writing workflow:
-
-draft
-→ submitted
-→ queued
-→ processing
-→ corrected
-→ returned
-
-Correction providers:
-- AI
-- teacher
-- AI + teacher verification
-
-Keep provider information and correction provenance.
-
-## Speaking
-
-Support:
-- AI session
-- teacher session
-
-Default live session duration:
-25 minutes
-
-Speaking evaluations should produce structured skill data.
-
-Do not claim an official TEF score unless the scoring methodology has been explicitly validated and licensed/defined.
-
-Use terms such as estimated level/performance where appropriate.
-
-## Practice Pool
-
-Students are matched based on compatible criteria.
-
-Anonymous by default.
-
-No camera in MVP.
-
-Audio-only.
-
-Students must not receive each other's private identity/contact information unless explicitly designed.
-
-Use Redis for ephemeral presence/matching state.
-
-Persist actual sessions in PostgreSQL.
-
-## Frontend
-
-Use feature-based organization.
-
-Never create one enormous App.tsx.
-
-Server state:
-TanStack Query.
-
-Client-only ephemeral state:
-React state/Zustand only when required.
-
-Forms:
-React Hook Form + Zod.
-
-Use shadcn components rather than creating custom versions of existing primitives.
-
-## Testing
-
-Every meaningful business feature requires tests.
-
-Backend:
-- unit tests
-- service tests
-- repository/integration tests
-- API tests
-
-Frontend:
-- component tests
-- form validation tests
-- critical interaction tests
-
-End-to-end:
-- Playwright
-
-Critical flows must have E2E coverage:
-- registration/login
-- assessment start
-- timed assessment
-- submission
-- results
-- writing submission
-- booking
-- teacher workflow
-
-## Quality gates
-
-Before declaring work complete, run:
-
-- ruff
-- mypy
-- pytest
-- bandit
-- pip-audit
-- frontend lint
-- TypeScript check
-- Vitest
-- Playwright where applicable
-- Docker build
-
-Do not declare success if tests fail.
-
-Do not silently weaken tests to make CI pass.
-
-## Definition of done
-
-A feature is complete only when:
-
-1. Database schema exists.
-2. Alembic migration exists.
-3. API contracts exist.
-4. Authorization is implemented.
-5. Validation is implemented.
-6. Tests exist.
-7. Error handling exists.
-8. Logging exists where appropriate.
-9. Documentation exists.
-10. Docker environment works.
-11. CI passes.
-12. No secrets are committed.
-
-Prefer boring, explicit, reliable engineering over clever abstractions.
+# AGENTS.md — TEF Platform
+
+TEF (French exam) preparation platform: FastAPI modular monolith + React SPA.
+PostgreSQL is the system of record; Redis is ephemeral only; MinIO (S3 API) holds binaries/audio.
+Never store large files in Postgres, never treat Redis as authoritative business data, never build microservices.
+
+## Repo layout
+
+- `apps/api/` — Python 3.14 / FastAPI backend, managed with **uv** (not pip/poetry). Entry: `app/main.py` (root `main.py` is a re-export shim).
+- `apps/api/app/modules/<domain>/` — actual domains: admin, analytics, assessments, auth, billing, bookings, exercises, learning, notifications, practice_pool, speaking, students, system, teachers, users, writing. Add new domains here.
+- `apps/web/` — Vite + React 19 + TS + Tailwind v4 + shadcn/ui. Has its **own** `pnpm-lock.yaml`; CI installs inside `apps/web`, not from the root workspace. Run all frontend commands from `apps/web`.
+- `infra/compose/docker-compose.yml` — the real compose file (root `docker-compose.yml` only `include`s it).
+- `docs/` — extensive specs (deployment, UX, billing, taxonomy, ops). `TEF_SKILL_SYSTEM_REFERENCE.md` at root.
+
+## Commands
+
+Backend (from `apps/api`):
+```bash
+uv sync --all-groups          # install (CI uses --frozen)
+uv run pytest                 # tests
+uv run pytest tests/test_auth.py::test_name -v   # single test
+uv run ruff check . && uv run ruff format --check .
+uv run mypy app
+uv run bandit -r app && uv run pip-audit
+```
+
+Frontend (from `apps/web`):
+```bash
+pnpm install                  # CI uses --frozen-lockfile
+pnpm test                     # vitest run (watch: pnpm test:watch)
+pnpm exec tsc -b              # typecheck (pnpm build runs it too)
+pnpm lint                     # oxlint — NOT eslint
+pnpm build
+```
+
+All quality gates (lint → typecheck → test → audit):
+- Linux/macOS: `make check`
+- Windows: `powershell -ExecutionPolicy Bypass -File scripts/check.ps1`
+
+Infra: `make up` / `make down` (or `docker compose up -d` — root file includes the real one).
+
+## Setup gotchas
+
+- **Compose profile trap**: `postgres`, `minio`, `minio-init` are gated behind profile `local-infra`.
+  `docker compose up -d` starts only redis/api/celery/web — the DB and MinIO are NOT started.
+  Full local stack: `docker compose --profile local-infra up -d`.
+- `apps/api/.env` must exist for compose (`env_file`) and for local runs (pydantic-settings reads `.env` relative to CWD). It is gitignored — copy from `.env.example` (or `.env.development.example` for local). Never commit it.
+- Backend tests are **hermetic**: `tests/conftest.py` uses in-memory SQLite (`aiosqlite`) + mocked storage. pytest needs no Postgres/Redis/MinIO running.
+- Frontend dev server (`pnpm dev`) proxies `/api` → `http://127.0.0.1:8000` (override via `VITE_API_PROXY_TARGET`). No CORS config needed in dev.
+- Container startup (`apps/api/start.sh`): widens `alembic_version` column, runs `alembic upgrade head`, seeds via `python -m app.cli.seed` (skip with `AUTO_SEED=false`), then runs uvicorn (+ embedded Celery worker if `REDIS_URL` set).
+- Alembic (`apps/api/alembic/env.py`) imports every module's models explicitly so autogenerate sees them. **When adding a new model module, add its import to `env.py`** or the migration will silently miss it.
+- Supabase deploys: `DIRECT_DATABASE_URL` (session pooler :5432) for Alembic DDL; `DATABASE_URL` (transaction pooler :6543) for runtime/Celery.
+- Backend CLI scripts (pyproject `[project.scripts]`): `seed-db`, `validate-content`, `sync-supabase-users`. Extra ad-hoc scripts live in `apps/api/scratch_*.py` and `apps/api/seed_*.py` (not packaged).
+- Deploy targets: Render (`render.yaml`: API + Celery worker + Postgres 16 + Redis; `preDeployCommand: alembic upgrade head`) and Vercel (`vercel.json` rewrites `/api/*` to the Render API).
+
+## CI (`.github/workflows/ci.yml`)
+
+Runs on push/PR to main/master: backend gates (uv frozen sync, ruff+format, mypy, bandit, pip-audit, pytest), frontend gates (pnpm frozen install in `apps/web`, oxlint, tsc, vitest, build), Docker image builds, and Gitleaks secret scanning. Do not weaken tests or skip gates to make CI pass.
+
+Pre-commit: ruff (with --fix) + ruff-format + whitespace/yaml/large-file hooks.
+
+## Non-negotiable engineering rules
+
+These override defaults and convenience:
+
+- **Exam timing is server-side.** Browser timers are display-only. Timed attempts need `started_at`/`expires_at`/`status`; reject answers after expiry; page refresh must not reset the clock.
+- **Auth/RBAC (student/teacher/admin)**: server-side authorization on every protected resource; ownership checks always. HttpOnly + Secure + SameSite cookies; CSRF for cookie-auth state changes. Never localStorage for long-lived secrets; never trust client timers/authorization.
+- **Validate all external input** (Pydantic backend / Zod frontend): bodies, query params, WebSocket messages, uploads (size + MIME + server-generated object keys; never trust client paths).
+- **Migrations**: Alembic only, never manual schema edits; reversible where practical.
+- **API**: prefix `/api/v1/`; explicit Pydantic schemas (never expose ORM objects); paginate all collections — no unbounded responses.
+- **Expensive work goes to Celery** (AI correction, transcription, audio, recommendations, email). HTTP endpoints must not block on it.
+- **Storage**: private buckets by default, presigned URLs, code depends on the storage interface not MinIO specifics.
+- **Realtime**: WebSocket for signaling, WebRTC for live audio — never pipe audio through HTTP. Authenticate sockets; authorize room joins.
+- **Double-booking prevention** for teacher bookings must be transactional/DB-level, not frontend or Redis checks.
+- **Secrets**: never hard-code, commit, log, or return them (Gitleaks runs in CI).
+- Domain flows to preserve: writing `draft→submitted→queued→processing→corrected→returned` with correction provenance; speaking sessions default 25 min; call estimated levels "estimated" — never claim official TEF scores without validated/licensed methodology; practice pool is anonymous, audio-only.
+- Assessment engine is **reusable** across reading/listening — do not fork per-test scoring/attempt logic.
+
+## Frontend conventions
+
+- Feature-based structure under `src/features/` — no monolithic `App.tsx`.
+- Server state: TanStack Query. Forms: React Hook Form + Zod.
+- **UI work must follow `.agents/rules/ui.md`**: compose shadcn components from all applicable sub-primitives (never raw `<button>`/`<input>`/div-as-header stand-ins), Apple-style design language. Load the `apple-ui-designer` skill for UI tasks.
+
+## Reference docs
+
+- `.agents/rules/ui.md` — binding UI/component rules
+- `docs/DEPLOYMENT.md`, `docs/RENDER_DEPLOYMENT.md`, `docs/VERCEL_DEPLOYMENT.md` — deploy flows
+- `docs/LEARNING_ENGINE.md`, `TEF_SKILL_SYSTEM_REFERENCE.md` — skill/assessment domain model
+- `RELEASE_CHECKLIST.md` — release process

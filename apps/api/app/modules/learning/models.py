@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy import (
     Enum as SQLEnum,
@@ -220,6 +221,14 @@ class Mistake(UUIDModel):
     user: Mapped[User] = relationship("User")
     skill: Mapped[Skill] = relationship("Skill", foreign_keys=[skill_id])
 
+    @property
+    def subskill(self) -> str | None:
+        """Derive subskill name safely from canonical skill tree hierarchy without async lazy-loading."""
+        skill_obj = self.__dict__.get("skill")
+        if skill_obj and getattr(skill_obj, "parent_id", None) is not None:
+            return skill_obj.name
+        return None
+
 
 class Exercise(TimeStampedUUIDModel):
     """Targeted learning activity or drill mapped to skills."""
@@ -239,6 +248,12 @@ class Exercise(TimeStampedUUIDModel):
         nullable=False,
         index=True,
     )
+    domain: Mapped[str] = mapped_column(
+        String(50),
+        default="reading",
+        nullable=False,
+        index=True,
+    )
     level: Mapped[str] = mapped_column(
         String(10),
         default="B1",
@@ -253,6 +268,21 @@ class Exercise(TimeStampedUUIDModel):
         SQLEnum(QuestionType, name="question_type", native_enum=False),
         default=QuestionType.SINGLE_CHOICE,
         nullable=False,
+    )
+    response_type: Mapped[str] = mapped_column(
+        String(50),
+        default="single_choice",
+        server_default="single_choice",
+        nullable=False,
+        index=True,
+    )
+    passage_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+    media_url: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
     )
     prompt: Mapped[str] = mapped_column(
         Text,
@@ -322,6 +352,25 @@ class Exercise(TimeStampedUUIDModel):
         cascade="all, delete-orphan",
     )
 
+    def __init__(self, **kwargs: Any) -> None:
+        if "domain" in kwargs and "category" not in kwargs:
+            dom = kwargs["domain"]
+            dom_str = dom.value if hasattr(dom, "value") else str(dom)
+            kwargs["domain"] = dom_str
+            try:
+                kwargs["category"] = SkillCategory(dom_str)
+            except Exception:
+                kwargs["category"] = SkillCategory.READING
+        elif "category" in kwargs and "domain" not in kwargs:
+            cat = kwargs["category"]
+            kwargs["domain"] = cat.value if hasattr(cat, "value") else str(cat)
+        elif "category" in kwargs and "domain" in kwargs:
+            if not kwargs["domain"] and kwargs["category"]:
+                cat = kwargs["category"]
+                kwargs["domain"] = cat.value if hasattr(cat, "value") else str(cat)
+        super().__init__(**kwargs)
+
+
 
 class ExerciseSkill(UUIDModel):
     """Association table linking exercises with primary/secondary skills and subskills."""
@@ -342,6 +391,12 @@ class ExerciseSkill(UUIDModel):
         UUID(as_uuid=True),
         ForeignKey("skills.id", ondelete="RESTRICT"),
         nullable=False,
+        index=True,
+    )
+    subskill_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("skills.id", ondelete="RESTRICT"),
+        nullable=True,
         index=True,
     )
     role: Mapped[SkillTagRole] = mapped_column(
@@ -365,12 +420,24 @@ class ExerciseSkill(UUIDModel):
         back_populates="skills",
     )
     skill: Mapped[Skill] = relationship("Skill", foreign_keys=[skill_id])
+    subskill: Mapped[Skill | None] = relationship("Skill", foreign_keys=[subskill_id])
 
 
 class ExerciseAttempt(UUIDModel):
     """A student's attempt to complete a practice exercise."""
 
     __tablename__ = "exercise_attempts"
+    __table_args__ = (
+        Index(
+            "ix_exercise_attempts_user_idempotency",
+            "user_id",
+            "exercise_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -383,6 +450,21 @@ class ExerciseAttempt(UUIDModel):
         ForeignKey("exercises.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
+    )
+    exercise_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("exercise_versions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(128),
+        nullable=True,
+        index=True,
+    )
+    payload_hash: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
     )
     is_correct: Mapped[bool] = mapped_column(
         Boolean,
@@ -408,6 +490,7 @@ class ExerciseAttempt(UUIDModel):
         "Exercise",
         back_populates="attempts",
     )
+    exercise_version: Mapped[ExerciseVersion | None] = relationship("ExerciseVersion")
 
 
 class Recommendation(UUIDModel):

@@ -11,7 +11,16 @@ export { QuestionWorkspaceRedesign as QuestionWorkspacePage } from "./questions/
 export * from "./questions/CreateQuestionStreamlinedPage";
 export * from "./questions/AIGenerationPage";
 export * from "./ExercisesListPage";
+export * from "./exercises/ExerciseEditorPage";
+export * from "./exercises/ExerciseDetailPage";
+export * from "./exercises/components/ExerciseStatusBadge";
+export * from "./exercises/components/ExercisePreviewCard";
+export * from "./exercises/components/TaxonomyPicker";
+export * from "./exercises/import/ExerciseImportStudioPage";
+export * from "./exercises/import/ExerciseImportJobDetailPage";
+export * from "./exercises/import/UnifiedStagedQuestionsTable";
 export * from "./WritingTasksListPage";
 export * from "./MediaManagerPage";
 export * from "./ReviewsManagerPage";
 export * from "./AuditLogsPage";
+

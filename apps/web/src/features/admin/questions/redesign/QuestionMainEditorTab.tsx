@@ -139,10 +139,93 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
                     response_type: newType,
                     question_type: newType,
                   });
+                } else if (newType === "matching") {
+                  const hasMatching = Boolean(
+                    question.scoring_payload?.pairs || question.scoring_payload?.target_pool
+                  );
+                  onPatch({
+                    response_type: "matching",
+                    question_type: "text_input",
+                    scoring_payload: hasMatching
+                      ? question.scoring_payload
+                      : {
+                          target_pool: [
+                            { id: "T1", label: "A", text: "Proposition A" },
+                            { id: "T2", label: "B", text: "Proposition B" },
+                            { id: "T3", label: "C", text: "Proposition C" },
+                            { id: "T4", label: "D", text: "Distracteur D" },
+                          ],
+                          sources: [
+                            { id: "S1", label: "Élément 1", text: "Situation 1", target_id: "T1" },
+                            { id: "S2", label: "Élément 2", text: "Situation 2", target_id: "T2" },
+                            { id: "S3", label: "Élément 3", text: "Situation 3", target_id: "T3" },
+                          ],
+                          pairs: [
+                            { source_id: "S1", left: "Situation 1", target_id: "T1", right: "Proposition A" },
+                            { source_id: "S2", left: "Situation 2", target_id: "T2", right: "Proposition B" },
+                            { source_id: "S3", left: "Situation 3", target_id: "T3", right: "Proposition C" },
+                          ],
+                        },
+                  });
+                } else if (newType === "short_text") {
+                  const hasShortText = Boolean(question.scoring_payload?.accepted_answers);
+                  onPatch({
+                    response_type: "short_text",
+                    question_type: "text_input",
+                    scoring_payload: hasShortText
+                      ? question.scoring_payload
+                      : {
+                          accepted_answers: [""],
+                          ignore_case: true,
+                          ignore_accents: true,
+                          trim_whitespace: true,
+                        },
+                  });
+                } else if (newType === "long_text") {
+                  const hasLongText = Boolean(question.scoring_payload?.min_words);
+                  onPatch({
+                    response_type: "long_text",
+                    question_type: "text_input",
+                    scoring_payload: hasLongText
+                      ? question.scoring_payload
+                      : {
+                          min_words: 80,
+                          max_words: 120,
+                          time_limit_minutes: 20,
+                          rubric: [
+                            { id: "c1", name: "Respect de la consigne et du format", max_points: 2.5, description: "Rédige la suite directe du fait divers en respectant les faits amorcés." },
+                            { id: "c2", name: "Narration au passé & cohérence", max_points: 2.5, description: "Maîtrise du passé composé et de l'imparfait, enchaînement logique." },
+                            { id: "c3", name: "Lexique thématique & précision", max_points: 2.5, description: "Vocabulaire adapté au fait divers." },
+                            { id: "c4", name: "Correction morphosyntaxique", max_points: 2.5, description: "Accords grammaticaux, structures de phrases et ponctuation." },
+                          ],
+                        },
+                  });
+                } else if (newType === "spoken_response") {
+                  const hasSpoken = Boolean(question.scoring_payload?.prep_time_seconds);
+                  onPatch({
+                    response_type: "spoken_response",
+                    question_type: "text_input",
+                    scoring_payload: hasSpoken
+                      ? question.scoring_payload
+                      : {
+                          task_section: "tef_oral_section_a",
+                          prep_time_seconds: 60,
+                          interview_time_seconds: 300,
+                          candidate_objective: "Posez au moins 10 questions précises et variées pour obtenir des renseignements sur cette offre.",
+                          examiner_role: "Professionnel / Réceptionniste",
+                          examiner_instructions: "Répondez de manière courtoise et concise. Ne donnez les précisions que si le candidat pose la question.",
+                          rubric: [
+                            { id: "c1", name: "Capacité à poser des questions variées & pertinentes", max_points: 2.5, description: "Formule au moins 10 questions diversifiées." },
+                            { id: "c2", name: "Aisance & fluidité de l'interaction", max_points: 2.5, description: "Prend la parole spontanément avec un débit naturel." },
+                            { id: "c3", name: "Maîtrise phonétique & intonation", max_points: 2.5, description: "Prononciation claire et intonation interrogative juste." },
+                            { id: "c4", name: "Correction morphosyntaxique & registre", max_points: 2.5, description: "Formules de politesse formelles ('vous') et syntaxe correcte." },
+                          ],
+                        },
+                  });
                 } else {
                   onPatch({
                     response_type: newType,
-                    question_type: (newType === "matching" ? "matching" : "text_input") as any,
+                    question_type: "text_input",
                   });
                 }
               }}

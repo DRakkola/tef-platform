@@ -807,15 +807,16 @@ Consignes strictes :
         clean_model = model.replace("models/", "")
         endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
 
-        # Gemini 3.x "thinking" tokens count against maxOutputTokens. Without a reserve,
+        # Gemini 2.5/3.x "thinking" tokens count against maxOutputTokens. Without a large reserve,
         # the visible JSON answer gets truncated (finishReason=MAX_TOKENS).
-        thinking_reserve = 4096
+        thinking_reserve = 16384
+        max_output = min(65536, max(max_tokens + thinking_reserve, 16384))
         payload: dict[str, Any] = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "temperature": temperature,
-                "maxOutputTokens": max_tokens + thinking_reserve,
+                "maxOutputTokens": max_output,
                 "responseMimeType": "application/json",
                 "thinkingConfig": {"thinkingLevel": "low"},
             },
@@ -823,7 +824,7 @@ Consignes strictes :
 
         transient_statuses = {429, 500, 502, 503, 504}
         max_attempts = 3
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(timeout=120.0) as client:
             attempt = 0
             while True:
                 attempt += 1
@@ -846,7 +847,13 @@ Consignes strictes :
                     )
                     await asyncio.sleep(backoff)
                     continue
-                raise RuntimeError(f"Gemini API returned status {resp.status_code}")
+                logger.error(
+                    "gemini.api_call_failed",
+                    status=resp.status_code,
+                    body=resp.text[:2000],
+                    model=clean_model,
+                )
+                raise RuntimeError(f"Gemini API returned status {resp.status_code}: {resp.text[:500]}")
 
             data = resp.json()
             candidates = data.get("candidates", [])

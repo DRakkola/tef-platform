@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Header, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -209,6 +209,7 @@ async def get_exercise(
 async def submit_exercise_attempt(
     exercise_id: uuid.UUID,
     req: ExerciseAttemptRequest,
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ExerciseAttemptResponse:
@@ -218,5 +219,6 @@ async def submit_exercise_attempt(
         exercise_id=exercise_id,
         user_id=current_user.id,
         req=req,
+        idempotency_key=idempotency_key,
     )
     return ExerciseAttemptResponse.model_validate(result)

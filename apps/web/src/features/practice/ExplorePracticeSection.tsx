@@ -30,9 +30,10 @@ export const ExplorePracticeSection: React.FC<ExplorePracticeSectionProps> = ({
   // Client-side filtering across category, level, and search keywords
   const filteredExercises = useMemo(() => {
     return exercises.filter((ex) => {
+      const exDomain = ((ex as any).domain || ex.category || "").toLowerCase()
       const matchesCategory =
         filters.category === "all" ||
-        ex.category.toLowerCase() === filters.category.toLowerCase()
+        exDomain === filters.category.toLowerCase()
 
       const matchesLevel =
         filters.level === "all" ||
@@ -42,7 +43,7 @@ export const ExplorePracticeSection: React.FC<ExplorePracticeSectionProps> = ({
       const matchesQuery =
         query === "" ||
         ex.title.toLowerCase().includes(query) ||
-        ex.category.toLowerCase().includes(query) ||
+        exDomain.includes(query) ||
         (ex.instructions && ex.instructions.toLowerCase().includes(query)) ||
         (ex.prompt && ex.prompt.toLowerCase().includes(query))
 

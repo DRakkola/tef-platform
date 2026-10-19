@@ -5,12 +5,24 @@
  */
 
 import React from "react"
-import { ArrowRight, RotateCcw, Sparkles, Compass, Clock, CheckCircle2 } from "lucide-react"
+import {
+  ArrowRight,
+  RotateCcw,
+  Sparkles,
+  Compass,
+  Clock,
+  CheckCircle2,
+  Award,
+  PlayCircle,
+  Target,
+  Info,
+} from "lucide-react"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
-import type { NextRecommendedActivity } from "../types"
+import type { NextRecommendedActivity, ReassessmentRecommendation } from "../types"
 
 export interface ExerciseCompletionProps {
   score: number
@@ -22,6 +34,8 @@ export interface ExerciseCompletionProps {
   isCorrect?: boolean
   recommendation?: NextRecommendedActivity | null
   onStartRecommendation?: (rec: NextRecommendedActivity) => void
+  reassessment?: ReassessmentRecommendation | null
+  onStartValidation?: (reassessment: ReassessmentRecommendation) => void
   onRestart: () => void
   onReturnToPractice: () => void
   className?: string
@@ -37,6 +51,8 @@ export const ExerciseCompletion: React.FC<ExerciseCompletionProps> = ({
   isCorrect = true,
   recommendation,
   onStartRecommendation,
+  reassessment,
+  onStartValidation,
   onRestart,
   onReturnToPractice,
   className,
@@ -126,7 +142,140 @@ export const ExerciseCompletion: React.FC<ExerciseCompletionProps> = ({
         </CardContent>
       </Card>
 
-      {/* 2. Recommended Next Activity Handoff */}
+      {/* 2. Reassessment Gate / Validation Checkpoint */}
+      {reassessment && (
+        <div data-testid="reassessment-checkpoint-section">
+          {reassessment.status === "eligible" && (
+            <Card className="border-emerald-500/40 bg-emerald-500/5 dark:bg-emerald-950/20 shadow-xs overflow-hidden">
+              <CardContent className="p-5 sm:p-6 space-y-4">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                  <Award className="size-4" />
+                  <span>Contrôle de validation débloqué</span>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" size="sm" className="bg-background text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-semibold text-[11px]">
+                        Objectif atteint : {reassessment.practice_count}/{reassessment.required_practice_count}
+                      </Badge>
+                      {reassessment.skill_name && (
+                        <Badge variant="secondary" size="sm" className="font-semibold text-[11px]">
+                          {reassessment.skill_name}
+                        </Badge>
+                      )}
+                    </div>
+                    <h4 className="text-base font-bold text-foreground">
+                      {reassessment.suggested_assessment_title || "Épreuve de validation formative"}
+                    </h4>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {reassessment.reason}
+                    </p>
+                  </div>
+
+                  <Button
+                    onClick={() => onStartValidation?.(reassessment)}
+                    size="sm"
+                    className="shrink-0 cursor-pointer rounded-xl font-semibold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                  >
+                    <span>Passer le contrôle de validation</span>
+                    <ArrowRight className="size-4" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {reassessment.status === "in_progress" && (
+            <Card className="border-amber-500/40 bg-amber-500/5 dark:bg-amber-950/20 shadow-xs overflow-hidden">
+              <CardContent className="p-5 sm:p-6 space-y-4">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                  <PlayCircle className="size-4" />
+                  <span>Épreuve de validation en cours</span>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h4 className="text-base font-bold text-foreground">
+                      {reassessment.suggested_assessment_title || "Épreuve en cours"}
+                    </h4>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {reassessment.reason}
+                    </p>
+                  </div>
+
+                  <Button
+                    onClick={() => onStartValidation?.(reassessment)}
+                    size="sm"
+                    className="shrink-0 cursor-pointer rounded-xl font-semibold gap-1.5 bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+                  >
+                    <span>Reprendre l'épreuve</span>
+                    <ArrowRight className="size-4" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {reassessment.status === "insufficient_practice" && (
+            <Card className="border-border/80 bg-muted/20 shadow-xs overflow-hidden">
+              <CardContent className="p-5 sm:p-6 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                    <Target className="size-4 text-primary" />
+                    <span>Progression vers la validation{reassessment.skill_name ? ` : ${reassessment.skill_name}` : ""}</span>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-foreground">
+                    {reassessment.practice_count} / {reassessment.required_practice_count} exercices réussis
+                  </span>
+                </div>
+
+                <Progress
+                  value={Math.min(100, Math.round((reassessment.practice_count / (reassessment.required_practice_count || 5)) * 100))}
+                  className="h-2"
+                />
+
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {reassessment.reason}
+                </p>
+                <p className="text-[11px] text-muted-foreground/80 italic">
+                  Seuls les exercices distincts réussis sur cette compétence débloquent l'épreuve de validation.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {(reassessment.status === "cooldown_active" || reassessment.status === "recently_completed") && (
+            <Card className="border-border/80 bg-muted/20 shadow-xs overflow-hidden">
+              <CardContent className="p-5 sm:p-6 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                  <Clock className="size-4 text-primary" />
+                  <span>Période de consolidation</span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {reassessment.reason}
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {reassessment.status === "no_assessment_available" && (
+            <Card className="border-border/80 bg-muted/20 shadow-xs overflow-hidden">
+              <CardContent className="p-5 sm:p-6 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                  <Info className="size-4 text-muted-foreground" />
+                  <span>Validation formative</span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {reassessment.reason || "Aucune épreuve de validation n'est actuellement disponible pour cette compétence spécifique. Continuez votre entraînement."}
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* 3. Recommended Next Activity Handoff */}
       {recommendation ? (
         <Card className="border-primary/30 bg-primary/5 shadow-xs overflow-hidden">
           <CardContent className="p-5 sm:p-6 space-y-4">

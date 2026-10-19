@@ -49,10 +49,10 @@ const DEFAULT_NEW_QUESTION: Partial<QuestionItem> = {
   status: "draft",
   version: 1,
   options: [
-    { content: "Option A", is_correct: true, order_index: 0, explanation: "" },
-    { content: "Option B", is_correct: false, order_index: 1, explanation: "" },
-    { content: "Option C", is_correct: false, order_index: 2, explanation: "" },
-    { content: "Option D", is_correct: false, order_index: 3, explanation: "" },
+    { content: "", is_correct: true, order_index: 0, explanation: "" },
+    { content: "", is_correct: false, order_index: 1, explanation: "" },
+    { content: "", is_correct: false, order_index: 2, explanation: "" },
+    { content: "", is_correct: false, order_index: 3, explanation: "" },
   ],
   skill_tags: [],
 };
@@ -123,12 +123,13 @@ export const QuestionWorkspaceRedesign: React.FC<QuestionWorkspaceRedesignProps>
     setAlertMsg(null);
     try {
       if (mode === "create" || !question.id) {
-        const created = await createQuestion({
+        await createQuestion({
           prompt: question.prompt.trim(),
           question_type: question.question_type || "single_choice",
           response_type: question.response_type,
           stimulus_id: question.stimulus_id || undefined,
           stimulus_text: question.stimulus_text || undefined,
+          stimulus_title: (question as any).stimulus_title || question.stimulus?.title || undefined,
           audio_url: question.audio_url || undefined,
           media_url: question.media_url || undefined,
           target_cefr: question.target_cefr || question.level || "B1",
@@ -148,8 +149,10 @@ export const QuestionWorkspaceRedesign: React.FC<QuestionWorkspaceRedesignProps>
           })),
           scoring_payload: question.scoring_payload,
         });
-        setAlertMsg({ type: "success", text: "Question créée avec succès en brouillon." });
-        navigate(`/admin/questions/${created.id}?tab=editor`, { replace: true });
+        navigate("/admin/questions", {
+          replace: true,
+          state: { successMessage: "Question créée avec succès en brouillon." },
+        });
       } else {
         const updated = await updateQuestion(question.id, {
           prompt: question.prompt.trim(),

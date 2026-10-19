@@ -1,15 +1,19 @@
 """Learning service managing student skills, mistakes, recommendations, and exercise attempts."""
 
 import datetime
+import hashlib
+import json
 import uuid
 from typing import Any
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
+from app.modules.admin.models import ExerciseVersion
 from app.modules.assessments.models import (
     Assessment,
     Attempt,
@@ -17,12 +21,14 @@ from app.modules.assessments.models import (
     Skill,
 )
 from app.modules.assessments.scoring import ScoreCalculationResult
+from app.modules.exercises.evaluator import ExerciseEvaluator
 from app.modules.learning.activity import ActivityTracker
 from app.modules.learning.engine import RecommendationEngine, SkillEngine
 from app.modules.learning.enums import (
     RecommendationStatus,
     RecommendationType,
     SkillCategory,
+    SkillDomain,
 )
 from app.modules.learning.levels import LevelEstimationService
 from app.modules.learning.models import (
@@ -114,8 +120,6 @@ class LearningService:
                         mistake = Mistake(
                             user_id=attempt.user_id,
                             skill_id=tag.skill_id,
-                            subskill_id=getattr(tag, "subskill_id", None),
-                            subskill=getattr(tag, "subskill", None),
                             source_type="assessment",
                             source_id=attempt.id,
                             question_id=question.id,
@@ -716,19 +720,22 @@ class LearningService:
     @staticmethod
     async def list_exercises(
         db: AsyncSession,
+        domain: SkillDomain | None = None,
         category: SkillCategory | None = None,
         skill_id: uuid.UUID | None = None,
         level: str | None = None,
     ) -> list[dict[str, Any]]:
-        """List exercises for practice with optional skill and level filtering."""
+        """List exercises for practice with optional skill, domain, and level filtering."""
+        target_domain = domain or category
         stmt = (
             select(Exercise)
             .where(Exercise.is_published.is_(True))
             .options(selectinload(Exercise.skills).selectinload(ExerciseSkill.skill))
             .order_by(Exercise.created_at.desc())
         )
-        if category:
-            stmt = stmt.where(Exercise.category == category)
+        if target_domain:
+            target_val = target_domain.value if hasattr(target_domain, "value") else str(target_domain)
+            stmt = stmt.where(or_(Exercise.domain == target_val, Exercise.category == target_val))
         if level:
             stmt = stmt.where(Exercise.level == level)
         if skill_id:
@@ -750,10 +757,14 @@ class LearningService:
                     "id": ex.id,
                     "title": ex.title,
                     "instructions": ex.instructions,
-                    "category": ex.category,
+                    "domain": ex.domain or (ex.category.value if hasattr(ex.category, "value") else str(ex.category)),
+                    "category": ex.category or ex.domain,
                     "level": ex.level,
                     "difficulty": ex.difficulty,
                     "question_type": ex.question_type,
+                    "response_type": getattr(ex, "response_type", "single_choice") or "single_choice",
+                    "passage_text": getattr(ex, "passage_text", None),
+                    "media_url": getattr(ex, "media_url", None),
                     "prompt": ex.prompt,
                     "points": ex.points,
                     "options": opts,
@@ -790,14 +801,62 @@ class LearningService:
             "id": ex.id,
             "title": ex.title,
             "instructions": ex.instructions,
-            "category": ex.category,
+            "domain": ex.domain or (ex.category.value if hasattr(ex.category, "value") else str(ex.category)),
+            "category": ex.category or ex.domain,
             "level": ex.level,
             "difficulty": ex.difficulty,
             "question_type": ex.question_type,
+            "response_type": getattr(ex, "response_type", "single_choice") or "single_choice",
+            "passage_text": getattr(ex, "passage_text", None),
+            "media_url": getattr(ex, "media_url", None),
             "prompt": ex.prompt,
             "points": ex.points,
             "options": opts,
             "skills": [es.skill.name for es in ex.skills if es.skill],
+        }
+
+    @staticmethod
+    def _format_exercise_attempt_result(
+        attempt: ExerciseAttempt,
+        ex: Exercise | None = None,
+    ) -> dict[str, Any]:
+        """Format an ExerciseAttempt result using immutable version snapshots where available."""
+        correct_content = ""
+        explanation = None
+        distractor_rationale = None
+
+        options: list[dict[str, Any]] = []
+        if attempt.exercise_version:
+            explanation = attempt.exercise_version.explanation
+            options = attempt.exercise_version.options_payload or []
+        elif ex:
+            explanation = ex.explanation
+            options = ex.options_payload or []
+
+        for opt in options:
+            if opt.get("is_correct"):
+                correct_content = opt.get("content", "")
+                break
+
+        if not attempt.is_correct and attempt.user_response:
+            for opt in options:
+                if opt.get("content") == attempt.user_response:
+                    distractor_rationale = opt.get("distractor_rationale") or opt.get("explanation")
+                    break
+
+        return {
+            "id": attempt.id,
+            "user_id": attempt.user_id,
+            "exercise_id": attempt.exercise_id,
+            "exercise_version_id": attempt.exercise_version_id,
+            "idempotency_key": attempt.idempotency_key,
+            "is_correct": attempt.is_correct,
+            "points_awarded": attempt.points_awarded,
+            "user_response": attempt.user_response,
+            "correct_answer": correct_content,
+            "explanation": explanation,
+            "distractor_rationale": distractor_rationale,
+            "attempted_at": attempt.attempted_at,
         }
 
     @staticmethod
@@ -806,12 +865,53 @@ class LearningService:
         exercise_id: uuid.UUID,
         user_id: uuid.UUID,
         req: ExerciseAttemptRequest,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
-        """Submit practice answer, evaluate correctness, update skills, and resolve recommendations."""
+        """Submit practice answer, evaluate correctness, update skills, and resolve recommendations.
+
+        Guarantees submission idempotency, transactional consistency, and immutable version association.
+        """
+        # Resolve effective idempotency key (header or request body)
+        effective_key = idempotency_key or req.idempotency_key
+        payload_hash: str | None = None
+        if effective_key:
+            canonical_payload = {
+                "selected_option_index": req.selected_option_index,
+                "user_response": req.user_response,
+            }
+            payload_bytes = json.dumps(canonical_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            payload_hash = hashlib.sha256(payload_bytes).hexdigest()
+
+            # Pre-check for existing attempt by this student for this exercise with this key
+            existing_stmt = (
+                select(ExerciseAttempt)
+                .where(
+                    ExerciseAttempt.user_id == user_id,
+                    ExerciseAttempt.exercise_id == exercise_id,
+                    ExerciseAttempt.idempotency_key == effective_key,
+                )
+                .options(selectinload(ExerciseAttempt.exercise_version))
+            )
+            existing_attempt = (await db.execute(existing_stmt)).scalar_one_or_none()
+            if existing_attempt:
+                if existing_attempt.payload_hash and existing_attempt.payload_hash != payload_hash:
+                    raise AppException(
+                        message="Idempotency key reused with a conflicting submission payload",
+                        code="IDEMPOTENCY_PAYLOAD_MISMATCH",
+                        status_code=409,
+                    )
+                ex_fallback = None
+                if not existing_attempt.exercise_version:
+                    ex_fallback = await db.scalar(select(Exercise).where(Exercise.id == exercise_id))
+                return LearningService._format_exercise_attempt_result(existing_attempt, ex_fallback)
+
         stmt = (
             select(Exercise)
             .where(Exercise.id == exercise_id, Exercise.is_published.is_(True))
-            .options(selectinload(Exercise.skills).selectinload(ExerciseSkill.skill))
+            .options(
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
+                selectinload(Exercise.skills).selectinload(ExerciseSkill.subskill),
+            )
         )
         result = await db.execute(stmt)
         ex = result.scalar_one_or_none()
@@ -822,32 +922,99 @@ class LearningService:
                 status_code=404,
             )
 
+        # Resolve or snapshot immutable ExerciseVersion for this published version
+        ver_stmt = select(ExerciseVersion).where(
+            ExerciseVersion.exercise_id == ex.id,
+            ExerciseVersion.version == ex.version,
+        )
+        active_version = (await db.execute(ver_stmt)).scalar_one_or_none()
+
+        options = (
+            active_version.options_payload
+            if active_version and active_version.options_payload
+            else ex.options_payload
+        )
+        response_type = (
+            getattr(active_version, "response_type", None)
+            or getattr(ex, "response_type", "single_choice")
+        )
+        explanation = active_version.explanation if active_version else ex.explanation
+
+        # 1. Pure, deterministic evaluation via ExerciseEvaluator before any DB writes or side effects
+        eval_result = ExerciseEvaluator.evaluate(
+            response_type=response_type,
+            options_payload=options,
+            points=ex.points,
+            explanation=explanation,
+            req=req,
+        )
+
+        # 2. Persist version snapshot if not already present
+        if not active_version:
+            active_version = ExerciseVersion(
+                exercise_id=ex.id,
+                version=ex.version or 1,
+                title=ex.title,
+                instructions=ex.instructions,
+                category=ex.category.value if hasattr(ex.category, "value") else str(ex.category),
+                level=ex.level.value if hasattr(ex.level, "value") else str(ex.level),
+                difficulty=ex.difficulty,
+                prompt=ex.prompt,
+                explanation=ex.explanation,
+                points=ex.points,
+                options_payload=ex.options_payload or [],
+                response_type=getattr(ex, "response_type", "single_choice") or "single_choice",
+                passage_text=getattr(ex, "passage_text", None),
+                media_url=getattr(ex, "media_url", None),
+                created_by_user_id=None,
+                created_at=datetime.datetime.now(datetime.UTC),
+            )
+            db.add(active_version)
+            await db.flush()
+
         now = datetime.datetime.now(datetime.UTC)
-        is_correct = False
-        correct_content = ""
-        user_response_str = req.user_response
-
-        # Evaluate correctness from options_payload
-        for idx, opt in enumerate(ex.options_payload):
-            if opt.get("is_correct"):
-                correct_content = opt.get("content", "")
-            if req.selected_option_index is not None and req.selected_option_index == idx:
-                user_response_str = opt.get("content", "")
-                if opt.get("is_correct"):
-                    is_correct = True
-
-        pts_awarded = float(ex.points) if is_correct else 0.0
+        is_correct = eval_result.is_correct
+        correct_content = eval_result.correct_answer
+        user_response_str = eval_result.user_response
+        pts_awarded = eval_result.points_awarded
 
         attempt = ExerciseAttempt(
             user_id=user_id,
             exercise_id=exercise_id,
+            exercise_version_id=active_version.id if active_version else None,
+            idempotency_key=effective_key,
+            payload_hash=payload_hash,
             is_correct=is_correct,
             points_awarded=pts_awarded,
             user_response=user_response_str,
             attempted_at=now,
         )
         db.add(attempt)
-        await db.flush()
+        try:
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            if effective_key:
+                race_attempt = (
+                    await db.execute(
+                        select(ExerciseAttempt)
+                        .where(
+                            ExerciseAttempt.user_id == user_id,
+                            ExerciseAttempt.exercise_id == exercise_id,
+                            ExerciseAttempt.idempotency_key == effective_key,
+                        )
+                        .options(selectinload(ExerciseAttempt.exercise_version))
+                    )
+                ).scalar_one_or_none()
+                if race_attempt:
+                    if race_attempt.payload_hash and race_attempt.payload_hash != payload_hash:
+                        raise AppException(
+                            message="Idempotency key reused with a conflicting submission payload",
+                            code="IDEMPOTENCY_PAYLOAD_MISMATCH",
+                            status_code=409,
+                        )
+                    return LearningService._format_exercise_attempt_result(race_attempt, ex)
+            raise
 
         # Update associated StudentSkills and record immutable SkillAssessments
         score_pct = 100.0 if is_correct else 0.0
@@ -928,23 +1095,34 @@ class LearningService:
                 )
                 db.add(student_skill)
 
-            # If incorrect, record mistake
+            # If incorrect, record mistake safely using mapped relationships
             if not is_correct:
-                mistake = Mistake(
-                    user_id=user_id,
-                    skill_id=es.skill_id,
-                    subskill_id=getattr(es, "subskill_id", None),
-                    subskill=es.subskill,
-                    source_type="exercise",
-                    source_id=attempt.id,
-                    exercise_id=exercise_id,
-                    user_answer=user_response_str,
-                    correct_answer=correct_content,
-                    explanation=ex.explanation,
-                    error_count=1,
-                    last_occurred_at=now,
+                mistake_skill_id = es.subskill_id if es.subskill_id else es.skill_id
+                existing_mistake = await db.scalar(
+                    select(Mistake).where(
+                        Mistake.user_id == user_id,
+                        Mistake.exercise_id == exercise_id,
+                        Mistake.skill_id == mistake_skill_id,
+                    )
                 )
-                db.add(mistake)
+                if existing_mistake:
+                    existing_mistake.error_count += 1
+                    existing_mistake.last_occurred_at = now
+                    existing_mistake.user_answer = user_response_str
+                else:
+                    mistake = Mistake(
+                        user_id=user_id,
+                        skill_id=mistake_skill_id,
+                        source_type="exercise",
+                        source_id=attempt.id,
+                        exercise_id=exercise_id,
+                        user_answer=user_response_str,
+                        correct_answer=correct_content,
+                        explanation=eval_result.explanation,
+                        error_count=1,
+                        last_occurred_at=now,
+                    )
+                    db.add(mistake)
 
         # If correct, mark linked active recommendation as completed
         if is_correct:
@@ -984,17 +1162,8 @@ class LearningService:
         # Recalculate student readiness
         await ReadinessEngine.recalculate_student_readiness(db, user_id)
 
-        return {
-            "id": attempt.id,
-            "user_id": attempt.user_id,
-            "exercise_id": attempt.exercise_id,
-            "is_correct": attempt.is_correct,
-            "points_awarded": attempt.points_awarded,
-            "user_response": attempt.user_response,
-            "correct_answer": correct_content,
-            "explanation": ex.explanation,
-            "attempted_at": attempt.attempted_at,
-        }
+        attempt.exercise_version = active_version
+        return LearningService._format_exercise_attempt_result(attempt, ex)
 
     @staticmethod
     async def get_exercise_attempts(
@@ -1009,35 +1178,16 @@ class LearningService:
                 ExerciseAttempt.exercise_id == exercise_id,
                 ExerciseAttempt.user_id == user_id,
             )
+            .options(selectinload(ExerciseAttempt.exercise_version))
             .order_by(ExerciseAttempt.attempted_at.desc())
         )
         res = await db.execute(stmt)
         attempts = res.scalars().all()
 
         ex_stmt = select(Exercise).where(Exercise.id == exercise_id)
-        ex_res = await db.execute(ex_stmt)
-        ex = ex_res.scalar_one_or_none()
-        correct_content = ""
-        if ex:
-            for opt in ex.options_payload:
-                if opt.get("is_correct"):
-                    correct_content = opt.get("content", "")
-                    break
+        ex = (await db.execute(ex_stmt)).scalar_one_or_none()
 
-        return [
-            {
-                "id": att.id,
-                "user_id": att.user_id,
-                "exercise_id": att.exercise_id,
-                "is_correct": att.is_correct,
-                "points_awarded": att.points_awarded,
-                "user_response": att.user_response,
-                "correct_answer": correct_content,
-                "explanation": ex.explanation if ex else None,
-                "attempted_at": att.attempted_at,
-            }
-            for att in attempts
-        ]
+        return [LearningService._format_exercise_attempt_result(att, ex) for att in attempts]
 
     @staticmethod
     async def get_exercise_attempt(
@@ -1052,6 +1202,7 @@ class LearningService:
                 ExerciseAttempt.id == attempt_id,
                 ExerciseAttempt.user_id == user_id,
             )
+            .options(selectinload(ExerciseAttempt.exercise_version))
         )
         res = await db.execute(stmt)
         attempt = res.scalar_one_or_none()
@@ -1063,26 +1214,9 @@ class LearningService:
             )
 
         ex_stmt = select(Exercise).where(Exercise.id == attempt.exercise_id)
-        ex_res = await db.execute(ex_stmt)
-        ex = ex_res.scalar_one_or_none()
-        correct_content = ""
-        if ex:
-            for opt in ex.options_payload:
-                if opt.get("is_correct"):
-                    correct_content = opt.get("content", "")
-                    break
+        ex = (await db.execute(ex_stmt)).scalar_one_or_none()
 
-        return {
-            "id": attempt.id,
-            "user_id": attempt.user_id,
-            "exercise_id": attempt.exercise_id,
-            "is_correct": attempt.is_correct,
-            "points_awarded": attempt.points_awarded,
-            "user_response": attempt.user_response,
-            "correct_answer": correct_content,
-            "explanation": ex.explanation if ex else None,
-            "attempted_at": attempt.attempted_at,
-        }
+        return LearningService._format_exercise_attempt_result(attempt, ex)
 
     @staticmethod
     async def record_external_skill_assessment(

@@ -575,11 +575,14 @@ async def update_my_daily_budget(
     summary="Evaluate reassessment readiness trigger",
 )
 async def evaluate_reassessment_trigger(
+    skill_id: uuid.UUID | None = Query(None, description="Optional target canonical skill to evaluate validation checkpoint eligibility"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ReassessmentRecommendationResponse:
-    """Check if the student has sufficient practice evidence to warrant a reassessment."""
-    reassessment_data = await ReassessmentEngine.evaluate_reassessment_need(db, current_user.id)
+    """Check if the student has sufficient practice evidence to warrant a reassessment or validation checkpoint."""
+    reassessment_data = await ReassessmentEngine.evaluate_reassessment_need(
+        db, current_user.id, skill_id=skill_id
+    )
     return ReassessmentRecommendationResponse(**reassessment_data)
 
 

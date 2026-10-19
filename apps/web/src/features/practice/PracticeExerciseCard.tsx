@@ -17,7 +17,7 @@ export const PracticeExerciseCard: React.FC<PracticeExerciseCardProps> = ({
   onStart,
 }) => {
   const navigate = useNavigate()
-  const meta = getCategoryMeta(exercise.category)
+  const meta = getCategoryMeta((exercise as any).domain || exercise.category)
   const Icon = meta.icon
 
   const handleAction = () => {
