@@ -20,6 +20,7 @@ from app.modules.assessments.schemas import (
     AttemptHistoryItemResponse,
     AttemptResultsResponse,
     AttemptStateResponse,
+    DiagnosticNextResponse,
     PaginatedAssessmentsResponse,
     PutAnswerRequest,
 )
@@ -37,6 +38,7 @@ router = APIRouter(prefix="", tags=["assessments"])
 )
 async def list_assessments(
     assessment_type: AssessmentType | None = None,
+    diagnostic: bool | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     db: AsyncSession = Depends(get_db),
@@ -46,6 +48,7 @@ async def list_assessments(
     items, total = await AssessmentService.list_assessments(
         db=db,
         assessment_type=assessment_type,
+        diagnostic=diagnostic,
         page=page,
         page_size=page_size,
     )
@@ -230,6 +233,27 @@ async def get_attempt_state(
         is_admin=is_admin,
     )
     return AttemptStateResponse(**state)
+
+
+@router.post(
+    "/attempts/{attempt_id}/diagnostic/next",
+    response_model=DiagnosticNextResponse,
+    summary="Deliver the next adaptive diagnostic question",
+)
+async def diagnostic_next(
+    attempt_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DiagnosticNextResponse:
+    """Advance the adaptive diagnostic: resume a pending item, serve the next one, or finish.
+
+    Idempotent while a delivered question is still unanswered (refresh-safe).
+    """
+    return await AssessmentService.diagnostic_next(
+        db=db,
+        attempt_id=attempt_id,
+        current_user_id=current_user.id,
+    )
 
 
 @router.put(

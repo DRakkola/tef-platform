@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -27,6 +28,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy import (
     Enum as SQLEnum,
@@ -177,6 +179,7 @@ class Skill(TimeStampedUUIDModel):
     @property
     def children(self) -> list[Skill]:
         return self.subskills
+
     outgoing_relations: Mapped[list[SkillRelation]] = relationship(
         "SkillRelation",
         foreign_keys="SkillRelation.from_skill_id",
@@ -281,6 +284,16 @@ class Assessment(TimeStampedUUIDModel):
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    is_diagnostic: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+        index=True,
+    )
+    adaptive_config: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON,
         nullable=True,
     )
 
@@ -863,11 +876,67 @@ class QuestionSkillTag(TimeStampedUUIDModel):
         return None
 
 
+class GuestSession(TimeStampedUUIDModel):
+    """Anonymous browser session that owns unclaimed guest diagnostic attempts.
+
+    Guests receive an HttpOnly cookie carrying this id. Attempts created
+    without an authenticated user are attached here until signup/login claims
+    them. ``updated_at`` doubles as a last-seen timestamp through the
+    base-class ``onupdate`` hook, so no separate last-seen column is needed.
+    """
+
+    __tablename__ = "guest_sessions"
+
+    expires_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+    )
+
+    attempts: Mapped[list[Attempt]] = relationship(
+        "Attempt",
+        back_populates="guest_session",
+    )
+
 
 class Attempt(TimeStampedUUIDModel):
-    """A student's exam attempt with server-controlled lifecycle and timestamps."""
+    """A student's exam attempt with server-controlled lifecycle and timestamps.
+
+    An attempt has exactly one owner: an authenticated user (``user_id``) XOR
+    an anonymous guest session (``guest_session_id``), enforced by
+    ``ck_attempts_single_owner``.
+    """
 
     __tablename__ = "attempts"
+    __table_args__ = (
+        CheckConstraint(
+            "(user_id IS NOT NULL AND guest_session_id IS NULL)"
+            " OR (user_id IS NULL AND guest_session_id IS NOT NULL)",
+            name="ck_attempts_single_owner",
+        ),
+        # At most one in-flight attempt per owner and assessment. The
+        # application treats both CREATED and STARTED as active (see
+        # reassessment_engine and get_attempt_results); status values are
+        # persisted as enum NAMES by the non-native SQLAlchemy Enum.
+        Index(
+            "uq_attempts_active_user_assessment",
+            "user_id",
+            "assessment_id",
+            unique=True,
+            sqlite_where=text("user_id IS NOT NULL AND status IN ('CREATED', 'STARTED')"),
+            postgresql_where=text("user_id IS NOT NULL AND status IN ('CREATED', 'STARTED')"),
+        ),
+        Index(
+            "uq_attempts_active_guest_assessment",
+            "guest_session_id",
+            "assessment_id",
+            unique=True,
+            sqlite_where=text("guest_session_id IS NOT NULL AND status IN ('CREATED', 'STARTED')"),
+            postgresql_where=text(
+                "guest_session_id IS NOT NULL AND status IN ('CREATED', 'STARTED')"
+            ),
+        ),
+    )
 
     assessment_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -875,10 +944,16 @@ class Attempt(TimeStampedUUIDModel):
         nullable=False,
         index=True,
     )
-    user_id: Mapped[uuid.UUID] = mapped_column(
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
+        index=True,
+    )
+    guest_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("guest_sessions.id", ondelete="CASCADE"),
+        nullable=True,
         index=True,
     )
     status: Mapped[AttemptStatus] = mapped_column(
@@ -923,6 +998,10 @@ class Attempt(TimeStampedUUIDModel):
     user: Mapped[User] = relationship(
         "User",
     )
+    guest_session: Mapped[GuestSession | None] = relationship(
+        "GuestSession",
+        back_populates="attempts",
+    )
     answers: Mapped[list[AttemptAnswer]] = relationship(
         "AttemptAnswer",
         back_populates="attempt",
@@ -934,10 +1013,75 @@ class Attempt(TimeStampedUUIDModel):
         uselist=False,
         cascade="all, delete-orphan",
     )
+    delivered_items: Mapped[list[AttemptDeliveredItem]] = relationship(
+        "AttemptDeliveredItem",
+        back_populates="attempt",
+        cascade="all, delete-orphan",
+        order_by="AttemptDeliveredItem.order_index",
+    )
 
     @property
-    def student_id(self) -> uuid.UUID:
+    def student_id(self) -> uuid.UUID | None:
         return self.user_id
+
+
+class AttemptDeliveredItem(TimeStampedUUIDModel):
+    """Immutable log of one question delivered during an adaptive diagnostic attempt.
+
+    Enforces no-repeat delivery, supports refresh/resume, and records the
+    ability estimate that drove each selection for auditability.
+    """
+
+    __tablename__ = "attempt_delivered_items"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "order_index", name="uq_delivered_attempt_order"),
+        UniqueConstraint("attempt_id", "question_id", name="uq_delivered_attempt_question"),
+    )
+
+    attempt_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("attempts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    question_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("questions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    order_index: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+    stage: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+    ability_before: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+    )
+    delivered_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+    answered_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    selection_meta: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
+    attempt: Mapped[Attempt] = relationship(
+        "Attempt",
+        back_populates="delivered_items",
+    )
+    question: Mapped[Question] = relationship(
+        "Question",
+    )
 
 
 class AttemptAnswer(TimeStampedUUIDModel):

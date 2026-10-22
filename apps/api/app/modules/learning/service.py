@@ -65,6 +65,14 @@ class LearningService:
         """
         now = datetime.datetime.now(datetime.UTC)
 
+        # Guest-owned attempts (no authenticated user) have no registered
+        # student to attribute learning rows to; they are replayed into the
+        # learning pipeline by the guest account-claim flow in a later phase.
+        user_id = attempt.user_id
+        if user_id is None:
+            logger.info("assessment_submission_guest_attempt_skipped", attempt_id=str(attempt.id))
+            return
+
         # 0. Strict Idempotency: Check if this assessment attempt was already processed
         already_processed = await db.scalar(
             select(SkillAssessment.id)
@@ -85,7 +93,10 @@ class LearningService:
                 question_map[q.id] = q
 
         for ans in score_result.evaluated_answers:
-            if ans.is_correct is False and getattr(ans, "scoring_status", None) != "pending_evaluation":
+            if (
+                ans.is_correct is False
+                and getattr(ans, "scoring_status", None) != "pending_evaluation"
+            ):
                 question = question_map.get(ans.question_id)
                 if not question:
                     continue
@@ -107,7 +118,7 @@ class LearningService:
                     # Check if previous mistake exists for this question and student
                     existing_mistake = await db.scalar(
                         select(Mistake).where(
-                            Mistake.user_id == attempt.user_id,
+                            Mistake.user_id == user_id,
                             Mistake.question_id == question.id,
                             Mistake.skill_id == tag.skill_id,
                         )
@@ -118,7 +129,7 @@ class LearningService:
                         existing_mistake.user_answer = user_ans_text
                     else:
                         mistake = Mistake(
-                            user_id=attempt.user_id,
+                            user_id=user_id,
                             skill_id=tag.skill_id,
                             source_type="assessment",
                             source_id=attempt.id,
@@ -133,7 +144,10 @@ class LearningService:
 
         # 1b. Per-tag granular SkillEvidence from all evaluated answers
         for ans in score_result.evaluated_answers:
-            if ans.is_correct is None or getattr(ans, "scoring_status", None) == "pending_evaluation":
+            if (
+                ans.is_correct is None
+                or getattr(ans, "scoring_status", None) == "pending_evaluation"
+            ):
                 continue
             question = question_map.get(ans.question_id)
             if not question or not question.skill_tags:
@@ -144,10 +158,14 @@ class LearningService:
             for tag in question.skill_tags:
                 tag_weight = float(getattr(tag, "weight", 1.0))
                 contribution = pts_awarded * tag_weight
-                normalized = round((contribution / (q_points * tag_weight) * 100.0), 2) if q_points > 0 else 0.0
+                normalized = (
+                    round((contribution / (q_points * tag_weight) * 100.0), 2)
+                    if q_points > 0
+                    else 0.0
+                )
                 await ReadinessEngine.ingest_evidence(
                     db=db,
-                    student_id=attempt.user_id,
+                    student_id=user_id,
                     skill_id=tag.skill_id,
                     source_type="assessment_item",
                     source_id=item_source_id,
@@ -159,7 +177,9 @@ class LearningService:
                     metadata_payload={
                         "question_id": str(question.id),
                         "attempt_id": str(attempt.id),
-                        "role": getattr(tag, "role", "primary").value if hasattr(getattr(tag, "role", "primary"), "value") else str(getattr(tag, "role", "primary")),
+                        "role": getattr(tag, "role", "primary").value
+                        if hasattr(getattr(tag, "role", "primary"), "value")
+                        else str(getattr(tag, "role", "primary")),
                         "points_possible": q_points * tag_weight,
                     },
                 )
@@ -174,7 +194,7 @@ class LearningService:
                 try:
                     uuid_val = uuid.UUID(skill_code)
                     skill_obj = await db.scalar(select(Skill).where(Skill.id == uuid_val))
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     continue
             if not skill_obj:
                 continue
@@ -218,7 +238,7 @@ class LearningService:
             snap_level = LevelEstimationService.estimate_cefr(score_pct)
             # 2a. IMMUTABLE historical snapshot
             skill_assessment = SkillAssessment(
-                user_id=attempt.user_id,
+                user_id=user_id,
                 skill_id=target_skill.id,
                 source_type="assessment_attempt",
                 source_id=attempt.id,
@@ -234,7 +254,7 @@ class LearningService:
             # Ingest append-only SkillEvidence
             await ReadinessEngine.ingest_evidence(
                 db=db,
-                student_id=attempt.user_id,
+                student_id=user_id,
                 skill_id=target_skill.id,
                 source_type="assessment",
                 source_id=attempt.id,
@@ -243,13 +263,16 @@ class LearningService:
                 confidence=0.85,
                 weight=1.0,
                 observed_at=now,
-                metadata_payload={"assessment_id": str(attempt.assessment_id), "points_possible": pts_max},
+                metadata_payload={
+                    "assessment_id": str(attempt.assessment_id),
+                    "points_possible": pts_max,
+                },
             )
 
             # 2b. Rolling StudentSkill estimate update
             student_skill = await db.scalar(
                 select(StudentSkill).where(
-                    StudentSkill.user_id == attempt.user_id,
+                    StudentSkill.user_id == user_id,
                     StudentSkill.skill_id == target_skill.id,
                 )
             )
@@ -275,7 +298,7 @@ class LearningService:
                     source_type="assessment_attempt",
                 )
                 student_skill = StudentSkill(
-                    user_id=attempt.user_id,
+                    user_id=user_id,
                     skill_id=target_skill.id,
                     mastery_score=new_mastery,
                     confidence=new_conf,
@@ -291,13 +314,13 @@ class LearningService:
         # 3. Deterministic Recommendation Engine V2
         await RecommendationEngineV2.generate_recommendations(
             db=db,
-            user_id=attempt.user_id,
+            user_id=user_id,
         )
 
         # 4. Activity Event Logging
         await ActivityTracker.record_activity(
             db=db,
-            user_id=attempt.user_id,
+            user_id=user_id,
             event_type="assessment_completed",
             title=f"Épreuve terminée : {assessment.title}",
             entity_type="assessment",
@@ -311,7 +334,7 @@ class LearningService:
         )
 
         # 4. Trigger Readiness Engine recalculation & immutable snapshot
-        await ReadinessEngine.recalculate_student_readiness(db, attempt.user_id)
+        await ReadinessEngine.recalculate_student_readiness(db, user_id)
 
     @staticmethod
     async def _generate_recommendations_for_student(
@@ -442,7 +465,9 @@ class LearningService:
         if skill_ids:
             from app.modules.admin.models import SkillLevelDescriptor
 
-            desc_stmt = select(SkillLevelDescriptor).where(SkillLevelDescriptor.skill_id.in_(skill_ids))
+            desc_stmt = select(SkillLevelDescriptor).where(
+                SkillLevelDescriptor.skill_id.in_(skill_ids)
+            )
             for d in (await db.execute(desc_stmt)).scalars().all():
                 level_str = d.level.value if hasattr(d.level, "value") else str(d.level)
                 descriptors_map[(d.skill_id, level_str.upper())] = d.descriptor
@@ -460,7 +485,9 @@ class LearningService:
         now = datetime.datetime.now(datetime.UTC)
         for s in skills:
             est_level = s.estimated_level or LevelEstimationService.estimate_cefr(s.mastery_score)
-            accuracy = round(s.successful_attempts / s.attempts_count, 2) if s.attempts_count > 0 else 0.0
+            accuracy = (
+                round(s.successful_attempts / s.attempts_count, 2) if s.attempts_count > 0 else 0.0
+            )
             last_dt = (
                 s.last_assessed_at
                 if s.last_assessed_at.tzinfo
@@ -539,7 +566,8 @@ class LearningService:
                 "score": r.score,
                 "points_earned": r.points_earned,
                 "points_possible": r.points_possible,
-                "estimated_level": r.estimated_level or LevelEstimationService.estimate_cefr(r.score),
+                "estimated_level": r.estimated_level
+                or LevelEstimationService.estimate_cefr(r.score),
                 "confidence": r.confidence,
                 "assessed_at": r.assessed_at,
             }
@@ -714,7 +742,9 @@ class LearningService:
             "relevance_rating": relevance_rating,
             "reason": reason,
             "status": rec.status,
-            "message": "Feedback recorded and recommendation dismissed" if rec.status == RecommendationStatus.DISMISSED else "Feedback recorded successfully",
+            "message": "Feedback recorded and recommendation dismissed"
+            if rec.status == RecommendationStatus.DISMISSED
+            else "Feedback recorded successfully",
         }
 
     @staticmethod
@@ -734,7 +764,9 @@ class LearningService:
             .order_by(Exercise.created_at.desc())
         )
         if target_domain:
-            target_val = target_domain.value if hasattr(target_domain, "value") else str(target_domain)
+            target_val = (
+                target_domain.value if hasattr(target_domain, "value") else str(target_domain)
+            )
             stmt = stmt.where(or_(Exercise.domain == target_val, Exercise.category == target_val))
         if level:
             stmt = stmt.where(Exercise.level == level)
@@ -757,12 +789,14 @@ class LearningService:
                     "id": ex.id,
                     "title": ex.title,
                     "instructions": ex.instructions,
-                    "domain": ex.domain or (ex.category.value if hasattr(ex.category, "value") else str(ex.category)),
+                    "domain": ex.domain
+                    or (ex.category.value if hasattr(ex.category, "value") else str(ex.category)),
                     "category": ex.category or ex.domain,
                     "level": ex.level,
                     "difficulty": ex.difficulty,
                     "question_type": ex.question_type,
-                    "response_type": getattr(ex, "response_type", "single_choice") or "single_choice",
+                    "response_type": getattr(ex, "response_type", "single_choice")
+                    or "single_choice",
                     "passage_text": getattr(ex, "passage_text", None),
                     "media_url": getattr(ex, "media_url", None),
                     "prompt": ex.prompt,
@@ -801,7 +835,8 @@ class LearningService:
             "id": ex.id,
             "title": ex.title,
             "instructions": ex.instructions,
-            "domain": ex.domain or (ex.category.value if hasattr(ex.category, "value") else str(ex.category)),
+            "domain": ex.domain
+            or (ex.category.value if hasattr(ex.category, "value") else str(ex.category)),
             "category": ex.category or ex.domain,
             "level": ex.level,
             "difficulty": ex.difficulty,
@@ -879,7 +914,9 @@ class LearningService:
                 "selected_option_index": req.selected_option_index,
                 "user_response": req.user_response,
             }
-            payload_bytes = json.dumps(canonical_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            payload_bytes = json.dumps(
+                canonical_payload, sort_keys=True, separators=(",", ":")
+            ).encode("utf-8")
             payload_hash = hashlib.sha256(payload_bytes).hexdigest()
 
             # Pre-check for existing attempt by this student for this exercise with this key
@@ -902,8 +939,12 @@ class LearningService:
                     )
                 ex_fallback = None
                 if not existing_attempt.exercise_version:
-                    ex_fallback = await db.scalar(select(Exercise).where(Exercise.id == exercise_id))
-                return LearningService._format_exercise_attempt_result(existing_attempt, ex_fallback)
+                    ex_fallback = await db.scalar(
+                        select(Exercise).where(Exercise.id == exercise_id)
+                    )
+                return LearningService._format_exercise_attempt_result(
+                    existing_attempt, ex_fallback
+                )
 
         stmt = (
             select(Exercise)
@@ -934,9 +975,8 @@ class LearningService:
             if active_version and active_version.options_payload
             else ex.options_payload
         )
-        response_type = (
-            getattr(active_version, "response_type", None)
-            or getattr(ex, "response_type", "single_choice")
+        response_type = getattr(active_version, "response_type", None) or getattr(
+            ex, "response_type", "single_choice"
         )
         explanation = active_version.explanation if active_version else ex.explanation
 
@@ -1051,7 +1091,9 @@ class LearningService:
                 metadata_payload={
                     "exercise_id": str(ex.id),
                     "is_correct": is_correct,
-                    "role": getattr(es, "role", "primary").value if hasattr(getattr(es, "role", "primary"), "value") else str(getattr(es, "role", "primary")),
+                    "role": getattr(es, "role", "primary").value
+                    if hasattr(getattr(es, "role", "primary"), "value")
+                    else str(getattr(es, "role", "primary")),
                 },
             )
 
@@ -1288,4 +1330,3 @@ class LearningService:
             db.add(student_skill)
 
         await db.flush()
-

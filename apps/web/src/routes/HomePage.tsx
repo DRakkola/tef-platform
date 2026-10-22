@@ -9,7 +9,7 @@ import { apiClient } from "@/core/api";
 import { useAuth } from "@/features/auth";
 import { LoadingState } from "@/components/LoadingState";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, AlertCircle, Database, Server, HardDrive, Cpu, RefreshCw, ArrowRight, LogIn, UserPlus } from "lucide-react";
+import { CheckCircle2, AlertCircle, Database, Server, HardDrive, Cpu, RefreshCw, ArrowRight, LogIn, UserPlus, Sparkles } from "lucide-react";
 
 interface SystemStatus {
   platform: string;
@@ -61,8 +61,16 @@ export const HomePage: React.FC = () => {
             ) : (
               <>
                 <Link
-                  to="/login"
+                  to="/diagnostic"
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium text-sm hover:bg-primary/90 transition-colors shadow-sm"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Démarrer le diagnostic</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-card text-foreground font-medium text-sm hover:bg-muted/40 transition-colors shadow-2xs"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Se connecter</span>

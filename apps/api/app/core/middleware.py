@@ -126,6 +126,9 @@ class CSRFProtectionMiddleware(BaseHTTPMiddleware):
         "/api/v1/auth/login",
         "/api/v1/auth/register",
         "/api/v1/auth/refresh",
+        # Guest session bootstrap/renewal must be reachable even when the
+        # browser still holds an expired or invalid guest cookie.
+        "/api/v1/guest/session",
         "/api/v1/status",
         "/health/live",
         "/health/ready",
@@ -150,8 +153,12 @@ class CSRFProtectionMiddleware(BaseHTTPMiddleware):
         if auth_header and auth_header.startswith("Bearer "):
             return await call_next(request)
 
-        # If request relies on cookie authentication (access_token or refresh_token in cookies)
-        if "access_token" in request.cookies or "refresh_token" in request.cookies:
+        # If request relies on cookie authentication (account or guest session cookies)
+        if (
+            "access_token" in request.cookies
+            or "refresh_token" in request.cookies
+            or "guest_session" in request.cookies
+        ):
             cookie_csrf = request.cookies.get("csrf_token")
             header_csrf = request.headers.get("X-CSRF-Token")
 

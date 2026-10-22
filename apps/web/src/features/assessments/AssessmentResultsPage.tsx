@@ -6,8 +6,9 @@
 
 import React, { useState } from "react"
 import { useParams, useNavigate } from "react-router-dom"
-import { LayoutDashboard, RotateCcw } from "lucide-react"
+import { LayoutDashboard, RotateCcw, Lock } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ErrorState } from "@/components/common/ErrorState"
 import { PageShell } from "@/components/layout/PageShell"
 import { StudentLayout } from "@/features/dashboard/StudentLayout"
@@ -28,7 +29,9 @@ import { ReadinessUpdateCard } from "./components/ReadinessUpdateCard"
 import { DailyPlanHandoffCard } from "./components/DailyPlanHandoffCard"
 import { AssessmentResultsSkeleton } from "./components/AssessmentResultsSkeleton"
 
-export const AssessmentResultsPage: React.FC = () => {
+export const AssessmentResultsPage: React.FC<{ endpointBase?: string }> = ({
+  endpointBase = "/attempts",
+}) => {
   const { id: attemptId } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
@@ -42,8 +45,9 @@ export const AssessmentResultsPage: React.FC = () => {
     comparison,
     isLoading,
     error,
+    requiresAccount,
     refetch,
-  } = useAssessmentResults(attemptId)
+  } = useAssessmentResults(attemptId, endpointBase)
 
   // 1. Loading State
   if (isLoading) {
@@ -51,6 +55,52 @@ export const AssessmentResultsPage: React.FC = () => {
       <StudentLayout>
         <PageShell maxWidth="default">
           <AssessmentResultsSkeleton />
+        </PageShell>
+      </StudentLayout>
+    )
+  }
+
+  // 1b. Results locked behind an account (guest diagnostic).
+  // No scores, levels, corrections, or explanations are shown.
+  if (requiresAccount) {
+    const returnTo = attemptId ? `/diagnostic/${attemptId}/results` : "/"
+    return (
+      <StudentLayout>
+        <PageShell maxWidth="default">
+          <div className="flex items-center justify-center py-10">
+            <Card className="max-w-lg w-full border-border/80 bg-card shadow-lg text-center p-6 space-y-4">
+              <div className="size-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                <Lock className="size-6" />
+              </div>
+              <CardHeader className="p-0 space-y-1">
+                <CardTitle className="text-lg font-bold text-foreground">
+                  Créez un compte pour débloquer vos résultats
+                </CardTitle>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Votre diagnostic est terminé. Créez un compte gratuit pour consulter votre
+                  niveau estimé, vos compétences cœur et vos recommandations personnalisées.
+                </p>
+                <p className="text-[11px] text-muted-foreground/80 leading-relaxed pt-1">
+                  Estimation indicative interne (hors valeur certificative officielle).
+                </p>
+              </CardHeader>
+              <CardContent className="p-0 pt-2 space-y-2">
+                <Button
+                  onClick={() => navigate("/register", { state: { from: { pathname: returnTo } } })}
+                  className="w-full cursor-pointer font-semibold text-xs h-10"
+                >
+                  Créer un compte gratuit
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => navigate("/login", { state: { from: { pathname: returnTo } } })}
+                  className="w-full cursor-pointer text-xs h-10"
+                >
+                  J'ai déjà un compte
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
         </PageShell>
       </StudentLayout>
     )

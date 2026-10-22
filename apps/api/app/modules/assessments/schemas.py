@@ -14,6 +14,62 @@ from app.modules.assessments.enums import (
     ScoringPolicy,
 )
 
+
+class AdaptiveDiagnosticConfig(BaseModel):
+    """Admin-configurable parameters for the adaptive reading diagnostic.
+
+    Defaults encode the approved v1 design: A2-B2 theta range starting from an
+    A2/B1 prior, ~10-15 items, SE-based stopping, info-gain + skill-coverage selection.
+    Stored as JSONB on assessments.adaptive_config; absent/null means defaults.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    initial_theta: float = -0.5
+    theta_min: float = -2.0
+    theta_max: float = 2.0
+    min_items: int = Field(default=10, ge=5, le=50)
+    max_items: int = Field(default=15, ge=5, le=50)
+    anchor_items: int = Field(default=4, ge=2, le=10)
+    se_stop: float = Field(default=0.5, gt=0.0, le=1.5)
+    skill_coverage_weight: float = Field(default=0.4, ge=0.0, le=1.0)
+    band_thresholds: dict[str, float] = Field(
+        default_factory=lambda: {"A2": -1.5, "B1": -0.5, "B2": 0.7}
+    )
+
+    @model_validator(mode="after")
+    def _check_bounds(self) -> AdaptiveDiagnosticConfig:
+        if self.theta_min >= self.theta_max:
+            raise ValueError("theta_min must be < theta_max")
+        if not self.theta_min <= self.initial_theta <= self.theta_max:
+            raise ValueError("initial_theta must lie within [theta_min, theta_max]")
+        if self.min_items > self.max_items:
+            raise ValueError("min_items must be <= max_items")
+        if self.anchor_items >= self.min_items:
+            raise ValueError("anchor_items must be < min_items")
+        if not self.band_thresholds:
+            raise ValueError("band_thresholds must not be empty")
+        for band, threshold in self.band_thresholds.items():
+            if not self.theta_min <= threshold <= self.theta_max:
+                raise ValueError(
+                    f"band_thresholds[{band!r}] must lie within [theta_min, theta_max]"
+                )
+        return self
+
+    @classmethod
+    def from_assessment(cls, adaptive_config: dict[str, Any] | None) -> AdaptiveDiagnosticConfig:
+        """Build the effective config for an assessment (null/absent = defaults)."""
+        return cls.model_validate(adaptive_config or {})
+
+    def theta_to_band(self, theta: float) -> str:
+        """Map a theta estimate to a CEFR band label (highest threshold <= theta, floored at lowest band)."""
+        band = min(self.band_thresholds, key=lambda b: self.band_thresholds[b])
+        for candidate, threshold in self.band_thresholds.items():
+            if theta >= threshold >= self.band_thresholds[band]:
+                band = candidate
+        return band
+
+
 # ==========================================
 # Student / In-Progress Taking Views
 # (NO correct answers or explanations leaked)
@@ -129,6 +185,7 @@ class AssessmentListItemResponse(BaseModel):
     section_count: int = 0
     question_count: int = 0
     total_points: int = 0
+    is_diagnostic: bool = False
 
 
 class PaginatedAssessmentsResponse(BaseModel):
@@ -152,6 +209,7 @@ class AssessmentDetailResponse(BaseModel):
     scoring_policy: ScoringPolicy
     max_attempts: int | None = None
     pass_percentage: float | None = None
+    is_diagnostic: bool = False
     sections: list[AssessmentSectionStudentResponse] = []
 
 
@@ -196,7 +254,7 @@ class AttemptDetailResponse(BaseModel):
     id: uuid.UUID
     assessment_id: uuid.UUID
     assessment_version_id: uuid.UUID | None = None
-    user_id: uuid.UUID
+    user_id: uuid.UUID | None = None
     student_id: uuid.UUID | None = None
     status: AttemptStatus
     started_at: datetime.datetime | None = None
@@ -212,8 +270,8 @@ class AttemptStateResponse(BaseModel):
     attempt_id: uuid.UUID
     assessment_id: uuid.UUID
     assessment_version_id: uuid.UUID | None = None
-    user_id: uuid.UUID
-    student_id: uuid.UUID
+    user_id: uuid.UUID | None = None
+    student_id: uuid.UUID | None = None
     status: AttemptStatus
     started_at: datetime.datetime | None = None
     expires_at: datetime.datetime | None = None
@@ -223,6 +281,27 @@ class AttemptStateResponse(BaseModel):
     answered_count: int
     total_questions: int
     answers: dict[str, Any] = Field(default_factory=dict)
+
+
+# ==========================================
+# Adaptive Diagnostic Flow
+# ==========================================
+
+
+class DiagnosticProgressResponse(BaseModel):
+    answered_count: int
+    delivered_count: int
+    min_items: int
+    max_items: int
+
+
+class DiagnosticNextResponse(BaseModel):
+    """One step of the adaptive diagnostic: pending question or completion."""
+
+    finished: bool = False
+    question: QuestionStudentResponse | None = None
+    order_index: int | None = None
+    progress: DiagnosticProgressResponse
 
 
 # ==========================================
@@ -338,7 +417,7 @@ class StructuredWeaknessResponse(BaseModel):
 class AttemptResultsResponse(BaseModel):
     attempt_id: uuid.UUID
     assessment_id: uuid.UUID
-    user_id: uuid.UUID
+    user_id: uuid.UUID | None = None
     status: AttemptStatus
     started_at: datetime.datetime | None = None
     expires_at: datetime.datetime | None = None
@@ -402,3 +481,55 @@ class AssessmentRecommendationResponse(BaseModel):
     section_count: int = 0
     reason: str
     recommendation_type: str = "simulation"
+
+
+# ==========================================
+# Public / Guest Diagnostic Flow
+# (anonymous session, results locked until signup)
+# ==========================================
+
+
+class GuestSessionResponse(BaseModel):
+    """Anonymous session contract returned by the public bootstrap endpoint."""
+
+    expires_at: datetime.datetime
+
+
+class GuestDiagnosticOverviewResponse(BaseModel):
+    """Public summary of the adaptive diagnostic available to visitors."""
+
+    assessment_id: uuid.UUID
+    title: str
+    description: str | None = None
+    duration_seconds: int
+    estimated_completion_time_minutes: int
+    min_items: int
+    max_items: int
+
+
+class GuestDiagnosticCompletionResponse(BaseModel):
+    """Locked completion payload: never contains scores, answers, or explanations."""
+
+    attempt_id: uuid.UUID
+    status: AttemptStatus
+    submitted_at: datetime.datetime | None = None
+    completed: bool
+    results_locked: bool
+    results_require_account: bool
+
+
+class GuestClaimResponse(BaseModel):
+    """Minimal machine-readable outcome of a guest account-claim request.
+
+    Deliberately excludes scores, answers, and explanations: the authenticated
+    results endpoint remains the source of truth. ``outcome`` tells the client
+    what to do next without leaking assessment data.
+    """
+
+    claimed: bool
+    outcome: str
+    attempt_id: uuid.UUID | None = None
+    status: AttemptStatus | None = None
+    resumable: bool = False
+    has_results: bool = False
+    guest_session_cleared: bool = False

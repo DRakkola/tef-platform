@@ -13,6 +13,7 @@ import type {
   AuthContextType,
 } from "./types"
 import { config, getApiUrl } from "@/core/config"
+import { apiClient } from "@/core/api"
 import { supabase } from "@/core/supabase"
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -22,6 +23,19 @@ const isSupabaseConfigured = Boolean(
   !config.supabaseAnonKey.includes("placeholder") &&
   config.supabaseAnonKey.trim().length > 20
 )
+
+/**
+ * Best-effort transfer of an anonymous diagnostic attempt to the now
+ * authenticated account. The guest identity lives in an HttpOnly cookie, so no
+ * attempt id is sent. Failures never block an otherwise successful auth flow.
+ */
+export async function claimGuestDiagnostic(): Promise<void> {
+  try {
+    await apiClient("/guest/claim", { method: "POST", credentials: "include" })
+  } catch {
+    // No guest session, nothing to claim, or transient failure: ignore.
+  }
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [token, setToken] = useState<string | null>(() => {
@@ -198,6 +212,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
               setToken(accessToken)
               await fetchCurrentUser(accessToken)
+              await claimGuestDiagnostic()
             }
             return
           }
@@ -240,6 +255,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setToken(accessToken)
       setUser(data.user)
+      await claimGuestDiagnostic()
     } finally {
       setIsLoading(false)
     }
@@ -282,6 +298,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
               setToken(accessToken)
               await fetchCurrentUser(accessToken)
+              await claimGuestDiagnostic()
             } else if (supaData?.user) {
               console.info("[Auth] Supabase sign-up successful, email confirmation required")
               // Just return to avoid falling back
@@ -331,6 +348,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setToken(accessToken)
       setUser(data.user)
+      await claimGuestDiagnostic()
     } finally {
       setIsLoading(false)
     }

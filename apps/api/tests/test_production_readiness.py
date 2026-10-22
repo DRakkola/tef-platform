@@ -118,7 +118,10 @@ def test_production_settings_succeeds_with_cloud_connection_urls() -> None:
     )
     assert prod_settings.is_production is True
     assert prod_settings.DATABASE_URL.startswith("postgresql+asyncpg://")
-    assert prod_settings.CELERY_BROKER_URL == "rediss://default:upstash_token_123456789@upstash.io:6379"
+    assert (
+        prod_settings.CELERY_BROKER_URL
+        == "rediss://default:upstash_token_123456789@upstash.io:6379"
+    )
 
 
 def test_production_settings_rejects_localhost_cors() -> None:
@@ -136,7 +139,6 @@ def test_production_settings_rejects_localhost_cors() -> None:
             CORS_ORIGINS=["http://localhost:5173"],
         )
     assert "Insecure CORS origin" in str(exc_info.value)
-
 
 
 def test_celery_worker_resilience_configuration() -> None:
@@ -171,7 +173,9 @@ def test_alembic_metadata_contains_all_models() -> None:
         assert f"import {module}" in env_content, f"alembic/env.py missing import of {module}"
 
     table_names = set(Base.metadata.tables.keys())
-    assert len(table_names) == 102, f"Expected 102 tables in Base.metadata, found {len(table_names)}"
+    assert len(table_names) == 106, (
+        f"Expected 106 tables in Base.metadata, found {len(table_names)}"
+    )
 
     expected_tables = {
         "users",
@@ -186,7 +190,6 @@ def test_alembic_metadata_contains_all_models() -> None:
         "task_type_skills",
         "skill_aliases",
         "taxonomy_migration_records",
-        "sub_skills",
         "assessments",
         "assessment_sections",
         "assessment_section_questions",
@@ -276,6 +279,8 @@ def test_alembic_metadata_contains_all_models() -> None:
         "speaking_sections",
         "speaking_turns",
         "speaking_scenarios",
+        "attempt_delivered_items",
+        "guest_sessions",
     }
     missing = expected_tables - table_names
     assert not missing, f"Missing tables from metadata: {missing}"
@@ -307,4 +312,3 @@ def test_supabase_storage_alias_configuration() -> None:
     assert s.STORAGE_ACCESS_KEY == "sb_s3_key_id"
     assert s.STORAGE_SECRET_KEY == "sb_s3_secret_key"
     assert s.STORAGE_USE_SSL is True
-

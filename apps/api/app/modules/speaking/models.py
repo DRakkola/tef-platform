@@ -220,7 +220,12 @@ class SpeakingEvaluation(TimeStampedUUIDModel):
     )
     exam_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("speaking_exams.id", ondelete="CASCADE", use_alter=True),
+        ForeignKey(
+            "speaking_exams.id",
+            ondelete="CASCADE",
+            use_alter=True,
+            name="fk_speaking_evaluations_exam_id_speaking_exams",
+        ),
         nullable=True,
         index=True,
     )

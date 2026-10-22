@@ -1,15 +1,29 @@
 import asyncio
 import datetime
+import hashlib
 import uuid
 from typing import Any
 
 import structlog
-from sqlalchemy import desc, func, select
+from sqlalchemy import ColumnElement, desc, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
 from app.modules.admin.models import AssessmentVersion
+from app.modules.assessments.diagnostic_service import (
+    delivered_only_view,
+    difficulty_to_logit,
+    estimate_ability,
+    load_delivered_items,
+    load_delivered_questions,
+    load_reading_pool,
+    outcome_is_correct,
+    question_skill_ids,
+    select_next_question,
+    should_stop,
+)
 from app.modules.assessments.enums import (
     AssessmentType,
     AttemptStatus,
@@ -20,15 +34,23 @@ from app.modules.assessments.models import (
     AssessmentSectionQuestion,
     Attempt,
     AttemptAnswer,
+    AttemptDeliveredItem,
     AttemptScore,
+    GuestSession,
     Question,
     QuestionSkillTag,
     Skill,
 )
-from app.modules.assessments.schemas import AnswerSubmitRequest
+from app.modules.assessments.schemas import (
+    AdaptiveDiagnosticConfig,
+    AnswerSubmitRequest,
+    DiagnosticNextResponse,
+    DiagnosticProgressResponse,
+    QuestionStudentResponse,
+)
 from app.modules.assessments.scoring import ScoringEngine
 from app.modules.learning.enums import RecommendationStatus
-from app.modules.learning.models import Exercise, ExerciseSkill, Recommendation
+from app.modules.learning.models import Exercise, ExerciseSkill, Recommendation, SkillAssessment
 from app.modules.learning.service import LearningService
 
 logger = structlog.get_logger("tef-api.assessments")
@@ -43,6 +65,99 @@ def _ensure_utc(dt: datetime.datetime | None) -> datetime.datetime | None:
     return dt
 
 
+def _attempt_owner_filter(
+    *,
+    user_id: uuid.UUID | None,
+    guest_session_id: uuid.UUID | None,
+) -> ColumnElement[bool]:
+    """Build the ownership predicate for attempt queries (user XOR guest session)."""
+    if user_id is not None:
+        return Attempt.user_id == user_id
+    if guest_session_id is not None:
+        return Attempt.guest_session_id == guest_session_id
+    raise AppException(
+        message="An authenticated user or guest session is required",
+        code="ATTEMPT_OWNER_REQUIRED",
+        status_code=401,
+    )
+
+
+def _owns_attempt(
+    attempt: Attempt,
+    *,
+    user_id: uuid.UUID | None,
+    guest_session_id: uuid.UUID | None,
+) -> bool:
+    """Return True only when the attempt belongs to the supplied actor.
+
+    A missing actor never matches a guest-owned attempt, so an unauthenticated
+    caller cannot inherit ownership through ``None == None``.
+    """
+    if user_id is not None:
+        return attempt.user_id == user_id
+    if guest_session_id is not None:
+        return attempt.guest_session_id == guest_session_id
+    return False
+
+
+# Attempt statuses that represent work that has genuinely begun and may
+# legitimately consume a diagnostic's retake allowance. ``ABANDONED`` rows are
+# deliberately excluded: they are history stubs created when a claim reconciles
+# a guest attempt against an existing account attempt (see
+# ``claim_guest_attempts`` Case C) or when a superseded guest attempt is
+# absorbed, and they never represent a real completed diagnostic.
+_DIAGNOSTIC_QUOTA_STATUSES = (
+    AttemptStatus.STARTED,
+    AttemptStatus.SUBMITTED,
+    AttemptStatus.EXPIRED,
+)
+
+
+def _diagnostic_has_authoritative_result(attempt: Attempt) -> bool:
+    """Return True when an attempt is a scored, canonical diagnostic completion.
+
+    A ``SUBMITTED`` attempt only counts as a usable diagnostic result when an
+    authoritative ``AttemptScore`` row is present. This keeps eligibility from
+    treating a submission that never produced a stored score as a completed
+    diagnostic.
+    """
+    return attempt.status == AttemptStatus.SUBMITTED and attempt.score is not None
+
+
+def _owner_lock_key(namespace: int, owner_id: uuid.UUID) -> int:
+    """Derive a stable signed 64-bit advisory-lock key for an owner.
+
+    PostgreSQL advisory locks take ``bigint`` keys, so the owner UUID is hashed
+    into a stable 64-bit integer and combined with a small namespace so
+    unrelated lock families never collide.
+    """
+    digest = hashlib.blake2b(owner_id.bytes, digest_size=8).digest()
+    value = int.from_bytes(digest, "big")
+    # Fold into the signed 64-bit range expected by pg_advisory_xact_lock and
+    # keep the namespace in the high bits to separate lock families.
+    return (value & 0x7FFFFFFFFFFFFFFF) ^ ((namespace & 0xFFFF) << 47)
+
+
+async def _acquire_owner_lock(
+    db: AsyncSession,
+    *,
+    namespace: int,
+    owner_id: uuid.UUID,
+) -> None:
+    """Serialize start/claim decisions for one owner within the transaction.
+
+    Uses a transaction-scoped PostgreSQL advisory lock so concurrent requests
+    across multiple application workers cannot double-decide eligibility for the
+    same owner. On databases without advisory locks (SQLite tests) this is a
+    no-op and the partial unique index remains the backstop.
+    """
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    key = _owner_lock_key(namespace, owner_id)
+    await db.execute(select(func.pg_advisory_xact_lock(key)))
+
+
 class AssessmentService:
     """Manages assessment lifecycle, student attempts, answers, and scoring."""
 
@@ -52,6 +167,7 @@ class AssessmentService:
     async def list_assessments(
         db: AsyncSession,
         assessment_type: AssessmentType | None = None,
+        diagnostic: bool | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[dict[str, Any]], int]:
@@ -65,11 +181,15 @@ class AssessmentService:
 
         if assessment_type:
             stmt = stmt.where(Assessment.assessment_type == assessment_type)
+        if diagnostic is not None:
+            stmt = stmt.where(Assessment.is_diagnostic.is_(diagnostic))
 
         # Count total matching assessments
         count_stmt = select(func.count(Assessment.id)).where(Assessment.is_published.is_(True))
         if assessment_type:
             count_stmt = count_stmt.where(Assessment.assessment_type == assessment_type)
+        if diagnostic is not None:
+            count_stmt = count_stmt.where(Assessment.is_diagnostic.is_(diagnostic))
         total = await db.scalar(count_stmt) or 0
 
         # Apply pagination
@@ -97,6 +217,7 @@ class AssessmentService:
                     "pass_percentage": a.pass_percentage,
                     "section_count": len(a.sections),
                     "question_count": q_count,
+                    "is_diagnostic": a.is_diagnostic,
                     "total_points": t_points,
                 }
             )
@@ -132,12 +253,359 @@ class AssessmentService:
         return assessment
 
     @staticmethod
+    async def get_published_diagnostic(db: AsyncSession) -> Assessment:
+        """Return the most recent published adaptive diagnostic (public entry point)."""
+        assessment = await db.scalar(
+            select(Assessment)
+            .where(
+                Assessment.is_published.is_(True),
+                Assessment.is_diagnostic.is_(True),
+            )
+            .order_by(Assessment.created_at.desc())
+        )
+        if not assessment:
+            raise AppException(
+                message="No public diagnostic is currently available",
+                code="DIAGNOSTIC_NOT_AVAILABLE",
+                status_code=404,
+            )
+        return assessment
+
+    @staticmethod
+    async def claim_guest_attempts(
+        db: AsyncSession,
+        *,
+        user_id: uuid.UUID,
+        guest_session_id: uuid.UUID,
+    ) -> dict[str, Any]:
+        """Link the validated guest session's diagnostic attempts to an account.
+
+        Ownership is derived strictly server-side: the caller has already
+        validated the HttpOnly guest cookie, and this method re-reads and locks
+        the guest session by primary key. No browser-supplied attempt id or user
+        id is trusted. The transfer is atomic within the request transaction and
+        preserves the ``ck_attempts_single_owner`` invariant at every boundary.
+
+        Returns a minimal outcome describing what the client should do next.
+        Never returns scores or answers.
+        """
+        now = datetime.datetime.now(datetime.UTC)
+
+        # Serialize the whole claim against concurrent starts/completions for
+        # the same account so eligibility is decided on a stable snapshot.
+        await _acquire_owner_lock(db, namespace=2, owner_id=user_id)
+
+        # Serialize concurrent claims for the same guest session on the row lock.
+        guest_session = await db.scalar(
+            select(GuestSession).where(GuestSession.id == guest_session_id).with_for_update()
+        )
+        if guest_session is None:
+            raise AppException(
+                message="Guest session is invalid",
+                code="GUEST_SESSION_INVALID",
+                status_code=401,
+            )
+        session_exp = _ensure_utc(guest_session.expires_at)
+        if session_exp and session_exp <= now:
+            raise AppException(
+                message="Guest session has expired. Please start a new diagnostic.",
+                code="GUEST_SESSION_EXPIRED",
+                status_code=401,
+            )
+
+        guest_attempts = list(
+            (
+                await db.execute(
+                    select(Attempt)
+                    .where(Attempt.guest_session_id == guest_session_id)
+                    .options(
+                        selectinload(Attempt.answers),
+                        selectinload(Attempt.score),
+                    )
+                    .order_by(Attempt.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not guest_attempts:
+            return {
+                "claimed": False,
+                "outcome": "no_attempt",
+                "attempt_id": None,
+                "status": None,
+                "resumable": False,
+                "has_results": False,
+            }
+
+        # Deterministically process only the newest guest attempt; older guest
+        # attempts for the same assessment are resolved as superseded history.
+        primary = guest_attempts[-1]
+        assessment_id = primary.assessment_id
+
+        account_attempts = list(
+            (
+                await db.execute(
+                    select(Attempt)
+                    .where(
+                        Attempt.user_id == user_id,
+                        Attempt.assessment_id == assessment_id,
+                    )
+                    .options(selectinload(Attempt.score))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        account_active = next(
+            (
+                a
+                for a in account_attempts
+                if a.status in (AttemptStatus.CREATED, AttemptStatus.STARTED)
+            ),
+            None,
+        )
+        account_completed = next(
+            (a for a in account_attempts if _diagnostic_has_authoritative_result(a)),
+            None,
+        )
+
+        # Resolve expired-but-still-active guest attempts to their terminal
+        # status before deciding, so an abandoned timer never masquerades as a
+        # resumable diagnostic.
+        exp = _ensure_utc(primary.expires_at)
+        if primary.status == AttemptStatus.STARTED and exp and now > exp:
+            await AssessmentService.submit_attempt(
+                db=db,
+                attempt_id=primary.id,
+                current_user_id=None,
+                guest_session_id=guest_session_id,
+            )
+            # submit_attempt re-selects the attempt with a row lock but without
+            # eager relationship options, so re-load it here with answers/score
+            # eagerly to avoid a lazy load outside the greenlet context.
+            primary = (
+                await db.execute(
+                    select(Attempt)
+                    .where(Attempt.id == primary.id)
+                    .options(
+                        selectinload(Attempt.answers),
+                        selectinload(Attempt.score),
+                    )
+                )
+            ).scalar_one()
+
+        guest_completed = _diagnostic_has_authoritative_result(primary)
+        guest_active = primary.status in (AttemptStatus.CREATED, AttemptStatus.STARTED)
+
+        claimed = False
+        replay_needed = False
+        resumable = False
+        has_results = False
+        outcome: str
+
+        if guest_active and account_active is not None:
+            # Case A duplicate: keep the account-owned attempt canonical and
+            # abandon the guest in-flight attempt so no ownerless/duplicate row
+            # survives the partial unique index.
+            primary.status = AttemptStatus.ABANDONED
+            await db.flush()
+            outcome = "account_active_preserved"
+            resumable = True
+        elif guest_active and account_completed is not None:
+            # Case C: account already has a canonical completed diagnostic.
+            # Preserve it and record the guest attempt as abandoned history.
+            primary.status = AttemptStatus.ABANDONED
+            primary.user_id = user_id
+            primary.guest_session_id = None
+            await db.flush()
+            outcome = "linked_as_history"
+            claimed = True
+        elif guest_active:
+            # Case A: transfer ownership; the student resumes the same attempt.
+            primary.user_id = user_id
+            primary.guest_session_id = None
+            await db.flush()
+            outcome = "transferred_active"
+            claimed = True
+            resumable = True
+        elif guest_completed and account_completed is None:
+            # Case B: transfer the completed scored attempt and replay learning.
+            primary.user_id = user_id
+            primary.guest_session_id = None
+            await db.flush()
+            outcome = "transferred_completed"
+            claimed = True
+            has_results = True
+            replay_needed = True
+        elif guest_completed:
+            # Case D: account already assessed. Preserve canonical result and
+            # add the guest attempt to the account's history, without authorizing
+            # a retake.
+            primary.user_id = user_id
+            primary.guest_session_id = None
+            await db.flush()
+            outcome = "linked_as_history"
+            claimed = True
+            has_results = True
+            replay_needed = True
+        else:
+            # Case E: terminal states (expired/abandoned) without a score are
+            # linked as history only when they carry persisted answers; otherwise
+            # they are left untouched so no fabricated result appears.
+            if primary.answers:
+                primary.user_id = user_id
+                primary.guest_session_id = None
+                await db.flush()
+                outcome = "linked_as_history"
+                claimed = True
+            else:
+                outcome = "no_attempt"
+
+        # Absorb any older guest attempts for the same assessment so the guest
+        # session cannot retain duplicate history after the claim.
+        for stale in guest_attempts[:-1]:
+            if stale.user_id is not None or stale.guest_session_id is None:
+                continue
+            if stale.assessment_id != assessment_id:
+                stale.status = AttemptStatus.ABANDONED
+                await db.flush()
+                continue
+            stale.user_id = user_id
+            stale.guest_session_id = None
+            await db.flush()
+
+        if replay_needed:
+            await AssessmentService._replay_learning_for_claimed_attempt(
+                db=db, attempt=primary, user_id=user_id
+            )
+
+        logger.info(
+            "guest_attempt_claim_resolved",
+            outcome=outcome,
+            claimed=claimed,
+            attempt_status=primary.status.value,
+            replay_needed=replay_needed,
+        )
+
+        return {
+            "claimed": claimed,
+            "outcome": outcome,
+            "attempt_id": primary.id,
+            "status": primary.status,
+            "resumable": resumable,
+            "has_results": has_results,
+        }
+
+    @staticmethod
+    async def _replay_learning_for_claimed_attempt(
+        db: AsyncSession,
+        *,
+        attempt: Attempt,
+        user_id: uuid.UUID,
+    ) -> None:
+        """Replay learning processing for a completed, newly claimed attempt.
+
+        Uses the same idempotency anchor as the live submission path
+        (``SkillAssessment.source_id``): a repeated claim finds the existing
+        snapshot and returns without duplicating rows. Scores are re-derived
+        from persisted answers with the shared scoring engine so the replay
+        never fabricates a result.
+        """
+        now = datetime.datetime.now(datetime.UTC)
+
+        if attempt.status != AttemptStatus.SUBMITTED:
+            # Never generate completion learning rows for an incomplete attempt.
+            return
+
+        existing = await db.scalar(
+            select(SkillAssessment.id)
+            .where(
+                SkillAssessment.source_id == attempt.id,
+                SkillAssessment.source_type == "assessment_attempt",
+            )
+            .limit(1)
+        )
+        if existing:
+            return
+
+        assessment_stmt = (
+            select(Assessment)
+            .where(Assessment.id == attempt.assessment_id)
+            .options(
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.options),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.skill_tags),
+            )
+        )
+        assessment = (await db.execute(assessment_stmt)).scalar_one()
+
+        answers = list(
+            (await db.execute(select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt.id)))
+            .scalars()
+            .all()
+        )
+
+        grade_view: Any = assessment
+        estimated_level_override: str | None = None
+        if assessment.is_diagnostic:
+            delivered_items = await load_delivered_items(db, attempt.id)
+            grade_view = delivered_only_view(
+                assessment, [item.question for item in delivered_items]
+            )
+            config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
+            answer_map = {a.question_id: a for a in answers}
+            outcomes: list[tuple[float, bool]] = []
+            for item in delivered_items:
+                ans = answer_map.get(item.question_id)
+                if ans is None:
+                    continue
+                correct = outcome_is_correct(item.question, ans.selected_option_id)
+                outcomes.append((difficulty_to_logit(item.question.difficulty), bool(correct)))
+            if outcomes:
+                diagnostic_theta, _se = estimate_ability(outcomes, config)
+                estimated_level_override = config.theta_to_band(diagnostic_theta)
+
+        score_result = ScoringEngine.calculate_score(assessment=grade_view, answers=answers)
+        if estimated_level_override is not None:
+            score_result.estimated_level = estimated_level_override
+
+        await LearningService.process_assessment_submission(
+            db=db,
+            attempt=attempt,
+            assessment=grade_view,
+            score_result=score_result,
+        )
+
+        logger.info(
+            "guest_attempt_learning_replayed",
+            attempt_id=str(attempt.id),
+            user_id=str(user_id),
+            replayed_at=now.isoformat(),
+        )
+
+    @staticmethod
     async def create_attempt(
         db: AsyncSession,
         assessment_id: uuid.UUID,
-        user_id: uuid.UUID,
+        user_id: uuid.UUID | None = None,
+        guest_session_id: uuid.UUID | None = None,
     ) -> Attempt:
-        """Start a new assessment attempt and set authoritative server-side timestamps."""
+        """Start a new assessment attempt and set authoritative server-side timestamps.
+
+        Exactly one owner must be provided: an authenticated ``user_id`` or an
+        anonymous ``guest_session_id``.
+        """
+        if (user_id is None) == (guest_session_id is None):
+            raise AppException(
+                message="Exactly one attempt owner is required",
+                code="ATTEMPT_OWNER_REQUIRED",
+                status_code=401,
+            )
+        owner_filter = _attempt_owner_filter(user_id=user_id, guest_session_id=guest_session_id)
         assessment = await db.scalar(
             select(Assessment).where(
                 Assessment.id == assessment_id,
@@ -151,27 +619,22 @@ class AssessmentService:
                 status_code=404,
             )
 
-        # Enforce max attempts limit
-        if assessment.max_attempts is not None:
-            attempt_count_stmt = select(func.count(Attempt.id)).where(
-                Attempt.assessment_id == assessment_id,
-                Attempt.user_id == user_id,
-            )
-            count = await db.scalar(attempt_count_stmt) or 0
-            if count >= assessment.max_attempts:
-                raise AppException(
-                    message="Maximum allowed attempts reached for this assessment",
-                    code="MAX_ATTEMPTS_REACHED",
-                    status_code=400,
-                )
+        # Serialize the resume/quota/insert decision per owner so two workers
+        # cannot independently conclude "no active attempt" and both insert.
+        # The partial unique index remains the last-resort backstop.
+        lock_owner = user_id if user_id is not None else guest_session_id
+        if lock_owner is not None:
+            await _acquire_owner_lock(db, namespace=1, owner_id=lock_owner)
 
-        # Check for existing in-progress active attempt
         now = datetime.datetime.now(datetime.UTC)
+
+        # Resume the single in-flight attempt before applying the attempt quota:
+        # a page refresh must never consume or be blocked by the attempt limit.
         existing_active = await db.scalar(
             select(Attempt)
             .where(
                 Attempt.assessment_id == assessment_id,
-                Attempt.user_id == user_id,
+                owner_filter,
                 Attempt.status == AttemptStatus.STARTED,
             )
             .options(selectinload(Attempt.answers))
@@ -182,7 +645,8 @@ class AssessmentService:
                 logger.info(
                     "resuming_active_attempt",
                     attempt_id=str(existing_active.id),
-                    user_id=str(user_id),
+                    user_id=str(user_id) if user_id else None,
+                    has_guest_owner=guest_session_id is not None,
                 )
                 return existing_active
             else:
@@ -193,10 +657,32 @@ class AssessmentService:
                     await AssessmentService.submit_attempt(
                         db=db,
                         attempt_id=existing_active.id,
-                        current_user_id=user_id,
+                        current_user_id=existing_active.user_id,
+                        guest_session_id=existing_active.guest_session_id,
                     )
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("auto_submit_previous_attempt_failed", error=str(exc))
+
+        # Enforce max attempts limit
+        if assessment.max_attempts is not None:
+            attempt_count_stmt = select(func.count(Attempt.id)).where(
+                Attempt.assessment_id == assessment_id,
+                owner_filter,
+            )
+            if assessment.is_diagnostic:
+                # Diagnostics are never allowed to consume their retake
+                # allowance through abandoned history stubs created by a claim
+                # reconciliation; only genuine starts/completions count.
+                attempt_count_stmt = attempt_count_stmt.where(
+                    Attempt.status.in_(_DIAGNOSTIC_QUOTA_STATUSES)
+                )
+            count = await db.scalar(attempt_count_stmt) or 0
+            if count >= assessment.max_attempts:
+                raise AppException(
+                    message="Maximum allowed attempts reached for this assessment",
+                    code="MAX_ATTEMPTS_REACHED",
+                    status_code=400,
+                )
 
         # Identify authoritative published AssessmentVersion snapshot
         latest_version = await db.scalar(
@@ -216,12 +702,35 @@ class AssessmentService:
             assessment_version_id=version_id,
             assessment_version=version_num,
             user_id=user_id,
+            guest_session_id=guest_session_id,
             status=AttemptStatus.STARTED,
             started_at=started_at,
             expires_at=expires_at,
         )
         db.add(new_attempt)
-        await db.flush()
+        try:
+            await db.flush()
+        except IntegrityError:
+            # A concurrent start won the partial unique index race. Roll back
+            # only if we can hand back the winning in-flight attempt.
+            await db.rollback()
+            winner = await db.scalar(
+                select(Attempt)
+                .where(
+                    Attempt.assessment_id == assessment_id,
+                    owner_filter,
+                    Attempt.status.in_((AttemptStatus.CREATED, AttemptStatus.STARTED)),
+                )
+                .options(selectinload(Attempt.answers))
+            )
+            if winner is None:
+                raise
+            logger.info(
+                "concurrent_attempt_start_resolved",
+                attempt_id=str(winner.id),
+                has_guest_owner=guest_session_id is not None,
+            )
+            return winner
 
         # Reload with answers relationship populated
         result = await db.execute(
@@ -245,8 +754,9 @@ class AssessmentService:
     async def get_attempt(
         db: AsyncSession,
         attempt_id: uuid.UUID,
-        current_user_id: uuid.UUID,
+        current_user_id: uuid.UUID | None = None,
         is_admin: bool = False,
+        guest_session_id: uuid.UUID | None = None,
     ) -> Attempt:
         """Retrieve attempt state and check for server-side expiration."""
         stmt = (
@@ -261,7 +771,9 @@ class AssessmentService:
                 status_code=404,
             )
 
-        if not is_admin and attempt.user_id != current_user_id:
+        if not is_admin and not _owns_attempt(
+            attempt, user_id=current_user_id, guest_session_id=guest_session_id
+        ):
             raise AppException(
                 message="You do not have permission to access this attempt",
                 code="FORBIDDEN_RESOURCE",
@@ -279,6 +791,7 @@ class AssessmentService:
                     db=db,
                     attempt_id=attempt.id,
                     current_user_id=attempt.user_id,
+                    guest_session_id=attempt.guest_session_id,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.debug("auto_expire_attempt_failed", error=str(exc))
@@ -290,8 +803,9 @@ class AssessmentService:
     async def get_attempt_state(
         db: AsyncSession,
         attempt_id: uuid.UUID,
-        current_user_id: uuid.UUID,
+        current_user_id: uuid.UUID | None = None,
         is_admin: bool = False,
+        guest_session_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
         """Retrieve authoritative attempt synchronization state for taking/reconnecting."""
         stmt = (
@@ -313,7 +827,9 @@ class AssessmentService:
                 status_code=404,
             )
 
-        if not is_admin and attempt.user_id != current_user_id:
+        if not is_admin and not _owns_attempt(
+            attempt, user_id=current_user_id, guest_session_id=guest_session_id
+        ):
             raise AppException(
                 message="You do not have permission to access this attempt",
                 code="FORBIDDEN_RESOURCE",
@@ -332,6 +848,7 @@ class AssessmentService:
                     db=db,
                     attempt_id=attempt_id,
                     current_user_id=attempt.user_id,
+                    guest_session_id=attempt.guest_session_id,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.debug("auto_submit_expired_state_failed", error=str(exc))
@@ -353,9 +870,7 @@ class AssessmentService:
                 answers_map[str(a.question_id)] = a.text_response
 
         total_q = (
-            sum(len(s.questions) for s in attempt.assessment.sections)
-            if attempt.assessment
-            else 0
+            sum(len(s.questions) for s in attempt.assessment.sections) if attempt.assessment else 0
         )
 
         return {
@@ -369,23 +884,218 @@ class AssessmentService:
             "expires_at": attempt.expires_at,
             "server_time": now,
             "remaining_seconds": remaining,
-            "is_expired": is_expired or attempt.status in (AttemptStatus.EXPIRED, AttemptStatus.SUBMITTED),
+            "is_expired": is_expired
+            or attempt.status in (AttemptStatus.EXPIRED, AttemptStatus.SUBMITTED),
             "answered_count": len(attempt.answers),
             "total_questions": total_q,
             "answers": answers_map,
         }
 
     @staticmethod
+    def _diagnostic_progress(
+        *,
+        answered_count: int,
+        delivered_count: int,
+        config: AdaptiveDiagnosticConfig,
+    ) -> DiagnosticProgressResponse:
+        return DiagnosticProgressResponse(
+            answered_count=answered_count,
+            delivered_count=delivered_count,
+            min_items=config.min_items,
+            max_items=config.max_items,
+        )
+
+    @staticmethod
+    async def diagnostic_next(
+        db: AsyncSession,
+        attempt_id: uuid.UUID,
+        current_user_id: uuid.UUID | None = None,
+        guest_session_id: uuid.UUID | None = None,
+    ) -> DiagnosticNextResponse:
+        """Deliver the next diagnostic question, resume a pending one, or finish.
+
+        Idempotent: while a delivered question is unanswered, repeated calls
+        return that same question (a page refresh never skips or repeats items).
+        """
+        stmt = (
+            select(Attempt)
+            .where(Attempt.id == attempt_id)
+            .options(selectinload(Attempt.answers), selectinload(Attempt.assessment))
+        )
+        attempt = (await db.execute(stmt)).scalar_one_or_none()
+        if not attempt:
+            raise AppException(
+                message="Attempt not found",
+                code="ATTEMPT_NOT_FOUND",
+                status_code=404,
+            )
+        if not _owns_attempt(attempt, user_id=current_user_id, guest_session_id=guest_session_id):
+            raise AppException(
+                message="You do not have permission to access this attempt",
+                code="FORBIDDEN_RESOURCE",
+                status_code=403,
+            )
+
+        assessment = attempt.assessment
+        if assessment is None or not assessment.is_diagnostic:
+            raise AppException(
+                message="This attempt is not an adaptive diagnostic",
+                code="NOT_DIAGNOSTIC",
+                status_code=400,
+            )
+
+        config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
+        delivered = await load_delivered_items(db, attempt.id)
+        answer_map = {a.question_id: a for a in attempt.answers}
+        answered_count = sum(1 for item in delivered if item.question_id in answer_map)
+
+        def finished_payload() -> DiagnosticNextResponse:
+            return DiagnosticNextResponse(
+                finished=True,
+                question=None,
+                order_index=None,
+                progress=AssessmentService._diagnostic_progress(
+                    answered_count=answered_count,
+                    delivered_count=len(delivered),
+                    config=config,
+                ),
+            )
+
+        now = datetime.datetime.now(datetime.UTC)
+        exp = _ensure_utc(attempt.expires_at)
+        if attempt.status in (AttemptStatus.SUBMITTED, AttemptStatus.EXPIRED):
+            return finished_payload()
+        if exp and now > exp:
+            attempt.status = AttemptStatus.EXPIRED
+            await db.flush()
+            try:
+                await AssessmentService.submit_attempt(
+                    db=db,
+                    attempt_id=attempt_id,
+                    current_user_id=current_user_id,
+                    guest_session_id=guest_session_id,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("auto_submit_expired_diagnostic_failed", error=str(exc))
+            raise AppException(
+                message="Attempt time has expired",
+                code="ATTEMPT_EXPIRED",
+                status_code=400,
+            )
+
+        # Resume: an unanswered delivered question always comes back first.
+        for item in delivered:
+            if item.question_id not in answer_map:
+                return DiagnosticNextResponse(
+                    finished=False,
+                    question=QuestionStudentResponse.model_validate(item.question),
+                    order_index=item.order_index,
+                    progress=AssessmentService._diagnostic_progress(
+                        answered_count=answered_count,
+                        delivered_count=len(delivered),
+                        config=config,
+                    ),
+                )
+
+        # Estimate ability from answered delivered items.
+        outcomes: list[tuple[float, bool]] = []
+        covered_skills: set[uuid.UUID] = set()
+        for item in delivered:
+            answer = answer_map.get(item.question_id)
+            if answer is None:
+                continue
+            correct = outcome_is_correct(item.question, answer.selected_option_id)
+            outcomes.append((difficulty_to_logit(item.question.difficulty), bool(correct)))
+            covered_skills |= question_skill_ids(item.question)
+
+        theta, se = (
+            estimate_ability(outcomes, config) if outcomes else (config.initial_theta, float("inf"))
+        )
+
+        pool = await load_reading_pool(
+            db,
+            statuses=("published",),
+            exclude_question_ids={item.question_id for item in delivered},
+        )
+
+        if should_stop(
+            answered_count=answered_count,
+            standard_error=se,
+            pool_exhausted=not pool,
+            config=config,
+        ):
+            await AssessmentService.submit_attempt(
+                db=db,
+                attempt_id=attempt_id,
+                current_user_id=current_user_id,
+                guest_session_id=guest_session_id,
+            )
+            return finished_payload()
+
+        chosen = select_next_question(
+            pool,
+            delivered_ids={item.question_id for item in delivered},
+            covered_skills=covered_skills,
+            theta=theta,
+            config=config,
+        )
+        if chosen is None:
+            await AssessmentService.submit_attempt(
+                db=db,
+                attempt_id=attempt_id,
+                current_user_id=current_user_id,
+                guest_session_id=guest_session_id,
+            )
+            return finished_payload()
+
+        stage = 1 if len(delivered) < config.anchor_items else 2
+        item = AttemptDeliveredItem(
+            attempt_id=attempt.id,
+            question_id=chosen.id,
+            order_index=len(delivered),
+            stage=stage,
+            ability_before=theta,
+            delivered_at=now,
+            selection_meta={
+                "theta_before": round(theta, 4),
+                "se_before": round(se, 4) if se != float("inf") else None,
+                "skill_coverage_bonus": bool(question_skill_ids(chosen) - covered_skills),
+            },
+        )
+        db.add(item)
+        await db.flush()
+
+        logger.info(
+            "diagnostic_item_delivered",
+            attempt_id=str(attempt.id),
+            question_id=str(chosen.id),
+            order_index=item.order_index,
+            stage=stage,
+            theta=round(theta, 4),
+        )
+        return DiagnosticNextResponse(
+            finished=False,
+            question=QuestionStudentResponse.model_validate(chosen),
+            order_index=item.order_index,
+            progress=AssessmentService._diagnostic_progress(
+                answered_count=answered_count,
+                delivered_count=len(delivered) + 1,
+                config=config,
+            ),
+        )
+
+    @staticmethod
     async def submit_answer(
         db: AsyncSession,
         attempt_id: uuid.UUID,
-        current_user_id: uuid.UUID,
+        current_user_id: uuid.UUID | None,
         question_id: uuid.UUID | AnswerSubmitRequest,
         selected_option_id: uuid.UUID | None = None,
         selected_option_ids: list[uuid.UUID] | None = None,
         text_response: str | None = None,
         response_payload: dict[str, Any] | list[Any] | None = None,
         client_timestamp: datetime.datetime | None = None,
+        guest_session_id: uuid.UUID | None = None,
     ) -> AttemptAnswer:
         """Record or update an answer idempotently within an active attempt with stale write protection."""
         if isinstance(question_id, AnswerSubmitRequest):
@@ -423,7 +1133,7 @@ class AssessmentService:
                 status_code=404,
             )
 
-        if attempt.user_id != current_user_id:
+        if not _owns_attempt(attempt, user_id=current_user_id, guest_session_id=guest_session_id):
             raise AppException(
                 message="You do not have permission to modify this attempt",
                 code="FORBIDDEN_RESOURCE",
@@ -448,6 +1158,7 @@ class AssessmentService:
                     db=db,
                     attempt_id=attempt_id,
                     current_user_id=current_user_id,
+                    guest_session_id=guest_session_id,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.debug("auto_submit_expired_answer_failed", error=str(exc))
@@ -457,15 +1168,32 @@ class AssessmentService:
                 status_code=400,
             )
 
-        # Validate question belongs to this assessment
+        # Validate question belongs to this assessment.
+        # Diagnostic attempts: membership is the delivery log (pool items are
+        # intentionally not linked to assessment sections).
         target_question: Question | None = None
-        for section in attempt.assessment.sections:
-            for q in section.questions:
-                if q.id == target_question_id:
-                    target_question = q
+        delivered_row: AttemptDeliveredItem | None = None
+        if attempt.assessment and attempt.assessment.is_diagnostic:
+            delivered_row = await db.scalar(
+                select(AttemptDeliveredItem).where(
+                    AttemptDeliveredItem.attempt_id == attempt_id,
+                    AttemptDeliveredItem.question_id == target_question_id,
+                )
+            )
+            if delivered_row:
+                target_question = await db.scalar(
+                    select(Question)
+                    .where(Question.id == target_question_id)
+                    .options(selectinload(Question.options))
+                )
+        else:
+            for section in attempt.assessment.sections:
+                for q in section.questions:
+                    if q.id == target_question_id:
+                        target_question = q
+                        break
+                if target_question:
                     break
-            if target_question:
-                break
 
         if not target_question:
             raise AppException(
@@ -522,6 +1250,7 @@ class AssessmentService:
 
         if not delivered_version_id:
             from app.modules.admin.models import QuestionVersion
+
             qv_id = await db.scalar(
                 select(QuestionVersion.id).where(
                     QuestionVersion.question_id == target_question_id,
@@ -557,6 +1286,9 @@ class AssessmentService:
         if not target_question.is_live_delivered:
             target_question.is_live_delivered = True
 
+        if delivered_row is not None:
+            delivered_row.answered_at = now
+
         await db.flush()
         return answer
 
@@ -564,7 +1296,8 @@ class AssessmentService:
     async def submit_attempt(
         db: AsyncSession,
         attempt_id: uuid.UUID,
-        current_user_id: uuid.UUID,
+        current_user_id: uuid.UUID | None,
+        guest_session_id: uuid.UUID | None = None,
     ) -> tuple[Attempt, AttemptScore]:
         """Finalize attempt, grade all questions, and save score with concurrency locking."""
         async with AssessmentService._submit_lock:
@@ -579,7 +1312,9 @@ class AssessmentService:
                     status_code=404,
                 )
 
-            if attempt.user_id != current_user_id:
+            if not _owns_attempt(
+                attempt, user_id=current_user_id, guest_session_id=guest_session_id
+            ):
                 raise AppException(
                     message="You do not have permission to submit this attempt",
                     code="FORBIDDEN_RESOURCE",
@@ -630,8 +1365,53 @@ class AssessmentService:
             answers_result = await db.execute(answers_stmt)
             answers = list(answers_result.scalars().all())
 
+            # Diagnostic attempts grade only the delivered items; the
+            # delivered-only view keeps the scoring engine and learning hooks
+            # on the shared path without touching persisted sections.
+            grade_view: Any = assessment
+            estimated_level_override: str | None = None
+            diagnostic_theta: float | None = None
+            diagnostic_se: float | None = None
+            delivered_items: list[AttemptDeliveredItem] = []
+            if assessment.is_diagnostic:
+                delivered_items = await load_delivered_items(db, attempt.id)
+                grade_view = delivered_only_view(
+                    assessment, [item.question for item in delivered_items]
+                )
+                config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
+                answer_map = {a.question_id: a for a in answers}
+                outcomes: list[tuple[float, bool]] = []
+                for item in delivered_items:
+                    ans = answer_map.get(item.question_id)
+                    if ans is None:
+                        continue
+                    correct = outcome_is_correct(item.question, ans.selected_option_id)
+                    outcomes.append((difficulty_to_logit(item.question.difficulty), bool(correct)))
+                diagnostic_theta, diagnostic_se = (
+                    estimate_ability(outcomes, config)
+                    if outcomes
+                    else (config.initial_theta, float("inf"))
+                )
+                estimated_level_override = config.theta_to_band(diagnostic_theta)
+
             # Grade using isolated scoring engine
-            score_result = ScoringEngine.calculate_score(assessment=assessment, answers=answers)
+            score_result = ScoringEngine.calculate_score(assessment=grade_view, answers=answers)
+            if estimated_level_override is not None:
+                # Diagnostic: theta-band replaces the percentage-based estimate.
+                score_result.estimated_level = estimated_level_override
+
+            if assessment.is_diagnostic and delivered_items and diagnostic_theta is not None:
+                last_item = delivered_items[-1]
+                last_item.selection_meta = {
+                    **(last_item.selection_meta or {}),
+                    "final_theta": round(diagnostic_theta, 4),
+                    "final_se": (
+                        round(diagnostic_se, 4)
+                        if diagnostic_se is not None and diagnostic_se != float("inf")
+                        else None
+                    ),
+                    "estimated_band": estimated_level_override,
+                }
 
             # Check if score record already exists (safety check)
             existing_score = await db.scalar(
@@ -647,7 +1427,9 @@ class AssessmentService:
                     percentage=score_result.percentage,
                     is_passed=score_result.is_passed,
                     estimated_level=score_result.estimated_level,
-                    scoring_algorithm_version=getattr(score_result, "scoring_algorithm_version", "v2"),
+                    scoring_algorithm_version=getattr(
+                        score_result, "scoring_algorithm_version", "v2"
+                    ),
                     skill_scores=score_result.skill_scores,
                     scored_at=now,
                 )
@@ -655,13 +1437,17 @@ class AssessmentService:
 
             await db.flush()
 
-            # Trigger learning engine hook for mistake logging, skill tracking & recommendations
-            await LearningService.process_assessment_submission(
-                db=db,
-                attempt=attempt,
-                assessment=assessment,
-                score_result=score_result,
-            )
+            # Trigger learning engine hook for mistake logging, skill tracking & recommendations.
+            # Guest-owned attempts (user_id is None) have no registered student to
+            # attribute learning rows to; replaying them after account claim is
+            # handled by the guest-claim flow in a later phase.
+            if attempt.user_id is not None:
+                await LearningService.process_assessment_submission(
+                    db=db,
+                    attempt=attempt,
+                    assessment=grade_view,
+                    score_result=score_result,
+                )
 
             logger.info(
                 "attempt_graded",
@@ -679,8 +1465,9 @@ class AssessmentService:
     async def get_attempt_results(
         db: AsyncSession,
         attempt_id: uuid.UUID,
-        current_user_id: uuid.UUID,
+        current_user_id: uuid.UUID | None = None,
         is_admin: bool = False,
+        guest_session_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
         """Fetch graded results, correct answers, explanations, mistake analysis, and recommendations."""
         stmt = (
@@ -709,7 +1496,9 @@ class AssessmentService:
                 status_code=404,
             )
 
-        if not is_admin and attempt.user_id != current_user_id:
+        if not is_admin and not _owns_attempt(
+            attempt, user_id=current_user_id, guest_session_id=guest_session_id
+        ):
             raise AppException(
                 message="You do not have permission to view results for this attempt",
                 code="FORBIDDEN_RESOURCE",
@@ -725,6 +1514,7 @@ class AssessmentService:
                     db=db,
                     attempt_id=attempt_id,
                     current_user_id=attempt.user_id,
+                    guest_session_id=attempt.guest_session_id,
                 )
                 await db.refresh(attempt)
             else:
@@ -749,7 +1539,14 @@ class AssessmentService:
         sections_data: list[dict[str, Any]] = []
         mistakes_data: list[dict[str, Any]] = []
 
-        for section in attempt.assessment.sections:
+        # Diagnostic attempts render only the delivered questions (pool items
+        # are never linked to assessment sections).
+        sections_source: Any = attempt.assessment.sections
+        if attempt.assessment.is_diagnostic:
+            delivered_questions = await load_delivered_questions(db, attempt_id)
+            sections_source = delivered_only_view(attempt.assessment, delivered_questions).sections
+
+        for section in sections_source:
             questions_data: list[dict[str, Any]] = []
             for q in section.questions:
                 user_ans = answer_map.get(q.id)
@@ -794,7 +1591,8 @@ class AssessmentService:
                             "points": q.points,
                             "user_answer": user_ans_text,
                             "correct_answer": correct_ans_text,
-                            "explanation": q.explanation or "Consultez les notions méthodologiques et lexicales associées.",
+                            "explanation": q.explanation
+                            or "Consultez les notions méthodologiques et lexicales associées.",
                             "skill_name": tag_name,
                             "subskill": subtag,
                         }
@@ -873,12 +1671,14 @@ class AssessmentService:
             try:
                 parsed_uuid = uuid.UUID(str(skill_key))
                 canonical_skill = await db.get(Skill, parsed_uuid)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 canonical_skill = (
                     await db.execute(select(Skill).where(Skill.code == str(skill_key)))
                 ).scalar_one_or_none()
 
-            final_skill_name = canonical_skill.name if canonical_skill else (s_name or str(skill_key))
+            final_skill_name = (
+                canonical_skill.name if canonical_skill else (s_name or str(skill_key))
+            )
             final_skill_code = canonical_skill.code if canonical_skill else str(skill_key)
 
             if pct >= 75.0:
@@ -893,16 +1693,18 @@ class AssessmentService:
                     if isinstance(sub_items, dict) and sub_items:
                         sorted_subs = sorted(
                             sub_items.items(),
-                            key=lambda item: float(item[1].get("percentage", 0.0))
-                            if isinstance(item[1], dict)
-                            else float(item[1]),
+                            key=lambda item: (
+                                float(item[1].get("percentage", 0.0))
+                                if isinstance(item[1], dict)
+                                else float(item[1])
+                            ),
                         )
                         sub_key = sorted_subs[0][0]
                         try:
                             sub_uuid = uuid.UUID(str(sub_key))
                             sub_skill = await db.get(Skill, sub_uuid)
                             subskill_name = sub_skill.name if sub_skill else sub_key
-                        except (ValueError, TypeError):
+                        except ValueError, TypeError:
                             subskill_name = sub_key
 
                 # Drill lookup: prefer active recommendation for this skill; fallback to published single_choice drill
@@ -911,7 +1713,11 @@ class AssessmentService:
                     for r in recs:
                         if r.entity_type == "exercise" and r.skill_id == canonical_skill.id:
                             candidate = await db.get(Exercise, r.entity_id)
-                            if candidate and candidate.is_published and candidate.response_type == "single_choice":
+                            if (
+                                candidate
+                                and candidate.is_published
+                                and candidate.response_type == "single_choice"
+                            ):
                                 matching_drill = candidate
                                 break
 
@@ -1031,14 +1837,18 @@ class AssessmentService:
         if not exp or exp <= now:
             return None
 
-        total_q = sum(len(s.questions) for s in attempt.assessment.sections) if attempt.assessment else 0
+        total_q = (
+            sum(len(s.questions) for s in attempt.assessment.sections) if attempt.assessment else 0
+        )
         remaining = int((exp - now).total_seconds())
 
         return {
             "id": attempt.id,
             "assessment_id": attempt.assessment_id,
             "title": attempt.assessment.title if attempt.assessment else "Simulation TEF",
-            "assessment_type": attempt.assessment.assessment_type if attempt.assessment else AssessmentType.MIXED,
+            "assessment_type": attempt.assessment.assessment_type
+            if attempt.assessment
+            else AssessmentType.MIXED,
             "level": "B1-C1",
             "duration_seconds": attempt.assessment.duration_seconds if attempt.assessment else 3600,
             "remaining_seconds": max(0, remaining),
@@ -1096,7 +1906,9 @@ class AssessmentService:
                     "id": a.id,
                     "assessment_id": a.assessment_id,
                     "title": a.assessment.title if a.assessment else "Simulation TEF",
-                    "assessment_type": a.assessment.assessment_type if a.assessment else AssessmentType.MIXED,
+                    "assessment_type": a.assessment.assessment_type
+                    if a.assessment
+                    else AssessmentType.MIXED,
                     "level": "B1-C1",
                     "score_percentage": score_pct,
                     "passed": passed,

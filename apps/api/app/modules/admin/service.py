@@ -201,6 +201,7 @@ class MediaAssetService:
 
         # Upload private object to MinIO via storage service
         import io
+
         file_ext = os.path.splitext(clean_name)[1]
         object_key = storage.upload_file(
             file_obj=io.BytesIO(file_bytes),
@@ -232,7 +233,11 @@ class MediaAssetService:
             action=AuditAction.CREATE,
             entity_type="media_asset",
             entity_id=asset.id,
-            payload={"filename": asset.filename, "size": asset.file_size, "content_type": asset.content_type},
+            payload={
+                "filename": asset.filename,
+                "size": asset.file_size,
+                "content_type": asset.content_type,
+            },
         )
         return asset
 
@@ -296,7 +301,9 @@ class MediaAssetService:
         try:
             storage.delete_file(asset.storage_object_key)
         except Exception as e:  # noqa: BLE001
-            logger.warning("failed_to_delete_storage_object", key=asset.storage_object_key, error=str(e))
+            logger.warning(
+                "failed_to_delete_storage_object", key=asset.storage_object_key, error=str(e)
+            )
 
         await db.delete(asset)
         await db.flush()
@@ -326,8 +333,12 @@ class PublishingValidationEngine:
             select(Assessment)
             .where(Assessment.id == assessment_id)
             .options(
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.options),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.skill_tags),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.options),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.skill_tags),
             )
         )
         asmt = (await db.execute(stmt)).scalar_one_or_none()
@@ -337,17 +348,32 @@ class PublishingValidationEngine:
 
         # 1. Assessment duration
         if asmt.duration_seconds <= 0:
-            errors.append(ValidationIssue(field="duration_seconds", message="Assessment duration must be greater than 0 seconds"))
+            errors.append(
+                ValidationIssue(
+                    field="duration_seconds",
+                    message="Assessment duration must be greater than 0 seconds",
+                )
+            )
 
         # 2. Section presence
         if not asmt.sections:
-            errors.append(ValidationIssue(field="sections", message="Assessment must contain at least one section"))
+            errors.append(
+                ValidationIssue(
+                    field="sections", message="Assessment must contain at least one section"
+                )
+            )
             return False, errors, warnings
 
         # 3. Sections sequential ordering
         order_indices = [sec.order_index for sec in asmt.sections]
         if len(set(order_indices)) != len(order_indices):
-            warnings.append(ValidationIssue(field="sections", message="Sections contain duplicate order indices", severity="warning"))
+            warnings.append(
+                ValidationIssue(
+                    field="sections",
+                    message="Sections contain duplicate order indices",
+                    severity="warning",
+                )
+            )
 
         total_questions = 0
         for s_idx, sec in enumerate(asmt.sections):
@@ -366,13 +392,27 @@ class PublishingValidationEngine:
                 prefix = f"sections[{s_idx}].questions[{q_idx}]"
 
                 if not q.prompt or not q.prompt.strip():
-                    errors.append(ValidationIssue(field=f"{prefix}.prompt", message="Question prompt cannot be empty"))
+                    errors.append(
+                        ValidationIssue(
+                            field=f"{prefix}.prompt", message="Question prompt cannot be empty"
+                        )
+                    )
 
                 if q.points <= 0:
-                    errors.append(ValidationIssue(field=f"{prefix}.points", message="Question points must be greater than 0"))
+                    errors.append(
+                        ValidationIssue(
+                            field=f"{prefix}.points",
+                            message="Question points must be greater than 0",
+                        )
+                    )
 
                 if q.difficulty < 1 or q.difficulty > 5:
-                    errors.append(ValidationIssue(field=f"{prefix}.difficulty", message="Difficulty must be between 1 and 5"))
+                    errors.append(
+                        ValidationIssue(
+                            field=f"{prefix}.difficulty",
+                            message="Difficulty must be between 1 and 5",
+                        )
+                    )
 
                 # Options validation
                 if q.question_type in (QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE):
@@ -401,7 +441,9 @@ class PublishingValidationEngine:
                         )
 
         if total_questions == 0:
-            errors.append(ValidationIssue(field="questions", message="Assessment contains no questions"))
+            errors.append(
+                ValidationIssue(field="questions", message="Assessment contains no questions")
+            )
 
         is_valid = len(errors) == 0
         return is_valid, errors, warnings
@@ -432,6 +474,12 @@ class AdminContentService:
             status=payload.status.value,
             version=1,
             is_published=(payload.status == ContentStatus.PUBLISHED),
+            is_diagnostic=payload.is_diagnostic,
+            adaptive_config=(
+                payload.adaptive_config.model_dump(mode="json")
+                if payload.adaptive_config is not None
+                else None
+            ),
             created_by_user_id=actor_id,
             updated_by_user_id=actor_id,
             created_at=now,
@@ -446,7 +494,11 @@ class AdminContentService:
             action=AuditAction.CREATE,
             entity_type="assessment",
             entity_id=asmt.id,
-            payload={"title": asmt.title, "type": asmt.assessment_type.value, "status": asmt.status},
+            payload={
+                "title": asmt.title,
+                "type": asmt.assessment_type.value,
+                "status": asmt.status,
+            },
         )
         return await AdminContentService.get_assessment_with_tree(db, asmt.id)
 
@@ -460,15 +512,34 @@ class AdminContentService:
         """Update draft assessment. Published assessments must be forked to a new version."""
         asmt = await AdminContentService.get_assessment_with_tree(db, assessment_id)
 
-        # Check attempts
-        attempt_count = (await db.execute(select(func.count(Attempt.id)).where(Attempt.assessment_id == assessment_id))).scalar() or 0
-        if asmt.status == ContentStatus.PUBLISHED.value and attempt_count > 0:
-            # Immutability safeguard: cannot mutate published assessment with attempts
-            raise AppException(
-                message="Cannot directly modify a published assessment with existing student attempts. Create a new draft version.",
-                code="IMMUTABLE_CONTENT",
-                status_code=409,
+        # Check attempts. Config-only updates (diagnostic flags / adaptive tuning)
+        # stay editable on published assessments; content fields do not.
+        attempt_count = (
+            await db.execute(
+                select(func.count(Attempt.id)).where(Attempt.assessment_id == assessment_id)
             )
+        ).scalar() or 0
+        if asmt.status == ContentStatus.PUBLISHED.value and attempt_count > 0:
+            content_fields_changed = any(
+                value is not None
+                for value in (
+                    payload.title,
+                    payload.description,
+                    payload.duration_seconds,
+                    payload.navigation_policy,
+                    payload.scoring_policy,
+                    payload.max_attempts,
+                    payload.pass_percentage,
+                    payload.status,
+                )
+            )
+            if content_fields_changed:
+                # Immutability safeguard: cannot mutate published assessment with attempts
+                raise AppException(
+                    message="Cannot directly modify a published assessment with existing student attempts. Create a new draft version.",
+                    code="IMMUTABLE_CONTENT",
+                    status_code=409,
+                )
 
         if payload.title is not None:
             asmt.title = payload.title
@@ -486,7 +557,11 @@ class AdminContentService:
             asmt.pass_percentage = payload.pass_percentage
         if payload.status is not None:
             asmt.status = payload.status.value
-            asmt.is_published = (payload.status == ContentStatus.PUBLISHED)
+            asmt.is_published = payload.status == ContentStatus.PUBLISHED
+        if payload.is_diagnostic is not None:
+            asmt.is_diagnostic = payload.is_diagnostic
+        if payload.adaptive_config is not None:
+            asmt.adaptive_config = payload.adaptive_config.model_dump(mode="json")
 
         asmt.updated_by_user_id = actor_id
         asmt.updated_at = datetime.datetime.now(datetime.UTC)
@@ -510,13 +585,20 @@ class AdminContentService:
     ) -> Assessment:
         """Validate and publish an assessment, freezing an immutable AssessmentVersion snapshot."""
         # 1. Run fail-closed publishing validation
-        is_valid, errors, warnings = await PublishingValidationEngine.validate_assessment(db, assessment_id)
+        is_valid, errors, warnings = await PublishingValidationEngine.validate_assessment(
+            db, assessment_id
+        )
         if not is_valid:
             raise AppException(
                 message="Assessment validation failed before publishing",
                 code="PUBLISHING_VALIDATION_FAILED",
                 status_code=422,
-                details=[{"errors": [e.model_dump() for e in errors], "warnings": [w.model_dump() for w in warnings]}],
+                details=[
+                    {
+                        "errors": [e.model_dump() for e in errors],
+                        "warnings": [w.model_dump() for w in warnings],
+                    }
+                ],
             )
 
         asmt = await AdminContentService.get_assessment_with_tree(db, assessment_id)
@@ -668,7 +750,7 @@ class AdminContentService:
 
         old_status = asmt.status
         asmt.status = new_status.value
-        asmt.is_published = (new_status == ContentStatus.PUBLISHED)
+        asmt.is_published = new_status == ContentStatus.PUBLISHED
         asmt.updated_by_user_id = actor_id
         asmt.updated_at = datetime.datetime.now(datetime.UTC)
         await db.flush()
@@ -680,7 +762,11 @@ class AdminContentService:
             action=action,
             entity_type="assessment",
             entity_id=asmt.id,
-            payload={"old_status": old_status, "new_status": new_status.value, "version": asmt.version},
+            payload={
+                "old_status": old_status,
+                "new_status": new_status.value,
+                "version": asmt.version,
+            },
         )
         return asmt
 
@@ -691,11 +777,21 @@ class AdminContentService:
             select(Assessment)
             .where(Assessment.id == assessment_id)
             .options(
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.options),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.skill_tags),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.stimulus),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.validations),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.provenance),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.options),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.skill_tags),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.stimulus),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.validations),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.provenance),
             )
         )
         asmt = (await db.execute(stmt)).scalar_one_or_none()
@@ -714,11 +810,21 @@ class AdminContentService:
         stmt = (
             select(Assessment)
             .options(
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.options),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.skill_tags),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.stimulus),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.validations),
-                selectinload(Assessment.sections).selectinload(AssessmentSection.questions).selectinload(Question.provenance),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.options),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.skill_tags),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.stimulus),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.validations),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.provenance),
             )
             .order_by(Assessment.created_at.desc())
         )
@@ -782,17 +888,23 @@ class AdminContentService:
         stim_text = getattr(payload, "stimulus_text", None)
         if not stim_id and stim_text and stim_text.strip():
             modality_val = "reading"
-            if payload.question_type == QuestionType.AUDIO_MATCHING or getattr(payload, "audio_url", None):
+            if payload.question_type == QuestionType.AUDIO_MATCHING or getattr(
+                payload, "audio_url", None
+            ):
                 modality_val = "listening"
             from app.modules.admin.schemas import AdminStimulusCreate
+
             stim_create = AdminStimulusCreate(
                 title=getattr(payload, "stimulus_title", None) or f"Document {payload.level}",
                 modality=modality_val,
                 content_text=stim_text.strip(),
-                media_url=getattr(payload, "media_url", None) or getattr(payload, "audio_url", None),
+                media_url=getattr(payload, "media_url", None)
+                or getattr(payload, "audio_url", None),
                 text_format="markdown",
             )
-            created_stim = await AdminContentService.create_stimulus(db, stim_create, actor_id=actor_id)
+            created_stim = await AdminContentService.create_stimulus(
+                db, stim_create, actor_id=actor_id
+            )
             stim_id = created_stim.id
 
         q = Question(
@@ -850,6 +962,7 @@ class AdminContentService:
         if payload.skill_tags:
             from app.modules.admin.enums import SkillTagRole
             from app.modules.admin.tagging_service import TaggingValidationEngine
+
             await TaggingValidationEngine.validate_skill_tags(
                 db=db,
                 tags=payload.skill_tags,
@@ -872,6 +985,7 @@ class AdminContentService:
 
         try:
             from app.modules.assessments.question_validation import QuestionValidationEngine
+
             await QuestionValidationEngine.validate_and_persist(
                 db=db,
                 question=q,
@@ -887,7 +1001,10 @@ class AdminContentService:
             action=AuditAction.CREATE,
             entity_type="question",
             entity_id=q.id,
-            payload={"section_id": str(section_id) if section_id else None, "prompt": q.prompt[:50]},
+            payload={
+                "section_id": str(section_id) if section_id else None,
+                "prompt": q.prompt[:50],
+            },
         )
         return await AdminContentService.get_question(db, q.id)
 
@@ -921,6 +1038,7 @@ class AdminContentService:
         """Validate question and persist audit trail in question_validations."""
         q = await AdminContentService.get_question(db, question_id)
         from app.modules.assessments.question_validation import QuestionValidationEngine
+
         return await QuestionValidationEngine.validate_and_persist(
             db=db,
             question=q,
@@ -946,16 +1064,13 @@ class AdminContentService:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Question], int]:
-        stmt = (
-            select(Question)
-            .options(
-                selectinload(Question.options),
-                selectinload(Question.skill_tags).selectinload(QuestionSkillTag.skill),
-                selectinload(Question.task_type),
-                selectinload(Question.stimulus),
-                selectinload(Question.provenance),
-                selectinload(Question.validations),
-            )
+        stmt = select(Question).options(
+            selectinload(Question.options),
+            selectinload(Question.skill_tags).selectinload(QuestionSkillTag.skill),
+            selectinload(Question.task_type),
+            selectinload(Question.stimulus),
+            selectinload(Question.provenance),
+            selectinload(Question.validations),
         )
         count_stmt = select(func.count(Question.id))
 
@@ -994,8 +1109,12 @@ class AdminContentService:
             stmt = stmt.where(search_clause)
             count_stmt = count_stmt.where(search_clause)
         if validation_status:
-            stmt = stmt.join(Question.validations).where(QuestionValidation.validation_status == validation_status)
-            count_stmt = count_stmt.join(Question.validations).where(QuestionValidation.validation_status == validation_status)
+            stmt = stmt.join(Question.validations).where(
+                QuestionValidation.validation_status == validation_status
+            )
+            count_stmt = count_stmt.join(Question.validations).where(
+                QuestionValidation.validation_status == validation_status
+            )
 
         # Dynamic Sorting
         sort_col = getattr(Question, sort_by, Question.created_at)
@@ -1010,6 +1129,7 @@ class AdminContentService:
 
         # Auto-audit unvalidated items so conformity status is immediately available
         from app.modules.assessments.question_validation import QuestionValidationEngine
+
         for q in items:
             if not q.validations or len(q.validations) == 0:
                 try:
@@ -1031,6 +1151,7 @@ class AdminContentService:
     ) -> Question:
         """Create a question directly from the Question Authoring Workspace."""
         from app.modules.admin.schemas import AdminQuestionCreate
+
         create_payload = AdminQuestionCreate(**payload.model_dump())
         return await AdminContentService.add_question(
             db=db,
@@ -1049,6 +1170,7 @@ class AdminContentService:
     ) -> Stimulus:
         """Create or reuse an existing Stimulus record matching content hash."""
         import hashlib
+
         content_for_hash = f"{payload.title}:{payload.modality}:{payload.content_text or ''}:{payload.media_url or ''}"
         c_hash = hashlib.sha256(content_for_hash.encode("utf-8")).hexdigest()
 
@@ -1088,7 +1210,9 @@ class AdminContentService:
             stmt = stmt.where(Stimulus.modality == modality)
             count_stmt = count_stmt.where(Stimulus.modality == modality)
         if search:
-            search_clause = Stimulus.title.ilike(f"%{search}%") | Stimulus.content_text.ilike(f"%{search}%")
+            search_clause = Stimulus.title.ilike(f"%{search}%") | Stimulus.content_text.ilike(
+                f"%{search}%"
+            )
             stmt = stmt.where(search_clause)
             count_stmt = count_stmt.where(search_clause)
 
@@ -1161,6 +1285,7 @@ class AdminContentService:
                 q.stimulus.updated_at = datetime.datetime.now(datetime.UTC)
             elif st_text:
                 from app.modules.admin.schemas import AdminStimulusCreate
+
                 modality_val = "reading"
                 if q.question_type == QuestionType.AUDIO_MATCHING or q.media_url:
                     modality_val = "listening"
@@ -1171,7 +1296,9 @@ class AdminContentService:
                     media_url=q.media_url,
                     text_format="markdown",
                 )
-                created_stim = await AdminContentService.create_stimulus(db, stim_create, actor_id=actor_id)
+                created_stim = await AdminContentService.create_stimulus(
+                    db, stim_create, actor_id=actor_id
+                )
                 q.stimulus_id = created_stim.id
 
         if payload.difficulty is not None:
@@ -1205,7 +1332,9 @@ class AdminContentService:
 
         # Replace options if provided
         if payload.options is not None:
-            await db.execute(delete(QuestionOption).where(QuestionOption.question_id == question_id))
+            await db.execute(
+                delete(QuestionOption).where(QuestionOption.question_id == question_id)
+            )
             now = datetime.datetime.now(datetime.UTC)
             for opt in payload.options:
                 q_opt = QuestionOption(
@@ -1230,12 +1359,15 @@ class AdminContentService:
 
             from app.modules.admin.enums import SkillTagRole
             from app.modules.admin.tagging_service import TaggingValidationEngine
+
             await TaggingValidationEngine.validate_skill_tags(
                 db=db,
                 tags=payload.skill_tags,
                 task_type_id=q.task_type_id,
             )
-            await db.execute(sa_delete(QuestionSkillTag).where(QuestionSkillTag.question_id == question_id))
+            await db.execute(
+                sa_delete(QuestionSkillTag).where(QuestionSkillTag.question_id == question_id)
+            )
             now_tags = datetime.datetime.now(datetime.UTC)
             for tag in payload.skill_tags:
                 role_val = getattr(tag, "role", "primary")
@@ -1256,6 +1388,7 @@ class AdminContentService:
 
         try:
             from app.modules.assessments.question_validation import QuestionValidationEngine
+
             await QuestionValidationEngine.validate_and_persist(
                 db=db,
                 question=q,
@@ -1283,6 +1416,7 @@ class AdminContentService:
         comments: str | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.submit_for_review(db, question_id, actor_id, comments)
 
     @staticmethod
@@ -1293,6 +1427,7 @@ class AdminContentService:
         notes: str | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.approve_question(db, question_id, actor_id, notes)
 
     @staticmethod
@@ -1303,6 +1438,7 @@ class AdminContentService:
         notes: str | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.reject_question(db, question_id, actor_id, notes)
 
     @staticmethod
@@ -1313,6 +1449,7 @@ class AdminContentService:
         reason: str | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.revert_to_draft(db, question_id, actor_id, reason)
 
     @staticmethod
@@ -1323,6 +1460,7 @@ class AdminContentService:
         changelog: str | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.publish_question(db, question_id, actor_id, changelog)
 
     @staticmethod
@@ -1333,6 +1471,7 @@ class AdminContentService:
         reason: str | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.archive_question(db, question_id, actor_id, reason)
 
     @staticmethod
@@ -1343,7 +1482,10 @@ class AdminContentService:
         changelog: str | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
-        return await QuestionLifecycleService.create_draft_version(db, question_id, actor_id, changelog)
+
+        return await QuestionLifecycleService.create_draft_version(
+            db, question_id, actor_id, changelog
+        )
 
     @staticmethod
     async def fork_question(
@@ -1354,7 +1496,10 @@ class AdminContentService:
         changelog: str | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
-        return await QuestionLifecycleService.fork_question(db, question_id, actor_id, prompt_prefix, changelog)
+
+        return await QuestionLifecycleService.fork_question(
+            db, question_id, actor_id, prompt_prefix, changelog
+        )
 
     @staticmethod
     async def fork_new_question_version(
@@ -1363,11 +1508,15 @@ class AdminContentService:
         actor_id: uuid.UUID | None = None,
     ) -> Question:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.create_draft_version(db, question_id, actor_id)
 
     @staticmethod
-    async def list_question_versions(db: AsyncSession, question_id: uuid.UUID) -> list[QuestionVersion]:
+    async def list_question_versions(
+        db: AsyncSession, question_id: uuid.UUID
+    ) -> list[QuestionVersion]:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.list_versions(db, question_id)
 
     @staticmethod
@@ -1377,6 +1526,7 @@ class AdminContentService:
         version_num: int,
     ) -> QuestionVersion:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.get_version(db, question_id, version_num)
 
     @staticmethod
@@ -1385,6 +1535,7 @@ class AdminContentService:
         question_id: uuid.UUID,
     ) -> QuestionVersion:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.get_published_version(db, question_id)
 
     @staticmethod
@@ -1393,6 +1544,7 @@ class AdminContentService:
         question_id: uuid.UUID,
     ) -> list[AuditEvent]:
         from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
         return await QuestionLifecycleService.get_history(db, question_id)
 
     # --- Skills Taxonomy ---
@@ -1401,6 +1553,7 @@ class AdminContentService:
     async def get_skill_usage(db: AsyncSession, skill_id: uuid.UUID) -> SkillUsageCounts:
         """Aggregate real relational dependencies across all subsystems for a skill."""
         from app.modules.admin.taxonomy_service import TaxonomyService
+
         usage_map = await TaxonomyService.batch_get_skill_usage(db, [skill_id])
         return usage_map.get(skill_id, SkillUsageCounts())
 
@@ -1412,11 +1565,15 @@ class AdminContentService:
         total_skills = (await db.scalar(total_skills_stmt)) or 0
 
         # Total child competencies in canonical skills table
-        total_subskills_stmt = select(func.count(Skill.id)).where(Skill.parent_id.is_not(None), Skill.is_active.is_(True))
+        total_subskills_stmt = select(func.count(Skill.id)).where(
+            Skill.parent_id.is_not(None), Skill.is_active.is_(True)
+        )
         total_subskills = (await db.scalar(total_subskills_stmt)) or 0
 
         # Distinct domains
-        domains_stmt = select(func.count(func.distinct(Skill.category))).where(Skill.parent_id.is_(None), Skill.category.is_not(None))
+        domains_stmt = select(func.count(func.distinct(Skill.category))).where(
+            Skill.parent_id.is_(None), Skill.category.is_not(None)
+        )
         domains_count = (await db.scalar(domains_stmt)) or 0
 
         # Domain breakdown
@@ -1435,33 +1592,41 @@ class AdminContentService:
         issues: list[dict[str, Any]] = []
 
         # 1. Root skills with 0 subskills
-        all_root_stmt = select(Skill).options(selectinload(Skill.subskills)).where(Skill.parent_id.is_(None))
+        all_root_stmt = (
+            select(Skill).options(selectinload(Skill.subskills)).where(Skill.parent_id.is_(None))
+        )
         all_root = (await db.execute(all_root_stmt)).scalars().all()
         for sk in all_root:
             if not sk.subskills or len(sk.subskills) == 0:
-                issues.append({
-                    "skill_id": str(sk.id),
-                    "skill_code": sk.code,
-                    "skill_name": sk.name,
-                    "severity": "warning",
-                    "message": f"Compétence '{sk.name}' sans sous-compétences définies.",
-                })
+                issues.append(
+                    {
+                        "skill_id": str(sk.id),
+                        "skill_code": sk.code,
+                        "skill_name": sk.name,
+                        "severity": "warning",
+                        "message": f"Compétence '{sk.name}' sans sous-compétences définies.",
+                    }
+                )
             if not sk.description or len(sk.description.strip()) == 0:
-                issues.append({
-                    "skill_id": str(sk.id),
-                    "skill_code": sk.code,
-                    "skill_name": sk.name,
-                    "severity": "info",
-                    "message": f"Compétence '{sk.name}' sans description pédagogique.",
-                })
+                issues.append(
+                    {
+                        "skill_id": str(sk.id),
+                        "skill_code": sk.code,
+                        "skill_name": sk.name,
+                        "severity": "info",
+                        "message": f"Compétence '{sk.name}' sans description pédagogique.",
+                    }
+                )
             if not sk.is_active:
-                issues.append({
-                    "skill_id": str(sk.id),
-                    "skill_code": sk.code,
-                    "skill_name": sk.name,
-                    "severity": "info",
-                    "message": f"Compétence '{sk.name}' est actuellement archivée/inactivée.",
-                })
+                issues.append(
+                    {
+                        "skill_id": str(sk.id),
+                        "skill_code": sk.code,
+                        "skill_name": sk.name,
+                        "severity": "info",
+                        "message": f"Compétence '{sk.name}' est actuellement archivée/inactivée.",
+                    }
+                )
 
         return AdminSkillMetricsSummary(
             total_skills=total_skills,
@@ -1489,12 +1654,19 @@ class AdminContentService:
         actor_id: uuid.UUID | None = None,
     ) -> tuple[Skill, SkillUsageCounts]:
         """Create skill node with unique code verification and audit logging."""
-        existing = (await db.execute(select(Skill).where(Skill.code == payload.code))).scalar_one_or_none()
+        existing = (
+            await db.execute(select(Skill).where(Skill.code == payload.code))
+        ).scalar_one_or_none()
         if existing:
-            raise AppException(message=f"Skill with code '{payload.code}' already exists", code="DUPLICATE_CODE", status_code=409)
+            raise AppException(
+                message=f"Skill with code '{payload.code}' already exists",
+                code="DUPLICATE_CODE",
+                status_code=409,
+            )
 
         from app.modules.admin.enums import SkillDimension
         from app.modules.admin.taxonomy_service import TaxonomyService
+
         active_version = await TaxonomyService.get_active_version(db)
 
         dimension = SkillDimension.LANGUAGE
@@ -1505,7 +1677,11 @@ class AdminContentService:
                 dimension = parent.dimension
                 domain = parent.domain
         elif payload.category:
-            cat_str = (payload.category.value if hasattr(payload.category, "value") else str(payload.category)).lower()
+            cat_str = (
+                payload.category.value
+                if hasattr(payload.category, "value")
+                else str(payload.category)
+            ).lower()
             if any(k in cat_str for k in ("reasoning", "logic", "inference", "coherence")):
                 dimension = SkillDimension.REASONING
             domain = cat_str
@@ -1552,9 +1728,15 @@ class AdminContentService:
             raise AppException(message="Skill not found", code="SKILL_NOT_FOUND", status_code=404)
 
         if payload.code is not None and payload.code != skill.code:
-            existing = (await db.execute(select(Skill).where(Skill.code == payload.code))).scalar_one_or_none()
+            existing = (
+                await db.execute(select(Skill).where(Skill.code == payload.code))
+            ).scalar_one_or_none()
             if existing:
-                raise AppException(message=f"Skill code '{payload.code}' is already in use", code="DUPLICATE_CODE", status_code=409)
+                raise AppException(
+                    message=f"Skill code '{payload.code}' is already in use",
+                    code="DUPLICATE_CODE",
+                    status_code=409,
+                )
             skill.code = payload.code
 
         if payload.name is not None:
@@ -1657,6 +1839,7 @@ class AdminContentService:
             return []
 
         from app.modules.admin.taxonomy_service import TaxonomyService
+
         skill_ids = [sk.id for sk in skills]
         usage_map = await TaxonomyService.batch_get_skill_usage(db, skill_ids)
         return [(sk, usage_map.get(sk.id, SkillUsageCounts())) for sk in skills]
@@ -1704,6 +1887,7 @@ class AdminContentService:
         if exercise_skill_tags:
             from app.modules.admin.enums import SkillTagRole
             from app.modules.admin.tagging_service import TaggingValidationEngine
+
             await TaggingValidationEngine.validate_skill_tags(
                 db=db,
                 tags=exercise_skill_tags,
@@ -1744,7 +1928,9 @@ class AdminContentService:
             payload={
                 "title": ex.title,
                 "domain": ex.domain,
-                "category": ex.category.value if hasattr(ex.category, "value") else str(ex.category),
+                "category": ex.category.value
+                if hasattr(ex.category, "value")
+                else str(ex.category),
                 "status": ex.status,
             },
         )
@@ -1765,7 +1951,11 @@ class AdminContentService:
         payload: AdminExerciseUpdate,
         actor_id: uuid.UUID | None = None,
     ) -> Exercise:
-        stmt = select(Exercise).where(Exercise.id == exercise_id).options(selectinload(Exercise.skills))
+        stmt = (
+            select(Exercise)
+            .where(Exercise.id == exercise_id)
+            .options(selectinload(Exercise.skills))
+        )
         ex = (await db.execute(stmt)).scalar_one_or_none()
         if not ex:
             raise AppException(message="Exercise not found", code="NOT_FOUND", status_code=404)
@@ -1801,7 +1991,7 @@ class AdminContentService:
             ex.options_payload = payload.options_payload
         if payload.status is not None:
             ex.status = payload.status.value
-            ex.is_published = (payload.status == ContentStatus.PUBLISHED)
+            ex.is_published = payload.status == ContentStatus.PUBLISHED
 
         if payload.task_type_id is not None:
             ex.task_type_id = payload.task_type_id
@@ -1811,6 +2001,7 @@ class AdminContentService:
         if new_skill_tags is not None:
             from app.modules.admin.enums import SkillTagRole
             from app.modules.admin.tagging_service import TaggingValidationEngine
+
             await TaggingValidationEngine.validate_skill_tags(
                 db=db,
                 tags=new_skill_tags,
@@ -1819,14 +2010,16 @@ class AdminContentService:
             await db.execute(delete(ExerciseSkill).where(ExerciseSkill.exercise_id == exercise_id))
             for tag in new_skill_tags:
                 role_val = getattr(tag, "role", "primary")
-                db.add(ExerciseSkill(
-                    exercise_id=ex.id,
-                    skill_id=tag.skill_id,
-                    subskill_id=getattr(tag, "subskill_id", None),
-                    role=SkillTagRole(role_val) if isinstance(role_val, str) else role_val,
-                    weight=tag.weight,
-                    context=getattr(tag, "context", None),
-                ))
+                db.add(
+                    ExerciseSkill(
+                        exercise_id=ex.id,
+                        skill_id=tag.skill_id,
+                        subskill_id=getattr(tag, "subskill_id", None),
+                        role=SkillTagRole(role_val) if isinstance(role_val, str) else role_val,
+                        weight=tag.weight,
+                        context=getattr(tag, "context", None),
+                    )
+                )
         elif payload.skill_ids is not None:
             # Legacy path
             await db.execute(delete(ExerciseSkill).where(ExerciseSkill.exercise_id == exercise_id))
@@ -1867,7 +2060,9 @@ class AdminContentService:
             raise AppException(message="Exercise not found", code="NOT_FOUND", status_code=404)
 
         if not ex.prompt or not ex.prompt.strip():
-            raise AppException(message="Exercise prompt cannot be empty", code="VALIDATION_FAILED", status_code=422)
+            raise AppException(
+                message="Exercise prompt cannot be empty", code="VALIDATION_FAILED", status_code=422
+            )
 
         resp_type = getattr(ex, "response_type", "single_choice") or "single_choice"
         if resp_type == "single_choice":
@@ -1992,7 +2187,9 @@ class AdminContentService:
         return ex
 
     @staticmethod
-    async def list_exercise_versions(db: AsyncSession, exercise_id: uuid.UUID) -> list[ExerciseVersion]:
+    async def list_exercise_versions(
+        db: AsyncSession, exercise_id: uuid.UUID
+    ) -> list[ExerciseVersion]:
         stmt = (
             select(ExerciseVersion)
             .where(ExerciseVersion.exercise_id == exercise_id)
@@ -2057,7 +2254,9 @@ class AdminContentService:
             stmt = stmt.where(or_(Exercise.title.ilike(pat), Exercise.prompt.ilike(pat)))
         filter_domain = domain or category
         if filter_domain:
-            stmt = stmt.where(or_(Exercise.domain == filter_domain, Exercise.category == filter_domain))
+            stmt = stmt.where(
+                or_(Exercise.domain == filter_domain, Exercise.category == filter_domain)
+            )
         if level:
             stmt = stmt.where(Exercise.level == level)
         if status:
@@ -2068,9 +2267,13 @@ class AdminContentService:
         count_stmt = select(func.count(Exercise.id))
         if q and q.strip():
             pat = f"%{q.strip()}%"
-            count_stmt = count_stmt.where(or_(Exercise.title.ilike(pat), Exercise.prompt.ilike(pat)))
+            count_stmt = count_stmt.where(
+                or_(Exercise.title.ilike(pat), Exercise.prompt.ilike(pat))
+            )
         if filter_domain:
-            count_stmt = count_stmt.where(or_(Exercise.domain == filter_domain, Exercise.category == filter_domain))
+            count_stmt = count_stmt.where(
+                or_(Exercise.domain == filter_domain, Exercise.category == filter_domain)
+            )
         if level:
             count_stmt = count_stmt.where(Exercise.level == level)
         if status:
@@ -2153,7 +2356,7 @@ class AdminContentService:
             task.target_level = payload.target_level
         if payload.status is not None:
             task.status = payload.status.value
-            task.is_published = (payload.status == ContentStatus.PUBLISHED)
+            task.is_published = payload.status == ContentStatus.PUBLISHED
 
         task.updated_by_user_id = actor_id
         task.updated_at = datetime.datetime.now(datetime.UTC)
@@ -2181,9 +2384,13 @@ class AdminContentService:
             raise AppException(message="Writing task not found", code="NOT_FOUND", status_code=404)
 
         if not task.prompt or not task.prompt.strip():
-            raise AppException(message="Prompt cannot be empty", code="VALIDATION_FAILED", status_code=422)
+            raise AppException(
+                message="Prompt cannot be empty", code="VALIDATION_FAILED", status_code=422
+            )
         if task.min_words <= 0 or task.max_words < task.min_words:
-            raise AppException(message="Invalid word count constraints", code="VALIDATION_FAILED", status_code=422)
+            raise AppException(
+                message="Invalid word count constraints", code="VALIDATION_FAILED", status_code=422
+            )
 
         ver = WritingTaskVersion(
             writing_task_id=task.id,
@@ -2247,7 +2454,9 @@ class AdminContentService:
         return task
 
     @staticmethod
-    async def list_writing_task_versions(db: AsyncSession, writing_task_id: uuid.UUID) -> list[WritingTaskVersion]:
+    async def list_writing_task_versions(
+        db: AsyncSession, writing_task_id: uuid.UUID
+    ) -> list[WritingTaskVersion]:
         stmt = (
             select(WritingTaskVersion)
             .where(WritingTaskVersion.writing_task_id == writing_task_id)
@@ -2294,29 +2503,44 @@ class AdminContentService:
         version = 1
 
         if entity_type == "assessment":
-            asmt = (await db.execute(select(Assessment).where(Assessment.id == entity_id))).scalar_one_or_none()
+            asmt = (
+                await db.execute(select(Assessment).where(Assessment.id == entity_id))
+            ).scalar_one_or_none()
             if not asmt:
-                raise AppException(message="Assessment not found", code="NOT_FOUND", status_code=404)
+                raise AppException(
+                    message="Assessment not found", code="NOT_FOUND", status_code=404
+                )
             asmt.status = ContentStatus.IN_REVIEW.value
             version = asmt.version
         elif entity_type == "exercise":
-            ex = (await db.execute(select(Exercise).where(Exercise.id == entity_id))).scalar_one_or_none()
+            ex = (
+                await db.execute(select(Exercise).where(Exercise.id == entity_id))
+            ).scalar_one_or_none()
             if not ex:
                 raise AppException(message="Exercise not found", code="NOT_FOUND", status_code=404)
             ex.status = ContentStatus.IN_REVIEW.value
             version = ex.version
         elif entity_type == "writing_task":
-            wt = (await db.execute(select(WritingTask).where(WritingTask.id == entity_id))).scalar_one_or_none()
+            wt = (
+                await db.execute(select(WritingTask).where(WritingTask.id == entity_id))
+            ).scalar_one_or_none()
             if not wt:
-                raise AppException(message="Writing task not found", code="NOT_FOUND", status_code=404)
+                raise AppException(
+                    message="Writing task not found", code="NOT_FOUND", status_code=404
+                )
             wt.status = ContentStatus.IN_REVIEW.value
             version = wt.version
         elif entity_type == "question":
             from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
             q = await QuestionLifecycleService.submit_for_review(db, entity_id, actor_id, comments)
             version = q.version
         else:
-            raise AppException(message=f"Unsupported entity type for review: {entity_type}", code="INVALID_TYPE", status_code=400)
+            raise AppException(
+                message=f"Unsupported entity type for review: {entity_type}",
+                code="INVALID_TYPE",
+                status_code=400,
+            )
 
         now = datetime.datetime.now(datetime.UTC)
         review = ContentReview(
@@ -2352,7 +2576,9 @@ class AdminContentService:
         stmt = select(ContentReview).where(ContentReview.id == review_id)
         rev = (await db.execute(stmt)).scalar_one_or_none()
         if not rev:
-            raise AppException(message="Content review not found", code="NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Content review not found", code="NOT_FOUND", status_code=404
+            )
 
         rev.status = decision.status.value
         rev.reviewer_id = reviewer_id
@@ -2361,10 +2587,16 @@ class AdminContentService:
         rev.updated_at = datetime.datetime.now(datetime.UTC)
 
         # Update entity status accordingly
-        target_status = ContentStatus.PUBLISHED.value if decision.status == ReviewStatus.APPROVED else ContentStatus.DRAFT.value
+        target_status = (
+            ContentStatus.PUBLISHED.value
+            if decision.status == ReviewStatus.APPROVED
+            else ContentStatus.DRAFT.value
+        )
 
         if rev.entity_type == "assessment":
-            asmt = (await db.execute(select(Assessment).where(Assessment.id == rev.entity_id))).scalar_one_or_none()
+            asmt = (
+                await db.execute(select(Assessment).where(Assessment.id == rev.entity_id))
+            ).scalar_one_or_none()
             if asmt:
                 if decision.status == ReviewStatus.APPROVED:
                     await AdminContentService.publish_assessment(db, asmt.id, reviewer_id)
@@ -2372,7 +2604,9 @@ class AdminContentService:
                     asmt.status = target_status
                     asmt.updated_at = datetime.datetime.now(datetime.UTC)
         elif rev.entity_type == "exercise":
-            ex = (await db.execute(select(Exercise).where(Exercise.id == rev.entity_id))).scalar_one_or_none()
+            ex = (
+                await db.execute(select(Exercise).where(Exercise.id == rev.entity_id))
+            ).scalar_one_or_none()
             if ex:
                 if decision.status == ReviewStatus.APPROVED:
                     await AdminContentService.publish_exercise(db, ex.id, reviewer_id)
@@ -2380,7 +2614,9 @@ class AdminContentService:
                     ex.status = target_status
                     ex.updated_at = datetime.datetime.now(datetime.UTC)
         elif rev.entity_type == "writing_task":
-            wt = (await db.execute(select(WritingTask).where(WritingTask.id == rev.entity_id))).scalar_one_or_none()
+            wt = (
+                await db.execute(select(WritingTask).where(WritingTask.id == rev.entity_id))
+            ).scalar_one_or_none()
             if wt:
                 if decision.status == ReviewStatus.APPROVED:
                     await AdminContentService.publish_writing_task(db, wt.id, reviewer_id)
@@ -2389,10 +2625,15 @@ class AdminContentService:
                     wt.updated_at = datetime.datetime.now(datetime.UTC)
         elif rev.entity_type == "question":
             from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+
             if decision.status == ReviewStatus.APPROVED:
-                await QuestionLifecycleService.approve_question(db, rev.entity_id, reviewer_id, notes=decision.comments)
+                await QuestionLifecycleService.approve_question(
+                    db, rev.entity_id, reviewer_id, notes=decision.comments
+                )
             else:
-                await QuestionLifecycleService.reject_question(db, rev.entity_id, reviewer_id, notes=decision.comments)
+                await QuestionLifecycleService.reject_question(
+                    db, rev.entity_id, reviewer_id, notes=decision.comments
+                )
 
         await db.flush()
 

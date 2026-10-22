@@ -13,6 +13,7 @@ from app.modules.assessments.enums import (
     QuestionType,
     ScoringPolicy,
 )
+from app.modules.assessments.schemas import AdaptiveDiagnosticConfig
 from app.modules.learning.enums import SkillCategory
 from app.modules.users.models import UserRole
 from app.modules.writing.enums import WritingTaskType
@@ -232,7 +233,6 @@ class AdminStimulusResponse(BaseModel):
         return data
 
 
-
 class AdminStimulusListResponse(BaseModel):
     items: list[AdminStimulusResponse]
     total: int
@@ -421,7 +421,6 @@ class QuestionForkRequest(BaseModel):
     changelog: str | None = None
 
 
-
 class AdminTaskTypeResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -450,8 +449,12 @@ class AdminQuestionSkillTagResponse(BaseModel):
         if not isinstance(data, dict):
             d = dict(data.__dict__) if hasattr(data, "__dict__") else {}
             skill_obj = getattr(data, "skill", None)
-            d["skill_code"] = getattr(data, "skill_code", None) or (getattr(skill_obj, "code", None) if skill_obj else None)
-            d["skill_name"] = getattr(data, "skill_name", None) or (getattr(skill_obj, "name", None) if skill_obj else None)
+            d["skill_code"] = getattr(data, "skill_code", None) or (
+                getattr(skill_obj, "code", None) if skill_obj else None
+            )
+            d["skill_name"] = getattr(data, "skill_name", None) or (
+                getattr(skill_obj, "name", None) if skill_obj else None
+            )
             return d
         return data
 
@@ -573,6 +576,8 @@ class AdminAssessmentCreate(BaseModel):
     max_attempts: int | None = None
     pass_percentage: float | None = 60.0
     status: ContentStatus = ContentStatus.DRAFT
+    is_diagnostic: bool = False
+    adaptive_config: AdaptiveDiagnosticConfig | None = None
 
 
 class AdminAssessmentUpdate(BaseModel):
@@ -584,6 +589,8 @@ class AdminAssessmentUpdate(BaseModel):
     max_attempts: int | None = None
     pass_percentage: float | None = None
     status: ContentStatus | None = None
+    is_diagnostic: bool | None = None
+    adaptive_config: AdaptiveDiagnosticConfig | None = None
 
 
 class AdminAssessmentResponse(BaseModel):
@@ -601,6 +608,8 @@ class AdminAssessmentResponse(BaseModel):
     status: str
     version: int
     is_published: bool
+    is_diagnostic: bool = False
+    adaptive_config: dict[str, Any] | None = None
     created_by_user_id: uuid.UUID | None = None
     updated_by_user_id: uuid.UUID | None = None
     created_at: datetime.datetime
@@ -1004,4 +1013,3 @@ try:
     )
 except ImportError:
     pass
-

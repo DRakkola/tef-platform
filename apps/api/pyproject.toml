@@ -29,6 +29,7 @@ dependencies = [
 [project.scripts]
 validate-content = "app.cli.validate_content:main"
 seed-db = "app.cli.seed:main"
+publish-diagnostic-bank = "app.cli.publish_diagnostic_bank:main"
 sync-supabase-users = "app.cli.sync_users_to_supabase:main"
 
 [dependency-groups]

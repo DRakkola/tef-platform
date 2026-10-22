@@ -29,6 +29,7 @@ from app.modules.analytics.router import (
     admin_ops_router,
     analytics_router,
 )
+from app.modules.assessments.guest_router import router as guest_diagnostic_router
 from app.modules.assessments.router import router as assessments_router
 from app.modules.auth.router import router as auth_router
 from app.modules.billing.router import (
@@ -202,6 +203,7 @@ async def get_system_version() -> dict[str, Any]:
 
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(assessments_router)
+api_v1_router.include_router(guest_diagnostic_router)
 api_v1_router.include_router(learning_router)
 api_v1_router.include_router(exercises_router)
 api_v1_router.include_router(exercise_attempts_router)

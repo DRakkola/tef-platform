@@ -5,6 +5,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from "react"
+import { apiClient, ApiError } from "@/core/api"
 import { telemetry } from "@/features/analytics/telemetry"
 import type {
   AttemptResults,
@@ -15,24 +16,20 @@ import type {
 } from "./types"
 
 function getAuthHeaders(): Record<string, string> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
-  const headers: Record<string, string> = {
+  return {
     "Content-Type": "application/json",
     Accept: "application/json",
   }
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`
-  }
-  return headers
 }
 
-export function useAssessmentResults(attemptId?: string) {
+export function useAssessmentResults(attemptId?: string, endpointBase: string = "/attempts") {
   const [results, setResults] = useState<AttemptResults | null>(null)
   const [readiness, setReadiness] = useState<ReadinessProfileSummary | null>(null)
   const [history, setHistory] = useState<AssessmentHistoryItem[]>([])
   const [dailyPlan, setDailyPlan] = useState<DailyPlanTaskSummary[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
+  const [requiresAccount, setRequiresAccount] = useState<boolean>(false)
   const [hasSecondaryError, setHasSecondaryError] = useState<boolean>(false)
 
   const loadData = useCallback(async () => {
@@ -40,27 +37,16 @@ export function useAssessmentResults(attemptId?: string) {
 
     setIsLoading(true)
     setError(null)
+    setRequiresAccount(false)
     setHasSecondaryError(false)
     const headers = getAuthHeaders()
 
     // 1. Fetch authoritative attempt results (Critical)
     try {
-      const resp = await fetch(`/api/v1/attempts/${attemptId}/results`, {
+      const data = await apiClient<AttemptResults>(`${endpointBase}/${attemptId}/results`, {
         credentials: "include",
         headers,
       })
-
-      if (!resp.ok) {
-        if (resp.status === 403 || resp.status === 401) {
-          throw new Error("Vous n'êtes pas autorisé à consulter ces résultats.")
-        }
-        if (resp.status === 404) {
-          throw new Error("Résultats introuvables pour cette session d'évaluation.")
-        }
-        throw new Error("Impossible de charger vos résultats.")
-      }
-
-      const data: AttemptResults = await resp.json()
       setResults(data)
 
       telemetry.track("result_viewed", {
@@ -70,7 +56,15 @@ export function useAssessmentResults(attemptId?: string) {
         estimatedLevel: data.score?.estimated_level,
       })
     } catch (err: any) {
-      setError(err.message || "Impossible de charger vos résultats.")
+      if (err instanceof ApiError && err.code === "RESULTS_REQUIRE_ACCOUNT") {
+        setRequiresAccount(true)
+      } else if (err instanceof ApiError && (err.status === 403 || err.status === 401)) {
+        setError("Vous n'êtes pas autorisé à consulter ces résultats.")
+      } else if (err instanceof ApiError && err.status === 404) {
+        setError("Résultats introuvables pour cette session d'évaluation.")
+      } else {
+        setError(err?.message || "Impossible de charger vos résultats.")
+      }
       setIsLoading(false)
       return
     }
@@ -78,40 +72,35 @@ export function useAssessmentResults(attemptId?: string) {
     // 2. Concurrently fetch supplementary services (Non-blocking & Fault Tolerant)
     try {
       const [readinessRes, historyRes, planRes] = await Promise.allSettled([
-        fetch("/api/v1/students/me/readiness", { credentials: "include", headers }),
-        fetch("/api/v1/assessments/me/history?limit=10", { credentials: "include", headers }),
-        fetch("/api/v1/students/me/daily-plan", { credentials: "include", headers }),
+        apiClient<ReadinessProfileSummary>("/students/me/readiness", { credentials: "include", headers }),
+        apiClient<AssessmentHistoryItem[]>("/assessments/me/history?limit=10", { credentials: "include", headers }),
+        apiClient<{ tasks?: DailyPlanTaskSummary[] }>("/students/me/daily-plan", { credentials: "include", headers }),
       ])
 
       // Readiness
-      if (readinessRes.status === "fulfilled" && readinessRes.value.ok) {
-        const readData = await readinessRes.value.json()
-        setReadiness(readData)
+      if (readinessRes.status === "fulfilled") {
+        setReadiness(readinessRes.value)
       } else {
         setHasSecondaryError(true)
       }
 
       // History
-      if (historyRes.status === "fulfilled" && historyRes.value.ok) {
-        const histData = await historyRes.value.json()
-        setHistory(Array.isArray(histData) ? histData : [])
+      if (historyRes.status === "fulfilled") {
+        setHistory(Array.isArray(historyRes.value) ? historyRes.value : [])
       } else {
         setHasSecondaryError(true)
       }
 
       // Daily Plan
-      if (planRes.status === "fulfilled" && planRes.value.ok) {
-        const planData = await planRes.value.json()
-        if (planData && Array.isArray(planData.tasks)) {
-          setDailyPlan(planData.tasks)
-        }
+      if (planRes.status === "fulfilled" && Array.isArray(planRes.value?.tasks)) {
+        setDailyPlan(planRes.value.tasks)
       }
     } catch {
       setHasSecondaryError(true)
     } finally {
       setIsLoading(false)
     }
-  }, [attemptId])
+  }, [attemptId, endpointBase])
 
   useEffect(() => {
     loadData()
@@ -154,6 +143,7 @@ export function useAssessmentResults(attemptId?: string) {
     comparison,
     isLoading,
     error,
+    requiresAccount,
     hasSecondaryError,
     refetch: loadData,
   }

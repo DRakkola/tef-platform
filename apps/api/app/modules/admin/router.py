@@ -145,7 +145,7 @@ from app.modules.admin.service import (
 )
 from app.modules.assessments.enums import QuestionType
 from app.modules.auth.dependencies import require_role
-from app.modules.learning.models import Exercise
+from app.modules.learning.models import Exercise, ExerciseSkill
 from app.modules.users.models import User, UserRole
 from app.modules.users.schemas import UserResponse
 from app.modules.writing.models import WritingTask

@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
     COOKIE_DOMAIN: str | None = None
     RATE_LIMIT_AUTH_PER_MINUTE: int = 10
+    # Anonymous browser sessions own public diagnostic attempts until claimed.
+    GUEST_SESSION_TTL_HOURS: int = 24
+    # How long expired (unclaimed) guest sessions are retained before the
+    # periodic cleanup task deletes them and their dependent attempts.
+    GUEST_SESSION_RETENTION_DAYS: int = 30
+    # Maximum number of expired guest sessions removed per cleanup task run,
+    # keeping memory use and transaction size bounded.
+    GUEST_SESSION_CLEANUP_BATCH_SIZE: int = 500
 
     # Supabase Auth
     SUPABASE_URL: str = Field(
@@ -86,9 +94,10 @@ class Settings(BaseSettings):
             v_stripped = v.strip()
             if v_stripped.startswith("[") and v_stripped.endswith("]"):
                 import json
+
                 try:
                     return json.loads(v_stripped)
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     pass
             return [i.strip() for i in v_stripped.split(",") if i.strip()]
         elif isinstance(v, list):
@@ -151,7 +160,9 @@ class Settings(BaseSettings):
                 return None
             if v_str.startswith("postgres://"):
                 return v_str.replace("postgres://", "postgresql+asyncpg://", 1)
-            elif v_str.startswith("postgresql://") and not v_str.startswith("postgresql+asyncpg://"):
+            elif v_str.startswith("postgresql://") and not v_str.startswith(
+                "postgresql+asyncpg://"
+            ):
                 return v_str.replace("postgresql://", "postgresql+asyncpg://", 1)
             return v_str
         return str(v)
@@ -310,8 +321,14 @@ class Settings(BaseSettings):
     def validate_production_settings(self) -> Self:
         # If CELERY URLs are left at local/default redis but a custom REDIS_URL was supplied, reuse REDIS_URL
         default_redis = "redis://:tef_redis_password@localhost:6379/0"
-        is_dev_broker = any(dev in self.CELERY_BROKER_URL for dev in ("tef_redis_password", "localhost:6379", "@redis:6379"))
-        is_dev_backend = any(dev in self.CELERY_RESULT_BACKEND for dev in ("tef_redis_password", "localhost:6379", "@redis:6379"))
+        is_dev_broker = any(
+            dev in self.CELERY_BROKER_URL
+            for dev in ("tef_redis_password", "localhost:6379", "@redis:6379")
+        )
+        is_dev_backend = any(
+            dev in self.CELERY_RESULT_BACKEND
+            for dev in ("tef_redis_password", "localhost:6379", "@redis:6379")
+        )
         if is_dev_broker and self.REDIS_URL != default_redis:
             self.CELERY_BROKER_URL = self.REDIS_URL
         if is_dev_backend and self.REDIS_URL != default_redis:
@@ -330,9 +347,15 @@ class Settings(BaseSettings):
                     "Insecure or too short SECRET_KEY configured for production environment. "
                     "Must be a high-entropy secret of at least 32 characters."
                 )
-            default_db_url = "postgresql+asyncpg://tef_app:tef_app_password@localhost:5432/tef_platform"
+            default_db_url = (
+                "postgresql+asyncpg://tef_app:tef_app_password@localhost:5432/tef_platform"
+            )
             if self.POSTGRES_HOST not in ("localhost", "127.0.0.1", "::1"):
-                if self.DATABASE_URL == default_db_url or "localhost:5432" in self.DATABASE_URL or "localhost:5433" in self.DATABASE_URL:
+                if (
+                    self.DATABASE_URL == default_db_url
+                    or "localhost:5432" in self.DATABASE_URL
+                    or "localhost:5433" in self.DATABASE_URL
+                ):
                     self.DATABASE_URL = f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
             elif (
                 self.POSTGRES_PASSWORD not in ("tef_app_password", "password", "postgres", "admin")
@@ -341,13 +364,21 @@ class Settings(BaseSettings):
                 self.DATABASE_URL = f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
             import urllib.parse
-            clean_db = self.DATABASE_URL.replace("postgresql+asyncpg://", "http://", 1).replace("postgresql://", "http://", 1).replace("postgres://", "http://", 1)
+
+            clean_db = (
+                self.DATABASE_URL.replace("postgresql+asyncpg://", "http://", 1)
+                .replace("postgresql://", "http://", 1)
+                .replace("postgres://", "http://", 1)
+            )
             db_host = urllib.parse.urlparse(clean_db).hostname or ""
 
             if (
                 db_host in ("localhost", "127.0.0.1", "::1", "")
                 or "tef_app_password@localhost" in self.DATABASE_URL
-                or (self.POSTGRES_PASSWORD in ("tef_app_password", "password", "postgres", "admin") and db_host in ("localhost", "127.0.0.1", "::1"))
+                or (
+                    self.POSTGRES_PASSWORD in ("tef_app_password", "password", "postgres", "admin")
+                    and db_host in ("localhost", "127.0.0.1", "::1")
+                )
             ):
                 raise ValueError(
                     "Default POSTGRES_PASSWORD must not be used in production. "
@@ -359,7 +390,11 @@ class Settings(BaseSettings):
 
             default_redis_url = "redis://:tef_redis_password@localhost:6379/0"
             if self.REDIS_HOST not in ("localhost", "127.0.0.1", "::1"):
-                if self.REDIS_URL == default_redis_url or "localhost:6379" in self.REDIS_URL or "localhost:6380" in self.REDIS_URL:
+                if (
+                    self.REDIS_URL == default_redis_url
+                    or "localhost:6379" in self.REDIS_URL
+                    or "localhost:6380" in self.REDIS_URL
+                ):
                     self.REDIS_URL = f"redis://:{self.REDIS_PASSWORD}@{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
             elif (
                 self.REDIS_PASSWORD not in ("tef_redis_password", "password", "redis")
@@ -367,13 +402,18 @@ class Settings(BaseSettings):
             ):
                 self.REDIS_URL = f"redis://:{self.REDIS_PASSWORD}@{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
-            clean_redis = self.REDIS_URL.replace("rediss://", "http://", 1).replace("redis://", "http://", 1)
+            clean_redis = self.REDIS_URL.replace("rediss://", "http://", 1).replace(
+                "redis://", "http://", 1
+            )
             redis_host = urllib.parse.urlparse(clean_redis).hostname or ""
 
             if (
                 redis_host in ("localhost", "127.0.0.1", "::1", "")
                 or "tef_redis_password@localhost" in self.REDIS_URL
-                or (self.REDIS_PASSWORD in ("tef_redis_password", "password", "redis") and redis_host in ("localhost", "127.0.0.1", "::1"))
+                or (
+                    self.REDIS_PASSWORD in ("tef_redis_password", "password", "redis")
+                    and redis_host in ("localhost", "127.0.0.1", "::1")
+                )
             ):
                 raise ValueError(
                     "Default REDIS_PASSWORD must not be used in production. "
@@ -389,7 +429,11 @@ class Settings(BaseSettings):
 
             if self.ENVIRONMENT == "production":
                 # Ensure CORS does not allow localhost or wildcard in production
-                origins = self.CORS_ORIGINS if isinstance(self.CORS_ORIGINS, list) else [self.CORS_ORIGINS]
+                origins = (
+                    self.CORS_ORIGINS
+                    if isinstance(self.CORS_ORIGINS, list)
+                    else [self.CORS_ORIGINS]
+                )
                 for origin in origins:
                     if "localhost" in origin or "127.0.0.1" in origin or origin == "*":
                         raise ValueError(

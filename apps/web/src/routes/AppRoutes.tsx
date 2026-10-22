@@ -18,6 +18,8 @@ import {
   AssessmentTakingPage,
   AssessmentResultsPage,
   AssessmentRunnerPage,
+  DiagnosticReadingPage,
+  DiagnosticLandingPage,
 } from "@/features/assessments";
 import { ExercisePracticePage, ExercisesCatalogPage } from "@/features/exercises";
 import {
@@ -129,6 +131,14 @@ export const AppRoutes: React.FC = () => {
         <Route path="/attempts/:id/results" element={<AssessmentResultsPage />} />
         <Route path="/exercises" element={<ExercisesCatalogPage />} />
         <Route path="/exercises/:id" element={<ExercisePracticePage />} />
+
+        {/* Public Adaptive Diagnostic (guest) */}
+        <Route path="/diagnostic" element={<DiagnosticLandingPage />} />
+        <Route path="/diagnostic/:attemptId" element={<DiagnosticReadingPage />} />
+        <Route
+          path="/diagnostic/:id/results"
+          element={<AssessmentResultsPage endpointBase="/guest/diagnostic/attempts" />}
+        />
 
         {/* Practice Experience */}
         <Route path="/practice" element={<PracticePage />} />

@@ -35,8 +35,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = "login" }) =>
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Redirect destination
-  const from = (location.state as any)?.from?.pathname || (user?.role === "admin" ? "/admin" : "/dashboard")
+  // Redirect destination: prefer an explicit return URL (router state or ?next=),
+  // then role-based landing pages.
+  const nextParam = new URLSearchParams(location.search).get("next")
+  const stateFrom = (location.state as any)?.from?.pathname
+  const safeNext =
+    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : null
+  const from = stateFrom || safeNext || (user?.role === "admin" ? "/admin" : "/dashboard")
 
   // If already authenticated, redirect immediately
   React.useEffect(() => {

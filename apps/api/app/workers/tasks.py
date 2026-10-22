@@ -326,8 +326,83 @@ def process_payment_webhook_event(
     return {"status": "success", "result": result}
 
 
+async def cleanup_expired_guest_sessions_core(db: AsyncSession) -> dict[str, int]:
+    """Delete expired, unclaimed guest sessions in bounded batches.
+
+    A guest session is removable only once it has been expired for at least
+    ``GUEST_SESSION_RETENTION_DAYS``; the session's own ``expires_at`` remains
+    the authoritative expiration timestamp. Deleting the session relies on the
+    database ``ON DELETE CASCADE`` foreign key to remove only the attempts still
+    attached to that session (and their answers/scores/delivered items).
+
+    Claimed attempts survive automatically: claiming nulls out
+    ``attempts.guest_session_id``, so they are no longer reachable from the
+    cascade. Unclaimed but still-valid sessions are never touched. The operation
+    is idempotent and safe to rerun.
+    """
+    from app.core.config import settings
+    from app.modules.assessments.models import GuestSession
+
+    now_utc = datetime.datetime.now(datetime.UTC)
+    retention = datetime.timedelta(days=settings.GUEST_SESSION_RETENTION_DAYS)
+    cutoff = now_utc - retention
+    batch_size = max(1, settings.GUEST_SESSION_CLEANUP_BATCH_SIZE)
+
+    # Row locks are only meaningful (and syntactically supported) on
+    # PostgreSQL; skip_locked lets a concurrent claim on a locked row proceed
+    # instead of blocking cleanup.
+    bind = db.get_bind()
+    supports_for_update = bind is not None and bind.dialect.name == "postgresql"
+
+    deleted_sessions = 0
+    batches = 0
+    while True:
+        id_stmt = (
+            select(GuestSession.id)
+            .where(GuestSession.expires_at <= cutoff)
+            .order_by(GuestSession.expires_at)
+            .limit(batch_size)
+        )
+        if supports_for_update:
+            id_stmt = id_stmt.with_for_update(skip_locked=True)
+        session_ids = list((await db.execute(id_stmt)).scalars().all())
+        if not session_ids:
+            break
+
+        result = await db.execute(delete(GuestSession).where(GuestSession.id.in_(session_ids)))
+        batch_deleted = (
+            result.rowcount if hasattr(result, "rowcount") and result.rowcount is not None else 0
+        )
+        deleted_sessions += batch_deleted
+        batches += 1
+        await db.commit()
+
+        if len(session_ids) < batch_size:
+            break
+
+    if deleted_sessions:
+        logger.info(
+            "celery_expired_guest_sessions_cleaned",
+            deleted_sessions=deleted_sessions,
+            retention_days=settings.GUEST_SESSION_RETENTION_DAYS,
+            batches=batches,
+        )
+    return {"deleted_sessions_count": deleted_sessions, "batches": batches}
+
+
+@celery_app.task(name="tasks.cleanup_expired_guest_sessions", bind=True)
+def cleanup_expired_guest_sessions(self) -> dict[str, Any]:
+    """Delete expired unclaimed guest sessions and their dependent attempts."""
+
+    async def _cleanup() -> dict[str, int]:
+        async with async_session_factory() as db:
+            return await cleanup_expired_guest_sessions_core(db)
+
+    results = run_async(_cleanup())
+    return {"status": "success", "results": results}
+
+
 async def cleanup_retention_artifacts_core(db: AsyncSession) -> dict[str, int]:
-    """Prune data past statutory or operational retention horizons."""
     now_utc = datetime.datetime.now(datetime.UTC)
     from app.modules.admin.models import AuditEvent
     from app.modules.writing.models import WritingDraftRevision
@@ -336,7 +411,11 @@ async def cleanup_retention_artifacts_core(db: AsyncSession) -> dict[str, int]:
     cutoff_7d = now_utc - datetime.timedelta(days=7)
     stmt_drafts = delete(WritingDraftRevision).where(WritingDraftRevision.created_at <= cutoff_7d)
     draft_res = await db.execute(stmt_drafts)
-    purged_drafts = draft_res.rowcount if hasattr(draft_res, "rowcount") and draft_res.rowcount is not None else 0
+    purged_drafts = (
+        draft_res.rowcount
+        if hasattr(draft_res, "rowcount") and draft_res.rowcount is not None
+        else 0
+    )
 
     # 2. Anonymize/truncate audit log IP addresses older than 90 days
     cutoff_90d = now_utc - datetime.timedelta(days=90)
@@ -346,7 +425,11 @@ async def cleanup_retention_artifacts_core(db: AsyncSession) -> dict[str, int]:
         .values(ip_address="0.0.0.0/0_redacted")
     )
     audit_res = await db.execute(stmt_audit)
-    anonymized_ips = audit_res.rowcount if hasattr(audit_res, "rowcount") and audit_res.rowcount is not None else 0
+    anonymized_ips = (
+        audit_res.rowcount
+        if hasattr(audit_res, "rowcount") and audit_res.rowcount is not None
+        else 0
+    )
 
     await db.commit()
     logger.info(
@@ -372,7 +455,9 @@ def cleanup_retention_artifacts(self) -> dict[str, Any]:
     return {"status": "success", "results": results}
 
 
-async def recalculate_student_readiness_core(db: AsyncSession, student_id_str: str) -> dict[str, Any]:
+async def recalculate_student_readiness_core(
+    db: AsyncSession, student_id_str: str
+) -> dict[str, Any]:
     """Recalculate student readiness and generate immutable snapshot."""
     import uuid
 
@@ -383,7 +468,9 @@ async def recalculate_student_readiness_core(db: AsyncSession, student_id_str: s
     return {
         "student_id": student_id_str,
         "overall_estimate": profile.overall_estimate,
-        "readiness_band": profile.readiness_band.value if hasattr(profile.readiness_band, "value") else str(profile.readiness_band),
+        "readiness_band": profile.readiness_band.value
+        if hasattr(profile.readiness_band, "value")
+        else str(profile.readiness_band),
         "confidence": profile.confidence,
     }
 
@@ -425,7 +512,11 @@ async def audit_exercise_effectiveness_core(db: AsyncSession) -> int:
         completion_rate = round(correct_count / attempts_count, 2)
 
         # Average score on attempts
-        avg_score = round(sum(a.points_awarded for a in attempts) / attempts_count * 100.0, 1) if attempts_count > 0 else 0.0
+        avg_score = (
+            round(sum(a.points_awarded for a in attempts) / attempts_count * 100.0, 1)
+            if attempts_count > 0
+            else 0.0
+        )
 
         # Link to skills
         skills_stmt = select(ExerciseSkill.skill_id).where(ExerciseSkill.exercise_id == ex.id)
@@ -515,32 +606,40 @@ async def detect_operational_anomalies_core(db: AsyncSession) -> list[dict[str, 
     # 1. Check AI failure rates
     ai_analytics = await AnalyticsService.get_ai_analytics(db=db)
     if ai_analytics.ai_failure_rate > 0.05:
-        anomalies.append({
-            "severity": "high",
-            "type": "ai_failure_spike",
-            "message": f"AI failure rate elevated at {ai_analytics.ai_failure_rate * 100:.1f}%",
-        })
+        anomalies.append(
+            {
+                "severity": "high",
+                "type": "ai_failure_spike",
+                "message": f"AI failure rate elevated at {ai_analytics.ai_failure_rate * 100:.1f}%",
+            }
+        )
 
     # 2. Check billing failure rates
     billing = await AnalyticsService.get_billing_analytics(db=db)
     if billing.failed_payments > 5 and billing.successful_payments == 0:
-        anomalies.append({
-            "severity": "critical",
-            "type": "payment_failure_anomaly",
-            "message": f"Consecutive failed payments ({billing.failed_payments}) with zero successes",
-        })
+        anomalies.append(
+            {
+                "severity": "critical",
+                "type": "payment_failure_anomaly",
+                "message": f"Consecutive failed payments ({billing.failed_payments}) with zero successes",
+            }
+        )
 
     # 3. Check content expiration rate
     content = await AnalyticsService.get_content_analytics(db=db)
     if content.average_expiration_rate > 0.40:
-        anomalies.append({
-            "severity": "medium",
-            "type": "assessment_abandonment_spike",
-            "message": f"Assessment expiration rate is high ({content.average_expiration_rate * 100:.1f}%)",
-        })
+        anomalies.append(
+            {
+                "severity": "medium",
+                "type": "assessment_abandonment_spike",
+                "message": f"Assessment expiration rate is high ({content.average_expiration_rate * 100:.1f}%)",
+            }
+        )
 
     if anomalies:
-        logger.warning("operational_anomalies_detected", anomaly_count=len(anomalies), anomalies=anomalies)
+        logger.warning(
+            "operational_anomalies_detected", anomaly_count=len(anomalies), anomalies=anomalies
+        )
     else:
         logger.info("operational_anomalies_scan_clean")
 
@@ -648,7 +747,9 @@ async def evaluate_speaking_exam_core(db: AsyncSession, exam_id: Any) -> dict[st
                         "interruption_reason": turn.interruption_reason,
                         "transcription_confidence": turn.transcription_confidence,
                         "started_at": turn.started_at.isoformat() if turn.started_at else None,
-                        "completed_at": turn.completed_at.isoformat() if turn.completed_at else None,
+                        "completed_at": turn.completed_at.isoformat()
+                        if turn.completed_at
+                        else None,
                     }
                     for turn in sorted(sec.turns, key=lambda t: t.turn_number)
                 ],
@@ -662,14 +763,18 @@ async def evaluate_speaking_exam_core(db: AsyncSession, exam_id: Any) -> dict[st
     for sec in sorted(exam.sections, key=lambda s: s.sequence):
         all_turns_text.append(f"\n=== {sec.title.upper()} ({sec.prompt_topic}) ===")
         for turn in sorted(sec.turns, key=lambda t: t.turn_number):
-            role_label = "EXAMINATEUR" if turn.speaker == SpeakingTurnSpeaker.EXAMINER else "CANDIDAT"
+            role_label = (
+                "EXAMINATEUR" if turn.speaker == SpeakingTurnSpeaker.EXAMINER else "CANDIDAT"
+            )
             all_turns_text.append(f"{role_label}: {turn.content_text or '[aucun texte]'}")
     full_transcript = "\n".join(all_turns_text) if len(all_turns_text) > 2 else None
 
     # Call evaluator
     evaluator = GeminiSpeakingEvaluator()
     eval_model_name = "gemini-2.5-flash" if settings.GEMINI_API_KEY else "mock"
-    evaluator_type = SpeakingEvaluatorType.AI if settings.GEMINI_API_KEY else SpeakingEvaluatorType.MOCK
+    evaluator_type = (
+        SpeakingEvaluatorType.AI if settings.GEMINI_API_KEY else SpeakingEvaluatorType.MOCK
+    )
 
     eval_result = await evaluator.evaluate_session(
         topic=exam.topic,
@@ -717,6 +822,7 @@ async def evaluate_speaking_exam_core(db: AsyncSession, exam_id: Any) -> dict[st
 
     # Skills attachment and ReadinessEngine ingestion via canonical taxonomy
     from app.modules.learning.evaluation_mapper import EvaluationSkillMapper
+
     await EvaluationSkillMapper.apply_speaking_evaluation_evidence(
         db=db,
         evaluation=evaluation,
@@ -750,9 +856,3 @@ def evaluate_speaking_exam_task(self, exam_id: str) -> dict[str, Any]:
             return await evaluate_speaking_exam_core(db, exam_id)
 
     return run_async(_run())
-
-
-
-
-
-

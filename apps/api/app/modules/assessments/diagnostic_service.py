@@ -1,0 +1,301 @@
+"""Adaptive reading diagnostic engine (MST-lite).
+
+Selects questions one at a time for a diagnostic attempt, estimates the
+student's ability between items, and decides when to stop. The item pool is
+the published reading bank: single-choice questions tagged with at least one
+``skills.domain = 'reasoning'`` competency, whose stimulus (when present) is a
+reading document, targeting A2-B2.
+
+Estimation model: 1PL (Rasch) MAP with a fixed normal prior around the
+config's ``initial_theta``; standard error comes from observed information.
+Item difficulty maps the bank's 1-5 ``Question.difficulty`` onto the logit
+scale. Selection maximizes Fisher information with a skill-coverage bonus;
+the first ``anchor_items`` are a deterministic difficulty spread so early
+estimates do not depend on randomness.
+"""
+
+from __future__ import annotations
+
+import math
+import uuid
+from types import SimpleNamespace
+from typing import Any
+
+from sqlalchemy import ColumnElement, Select, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.modules.assessments.models import (
+    AttemptDeliveredItem,
+    Question,
+    QuestionSkillTag,
+    Skill,
+    Stimulus,
+)
+from app.modules.assessments.schemas import AdaptiveDiagnosticConfig
+
+# Bands the diagnostic can target (bank depth verified: A2/B1/B2 only).
+DIAGNOSTIC_BANDS: tuple[str, ...] = ("A2", "B1", "B2")
+
+# Question.difficulty is a 1-5 scale; map it to logits centered at 3.
+DIFFICULTY_CENTER = 3.0
+DIFFICULTY_LOGIT_SCALE = 0.9
+
+# Fixed prior standard deviation around config.initial_theta.
+PRIOR_SD = 1.2
+
+
+def reading_pool_where() -> list[ColumnElement[bool]]:
+    """Return WHERE clauses identifying a question as part of the reading pool.
+
+    Shared by the publish CLI and the adaptive selection engine so the bank
+    definition can never drift between them.
+    """
+    reasoning_tag_exists = (
+        select(QuestionSkillTag.question_id)
+        .join(Skill, Skill.id == QuestionSkillTag.skill_id)
+        .where(
+            QuestionSkillTag.question_id == Question.id,
+            Skill.domain == "reasoning",
+        )
+        .exists()
+    )
+    reading_stimulus = or_(
+        Question.stimulus_id.is_(None),
+        Question.stimulus_id.in_(select(Stimulus.id).where(Stimulus.modality == "reading")),
+    )
+    return [
+        reasoning_tag_exists,
+        reading_stimulus,
+        Question.response_type == "single_choice",
+        Question.target_cefr.in_(DIAGNOSTIC_BANDS),
+    ]
+
+
+def reading_pool_statement(*, statuses: tuple[str, ...]) -> Select[Any]:
+    """Build a SELECT of reading-pool questions restricted to given statuses."""
+    stmt = select(Question).where(
+        *reading_pool_where(),
+        Question.status.in_(statuses),
+    )
+    return stmt
+
+
+def _pool_eager_options():
+    return (
+        selectinload(Question.options),
+        selectinload(Question.skill_tags),
+        selectinload(Question.stimulus),
+    )
+
+
+async def load_reading_pool(
+    db: AsyncSession,
+    *,
+    statuses: tuple[str, ...] = ("published",),
+    exclude_question_ids: set[uuid.UUID] | None = None,
+) -> list[Question]:
+    """Load reading-pool questions for the given statuses, optionally excluding ids."""
+    stmt = (
+        reading_pool_statement(statuses=statuses)
+        .options(*_pool_eager_options())
+        .order_by(Question.target_cefr, Question.difficulty, Question.id)
+    )
+    if exclude_question_ids:
+        stmt = stmt.where(Question.id.notin_(exclude_question_ids))
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def load_delivered_items(
+    db: AsyncSession, attempt_id: uuid.UUID
+) -> list[AttemptDeliveredItem]:
+    """Load the attempt's delivery log in order with questions fully loaded."""
+    stmt = (
+        select(AttemptDeliveredItem)
+        .where(AttemptDeliveredItem.attempt_id == attempt_id)
+        .order_by(AttemptDeliveredItem.order_index)
+        .options(
+            selectinload(AttemptDeliveredItem.question).selectinload(Question.options),
+            selectinload(AttemptDeliveredItem.question)
+            .selectinload(Question.skill_tags)
+            .selectinload(QuestionSkillTag.skill),
+            selectinload(AttemptDeliveredItem.question).selectinload(Question.stimulus),
+        )
+    )
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def load_delivered_questions(db: AsyncSession, attempt_id: uuid.UUID) -> list[Question]:
+    """Load delivered questions in delivery order with grading dependencies."""
+    items = await load_delivered_items(db, attempt_id)
+    return [item.question for item in items]
+
+
+def difficulty_to_logit(difficulty: int) -> float:
+    """Map the bank's 1-5 difficulty integer onto the logit (theta) scale."""
+    return (float(difficulty) - DIFFICULTY_CENTER) * DIFFICULTY_LOGIT_SCALE
+
+
+def _sigmoid(x: float) -> float:
+    if x >= 0.0:
+        return 1.0 / (1.0 + math.exp(-x))
+    exp_x = math.exp(x)
+    return exp_x / (1.0 + exp_x)
+
+
+def estimate_ability(
+    outcomes: list[tuple[float, bool]],
+    config: AdaptiveDiagnosticConfig,
+) -> tuple[float, float]:
+    """Estimate ability via 1PL (Rasch) MAP with a normal prior.
+
+    ``outcomes`` pairs each item's logit difficulty with the observed
+    correctness. Returns ``(theta, standard_error)``.
+    """
+    prior_precision = 1.0 / (PRIOR_SD * PRIOR_SD)
+    theta = config.initial_theta
+
+    for _ in range(50):
+        gradient = -(theta - config.initial_theta) * prior_precision
+        hessian = -prior_precision
+        for difficulty_logit, correct in outcomes:
+            p = _sigmoid(theta - difficulty_logit)
+            gradient += (1.0 if correct else 0.0) - p
+            hessian -= p * (1.0 - p)
+        if hessian >= -1e-12:
+            break
+        step = gradient / hessian
+        theta -= step
+        if abs(step) < 1e-6:
+            break
+
+    theta = max(config.theta_min, min(config.theta_max, theta))
+
+    info = prior_precision
+    for difficulty_logit, _ in outcomes:
+        p = _sigmoid(theta - difficulty_logit)
+        info += p * (1.0 - p)
+    se = 1.0 / math.sqrt(info) if info > 0 else float("inf")
+    return theta, se
+
+
+def should_stop(
+    *,
+    answered_count: int,
+    standard_error: float,
+    pool_exhausted: bool,
+    config: AdaptiveDiagnosticConfig,
+) -> bool:
+    """Apply the configured stop rules (min/max items, SE threshold, pool)."""
+    if pool_exhausted:
+        return True
+    if answered_count >= config.max_items:
+        return True
+    return answered_count >= config.min_items and standard_error <= config.se_stop
+
+
+def _primary_skill_ids(question: Question) -> set[uuid.UUID]:
+    return {
+        tag.skill_id
+        for tag in question.skill_tags
+        if str(getattr(tag.role, "value", tag.role) or "primary") == "primary"
+    }
+
+
+def question_skill_ids(question: Question) -> set[uuid.UUID]:
+    return {tag.skill_id for tag in question.skill_tags}
+
+
+def select_anchor_question(
+    remaining: list[Question],
+    *,
+    delivered_count: int,
+    config: AdaptiveDiagnosticConfig,
+) -> Question | None:
+    """Deterministic stage-1 pick: spread anchors evenly across the theta range."""
+    if not remaining:
+        return None
+    step = (config.theta_max - config.theta_min) / config.anchor_items
+    target = config.theta_min + (delivered_count + 0.5) * step
+
+    def anchor_key(q: Question) -> tuple[float, str]:
+        return (abs(difficulty_to_logit(q.difficulty) - target), str(q.id))
+
+    return min(remaining, key=anchor_key)
+
+
+def select_next_question(
+    pool: list[Question],
+    *,
+    delivered_ids: set[uuid.UUID],
+    covered_skills: set[uuid.UUID],
+    theta: float,
+    config: AdaptiveDiagnosticConfig,
+) -> Question | None:
+    """Pick the next question: anchors first, then info-gain x skill coverage."""
+    remaining = [q for q in pool if q.id not in delivered_ids]
+    if not remaining:
+        return None
+
+    if len(delivered_ids) < config.anchor_items:
+        return select_anchor_question(
+            remaining,
+            delivered_count=len(delivered_ids),
+            config=config,
+        )
+
+    best: Question | None = None
+    best_key: tuple[float, float, float] | None = None
+    for q in remaining:
+        difficulty_logit = difficulty_to_logit(q.difficulty)
+        p = _sigmoid(theta - difficulty_logit)
+        info = p * (1.0 - p)
+        uncovered = 1.0 if (_primary_skill_ids(q) - covered_skills) else 0.0
+        score = info * (1.0 + config.skill_coverage_weight * uncovered)
+        # Deterministic tie-breaks: closer difficulty to theta, then stable id.
+        key = (score, -abs(theta - difficulty_logit), -float(int(q.id.hex[:8], 16)))
+        if best_key is None or key > best_key:
+            best_key = key
+            best = q
+    return best
+
+
+def outcome_is_correct(question: Question, selected_option_id: uuid.UUID | None) -> bool | None:
+    """Resolve correctness of a single-choice answer against option flags."""
+    if selected_option_id is None:
+        return False
+    for opt in question.options:
+        if opt.id == selected_option_id:
+            return bool(opt.is_correct)
+    return False
+
+
+def delivered_only_view(assessment: Any, questions: list[Question]) -> Any:
+    """Build a non-persisted assessment view exposing only delivered questions.
+
+    Lets the scoring engine, learning hooks, and results rendering iterate a
+    diagnostic attempt without touching the persisted sections relationship.
+    """
+    section = SimpleNamespace(
+        id=uuid.uuid5(assessment.id, "diagnostic-section"),
+        title="Diagnostic",
+        instructions=None,
+        order_index=0,
+        duration_seconds=None,
+        passage_text=None,
+        media_url=None,
+        questions=questions,
+    )
+    return SimpleNamespace(
+        id=assessment.id,
+        title=assessment.title,
+        description=assessment.description,
+        assessment_type=assessment.assessment_type,
+        duration_seconds=assessment.duration_seconds,
+        navigation_policy=assessment.navigation_policy,
+        scoring_policy=assessment.scoring_policy,
+        pass_percentage=assessment.pass_percentage,
+        sections=[section],
+    )

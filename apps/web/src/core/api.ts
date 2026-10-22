@@ -95,7 +95,7 @@ export async function apiClient<T>(
       response.status,
       errorData?.error?.code || defaultCode,
       errorData?.error?.message || defaultMessage,
-      errorData?.error?.request_id || response.headers.get("X-Request-ID") || undefined,
+      errorData?.error?.request_id || response.headers?.get("X-Request-ID") || undefined,
       errorData?.error?.details
     );
   }

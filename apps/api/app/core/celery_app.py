@@ -54,6 +54,10 @@ celery_app.conf.update(
             "task": "tasks.cleanup_retention_artifacts",
             "schedule": 86400.0,  # Once per day
         },
+        "cleanup-expired-guest-sessions-daily": {
+            "task": "tasks.cleanup_expired_guest_sessions",
+            "schedule": 86400.0,  # Once per day
+        },
         "audit-exercise-effectiveness-daily": {
             "task": "tasks.audit_exercise_effectiveness_daily",
             "schedule": 86400.0,  # Once per day

@@ -41,6 +41,8 @@ DEFAULT_CATEGORY_LIMITS: dict[str, int] = {
     "ai_operations": 10,
     "speaking_sessions": 5,
     "practice_pool": 15,
+    "guest_session": 10,
+    "guest_diagnostic": 60,
     "booking": 10,
     "billing": 15,
     "admin_apis": 60,
