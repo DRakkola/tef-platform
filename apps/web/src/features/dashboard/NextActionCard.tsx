@@ -84,15 +84,15 @@ export const NextActionCard: React.FC<NextActionCardProps> = ({
                 Passez votre premier test diagnostic
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                Calibrez votre niveau linguistique initial en 20 minutes pour générer votre plan d'étude personnalisé
-                et identifier immédiatement vos points d'effort prioritaires.
+                Découvrez votre niveau estimé en lecture avec 10 à 15 questions adaptatives,
+                sans chronomètre, puis commencez une pratique adaptée.
               </p>
             </div>
           </div>
 
           <Button
             size="lg"
-            onClick={() => navigate("/assessments")}
+            onClick={() => navigate("/diagnostic")}
             className="shrink-0 cursor-pointer shadow-xs gap-2 font-semibold"
           >
             <span>Démarrer le diagnostic</span>

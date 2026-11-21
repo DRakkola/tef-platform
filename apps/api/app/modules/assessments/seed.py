@@ -30,6 +30,7 @@ logger = structlog.get_logger("tef-api.assessments.seed")
 async def seed_demo_assessments(db: AsyncSession) -> None:
     """Idempotently seed skills and sample Reading and Listening demo assessments."""
     from app.modules.admin.reading_taxonomy_data import seed_reading_taxonomy
+
     await seed_reading_taxonomy(db)
 
     # Check if demo assessment already seeded
@@ -55,48 +56,74 @@ async def seed_demo_assessments(db: AsyncSession) -> None:
         await db.flush()
     tax_ver_id = active_tax.id
 
-    # Create listening competency container for demo listening assessment
-    listening_skill = await db.scalar(select(Skill).where(Skill.code == "listening_comprehension"))
-    if not listening_skill:
-        listening_skill = Skill(
-            taxonomy_version_id=tax_ver_id,
-            code="listening_comprehension",
-            name="Compréhension orale",
-            dimension=SkillDimension.REASONING,
-            domain="listening",
-            category=SkillCategory.LISTENING,
-            description="Capacité à écouter et comprendre des annonces, conversations et émissions en français.",
+    if active_tax.version == "v2-diagnostic":
+        logger.info("managed_diagnostic_release_skips_legacy_demo_content")
+        return
+    if active_tax.version == "v1":
+        listening_skill = await db.scalar(
+            select(Skill).where(
+                Skill.taxonomy_version_id == tax_ver_id, Skill.code == "comprehension"
+            )
         )
-        db.add(listening_skill)
+        listening_announcement = await db.scalar(
+            select(Skill).where(
+                Skill.taxonomy_version_id == tax_ver_id, Skill.code == "identify_specific_detail"
+            )
+        )
+        listening_interview = await db.scalar(
+            select(Skill).where(
+                Skill.taxonomy_version_id == tax_ver_id, Skill.code == "identify_main_idea"
+            )
+        )
+    else:
+        # Create listening competency container for demo listening assessment
+        listening_skill = await db.scalar(
+            select(Skill).where(Skill.code == "listening_comprehension")
+        )
+        if not listening_skill:
+            listening_skill = Skill(
+                taxonomy_version_id=tax_ver_id,
+                code="listening_comprehension",
+                name="Compréhension orale",
+                dimension=SkillDimension.REASONING,
+                domain="listening",
+                category=SkillCategory.LISTENING,
+                description="Capacité à écouter et comprendre des annonces, conversations et émissions en français.",
+            )
+            db.add(listening_skill)
+            await db.flush()
+
+        listening_announcement = await db.scalar(
+            select(Skill).where(Skill.code == "listening_announcement")
+        )
+        if not listening_announcement:
+            listening_announcement = Skill(
+                taxonomy_version_id=tax_ver_id,
+                code="listening_announcement",
+                name="Compréhension d'annonces publiques",
+                dimension=SkillDimension.REASONING,
+                domain="listening",
+                category=SkillCategory.LISTENING,
+                parent_id=listening_skill.id,
+            )
+            db.add(listening_announcement)
+
+        listening_interview = await db.scalar(
+            select(Skill).where(Skill.code == "listening_interview")
+        )
+        if not listening_interview:
+            listening_interview = Skill(
+                taxonomy_version_id=tax_ver_id,
+                code="listening_interview",
+                name="Suivi d'un entretien thématique",
+                dimension=SkillDimension.REASONING,
+                domain="listening",
+                category=SkillCategory.LISTENING,
+                parent_id=listening_skill.id,
+            )
+            db.add(listening_interview)
+
         await db.flush()
-
-    listening_announcement = await db.scalar(select(Skill).where(Skill.code == "listening_announcement"))
-    if not listening_announcement:
-        listening_announcement = Skill(
-            taxonomy_version_id=tax_ver_id,
-            code="listening_announcement",
-            name="Compréhension d'annonces publiques",
-            dimension=SkillDimension.REASONING,
-            domain="listening",
-            category=SkillCategory.LISTENING,
-            parent_id=listening_skill.id,
-        )
-        db.add(listening_announcement)
-
-    listening_interview = await db.scalar(select(Skill).where(Skill.code == "listening_interview"))
-    if not listening_interview:
-        listening_interview = Skill(
-            taxonomy_version_id=tax_ver_id,
-            code="listening_interview",
-            name="Suivi d'un entretien thématique",
-            dimension=SkillDimension.REASONING,
-            domain="listening",
-            category=SkillCategory.LISTENING,
-            parent_id=listening_skill.id,
-        )
-        db.add(listening_interview)
-
-    await db.flush()
 
     # 2. Reading Assessment
     reading_assessment = Assessment(
@@ -127,10 +154,46 @@ async def seed_demo_assessments(db: AsyncSession) -> None:
     daily_doc_tt = await db.scalar(select(TaskType).where(TaskType.code == "daily_document"))
     press_art_tt = await db.scalar(select(TaskType).where(TaskType.code == "press_article"))
 
-    canon_detail = await db.scalar(select(Skill).where(Skill.code == "reasoning_identify_specific_detail"))
-    canon_vocab = await db.scalar(select(Skill).where(Skill.code == "lang_vocab_in_context"))
-    canon_main_idea = await db.scalar(select(Skill).where(Skill.code == "reasoning_identify_main_idea"))
-    canon_paraphrase = await db.scalar(select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms"))
+    canon_detail = await db.scalar(
+        select(Skill).where(
+            Skill.taxonomy_version_id == tax_ver_id,
+            Skill.code
+            == (
+                "identify_specific_detail"
+                if active_tax.version == "v1"
+                else "reasoning_identify_specific_detail"
+            ),
+        )
+    )
+    canon_vocab = await db.scalar(
+        select(Skill).where(
+            Skill.taxonomy_version_id == tax_ver_id,
+            Skill.code
+            == ("vocabulary_in_context" if active_tax.version == "v1" else "lang_vocab_in_context"),
+        )
+    )
+    canon_main_idea = await db.scalar(
+        select(Skill).where(
+            Skill.taxonomy_version_id == tax_ver_id,
+            Skill.code
+            == (
+                "identify_main_idea"
+                if active_tax.version == "v1"
+                else "reasoning_identify_main_idea"
+            ),
+        )
+    )
+    canon_paraphrase = await db.scalar(
+        select(Skill).where(
+            Skill.taxonomy_version_id == tax_ver_id,
+            Skill.code
+            == (
+                "paraphrase_and_synonym_recognition"
+                if active_tax.version == "v1"
+                else "lang_paraphrase_and_synonyms"
+            ),
+        )
+    )
 
     # Question 1 (Reading Sec A)
     q1_r = Question(
@@ -145,7 +208,11 @@ async def seed_demo_assessments(db: AsyncSession) -> None:
     )
     db.add(q1_r)
     await db.flush()
-    db.add(AssessmentSectionQuestion(assessment_section_id=sec_read_a.id, question_id=q1_r.id, order_index=0))
+    db.add(
+        AssessmentSectionQuestion(
+            assessment_section_id=sec_read_a.id, question_id=q1_r.id, order_index=0
+        )
+    )
 
     db.add_all(
         [
@@ -180,7 +247,9 @@ async def seed_demo_assessments(db: AsyncSession) -> None:
         ]
     )
 
-    assert all([canon_detail, canon_vocab, canon_main_idea, canon_paraphrase]), "Canonical reading skills not found"
+    assert all([canon_detail, canon_vocab, canon_main_idea, canon_paraphrase]), (
+        "Canonical reading skills not found"
+    )
 
     db.add_all(
         [
@@ -223,7 +292,11 @@ async def seed_demo_assessments(db: AsyncSession) -> None:
     )
     db.add(q2_r)
     await db.flush()
-    db.add(AssessmentSectionQuestion(assessment_section_id=sec_read_b.id, question_id=q2_r.id, order_index=0))
+    db.add(
+        AssessmentSectionQuestion(
+            assessment_section_id=sec_read_b.id, question_id=q2_r.id, order_index=0
+        )
+    )
 
     db.add_all(
         [
@@ -308,7 +381,11 @@ async def seed_demo_assessments(db: AsyncSession) -> None:
     )
     db.add(q1_l)
     await db.flush()
-    db.add(AssessmentSectionQuestion(assessment_section_id=sec_listen_a.id, question_id=q1_l.id, order_index=0))
+    db.add(
+        AssessmentSectionQuestion(
+            assessment_section_id=sec_listen_a.id, question_id=q1_l.id, order_index=0
+        )
+    )
 
     db.add_all(
         [

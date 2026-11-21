@@ -7,6 +7,7 @@ from typing import Any
 from app.modules.assessments.enums import ScoringPolicy, ScoringStatus
 from app.modules.assessments.models import Assessment, AttemptAnswer, Question
 from app.modules.assessments.scoring_strategies import ScoringStrategyRegistry
+from app.modules.assessments.skill_evidence import delivered_points, delivered_tags, tag_value
 
 
 @dataclass
@@ -58,7 +59,9 @@ def extract_question_data(
             "points": points_val,
             "response_type": str(resp_type),
             "options": snapshot.get("options", []),
-            "scoring_payload": snapshot.get("scoring_payload") or getattr(question, "scoring_payload", None) or {},
+            "scoring_payload": snapshot.get("scoring_payload")
+            or getattr(question, "scoring_payload", None)
+            or {},
         }
 
     # Use live Question ORM object
@@ -122,26 +125,26 @@ class ScoringEngine:
 
         for section in assessment.sections:
             for question in section.questions:
-                q_points = float(question.points)
+                answer = answer_map.get(question.id)
+                tags = delivered_tags(question, answer)
+                q_points = delivered_points(question, answer)
                 max_points += q_points
 
                 # Track skill max points — use canonical skill_id as key
-                for tag in question.skill_tags:
-                    tag_weight = float(getattr(tag, "weight", 1.0))
-                    skill_code = str(tag.skill_id)
+                for tag in tags:
+                    tag_weight = float(tag_value(tag, "weight", 1.0))
+                    skill_code = str(tag_value(tag, "skill_id"))
                     if skill_code not in skill_tracker:
                         skill_tracker[skill_code] = SkillScoreDetail()
                     skill_tracker[skill_code].max += q_points * tag_weight
 
                     # Maintain subskill breakdown by subskill_id or legacy subskill string
-                    sub_key = str(getattr(tag, "subskill_id", None) or getattr(tag, "subskill", None) or "")
+                    sub_key = str(tag_value(tag, "subskill_id") or tag_value(tag, "subskill") or "")
                     if sub_key:
                         sub = skill_tracker[skill_code].subskills.setdefault(
                             sub_key, {"earned": 0.0, "max": 0.0}
                         )
                         sub["max"] += q_points * tag_weight
-
-                answer = answer_map.get(question.id)
 
                 # Resolve snapshot payload if version is bound
                 snapshot: dict[str, Any] | None = None
@@ -170,14 +173,39 @@ class ScoringEngine:
                 total_points += result.raw_score
                 evaluated_answers.append(answer)
 
+                # An ungraded diagnostic item is missing evidence, not a failed skill.
+                if result.scoring_status == ScoringStatus.PENDING_EVALUATION:
+                    for tag in tags:
+                        if (tag_value(tag, "context") or {}).get(
+                            "weighting_model"
+                        ) != "question_diagnostic_v1":
+                            continue
+                        skill_code = str(tag_value(tag, "skill_id"))
+                        contribution = q_points * float(tag_value(tag, "weight", 1.0))
+                        detail = skill_tracker[skill_code]
+                        detail.max = max(0.0, detail.max - contribution)
+                        sub_key = str(
+                            tag_value(tag, "subskill_id") or tag_value(tag, "subskill") or ""
+                        )
+                        if sub_key in detail.subskills:
+                            detail.subskills[sub_key]["max"] = max(
+                                0.0, detail.subskills[sub_key]["max"] - contribution
+                            )
+
                 # Track skill earned points — only if correct or partial
-                if result.is_correct is True or result.scoring_status == ScoringStatus.PARTIAL and result.raw_score > 0.0:
-                    for tag in question.skill_tags:
-                        tag_weight = float(getattr(tag, "weight", 1.0))
-                        skill_code = str(tag.skill_id)
+                if (
+                    result.is_correct is True
+                    or result.scoring_status == ScoringStatus.PARTIAL
+                    and result.raw_score > 0.0
+                ):
+                    for tag in tags:
+                        tag_weight = float(tag_value(tag, "weight", 1.0))
+                        skill_code = str(tag_value(tag, "skill_id"))
                         skill_tracker[skill_code].earned += result.raw_score * tag_weight
 
-                        sub_key = str(getattr(tag, "subskill_id", None) or getattr(tag, "subskill", None) or "")
+                        sub_key = str(
+                            tag_value(tag, "subskill_id") or tag_value(tag, "subskill") or ""
+                        )
                         if sub_key and sub_key in skill_tracker[skill_code].subskills:
                             skill_tracker[skill_code].subskills[sub_key]["earned"] += (
                                 result.raw_score * tag_weight
@@ -197,6 +225,8 @@ class ScoringEngine:
         # Build serialized skill scores
         skill_scores: dict[str, Any] = {}
         for code, detail in skill_tracker.items():
+            if detail.max <= 0:
+                continue
             pct = round((detail.earned / detail.max * 100.0), 2) if detail.max > 0 else 0.0
             sub_dict: dict[str, Any] = {}
             for sub_name, sub_vals in detail.subskills.items():

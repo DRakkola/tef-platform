@@ -489,7 +489,10 @@ class QuestionVersion(UUIDModel):
     """Immutable historical snapshot of a question."""
 
     __tablename__ = "question_versions"
-    __table_args__ = (UniqueConstraint("question_id", "version", name="uq_question_version"),)
+    __table_args__ = (
+        UniqueConstraint("question_id", "version", name="uq_question_version"),
+        Index("uq_question_version_identity", "question_id", "id", unique=True),
+    )
 
     question_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -857,10 +860,10 @@ from app.modules.admin.beta_models import (  # noqa: F401
     BetaInvitation,
     BetaRateLimit,
 )
-from app.modules.admin.speaking_config_models import SpeakingExaminerConfig  # noqa: F401
-from app.modules.admin.speaking_scenario_models import SpeakingScenario  # noqa: F401
 from app.modules.admin.exercise_import_models import (  # noqa: F401
     ExerciseImportJob,
     ExerciseImportRow,
 )
+from app.modules.admin.speaking_config_models import SpeakingExaminerConfig  # noqa: F401
+from app.modules.admin.speaking_scenario_models import SpeakingScenario  # noqa: F401
 

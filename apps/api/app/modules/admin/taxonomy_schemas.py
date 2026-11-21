@@ -32,7 +32,9 @@ class TaxonomyVersionResponse(BaseModel):
 
 
 class TaxonomyVersionCreate(BaseModel):
-    version: str = Field(..., min_length=1, max_length=32, description="Semantic version string, e.g. '2.1.0'")
+    version: str = Field(
+        ..., min_length=1, max_length=32, description="Semantic version string, e.g. '2.1.0'"
+    )
     name: str = Field(..., min_length=1, max_length=255, description="Human readable version name")
     description: str | None = None
     status: TaxonomyLifecycleStatus = TaxonomyLifecycleStatus.DRAFT
@@ -59,8 +61,15 @@ class TaskTypeResponse(BaseModel):
 
 
 class TaskTypeCreate(BaseModel):
-    modality: str = Field(..., min_length=1, max_length=30, description="Exam modality e.g. 'reading', 'listening', 'writing', 'speaking'")
-    code: str = Field(..., min_length=1, max_length=100, description="Unique code e.g. 'READ_FAITS_DIVERS'")
+    modality: str = Field(
+        ...,
+        min_length=1,
+        max_length=30,
+        description="Exam modality e.g. 'reading', 'listening', 'writing', 'speaking'",
+    )
+    code: str = Field(
+        ..., min_length=1, max_length=100, description="Unique code e.g. 'READ_FAITS_DIVERS'"
+    )
     name: str = Field(..., min_length=1, max_length=255)
     description: str | None = None
     is_active: bool = True
@@ -89,7 +98,9 @@ class SkillLevelDescriptorResponse(BaseModel):
 class SkillLevelDescriptorCreate(BaseModel):
     level: CEFRBand
     descriptor: str = Field(..., min_length=3, description="CEFR can-do benchmark statement")
-    evidence_guidance: str | None = Field(None, description="Guidance on what constitutes observable mastery evidence")
+    evidence_guidance: str | None = Field(
+        None, description="Guidance on what constitutes observable mastery evidence"
+    )
 
 
 class SkillLevelDescriptorUpdate(BaseModel):
@@ -257,8 +268,8 @@ class TaxonomySkillCreate(BaseModel):
         ...,
         min_length=2,
         max_length=100,
-        pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$",
-        description="Canonical skill identifier: lowercase snake_case (e.g. 'reasoning_locate_information')",
+        pattern=r"^[a-z0-9]+(?:[_.][a-z0-9]+)*$",
+        description="Canonical skill identifier: lowercase segments separated by underscores or dots (e.g. 'reasoning_locate_information')",
     )
     name: str = Field(..., min_length=2, max_length=255)
     dimension: SkillDimension
@@ -275,8 +286,8 @@ class TaxonomySkillUpdate(BaseModel):
         None,
         min_length=2,
         max_length=100,
-        pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$",
-        description="Canonical skill identifier: lowercase snake_case",
+        pattern=r"^[a-z0-9]+(?:[_.][a-z0-9]+)*$",
+        description="Canonical skill identifier: lowercase segments separated by underscores or dots",
     )
     name: str | None = Field(None, min_length=2, max_length=255)
     dimension: SkillDimension | None = None
@@ -292,8 +303,8 @@ class TaxonomyChildSkillCreate(BaseModel):
         ...,
         min_length=2,
         max_length=100,
-        pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$",
-        description="Canonical skill identifier: lowercase snake_case",
+        pattern=r"^[a-z0-9]+(?:[_.][a-z0-9]+)*$",
+        description="Canonical skill identifier: lowercase segments separated by underscores or dots",
     )
     name: str = Field(..., min_length=2, max_length=255)
     description: str | None = None
@@ -326,6 +337,7 @@ class TaxonomyMetadataResponse(BaseModel):
     relation_types: list[str]
     cefr_bands: list[str]
     active_version: TaxonomyVersionResponse | None = None
+    selected_version: TaxonomyVersionResponse | None = None
     metrics: TaxonomyMetricsSummary
 
 
@@ -366,4 +378,3 @@ class ReconcileLegacyNodesResponse(BaseModel):
     migrated: int
     deprecated: int
     unresolved: int
-

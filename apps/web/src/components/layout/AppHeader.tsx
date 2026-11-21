@@ -43,7 +43,10 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin/billing": "Facturation & Revenus",
   "/admin/skills": "Taxonomie des Compétences",
   "/admin/assessments": "Simulations & Épreuves",
+  "/admin/diagnostic": "Diagnostic de lecture",
   "/admin/questions": "Banque de Questions",
+  "/admin/questions/groups": "Groupes de questions",
+  "/admin/questions/documents": "Documents partagés",
   "/admin/exercises": "Exercices Drill",
   "/admin/writing-tasks": "Sujets d'écriture",
   "/admin/media": "Gestionnaire de Médias",
@@ -62,9 +65,9 @@ export function AppHeader({ title, children }: AppHeaderProps) {
   const currentLabel =
     title ||
     ROUTE_LABELS[location.pathname] ||
-    Object.entries(ROUTE_LABELS).find(([path]) =>
-      location.pathname.startsWith(path) && path !== "/"
-    )?.[1] ||
+    Object.entries(ROUTE_LABELS)
+      .filter(([path]) => location.pathname.startsWith(`${path}/`) && path !== "/")
+      .sort(([a], [b]) => b.length - a.length)[0]?.[1] ||
     (location.pathname.startsWith("/admin") ? "Console Admin" : "Portail Candidat")
 
   const isAdminSubpage = location.pathname.startsWith("/admin") && location.pathname !== "/admin"

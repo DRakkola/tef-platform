@@ -6,8 +6,8 @@ export const skillFormSchema = z.object({
     .min(2, "Le code doit contenir au moins 2 caractères.")
     .max(100, "Le code ne peut pas dépasser 100 caractères.")
     .regex(
-      /^[a-zA-Z0-9_.-]+$/,
-      "Le code doit contenir des caractères alphanumériques, tirets, tirets bas ou points uniquement."
+      /^[a-z0-9]+(?:[_.][a-z0-9]+)*$/,
+      "Utilisez des segments minuscules séparés par des points ou des tirets bas."
     ),
   name: z
     .string()
@@ -34,8 +34,8 @@ export const childSkillFormSchema = z.object({
     .min(2, "Le code doit contenir au moins 2 caractères.")
     .max(100, "Le code ne peut pas dépasser 100 caractères.")
     .regex(
-      /^[a-zA-Z0-9_.-]+$/,
-      "Le code doit contenir des caractères alphanumériques, tirets, tirets bas ou points uniquement."
+      /^[a-z0-9]+(?:[_.][a-z0-9]+)*$/,
+      "Utilisez des segments minuscules séparés par des points ou des tirets bas."
     ),
   name: z
     .string()

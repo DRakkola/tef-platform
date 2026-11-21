@@ -1,0 +1,1548 @@
+{
+  "schema_version": "tef.bank.v2.0.0",
+  "catalog_version": "tef.canada.catalog.v1.0.0",
+  "export_id": "EXAMPLE:PRACTICE:001",
+  "exported_at": "2026-11-16T00:00:00Z",
+  "export_purpose": "EXAMPLE",
+  "sources": [],
+  "assets": [],
+  "rubrics": [
+    {
+      "id": "RU:WRITING",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "title": "Grille descriptive de pratique écrite",
+      "authority": "PLATFORM_PRACTICE",
+      "criteria": [
+        {
+          "criterion_id": "TASK",
+          "label": "Réalisation de la tâche",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        },
+        {
+          "criterion_id": "ORGANIZATION",
+          "label": "Organisation et développement",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        },
+        {
+          "criterion_id": "LANGUAGE",
+          "label": "Maîtrise de la langue",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        }
+      ],
+      "aggregation": "DESCRIPTIVE_PROFILE",
+      "official_score_conversion": null
+    },
+    {
+      "id": "RU:ORAL",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "title": "Grille descriptive de pratique orale",
+      "authority": "PLATFORM_PRACTICE",
+      "criteria": [
+        {
+          "criterion_id": "OBJECTIVE",
+          "label": "Réalisation de l’objectif",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        },
+        {
+          "criterion_id": "INTERACTION",
+          "label": "Écoute et adaptation à l’interlocuteur",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        },
+        {
+          "criterion_id": "LANGUAGE",
+          "label": "Clarté et maîtrise de la langue",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        }
+      ],
+      "aggregation": "DESCRIPTIVE_PROFILE",
+      "official_score_conversion": null
+    }
+  ],
+  "stimuli": [
+    {
+      "id": "ST:PRACTICE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Informations pour exercices de pratique",
+      "content_type": "TEXT",
+      "content_subtype": "ANNOUNCEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Le centre ouvre lundi à 9 heures et propose un atelier de lecture ainsi qu’un atelier de cuisine."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:PR:GAPS",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Phrase à compléter",
+      "content_type": "TEXT",
+      "content_subtype": "CLOZE_PASSAGE",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Le centre ouvre "
+            },
+            {
+              "type": "gap",
+              "gap_id": "G1",
+              "source_label": null
+            },
+            {
+              "type": "text",
+              "text": " à "
+            },
+            {
+              "type": "gap",
+              "gap_id": "G2",
+              "source_label": null
+            },
+            {
+              "type": "text",
+              "text": " heures."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "question_groups": [
+    {
+      "id": "GR:Q:PR:MULTI",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Exercice de pratique complémentaire.",
+      "mode": "PRACTICE_EXTENSION",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": null,
+        "module_code": "CE",
+        "task_code": null,
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": null,
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:PR:MULTI",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:Q:PR:MATCH",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Exercice de pratique complémentaire.",
+      "mode": "PRACTICE_EXTENSION",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": null,
+        "module_code": "CE",
+        "task_code": null,
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": null,
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:PR:MATCH",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:Q:PR:ORDER",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Exercice de pratique complémentaire.",
+      "mode": "PRACTICE_EXTENSION",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": null,
+        "module_code": "CE",
+        "task_code": null,
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": null,
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:PR:ORDER",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:Q:PR:GAP",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Exercice de pratique complémentaire.",
+      "mode": "PRACTICE_EXTENSION",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": null,
+        "module_code": "CE",
+        "task_code": null,
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": null,
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "display_label": null
+        },
+        {
+          "stimulus": {
+            "id": "ST:PR:GAPS",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:PR:GAP",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:Q:PR:SHORT",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Exercice de pratique complémentaire.",
+      "mode": "PRACTICE_EXTENSION",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": null,
+        "module_code": "CE",
+        "task_code": null,
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": null,
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:PR:SHORT",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:Q:PR:SPOKEN",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Exercice de pratique complémentaire.",
+      "mode": "PRACTICE_EXTENSION",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": null,
+        "module_code": "CE",
+        "task_code": null,
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": null,
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:PR:SPOKEN",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q:PR:MULTI",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quels ateliers sont proposés ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "MULTIPLE_CHOICE",
+      "format_code": "PRACTICE_MULTIPLE_CHOICE",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "min_selections": 1,
+        "max_selections": 3,
+        "scoring_policy": "EXACT"
+      },
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Lecture"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Peinture"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Cuisine"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Musique"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "A",
+          "C"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "La réponse est fondée sur les informations du document.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:PRACTICE",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": null,
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:PR:MATCH",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Répondez à partir du document."
+            }
+          ]
+        }
+      ],
+      "response_type": "MATCHING",
+      "format_code": "PRACTICE_MATCHING",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "left_items": [
+          {
+            "item_id": "L1",
+            "blocks": [
+              {
+                "block_id": "P:L1",
+                "audience": "CANDIDATE",
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "type": "text",
+                    "text": "Jour"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "item_id": "L2",
+            "blocks": [
+              {
+                "block_id": "P:L2",
+                "audience": "CANDIDATE",
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "type": "text",
+                    "text": "Heure"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "right_items": [
+          {
+            "item_id": "R1",
+            "blocks": [
+              {
+                "block_id": "P:R1",
+                "audience": "CANDIDATE",
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "type": "text",
+                    "text": "9 heures"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "item_id": "R2",
+            "blocks": [
+              {
+                "block_id": "P:R2",
+                "audience": "CANDIDATE",
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "type": "text",
+                    "text": "Lundi"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "item_id": "R3",
+            "blocks": [
+              {
+                "block_id": "P:R3",
+                "audience": "CANDIDATE",
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "type": "text",
+                    "text": "Mardi"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "allow_target_reuse": false,
+        "scoring_policy": "PARTIAL_BY_CORRECT_UNIT"
+      },
+      "options": [],
+      "answer_key": {
+        "pairs": [
+          {
+            "left_id": "L1",
+            "right_id": "R2"
+          },
+          {
+            "left_id": "L2",
+            "right_id": "R1"
+          }
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "La réponse est fondée sur les informations du document.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:PRACTICE",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": null,
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:PR:ORDER",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Remettez les éléments dans l’ordre pour former une phrase."
+            }
+          ]
+        }
+      ],
+      "response_type": "ORDERING",
+      "format_code": "PRACTICE_ORDERING",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "items": [
+          {
+            "item_id": "S1",
+            "blocks": [
+              {
+                "block_id": "P:S1",
+                "audience": "CANDIDATE",
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "type": "text",
+                    "text": "Le centre"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "item_id": "S2",
+            "blocks": [
+              {
+                "block_id": "P:S2",
+                "audience": "CANDIDATE",
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "type": "text",
+                    "text": "ouvre"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "item_id": "S3",
+            "blocks": [
+              {
+                "block_id": "P:S3",
+                "audience": "CANDIDATE",
+                "type": "paragraph",
+                "runs": [
+                  {
+                    "type": "text",
+                    "text": "lundi."
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "scoring_policy": "EXACT"
+      },
+      "options": [],
+      "answer_key": {
+        "accepted_sequences": [
+          [
+            "S1",
+            "S2",
+            "S3"
+          ]
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "La réponse est fondée sur les informations du document.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:PRACTICE",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": null,
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:PR:GAP",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Répondez à partir du document."
+            }
+          ]
+        }
+      ],
+      "response_type": "GAP_FILL",
+      "format_code": "PRACTICE_GAP_FILL",
+      "targets": [
+        {
+          "kind": "GAP",
+          "stimulus": {
+            "id": "ST:PR:GAPS",
+            "revision": 1
+          },
+          "block_id": "P1",
+          "gap_id": "G1"
+        },
+        {
+          "kind": "GAP",
+          "stimulus": {
+            "id": "ST:PR:GAPS",
+            "revision": 1
+          },
+          "block_id": "P1",
+          "gap_id": "G2"
+        }
+      ],
+      "response_config": {
+        "gaps": [
+          {
+            "gap_id": "G1",
+            "input_type": "CHOICE",
+            "options": [
+              {
+                "option_id": "A",
+                "source_label": "A",
+                "blocks": [
+                  {
+                    "block_id": "OPT:A",
+                    "audience": "CANDIDATE",
+                    "type": "paragraph",
+                    "runs": [
+                      {
+                        "type": "text",
+                        "text": "lundi"
+                      }
+                    ]
+                  }
+                ],
+                "stimulus_target": null
+              },
+              {
+                "option_id": "B",
+                "source_label": "B",
+                "blocks": [
+                  {
+                    "block_id": "OPT:B",
+                    "audience": "CANDIDATE",
+                    "type": "paragraph",
+                    "runs": [
+                      {
+                        "type": "text",
+                        "text": "mardi"
+                      }
+                    ]
+                  }
+                ],
+                "stimulus_target": null
+              }
+            ]
+          },
+          {
+            "gap_id": "G2",
+            "input_type": "TEXT"
+          }
+        ],
+        "scoring_policy": "PARTIAL_BY_CORRECT_UNIT"
+      },
+      "options": [],
+      "answer_key": {
+        "gaps": [
+          {
+            "gap_id": "G1",
+            "correct_option_ids": [
+              "A"
+            ]
+          },
+          {
+            "gap_id": "G2",
+            "accepted_answers": [
+              "9",
+              "neuf"
+            ],
+            "normalization": {
+              "unicode": "NFC",
+              "trim_whitespace": true,
+              "collapse_whitespace": true,
+              "case_sensitive": false,
+              "accent_sensitive": true,
+              "punctuation_sensitive": true
+            }
+          }
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "La réponse est fondée sur les informations du document.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:PRACTICE",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": null,
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:PR:SHORT",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quel jour le centre ouvre-t-il ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SHORT_TEXT",
+      "format_code": "PRACTICE_SHORT_TEXT",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "max_characters": 50
+      },
+      "options": [],
+      "answer_key": {
+        "accepted_answers": [
+          "lundi"
+        ],
+        "normalization": {
+          "unicode": "NFC",
+          "trim_whitespace": true,
+          "collapse_whitespace": true,
+          "case_sensitive": false,
+          "accent_sensitive": true,
+          "punctuation_sensitive": true
+        }
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "La réponse est fondée sur les informations du document.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:PRACTICE",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": null,
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:PR:SPOKEN",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Répondez à partir du document."
+            }
+          ]
+        }
+      ],
+      "response_type": "SPOKEN_RESPONSE",
+      "format_code": "PRACTICE_SPOKEN_RESPONSE",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:PRACTICE",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "preparation_seconds": null,
+        "min_recording_seconds": null,
+        "max_recording_seconds": 60,
+        "requirements": [
+          "Présenter oralement les informations pratiques."
+        ]
+      },
+      "options": [],
+      "answer_key": null,
+      "evaluation": {
+        "rubric": {
+          "id": "RU:ORAL",
+          "revision": 1
+        },
+        "assessment_unit": "WHOLE_TASK",
+        "sample_response": null,
+        "interlocutor_guidance": null,
+        "evaluation_note": "Pratique monologique, différente du jeu de rôle du TEF Canada."
+      },
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": null,
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:PRACTICE",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": null,
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    }
+  ]
+}

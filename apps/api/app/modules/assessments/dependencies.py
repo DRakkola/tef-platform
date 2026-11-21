@@ -110,3 +110,17 @@ async def get_assessment_actor(
         )
 
     return AssessmentActor(guest_session=guest_session)
+
+
+async def get_optional_assessment_actor(
+    request: Request,
+    auth: HTTPAuthorizationCredentials | None = Depends(security_bearer),
+    db: AsyncSession = Depends(get_db),
+) -> AssessmentActor:
+    """Public overview can be read before a guest session is established."""
+    try:
+        return await get_assessment_actor(request, auth, db)
+    except AppException as exc:
+        if exc.code in {"GUEST_SESSION_REQUIRED", "GUEST_SESSION_INVALID", "GUEST_SESSION_EXPIRED"}:
+            return AssessmentActor()
+        raise

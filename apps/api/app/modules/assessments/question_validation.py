@@ -179,20 +179,25 @@ CEFR_DIFFICULTY_BANDS: dict[str, tuple[int, int]] = {
 }
 
 # Task types that require a stimulus or stimulus text in TEF Reading
-STIMULUS_REQUIRED_TASK_TYPES: frozenset[str] = frozenset({
-    "press_article",
-    "daily_document",
-    "administrative_document",
-    "professional_document",
-    "document_matching",
-    "graph_matching",
-    "fait_divers",
-})
+STIMULUS_REQUIRED_TASK_TYPES: frozenset[str] = frozenset(
+    {
+        "press_article",
+        "daily_document",
+        "administrative_document",
+        "professional_document",
+        "document_matching",
+        "graph_matching",
+        "fait_divers",
+    }
+)
 
 # Suspicious "all / none of the above" phrasing patterns
 ALL_OR_NONE_PATTERNS: tuple[re.Pattern, ...] = (
     re.compile(r"\btoutes?\s+les\s+(réponses|affirmations|options|propositions)\b", re.IGNORECASE),
-    re.compile(r"\baucune?\s+(de\s+ces|des)\s+(réponses|affirmations|options|propositions)\b", re.IGNORECASE),
+    re.compile(
+        r"\baucune?\s+(de\s+ces|des)\s+(réponses|affirmations|options|propositions)\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\baucun\s+des\s+choix\b", re.IGNORECASE),
     re.compile(r"\btous\s+les\s+choix\b", re.IGNORECASE),
     re.compile(r"\ball\s+of\s+the\s+above\b", re.IGNORECASE),
@@ -304,9 +309,7 @@ class QuestionValidationEngine:
 
         # Write immutable audit record to question_validations
         val_status_str = (
-            result.status.value
-            if hasattr(result.status, "value")
-            else str(result.status)
+            result.status.value if hasattr(result.status, "value") else str(result.status)
         )
         record = QuestionValidation(
             question_id=question.id,
@@ -396,7 +399,9 @@ class QuestionValidationEngine:
             q_id = question.id
             prompt = question.prompt or ""
             instructions = getattr(question, "instructions", None)
-            resp = getattr(question, "response_type", None) or getattr(question, "question_type", None)
+            resp = getattr(question, "response_type", None) or getattr(
+                question, "question_type", None
+            )
             response_type = (
                 resp.value
                 if hasattr(resp, "value")
@@ -444,7 +449,11 @@ class QuestionValidationEngine:
             q_id = question.get("id")
             prompt = question.get("prompt", "")
             instructions = question.get("instructions")
-            response_type = question.get("response_type") or question.get("question_type") or QuestionResponseType.SINGLE_CHOICE.value
+            response_type = (
+                question.get("response_type")
+                or question.get("question_type")
+                or QuestionResponseType.SINGLE_CHOICE.value
+            )
             target_cefr = question.get("target_cefr") or question.get("level")
             difficulty_rating = question.get("difficulty_rating")
             cognitive_complexity = question.get("cognitive_complexity")
@@ -461,12 +470,20 @@ class QuestionValidationEngine:
             q_id = getattr(question, "id", None)
             prompt = getattr(question, "prompt", "")
             instructions = getattr(question, "instructions", None)
-            resp = getattr(question, "response_type", None) or getattr(question, "question_type", None)
-            response_type = resp.value if hasattr(resp, "value") else (str(resp) if resp else QuestionResponseType.SINGLE_CHOICE.value)
+            resp = getattr(question, "response_type", None) or getattr(
+                question, "question_type", None
+            )
+            response_type = (
+                resp.value
+                if hasattr(resp, "value")
+                else (str(resp) if resp else QuestionResponseType.SINGLE_CHOICE.value)
+            )
             target_cefr = getattr(question, "target_cefr", None) or getattr(question, "level", None)
             difficulty_rating = getattr(question, "difficulty_rating", None)
             cog = getattr(question, "cognitive_complexity", None)
-            cognitive_complexity = cog.value if hasattr(cog, "value") else (str(cog) if cog else None)
+            cognitive_complexity = (
+                cog.value if hasattr(cog, "value") else (str(cog) if cog else None)
+            )
             scoring_payload = getattr(question, "scoring_payload", None)
             auth = getattr(question, "author_type", None)
             author_type = auth.value if hasattr(auth, "value") else (str(auth) if auth else None)
@@ -476,6 +493,9 @@ class QuestionValidationEngine:
             stimulus_text = getattr(question, "stimulus_text", None)
             extracted_task_type_id = task_type_id or getattr(question, "task_type_id", None)
             provenance = getattr(question, "provenance", None)
+
+        if not prompt.strip():
+            prompt = await cls._targeted_gap_prompt(db, question, stimulus_id)
 
         return _NormalizedQuestionData(
             id=q_id,
@@ -494,6 +514,50 @@ class QuestionValidationEngine:
             task_type_id=extracted_task_type_id,
             provenance=provenance,
         )
+
+    @staticmethod
+    async def _targeted_gap_prompt(db, question, stimulus_id) -> str:
+        """A shared cloze document can supply the prompt for its referenced blank."""
+        bank = (
+            question.get("bank_payload")
+            if isinstance(question, dict)
+            else getattr(question, "bank_payload", None)
+        )
+        if not isinstance(bank, dict) or not stimulus_id:
+            return ""
+        targets = bank.get("targets")
+        if not isinstance(targets, list) or len(targets) != 1:
+            return ""
+        target = targets[0]
+        if not isinstance(target, dict) or target.get("kind") != "GAP":
+            return ""
+        reference = target.get("stimulus")
+        if not isinstance(reference, dict):
+            return ""
+        stimulus = await db.get(Stimulus, stimulus_id)
+        if (
+            not stimulus
+            or reference.get("id") != stimulus.external_id
+            or reference.get("revision") != stimulus.source_revision
+        ):
+            return ""
+        blocks = stimulus.content_blocks or []
+        for block in blocks:
+            if (
+                block.get("block_id") != target.get("block_id")
+                or block.get("audience") != "CANDIDATE"
+            ):
+                continue
+            runs = block.get("runs") or []
+            if not any(
+                run.get("type") == "gap" and run.get("gap_id") == target.get("gap_id")
+                for run in runs
+            ):
+                continue
+            from app.modules.admin.bank_import_mapping import public_text
+
+            return public_text([block]).strip()
+        return ""
 
     @classmethod
     def _validate_structural(
@@ -519,7 +583,9 @@ class QuestionValidationEngine:
             )
 
         # 2. Response type validity
-        valid_response_types = {e.value for e in QuestionResponseType} | {e.value for e in QuestionType}
+        valid_response_types = {e.value for e in QuestionResponseType} | {
+            e.value for e in QuestionType
+        }
         if data.response_type not in valid_response_types:
             result.add_error(
                 code="ERR_INVALID_RESPONSE_TYPE",
@@ -541,7 +607,8 @@ class QuestionValidationEngine:
 
         # 4. Difficulty rating bounds [100, 699]
         if data.difficulty_rating is not None and (
-            not isinstance(data.difficulty_rating, int) or not (100 <= data.difficulty_rating <= 699)
+            not isinstance(data.difficulty_rating, int)
+            or not (100 <= data.difficulty_rating <= 699)
         ):
             result.add_error(
                 code="ERR_INVALID_DIFFICULTY_RATING",
@@ -562,9 +629,13 @@ class QuestionValidationEngine:
                 )
 
         # 6. Response type specific answer config
-        if data.response_type in (QuestionResponseType.SINGLE_CHOICE.value, QuestionResponseType.MULTIPLE_CHOICE.value):
+        if data.response_type in (
+            QuestionResponseType.SINGLE_CHOICE.value,
+            QuestionResponseType.MULTIPLE_CHOICE.value,
+        ):
             correct_opts = [
-                o for o in data.options
+                o
+                for o in data.options
                 if getattr(o, "is_correct", False) or (isinstance(o, dict) and o.get("is_correct"))
             ]
             if len(correct_opts) == 0:
@@ -574,7 +645,10 @@ class QuestionValidationEngine:
                     rule="structural",
                     field="options",
                 )
-            if data.response_type == QuestionResponseType.SINGLE_CHOICE.value and len(correct_opts) > 1:
+            if (
+                data.response_type == QuestionResponseType.SINGLE_CHOICE.value
+                and len(correct_opts) > 1
+            ):
                 result.add_error(
                     code="ERR_SINGLE_CHOICE_MULTIPLE_CORRECT",
                     message=f"Single-choice question has {len(correct_opts)} correct options; exactly 1 required.",
@@ -585,7 +659,10 @@ class QuestionValidationEngine:
         elif data.response_type == QuestionResponseType.MATCHING.value:
             payload = data.scoring_payload or {}
             # ScoringStrategyRegistry reads "pairs"; "matching_pairs" is legacy input.
-            if not (payload.get("pairs") or payload.get("matching_pairs")) and len(data.options) < 2:
+            if (
+                not (payload.get("pairs") or payload.get("matching_pairs"))
+                and len(data.options) < 2
+            ):
                 result.add_error(
                     code="ERR_INVALID_MATCHING_CONFIG",
                     message="Matching question must define matching pairs in scoring payload or options.",
@@ -595,7 +672,10 @@ class QuestionValidationEngine:
         elif data.response_type == QuestionResponseType.ORDERING.value:
             payload = data.scoring_payload or {}
             # OrderingStrategy reads "sequence" and falls back to option order_index.
-            if not (payload.get("sequence") or payload.get("correct_sequence")) and len(data.options) < 2:
+            if (
+                not (payload.get("sequence") or payload.get("correct_sequence"))
+                and len(data.options) < 2
+            ):
                 result.add_error(
                     code="ERR_INVALID_ORDERING_CONFIG",
                     message="Ordering question must define a valid sequence in scoring payload or options.",
@@ -617,7 +697,11 @@ class QuestionValidationEngine:
                 gap_list = gaps if isinstance(gaps, list) else list(gaps.values())
                 combined_text = f"{data.stimulus_text or ''} {data.prompt or ''}"
                 for i, gap in enumerate(gap_list):
-                    gap_id = str(gap.get("gap_id") or gap.get("id") or (i + 1)) if isinstance(gap, dict) else str(i + 1)
+                    gap_id = (
+                        str(gap.get("gap_id") or gap.get("id") or (i + 1))
+                        if isinstance(gap, dict)
+                        else str(i + 1)
+                    )
                     idx_str = str(i + 1)
 
                     if isinstance(gap, dict) and "options" in gap:
@@ -667,7 +751,10 @@ class QuestionValidationEngine:
                         )
         elif data.response_type == QuestionResponseType.SHORT_TEXT.value:
             payload = data.scoring_payload or {}
-            if not (payload.get("accepted_answers") or payload.get("answer_key")) and len(data.options) == 0:
+            if (
+                not (payload.get("accepted_answers") or payload.get("answer_key"))
+                and len(data.options) == 0
+            ):
                 result.add_error(
                     code="ERR_INVALID_SHORT_TEXT_CONFIG",
                     message="Short-text question must define accepted answers in scoring payload.",
@@ -729,7 +816,11 @@ class QuestionValidationEngine:
                 ),
                 rule="option_quality",
                 field="options",
-                metadata={"option_count": total_options, "expected_min": expected_min, "expected_max": expected_max},
+                metadata={
+                    "option_count": total_options,
+                    "expected_min": expected_min,
+                    "expected_max": expected_max,
+                },
             )
 
         # 2. Empty options and duplicate option text
@@ -737,7 +828,9 @@ class QuestionValidationEngine:
         seen_orders: set[int] = set()
 
         for i, opt in enumerate(data.options):
-            content = getattr(opt, "content", "") or (opt.get("content") if isinstance(opt, dict) else "")
+            content = getattr(opt, "content", "") or (
+                opt.get("content") if isinstance(opt, dict) else ""
+            )
             text_str = str(content).strip()
 
             if not text_str:
@@ -762,7 +855,9 @@ class QuestionValidationEngine:
                 seen_texts[norm_text] = i
 
             # Order index uniqueness
-            order = getattr(opt, "order_index", None) or (opt.get("order_index") if isinstance(opt, dict) else None)
+            order = getattr(opt, "order_index", None) or (
+                opt.get("order_index") if isinstance(opt, dict) else None
+            )
             if order is not None:
                 if order in seen_orders:
                     result.add_error(
@@ -774,10 +869,16 @@ class QuestionValidationEngine:
                 seen_orders.add(order)
 
             # Distractor rationale on incorrect options
-            is_corr = getattr(opt, "is_correct", False) or (opt.get("is_correct") if isinstance(opt, dict) else False)
+            is_corr = getattr(opt, "is_correct", False) or (
+                opt.get("is_correct") if isinstance(opt, dict) else False
+            )
             if not is_corr:
-                rationale = getattr(opt, "distractor_rationale", None) or (opt.get("distractor_rationale") if isinstance(opt, dict) else None)
-                misconception = getattr(opt, "misconception_type", None) or (opt.get("misconception_type") if isinstance(opt, dict) else None)
+                rationale = getattr(opt, "distractor_rationale", None) or (
+                    opt.get("distractor_rationale") if isinstance(opt, dict) else None
+                )
+                misconception = getattr(opt, "misconception_type", None) or (
+                    opt.get("misconception_type") if isinstance(opt, dict) else None
+                )
                 if not rationale and not misconception:
                     result.add_warning(
                         code="WARN_MISSING_DISTRACTOR_RATIONALE",
@@ -807,18 +908,29 @@ class QuestionValidationEngine:
 
         # 3. Unbalanced option length (clueing bias)
         correct_opts = [
-            o for o in data.options
+            o
+            for o in data.options
             if getattr(o, "is_correct", False) or (isinstance(o, dict) and o.get("is_correct"))
         ]
         distractors = [
-            o for o in data.options
-            if not (getattr(o, "is_correct", False) or (isinstance(o, dict) and o.get("is_correct")))
+            o
+            for o in data.options
+            if not (
+                getattr(o, "is_correct", False) or (isinstance(o, dict) and o.get("is_correct"))
+            )
         ]
         if len(correct_opts) == 1 and distractors:
-            corr_content = getattr(correct_opts[0], "content", "") or (correct_opts[0].get("content") if isinstance(correct_opts[0], dict) else "")
+            corr_content = getattr(correct_opts[0], "content", "") or (
+                correct_opts[0].get("content") if isinstance(correct_opts[0], dict) else ""
+            )
             corr_len = len(str(corr_content).strip())
             dist_lens = [
-                len(str(getattr(d, "content", "") or (d.get("content") if isinstance(d, dict) else "")).strip())
+                len(
+                    str(
+                        getattr(d, "content", "")
+                        or (d.get("content") if isinstance(d, dict) else "")
+                    ).strip()
+                )
                 for d in distractors
             ]
             dist_lens = [d for d in dist_lens if d > 0]
@@ -842,14 +954,18 @@ class QuestionValidationEngine:
 
         # 4. Subset option anomaly
         for i, opt_a in enumerate(data.options):
-            cnt_a = getattr(opt_a, "content", "") or (opt_a.get("content") if isinstance(opt_a, dict) else "")
+            cnt_a = getattr(opt_a, "content", "") or (
+                opt_a.get("content") if isinstance(opt_a, dict) else ""
+            )
             str_a = str(cnt_a).strip().lower()
             if len(str_a) < 5:
                 continue
             for j, opt_b in enumerate(data.options):
                 if i == j:
                     continue
-                cnt_b = getattr(opt_b, "content", "") or (opt_b.get("content") if isinstance(opt_b, dict) else "")
+                cnt_b = getattr(opt_b, "content", "") or (
+                    opt_b.get("content") if isinstance(opt_b, dict) else ""
+                )
                 str_b = str(cnt_b).strip().lower()
                 if str_a != str_b and str_a in str_b:
                     result.add_warning(
@@ -874,10 +990,14 @@ class QuestionValidationEngine:
         norm_prompt = re.sub(r"\s+", " ", data.prompt.strip().lower())
 
         for opt in data.options:
-            is_corr = getattr(opt, "is_correct", False) or (opt.get("is_correct") if isinstance(opt, dict) else False)
+            is_corr = getattr(opt, "is_correct", False) or (
+                opt.get("is_correct") if isinstance(opt, dict) else False
+            )
             if not is_corr:
                 continue
-            cnt = getattr(opt, "content", "") or (opt.get("content") if isinstance(opt, dict) else "")
+            cnt = getattr(opt, "content", "") or (
+                opt.get("content") if isinstance(opt, dict) else ""
+            )
             cnt_str = str(cnt).strip()
             if len(cnt_str) >= 4:
                 norm_cnt = re.sub(r"\s+", " ", cnt_str.lower())
@@ -918,24 +1038,30 @@ class QuestionValidationEngine:
                     f"CEFR {cefr} expected band ({min_band}-{max_band})."
                 ),
                 rule="cefr_difficulty",
-                    field="difficulty_rating",
-                    metadata={
-                        "difficulty_rating": data.difficulty_rating,
-                        "target_cefr": cefr,
-                        "expected_band": [min_band, max_band],
-                    },
-                )
+                field="difficulty_rating",
+                metadata={
+                    "difficulty_rating": data.difficulty_rating,
+                    "target_cefr": cefr,
+                    "expected_band": [min_band, max_band],
+                },
+            )
 
         # 2. Cognitive complexity vs CEFR check
         if data.cognitive_complexity:
-            if cefr in ("A1", "A2") and data.cognitive_complexity == CognitiveComplexityLevel.CRITICAL_EVALUATION.value:
+            if (
+                cefr in ("A1", "A2")
+                and data.cognitive_complexity == CognitiveComplexityLevel.CRITICAL_EVALUATION.value
+            ):
                 result.add_warning(
                     code="WARN_COGNITIVE_CEFR_MISMATCH",
                     message=f"Beginner level {cefr} question assigned high-order 'critical_evaluation' cognitive complexity.",
                     rule="cefr_difficulty",
                     field="cognitive_complexity",
                 )
-            elif cefr in ("C1", "C2") and data.cognitive_complexity == CognitiveComplexityLevel.RECALL_RECOGNITION.value:
+            elif (
+                cefr in ("C1", "C2")
+                and data.cognitive_complexity == CognitiveComplexityLevel.RECALL_RECOGNITION.value
+            ):
                 result.add_warning(
                     code="WARN_COGNITIVE_CEFR_MISMATCH",
                     message=f"Advanced level {cefr} question assigned elementary 'recall_recognition' cognitive complexity.",
@@ -950,7 +1076,9 @@ class QuestionValidationEngine:
         result: ValidationResult,
     ) -> None:
         """Validate item provenance rules for AI vs human authored questions."""
-        auth_type = str(data.author_type).lower() if data.author_type else QuestionAuthorType.HUMAN.value
+        auth_type = (
+            str(data.author_type).lower() if data.author_type else QuestionAuthorType.HUMAN.value
+        )
 
         if auth_type in (QuestionAuthorType.AI.value, "ai"):
             if not data.provenance:
@@ -961,9 +1089,10 @@ class QuestionValidationEngine:
                     field="provenance.generator_model",
                 )
             else:
-                model = (
-                    getattr(data.provenance, "generator_model", None)
-                    or (data.provenance.get("generator_model") if isinstance(data.provenance, dict) else None)
+                model = getattr(data.provenance, "generator_model", None) or (
+                    data.provenance.get("generator_model")
+                    if isinstance(data.provenance, dict)
+                    else None
                 )
                 if not model or not str(model).strip():
                     result.add_error(
@@ -972,13 +1101,15 @@ class QuestionValidationEngine:
                         rule="provenance",
                         field="provenance.generator_model",
                     )
-                prompt_ver = (
-                    getattr(data.provenance, "generator_prompt_version", None)
-                    or (data.provenance.get("generator_prompt_version") if isinstance(data.provenance, dict) else None)
+                prompt_ver = getattr(data.provenance, "generator_prompt_version", None) or (
+                    data.provenance.get("generator_prompt_version")
+                    if isinstance(data.provenance, dict)
+                    else None
                 )
-                params = (
-                    getattr(data.provenance, "generator_parameters", None)
-                    or (data.provenance.get("generator_parameters") if isinstance(data.provenance, dict) else None)
+                params = getattr(data.provenance, "generator_parameters", None) or (
+                    data.provenance.get("generator_parameters")
+                    if isinstance(data.provenance, dict)
+                    else None
                 )
                 if not prompt_ver or not params:
                     result.add_warning(
@@ -1117,6 +1248,35 @@ class QuestionValidationEngine:
                 rule="taxonomy",
                 field="skill_tags",
                 metadata=issue.get("metadata", {}),
+            )
+
+        from app.modules.admin.diagnostic_tagging import is_diagnostic, value
+        from app.modules.admin.enums import TaxonomyLifecycleStatus
+        from app.modules.admin.models import TaxonomyVersion
+
+        if any(is_diagnostic(t) for t in data.skill_tags) and any(
+            (value(t, "context") or {}).get("basis") != "REVIEWED" for t in data.skill_tags
+        ):
+            result.add_error(
+                code="ERR_DIAGNOSTIC_REVIEW_PENDING",
+                message="Review each diagnostic target, its rationale and its weight before publication.",
+                rule="taxonomy",
+                field="skill_tags",
+            )
+        version_ids = {s.taxonomy_version_id for s in resolved if s.taxonomy_version_id}
+        statuses = (
+            await db.scalars(
+                select(TaxonomyVersion.status).where(TaxonomyVersion.id.in_(version_ids))
+            )
+        ).all()
+        if any(status != TaxonomyLifecycleStatus.ACTIVE for status in statuses):
+            result.add_error(
+                code="ERR_DIAGNOSTIC_RELEASE_INACTIVE"
+                if any(is_diagnostic(t) for t in data.skill_tags)
+                else "ERR_TAXONOMY_RELEASE_INACTIVE",
+                message="Question tags must use an active taxonomy release before publication.",
+                rule="taxonomy",
+                field="skill_tags",
             )
 
         if not issues and resolved:

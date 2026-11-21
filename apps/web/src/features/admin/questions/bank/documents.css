@@ -1,0 +1,175 @@
+.bank-source-document {
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  background: #fff;
+  color: #252d34;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  font-size: 0.9375rem;
+  line-height: 1.8;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bank-source-document p {
+  margin: 0 0 1rem;
+}
+.bank-source-document p:last-child {
+  margin-bottom: 0;
+}
+.bank-source-document h1,
+.bank-source-document h2,
+.bank-source-document h3 {
+  margin: 0 0 1.25rem;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  font-size: 1.375rem;
+}
+.bank-source-document strong {
+  font-weight: 650;
+}
+.bank-source-document ul,
+.bank-source-document ol {
+  padding-left: 1.5rem;
+  margin: 0.75rem 0 1.25rem;
+}
+.bank-source-document li {
+  margin: 0.25rem 0;
+}
+.bank-source-document table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+}
+.bank-source-document th,
+.bank-source-document td {
+  padding: 0.625rem;
+  text-align: left;
+  border-bottom: 1px solid #e5e7eb;
+}
+.bank-source-document img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.bank-source-document blockquote {
+  border-left: 2px solid #cad2da;
+  padding-left: 1rem;
+}
+.bank-source-document a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bank-doc-EMAIL {
+  border-top: 0.625rem solid #f0f3f5;
+  padding-top: 2rem;
+}
+.bank-doc-E_TICKET,
+.bank-doc-EVENT_TICKET {
+  border-top: 4px solid #496474;
+  border-bottom: 2px dashed #d0d7dc;
+}
+.bank-doc-E_TICKET strong,
+.bank-doc-EVENT_TICKET strong {
+  display: inline-block;
+  min-width: 8rem;
+  color: #56616d;
+}
+.bank-doc-SERVICE_NOTICE,
+.bank-doc-DELIVERY_NOTICE,
+.bank-doc-APPOINTMENT_NOTICE,
+.bank-doc-ENROLMENT_NOTICE {
+  border-left: 3px solid #698b9f;
+}
+.bank-doc-NOTICE_SIGN {
+  text-align: center;
+  border: 2px solid #4b5563;
+  padding: 2rem;
+}
+.bank-doc-NOTICE_SIGN h2 {
+  font-size: 1.75rem;
+  letter-spacing: 0.025em;
+}
+.bank-doc-PUBLIC_NOTICE {
+  text-align: center;
+  border-top: 4px solid #536b77;
+}
+.bank-doc-REGULATIONS,
+.bank-doc-PROCEDURE,
+.bank-doc-CONTRACT_EXCERPT,
+.bank-doc-PRESS_ARTICLE,
+.bank-doc-ARTICLE_EXCERPT {
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.9;
+}
+.bank-doc-PRESS_ARTICLE h2 {
+  font-size: 1.625rem;
+}
+.bank-doc-PRESS_ARTICLE p:first-of-type {
+  font-size: 1.0625rem;
+}
+.bank-doc-INTERNAL_MEMO {
+  border-top: 3px solid #66737e;
+}
+.bank-doc-INTERNAL_MEMO p:first-child {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+.bank-doc-PROPERTY_LISTING,
+.bank-doc-CLASSIFIED_AD,
+.bank-doc-JOB_AD,
+.bank-doc-PRODUCT_LISTING,
+.bank-doc-SERVICE_LISTING,
+.bank-doc-TRAVEL_OFFER,
+.bank-doc-RESTAURANT_LISTING,
+.bank-doc-BOOK_LISTING,
+.bank-doc-PET_AD {
+  background: #fffefb;
+  border-color: #e5e0d8;
+}
+.bank-doc-JOB_AD h2,
+.bank-doc-PROPERTY_LISTING h2,
+.bank-doc-TRAVEL_OFFER h2 {
+  border-bottom: 1px solid #e5e0d8;
+  padding-bottom: 1rem;
+}
+.bank-doc-PUBLIC_BULLETIN {
+  border-top: 4px solid #77877b;
+}
+.bank-doc-CLOZE_SENTENCE {
+  font-size: 1.125rem;
+  line-height: 2.1;
+}
+.bank-doc-CLOZE_SENTENCE strong,
+.bank-doc-CLOZE_DOCUMENT strong {
+  white-space: nowrap;
+}
+.bank-doc-REPORT_INTRO {
+  border: 0;
+  border-bottom: 1px solid #e5e7eb;
+  border-radius: 0;
+  background: transparent;
+}
+.bank-doc-CHART {
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+.bank-doc-CHART h2 {
+  font-size: 0.9375rem;
+  color: #65717b;
+}
+.bank-doc-CHART p:has(em) {
+  font-size: 0.75rem;
+  color: #68717b;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bank-source-document * {
+    scroll-behavior: auto;
+  }
+}

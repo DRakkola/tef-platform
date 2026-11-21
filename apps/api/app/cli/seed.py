@@ -29,7 +29,10 @@ import app.modules.users.models
 import app.modules.writing.models  # noqa: F401
 from app.core.database import async_session_factory
 from app.modules.admin.ai_sandbox_service import AISandboxService
+from app.modules.admin.enums import TaxonomyLifecycleStatus
+from app.modules.admin.models import TaxonomyVersion
 from app.modules.admin.taxonomy_seeder import TaxonomySeeder
+from app.modules.assessments.diagnostic_seed import ensure_reading_diagnostic
 from app.modules.assessments.seed import seed_demo_assessments
 from app.modules.learning.seed import seed_learning_data
 from app.modules.practice_pool.models import PracticeTopic
@@ -223,9 +226,18 @@ async def run_seed(taxonomy_only: bool = False) -> None:
     print("==================================================")
 
     async with async_session_factory() as session:
-        print("[1/7] Seeding canonical TEF Taxonomy V1...")
-        stats = await TaxonomySeeder.seed(session)
-        print(f"      Taxonomy V1 seeded: {stats['skills']} skills ({stats['assessable_skills']} assessable), {stats['task_types']} task types, {stats['cefr_descriptors']} CEFR descriptors.")
+        active_taxonomy = await session.scalar(
+            select(TaxonomyVersion).where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+        )
+        managed_release = active_taxonomy is not None and active_taxonomy.version != "v1"
+        if managed_release and active_taxonomy is not None:
+            print(f"[1/7] Preserving active taxonomy {active_taxonomy.version}.")
+        else:
+            print("[1/7] Seeding canonical TEF Taxonomy V1...")
+            stats = await TaxonomySeeder.seed(session)
+            print(
+                f"      Taxonomy V1 seeded: {stats['skills']} skills ({stats['assessable_skills']} assessable)."
+            )
 
         if taxonomy_only:
             print("==================================================")
@@ -234,13 +246,17 @@ async def run_seed(taxonomy_only: bool = False) -> None:
             return
 
         print("[2/7] Seeding core assessments and skills...")
-        await seed_demo_assessments(session)
+        if not managed_release:
+            await seed_demo_assessments(session)
+        await ensure_reading_diagnostic(session)
 
         print("[3/7] Seeding learning intelligence hierarchy & exercises...")
-        await seed_learning_data(session)
+        if not managed_release:
+            await seed_learning_data(session)
 
         print("[4/7] Seeding writing examination tasks...")
-        await seed_writing_tasks(session)
+        if not managed_release:
+            await seed_writing_tasks(session)
 
         print("[5/7] Seeding AI oral examiner configurations...")
         await AISandboxService.seed_system_templates(session)

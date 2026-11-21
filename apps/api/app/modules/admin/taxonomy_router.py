@@ -53,11 +53,12 @@ router = APIRouter(prefix="/admin/taxonomy", tags=["Admin Taxonomy V2"])
     summary="Get global taxonomy metadata, orthogonal dimensions, and counts",
 )
 async def get_taxonomy_metadata(
+    version_id: uuid.UUID | None = None,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> TaxonomyMetadataResponse:
     """Retrieve canonical dimensions, domains, relation types, and active version info."""
-    return await TaxonomyService.get_metadata(db)
+    return await TaxonomyService.get_metadata(db, version_id)
 
 
 @router.get(
@@ -212,7 +213,9 @@ async def update_task_type(
     db: AsyncSession = Depends(get_db),
     current_admin: User = Depends(require_role(UserRole.ADMIN)),
 ) -> TaskTypeResponse:
-    return await TaxonomyService.update_task_type(db, task_type_id, payload, actor_id=current_admin.id)
+    return await TaxonomyService.update_task_type(
+        db, task_type_id, payload, actor_id=current_admin.id
+    )
 
 
 @router.delete(
@@ -239,6 +242,10 @@ async def delete_task_type(
     summary="List skills with server-side pagination, search, filters, and usage metrics",
 )
 async def list_skills(
+    version_id: uuid.UUID | None = None,
+    modality: Annotated[
+        str | None, Query(pattern="^(reading|listening|writing|speaking|lexique_structure)$")
+    ] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     q: str | None = None,
@@ -255,6 +262,8 @@ async def list_skills(
     """Query competency catalog with zero N+1 relational dependency calculation."""
     return await TaxonomyService.list_skills(
         db=db,
+        version_id=version_id,
+        modality=modality,
         page=page,
         page_size=page_size,
         q=q,
@@ -379,7 +388,9 @@ async def create_skill_child(
     db: AsyncSession = Depends(get_db),
     current_admin: User = Depends(require_role(UserRole.ADMIN)),
 ) -> TaxonomySkillDetailResponse:
-    return await TaxonomyService.create_child(db, parent_id=skill_id, payload=payload, actor_id=current_admin.id)
+    return await TaxonomyService.create_child(
+        db, parent_id=skill_id, payload=payload, actor_id=current_admin.id
+    )
 
 
 @router.put(
@@ -394,7 +405,9 @@ async def reparent_skill(
     current_admin: User = Depends(require_role(UserRole.ADMIN)),
 ) -> TaxonomySkillDetailResponse:
     update_payload = TaxonomySkillUpdate(parent_id=payload.new_parent_id)
-    return await TaxonomyService.update_skill(db, skill_id, update_payload, actor_id=current_admin.id)
+    return await TaxonomyService.update_skill(
+        db, skill_id, update_payload, actor_id=current_admin.id
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -487,7 +500,9 @@ async def create_skill_relation(
     db: AsyncSession = Depends(get_db),
     current_admin: User = Depends(require_role(UserRole.ADMIN)),
 ) -> SkillRelationResponse:
-    return await TaxonomyService.create_relation(db, from_skill_id=skill_id, payload=payload, actor_id=current_admin.id)
+    return await TaxonomyService.create_relation(
+        db, from_skill_id=skill_id, payload=payload, actor_id=current_admin.id
+    )
 
 
 @router.delete(
@@ -580,4 +595,3 @@ async def split_skill(
         notes=payload.notes,
     )
     return [SkillRelationResponse.model_validate(r) for r in rels]
-

@@ -29,7 +29,9 @@ interface QuestionWorkspaceActionBarProps {
   onCreateDraftVersion?: () => void;
 }
 
-export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProps> = ({
+export const QuestionWorkspaceActionBar: React.FC<
+  QuestionWorkspaceActionBarProps
+> = ({
   question,
   isNew,
   isSaving,
@@ -45,11 +47,16 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
 }) => {
   const statusColors: Record<string, string> = {
     draft: "bg-muted text-muted-foreground border-border",
-    in_review: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-    approved: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
-    published: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-    rejected: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
-    archived: "bg-neutral-500/15 text-neutral-600 dark:text-neutral-400 border-neutral-500/30",
+    in_review:
+      "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    approved:
+      "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
+    published:
+      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+    rejected:
+      "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+    archived:
+      "bg-neutral-500/15 text-neutral-600 dark:text-neutral-400 border-neutral-500/30",
   };
 
   const statusLabels: Record<string, string> = {
@@ -62,7 +69,8 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
   };
 
   const currentStatus = question.status || "draft";
-  const isReadOnly = currentStatus === "published" || currentStatus === "archived";
+  const isReadOnly =
+    currentStatus === "published" || currentStatus === "archived";
 
   return (
     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-4 rounded-2xl border border-border bg-card shadow-xs">
@@ -70,16 +78,18 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
       <div className="flex items-center gap-3">
         <Link
           to="/admin/questions"
-          className="h-9 w-9 rounded-xl border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition shrink-0"
+          className="min-h-11 min-w-11 rounded-xl border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition shrink-0"
           title="Retour à la banque de questions"
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
 
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-base font-bold text-foreground">
-              {isNew ? "Nouvelle question" : `Question #${question.id?.slice(0, 8)}`}
+              {isNew
+                ? "Nouvelle question"
+                : `Question #${question.id?.slice(0, 8)}`}
             </h1>
             <span
               className={`text-2xs font-bold px-2 py-0.5 rounded-full border ${
@@ -100,7 +110,8 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
             )}
           </div>
           <p className="text-2xs text-muted-foreground truncate max-w-md">
-            {question.prompt || "Configurez l'énoncé, le document support et les réponses attendues."}
+            {question.prompt ||
+              "Configurez l'énoncé, le document support et les réponses attendues."}
           </p>
         </div>
       </div>
@@ -115,7 +126,7 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
             size="sm"
             onClick={onValidate}
             disabled={isValidating || isSaving}
-            className="text-xs h-8 gap-1.5 font-semibold"
+            className="text-xs min-h-11 gap-1.5 font-semibold"
           >
             {isValidating ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -127,19 +138,21 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
         )}
 
         {/* Lifecycle Buttons based on State */}
-        {!isNew && (currentStatus === "draft" || currentStatus === "rejected") && onSubmitReview && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onSubmitReview}
-            disabled={isSaving || isValidating}
-            className="text-xs h-8 gap-1.5 font-semibold text-amber-700 border-amber-300 dark:text-amber-300 dark:border-amber-800 hover:bg-amber-500/10"
-          >
-            <Send className="h-3.5 w-3.5" />
-            Soumettre pour révision
-          </Button>
-        )}
+        {!isNew &&
+          (currentStatus === "draft" || currentStatus === "rejected") &&
+          onSubmitReview && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onSubmitReview}
+              disabled={isSaving || isValidating}
+              className="text-xs min-h-11 gap-1.5 font-semibold text-amber-700 border-amber-300 dark:text-amber-300 dark:border-amber-800 hover:bg-amber-500/10"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Soumettre pour révision
+            </Button>
+          )}
 
         {!isNew && currentStatus === "in_review" && (
           <>
@@ -150,7 +163,7 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
                 size="sm"
                 onClick={onApprove}
                 disabled={isSaving || isValidating}
-                className="text-xs h-8 gap-1.5 font-semibold text-emerald-700 border-emerald-300 dark:text-emerald-300 dark:border-emerald-800 hover:bg-emerald-500/10"
+                className="text-xs min-h-11 gap-1.5 font-semibold text-emerald-700 border-emerald-300 dark:text-emerald-300 dark:border-emerald-800 hover:bg-emerald-500/10"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Approuver
@@ -163,7 +176,7 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
                 size="sm"
                 onClick={onReject}
                 disabled={isSaving || isValidating}
-                className="text-xs h-8 gap-1.5 font-semibold text-rose-700 border-rose-300 dark:text-rose-300 dark:border-rose-800 hover:bg-rose-500/10"
+                className="text-xs min-h-11 gap-1.5 font-semibold text-rose-700 border-rose-300 dark:text-rose-300 dark:border-rose-800 hover:bg-rose-500/10"
               >
                 <XCircle className="h-3.5 w-3.5" />
                 Demander corrections
@@ -178,7 +191,7 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
             size="sm"
             onClick={onPublish}
             disabled={isSaving || isValidating}
-            className="text-xs h-8 gap-1.5 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="text-xs min-h-11 gap-1.5 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
           >
             <Upload className="h-3.5 w-3.5" />
             Publier dans la banque
@@ -192,7 +205,7 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
             size="sm"
             onClick={onCreateDraftVersion}
             disabled={isSaving || isValidating}
-            className="text-xs h-8 gap-1.5 font-semibold"
+            className="text-xs min-h-11 gap-1.5 font-semibold"
             title="Créer une version brouillon pour modifier cet item sans impacter les sessions actives"
           >
             <Copy className="h-3.5 w-3.5 text-primary" />
@@ -207,7 +220,7 @@ export const QuestionWorkspaceActionBar: React.FC<QuestionWorkspaceActionBarProp
             size="sm"
             onClick={onSave}
             disabled={isSaving}
-            className="text-xs h-8 gap-1.5 font-semibold"
+            className="text-xs min-h-11 gap-1.5 font-semibold"
           >
             {isSaving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

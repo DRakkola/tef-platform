@@ -1,38 +1,35 @@
 """Tests for the adaptive reading diagnostic exam."""
+
 from __future__ import annotations
 
-import datetime
 import uuid
 
 import pytest
 from httpx import AsyncClient
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.security import create_access_token
+from app.modules.admin.enums import TaxonomyLifecycleStatus
+from app.modules.admin.models import SkillModality, TaxonomyVersion
 from app.modules.assessments.diagnostic_service import (
+    PRIOR_SD,
     _sigmoid,
-    difficulty_to_logit,
     estimate_ability,
     outcome_is_correct,
     select_anchor_question,
     select_next_question,
     should_stop,
 )
-from app.modules.assessments.diagnostic_service import PRIOR_SD
 from app.modules.assessments.enums import (
     AssessmentType,
-    AttemptStatus,
     NavigationPolicy,
     QuestionType,
     ScoringPolicy,
 )
 from app.modules.assessments.models import (
     Assessment,
-    Attempt,
-    AttemptAnswer,
-    AttemptDeliveredItem,
     Question,
     QuestionOption,
     QuestionSkillTag,
@@ -112,10 +109,10 @@ async def test_adaptive_config_schema_and_defaults() -> None:
     assert cfg2.min_items == 12
     assert cfg2.max_items == 15  # default
 
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         AdaptiveDiagnosticConfig(min_items=20, max_items=10)
 
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         AdaptiveDiagnosticConfig(anchor_items=12)
 
     band = AdaptiveDiagnosticConfig().theta_to_band(-2.0)
@@ -128,12 +125,25 @@ async def test_diagnostic_engine_estimation_and_stop_rules() -> None:
     theta, se = estimate_ability([], cfg)
     assert theta == cfg.initial_theta
     assert se == PRIOR_SD  # prior-only uncertainty
-    assert should_stop(answered_count=9, standard_error=0.3, pool_exhausted=False, config=cfg) is False
-    assert should_stop(answered_count=10, standard_error=0.6, pool_exhausted=False, config=cfg) is False
-    assert should_stop(answered_count=10, standard_error=0.5, pool_exhausted=False, config=cfg) is True
-    assert should_stop(answered_count=5, standard_error=0.1, pool_exhausted=False, config=cfg) is False
-    assert should_stop(answered_count=15, standard_error=1.0, pool_exhausted=False, config=cfg) is True
-    assert should_stop(answered_count=3, standard_error=0.1, pool_exhausted=True, config=cfg) is True
+    assert (
+        should_stop(answered_count=9, standard_error=0.3, pool_exhausted=False, config=cfg) is False
+    )
+    assert (
+        should_stop(answered_count=10, standard_error=0.6, pool_exhausted=False, config=cfg)
+        is False
+    )
+    assert (
+        should_stop(answered_count=10, standard_error=0.5, pool_exhausted=False, config=cfg) is True
+    )
+    assert (
+        should_stop(answered_count=5, standard_error=0.1, pool_exhausted=False, config=cfg) is False
+    )
+    assert (
+        should_stop(answered_count=15, standard_error=1.0, pool_exhausted=False, config=cfg) is True
+    )
+    assert (
+        should_stop(answered_count=3, standard_error=0.1, pool_exhausted=True, config=cfg) is True
+    )
 
 
 @pytest.mark.asyncio
@@ -199,11 +209,15 @@ async def test_diagnostic_pool_filter(
     db_session.add(skill)
     await db_session.flush()
     db_session.add(QuestionSkillTag(question_id=bad_rt.id, skill_id=skill.id, role="primary"))
-    db_session.add_all([QuestionOption(question_id=bad_rt.id, content="A", order_index=0, is_correct=True)])
+    db_session.add_all(
+        [QuestionOption(question_id=bad_rt.id, content="A", order_index=0, is_correct=True)]
+    )
     # Wrong CEFR
     bad_cefr = await _make_reading_pool_question(db_session, target_cefr="C1", difficulty=3)
     # No reasoning skill
-    no_reason = await _make_reading_pool_question(db_session, target_cefr="A2", difficulty=2, skill_domain="listening")
+    no_reason = await _make_reading_pool_question(
+        db_session, target_cefr="A2", difficulty=2, skill_domain="listening"
+    )
     await db_session.commit()
     for q in (ok, bad_rt, bad_cefr, no_reason):
         await db_session.refresh(q)
@@ -215,6 +229,35 @@ async def test_diagnostic_pool_filter(
     assert bad_rt.id not in ids
     assert bad_cefr.id not in ids
     assert no_reason.id not in ids
+
+
+@pytest.mark.asyncio
+async def test_reading_pool_uses_assessable_reading_skills_from_the_active_release(db_session):
+    from app.modules.assessments.diagnostic_service import load_reading_pool
+
+    legacy = await _make_reading_pool_question(db_session, target_cefr="B1", difficulty=3)
+    active_question = await _make_reading_pool_question(db_session, target_cefr="B1", difficulty=3)
+    inactive_question = await _make_reading_pool_question(
+        db_session, target_cefr="B1", difficulty=3
+    )
+    taxonomy = TaxonomyVersion(
+        version="reading-test-active", name="Reading test", status=TaxonomyLifecycleStatus.ACTIVE
+    )
+    db_session.add(taxonomy)
+    await db_session.flush()
+    for question in (active_question, inactive_question):
+        tag = await db_session.scalar(
+            select(QuestionSkillTag).where(QuestionSkillTag.question_id == question.id)
+        )
+        skill = await db_session.get(Skill, tag.skill_id)
+        skill.taxonomy_version_id = taxonomy.id
+        skill.domain = "grammar"
+        skill.is_active = question.id == active_question.id
+        db_session.add(SkillModality(skill_id=skill.id, modality="reading"))
+    await db_session.flush()
+    pool = await load_reading_pool(db_session)
+    assert {question.id for question in pool} == {active_question.id}
+    assert legacy.id not in {question.id for question in pool}
 
 
 @pytest.mark.asyncio
@@ -255,7 +298,9 @@ async def test_diagnostic_attempt_flow(
     lst = await client.get("/api/v1/assessments?diagnostic=true", headers=headers)
     assert lst.status_code == 200
     data = lst.json()
-    assert any(item["id"] == str(assessment.id) and item["is_diagnostic"] is True for item in data["items"])
+    assert any(
+        item["id"] == str(assessment.id) and item["is_diagnostic"] is True for item in data["items"]
+    )
 
     # Start attempt
     start = await client.post(f"/api/v1/assessments/{assessment.id}/attempts", headers=headers)

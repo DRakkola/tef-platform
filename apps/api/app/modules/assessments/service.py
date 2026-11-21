@@ -11,15 +11,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
-from app.modules.admin.models import AssessmentVersion
+from app.modules.admin.models import AssessmentVersion, QuestionVersion
+from app.modules.assessments.diagnostic_policy import RESUME_HOURS, entry_state
+from app.modules.assessments.diagnostic_report import (
+    build_diagnostic_report,
+    frozen_result_question,
+)
 from app.modules.assessments.diagnostic_service import (
     delivered_only_view,
-    difficulty_to_logit,
+    delivered_outcome,
     estimate_ability,
     load_delivered_items,
     load_delivered_questions,
     load_reading_pool,
-    outcome_is_correct,
     question_skill_ids,
     select_next_question,
     should_stop,
@@ -49,6 +53,7 @@ from app.modules.assessments.schemas import (
     QuestionStudentResponse,
 )
 from app.modules.assessments.scoring import ScoringEngine
+from app.modules.assessments.skill_evidence import delivered_tags, tag_value
 from app.modules.learning.enums import RecommendationStatus
 from app.modules.learning.models import Exercise, ExerciseSkill, Recommendation, SkillAssessment
 from app.modules.learning.service import LearningService
@@ -100,19 +105,6 @@ def _owns_attempt(
     return False
 
 
-# Attempt statuses that represent work that has genuinely begun and may
-# legitimately consume a diagnostic's retake allowance. ``ABANDONED`` rows are
-# deliberately excluded: they are history stubs created when a claim reconciles
-# a guest attempt against an existing account attempt (see
-# ``claim_guest_attempts`` Case C) or when a superseded guest attempt is
-# absorbed, and they never represent a real completed diagnostic.
-_DIAGNOSTIC_QUOTA_STATUSES = (
-    AttemptStatus.STARTED,
-    AttemptStatus.SUBMITTED,
-    AttemptStatus.EXPIRED,
-)
-
-
 def _diagnostic_has_authoritative_result(attempt: Attempt) -> bool:
     """Return True when an attempt is a scored, canonical diagnostic completion.
 
@@ -121,7 +113,11 @@ def _diagnostic_has_authoritative_result(attempt: Attempt) -> bool:
     treating a submission that never produced a stored score as a completed
     diagnostic.
     """
-    return attempt.status == AttemptStatus.SUBMITTED and attempt.score is not None
+    return (
+        attempt.status == AttemptStatus.SUBMITTED
+        and attempt.score is not None
+        and attempt.score.estimated_level is not None
+    )
 
 
 def _owner_lock_key(namespace: int, owner_id: uuid.UUID) -> int:
@@ -260,6 +256,7 @@ class AssessmentService:
             .where(
                 Assessment.is_published.is_(True),
                 Assessment.is_diagnostic.is_(True),
+                Assessment.assessment_type == AssessmentType.READING,
             )
             .order_by(Assessment.created_at.desc())
         )
@@ -365,9 +362,23 @@ class AssessmentService:
             ),
             None,
         )
-        account_completed = next(
-            (a for a in account_attempts if _diagnostic_has_authoritative_result(a)),
-            None,
+        policy = await entry_state(
+            db, assessment_id=assessment_id, user_id=user_id, guest_session_id=None
+        )
+        if account_active is None and policy["active_attempt_id"] is not None:
+            account_active = await db.scalar(
+                select(Attempt)
+                .where(Attempt.id == policy["active_attempt_id"])
+                .options(selectinload(Attempt.score))
+            )
+        account_completed = (
+            await db.scalar(
+                select(Attempt)
+                .where(Attempt.id == policy["last_result_id"])
+                .options(selectinload(Attempt.score))
+            )
+            if policy["retake_available_at"]
+            else None
         )
 
         # Resolve expired-but-still-active guest attempts to their terminal
@@ -419,8 +430,9 @@ class AssessmentService:
             primary.user_id = user_id
             primary.guest_session_id = None
             await db.flush()
-            outcome = "linked_as_history"
+            outcome = "account_completed_preserved"
             claimed = True
+            has_results = True
         elif guest_active:
             # Case A: transfer ownership; the student resumes the same attempt.
             primary.user_id = user_id
@@ -444,11 +456,11 @@ class AssessmentService:
             # a retake.
             primary.user_id = user_id
             primary.guest_session_id = None
+            primary.status = AttemptStatus.ABANDONED
             await db.flush()
-            outcome = "linked_as_history"
+            outcome = "account_completed_preserved"
             claimed = True
             has_results = True
-            replay_needed = True
         else:
             # Case E: terminal states (expired/abandoned) without a score are
             # linked as history only when they carry persisted answers; otherwise
@@ -475,6 +487,15 @@ class AssessmentService:
             stale.guest_session_id = None
             await db.flush()
 
+        if outcome == "account_completed_preserved" and account_completed is not None:
+            delivered = await load_delivered_items(db, primary.id)
+            if delivered:
+                delivered[-1].selection_meta = {
+                    **(delivered[-1].selection_meta or {}),
+                    "canonical_result_id": str(account_completed.id),
+                }
+                await db.flush()
+
         if replay_needed:
             await AssessmentService._replay_learning_for_claimed_attempt(
                 db=db, attempt=primary, user_id=user_id
@@ -491,8 +512,12 @@ class AssessmentService:
         return {
             "claimed": claimed,
             "outcome": outcome,
-            "attempt_id": primary.id,
-            "status": primary.status,
+            "attempt_id": account_completed.id
+            if outcome == "account_completed_preserved" and account_completed
+            else primary.id,
+            "status": account_completed.status
+            if outcome == "account_completed_preserved" and account_completed
+            else primary.status,
             "resumable": resumable,
             "has_results": has_results,
         }
@@ -563,8 +588,7 @@ class AssessmentService:
                 ans = answer_map.get(item.question_id)
                 if ans is None:
                     continue
-                correct = outcome_is_correct(item.question, ans.selected_option_id)
-                outcomes.append((difficulty_to_logit(item.question.difficulty), bool(correct)))
+                outcomes.append(delivered_outcome(item, ans.selected_option_id))
             if outcomes:
                 diagnostic_theta, _se = estimate_ability(outcomes, config)
                 estimated_level_override = config.theta_to_band(diagnostic_theta)
@@ -663,19 +687,39 @@ class AssessmentService:
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("auto_submit_previous_attempt_failed", error=str(exc))
 
-        # Enforce max attempts limit
-        if assessment.max_attempts is not None:
+        if assessment.is_diagnostic:
+            state = await entry_state(
+                db, assessment_id=assessment_id, user_id=user_id, guest_session_id=guest_session_id
+            )
+            if state["active_attempt_id"]:
+                resumable = await db.scalar(
+                    select(Attempt)
+                    .where(Attempt.id == state["active_attempt_id"])
+                    .options(selectinload(Attempt.answers))
+                )
+                if resumable is not None:
+                    return resumable
+            if state["retake_available_at"]:
+                raise AppException(
+                    message="Un nouveau diagnostic sera disponible après sept jours de pratique.",
+                    code="DIAGNOSTIC_RETAKE_COOLDOWN",
+                    status_code=409,
+                )
+            config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
+            pool = await load_reading_pool(db)
+            if len(pool) < config.min_items:
+                raise AppException(
+                    message="Le diagnostic est temporairement indisponible : la banque doit être complétée.",
+                    code="DIAGNOSTIC_BANK_INSUFFICIENT",
+                    status_code=409,
+                )
+
+        # Diagnostic retakes use a rolling cooldown, rather than a lifetime quota.
+        if not assessment.is_diagnostic and assessment.max_attempts is not None:
             attempt_count_stmt = select(func.count(Attempt.id)).where(
                 Attempt.assessment_id == assessment_id,
                 owner_filter,
             )
-            if assessment.is_diagnostic:
-                # Diagnostics are never allowed to consume their retake
-                # allowance through abandoned history stubs created by a claim
-                # reconciliation; only genuine starts/completions count.
-                attempt_count_stmt = attempt_count_stmt.where(
-                    Attempt.status.in_(_DIAGNOSTIC_QUOTA_STATUSES)
-                )
             count = await db.scalar(attempt_count_stmt) or 0
             if count >= assessment.max_attempts:
                 raise AppException(
@@ -695,7 +739,11 @@ class AssessmentService:
 
         # Initialize fresh attempt with server-controlled clock
         started_at = now
-        expires_at = started_at + datetime.timedelta(seconds=assessment.duration_seconds)
+        expires_at = started_at + (
+            datetime.timedelta(hours=RESUME_HOURS)
+            if assessment.is_diagnostic
+            else datetime.timedelta(seconds=assessment.duration_seconds)
+        )
 
         new_attempt = Attempt(
             assessment_id=assessment_id,
@@ -921,6 +969,7 @@ class AssessmentService:
             select(Attempt)
             .where(Attempt.id == attempt_id)
             .options(selectinload(Attempt.answers), selectinload(Attempt.assessment))
+            .with_for_update()
         )
         attempt = (await db.execute(stmt)).scalar_one_or_none()
         if not attempt:
@@ -952,6 +1001,7 @@ class AssessmentService:
         def finished_payload() -> DiagnosticNextResponse:
             return DiagnosticNextResponse(
                 finished=True,
+                expires_at=attempt.expires_at,
                 question=None,
                 order_index=None,
                 progress=AssessmentService._diagnostic_progress(
@@ -963,32 +1013,30 @@ class AssessmentService:
 
         now = datetime.datetime.now(datetime.UTC)
         exp = _ensure_utc(attempt.expires_at)
-        if attempt.status in (AttemptStatus.SUBMITTED, AttemptStatus.EXPIRED):
+        if attempt.status in (
+            AttemptStatus.SUBMITTED,
+            AttemptStatus.EXPIRED,
+            AttemptStatus.ABANDONED,
+        ):
             return finished_payload()
         if exp and now > exp:
-            attempt.status = AttemptStatus.EXPIRED
-            await db.flush()
-            try:
-                await AssessmentService.submit_attempt(
-                    db=db,
-                    attempt_id=attempt_id,
-                    current_user_id=current_user_id,
-                    guest_session_id=guest_session_id,
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("auto_submit_expired_diagnostic_failed", error=str(exc))
-            raise AppException(
-                message="Attempt time has expired",
-                code="ATTEMPT_EXPIRED",
-                status_code=400,
+            await AssessmentService.submit_attempt(
+                db=db,
+                attempt_id=attempt_id,
+                current_user_id=current_user_id,
+                guest_session_id=guest_session_id,
             )
+            return finished_payload()
 
         # Resume: an unanswered delivered question always comes back first.
         for item in delivered:
             if item.question_id not in answer_map:
                 return DiagnosticNextResponse(
                     finished=False,
-                    question=QuestionStudentResponse.model_validate(item.question),
+                    expires_at=attempt.expires_at,
+                    question=QuestionStudentResponse.model_validate(
+                        (item.selection_meta or {}).get("question") or item.question
+                    ),
                     order_index=item.order_index,
                     progress=AssessmentService._diagnostic_progress(
                         answered_count=answered_count,
@@ -1004,8 +1052,7 @@ class AssessmentService:
             answer = answer_map.get(item.question_id)
             if answer is None:
                 continue
-            correct = outcome_is_correct(item.question, answer.selected_option_id)
-            outcomes.append((difficulty_to_logit(item.question.difficulty), bool(correct)))
+            outcomes.append(delivered_outcome(item, answer.selected_option_id))
             covered_skills |= question_skill_ids(item.question)
 
         theta, se = (
@@ -1049,6 +1096,12 @@ class AssessmentService:
             return finished_payload()
 
         stage = 1 if len(delivered) < config.anchor_items else 2
+        delivered_question = QuestionStudentResponse.model_validate(chosen)
+        version_id = await db.scalar(
+            select(QuestionVersion.id).where(
+                QuestionVersion.question_id == chosen.id, QuestionVersion.version == chosen.version
+            )
+        )
         item = AttemptDeliveredItem(
             attempt_id=attempt.id,
             question_id=chosen.id,
@@ -1057,6 +1110,13 @@ class AssessmentService:
             ability_before=theta,
             delivered_at=now,
             selection_meta={
+                "question": delivered_question.model_dump(mode="json"),
+                "question_version_id": str(version_id) if version_id else None,
+                "stimulus_version": chosen.stimulus.version if chosen.stimulus else None,
+                "difficulty": chosen.difficulty,
+                "correct_option_ids": [
+                    str(option.id) for option in chosen.options if option.is_correct
+                ],
                 "theta_before": round(theta, 4),
                 "se_before": round(se, 4) if se != float("inf") else None,
                 "skill_coverage_bonus": bool(question_skill_ids(chosen) - covered_skills),
@@ -1075,7 +1135,8 @@ class AssessmentService:
         )
         return DiagnosticNextResponse(
             finished=False,
-            question=QuestionStudentResponse.model_validate(chosen),
+            expires_at=attempt.expires_at,
+            question=delivered_question,
             order_index=item.order_index,
             progress=AssessmentService._diagnostic_progress(
                 answered_count=answered_count,
@@ -1123,6 +1184,7 @@ class AssessmentService:
                 .selectinload(AssessmentSection.questions)
                 .selectinload(Question.options)
             )
+            .with_for_update()
         )
         result = await db.execute(stmt)
         attempt = result.scalar_one_or_none()
@@ -1143,7 +1205,7 @@ class AssessmentService:
         # Check attempt state and expiration
         now = datetime.datetime.now(datetime.UTC)
         exp = _ensure_utc(attempt.expires_at)
-        if attempt.status == AttemptStatus.SUBMITTED:
+        if attempt.status in (AttemptStatus.SUBMITTED, AttemptStatus.ABANDONED):
             raise AppException(
                 message="Cannot modify answers on a submitted attempt",
                 code="ATTEMPT_ALREADY_SUBMITTED",
@@ -1204,7 +1266,14 @@ class AssessmentService:
 
         # Validate selected option if applicable
         if target_selected_option_id:
-            valid_opt_ids = {opt.id for opt in target_question.options}
+            delivered_question = (
+                (delivered_row.selection_meta or {}).get("question") if delivered_row else None
+            )
+            valid_opt_ids = (
+                {uuid.UUID(option["id"]) for option in delivered_question["options"]}
+                if delivered_question
+                else {opt.id for opt in target_question.options}
+            )
             if target_selected_option_id not in valid_opt_ids:
                 raise AppException(
                     message="Selected option is not valid for this question",
@@ -1222,6 +1291,25 @@ class AssessmentService:
 
         option_ids_str = [str(opt_id) for opt_id in target_selected_option_ids]
 
+        if delivered_row is not None:
+            if (
+                target_selected_option_id is None
+                or target_selected_option_ids
+                or target_text_response
+                or target_response_payload
+            ):
+                raise AppException(
+                    "Sélectionnez une seule réponse.", "DIAGNOSTIC_ANSWER_INVALID", 422
+                )
+            if existing_answer is not None:
+                if existing_answer.selected_option_id == target_selected_option_id:
+                    return existing_answer
+                raise AppException(
+                    "Une réponse validée ne peut plus être modifiée.",
+                    "DIAGNOSTIC_ANSWER_FINAL",
+                    409,
+                )
+
         if existing_answer and target_client_timestamp:
             ans_time = _ensure_utc(existing_answer.answered_at)
             client_time = _ensure_utc(target_client_timestamp)
@@ -1237,8 +1325,11 @@ class AssessmentService:
 
         # Resolve delivered question version for immutable attempt tracking
         delivered_version_id = None
+        if delivered_row is not None:
+            pinned_version = (delivered_row.selection_meta or {}).get("question_version_id")
+            delivered_version_id = uuid.UUID(pinned_version) if pinned_version else None
         sec_ids = [sec.id for sec in attempt.assessment.sections]
-        if sec_ids:
+        if sec_ids and delivered_version_id is None:
             asq_version_id = await db.scalar(
                 select(AssessmentSectionQuestion.question_version_id).where(
                     AssessmentSectionQuestion.assessment_section_id.in_(sec_ids),
@@ -1249,8 +1340,6 @@ class AssessmentService:
                 delivered_version_id = asq_version_id
 
         if not delivered_version_id:
-            from app.modules.admin.models import QuestionVersion
-
             qv_id = await db.scalar(
                 select(QuestionVersion.id).where(
                     QuestionVersion.question_id == target_question_id,
@@ -1322,7 +1411,11 @@ class AssessmentService:
                 )
 
             # Idempotent return if already submitted
-            if attempt.status == AttemptStatus.SUBMITTED:
+            if attempt.status in (
+                AttemptStatus.SUBMITTED,
+                AttemptStatus.EXPIRED,
+                AttemptStatus.ABANDONED,
+            ):
                 score = await db.scalar(
                     select(AttemptScore).where(AttemptScore.attempt_id == attempt.id)
                 )
@@ -1373,6 +1466,7 @@ class AssessmentService:
             diagnostic_theta: float | None = None
             diagnostic_se: float | None = None
             delivered_items: list[AttemptDeliveredItem] = []
+            diagnostic_complete = True
             if assessment.is_diagnostic:
                 delivered_items = await load_delivered_items(db, attempt.id)
                 grade_view = delivered_only_view(
@@ -1385,14 +1479,17 @@ class AssessmentService:
                     ans = answer_map.get(item.question_id)
                     if ans is None:
                         continue
-                    correct = outcome_is_correct(item.question, ans.selected_option_id)
-                    outcomes.append((difficulty_to_logit(item.question.difficulty), bool(correct)))
+                    outcomes.append(delivered_outcome(item, ans.selected_option_id))
                 diagnostic_theta, diagnostic_se = (
                     estimate_ability(outcomes, config)
                     if outcomes
                     else (config.initial_theta, float("inf"))
                 )
-                estimated_level_override = config.theta_to_band(diagnostic_theta)
+                diagnostic_complete = not is_late and len(outcomes) >= config.min_items
+                if diagnostic_complete:
+                    estimated_level_override = config.theta_to_band(diagnostic_theta)
+                elif not is_late:
+                    attempt.status = AttemptStatus.ABANDONED
 
             # Grade using isolated scoring engine
             score_result = ScoringEngine.calculate_score(assessment=grade_view, answers=answers)
@@ -1425,8 +1522,8 @@ class AssessmentService:
                     total_points=score_result.total_points,
                     max_points=score_result.max_points,
                     percentage=score_result.percentage,
-                    is_passed=score_result.is_passed,
-                    estimated_level=score_result.estimated_level,
+                    is_passed=score_result.is_passed if diagnostic_complete else None,
+                    estimated_level=score_result.estimated_level if diagnostic_complete else None,
                     scoring_algorithm_version=getattr(
                         score_result, "scoring_algorithm_version", "v2"
                     ),
@@ -1441,7 +1538,7 @@ class AssessmentService:
             # Guest-owned attempts (user_id is None) have no registered student to
             # attribute learning rows to; replaying them after account claim is
             # handled by the guest-claim flow in a later phase.
-            if attempt.user_id is not None:
+            if attempt.user_id is not None and diagnostic_complete:
                 await LearningService.process_assessment_submission(
                     db=db,
                     attempt=attempt,
@@ -1532,7 +1629,11 @@ class AssessmentService:
             )
 
         # Index user answers by question_id (explicit query guarantees freshness)
-        answers_stmt = select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt_id)
+        answers_stmt = (
+            select(AttemptAnswer)
+            .where(AttemptAnswer.attempt_id == attempt_id)
+            .options(selectinload(AttemptAnswer.question_version))
+        )
         answers_res = await db.execute(answers_stmt)
         answer_map = {ans.question_id: ans for ans in answers_res.scalars().all()}
 
@@ -1542,9 +1643,26 @@ class AssessmentService:
         # Diagnostic attempts render only the delivered questions (pool items
         # are never linked to assessment sections).
         sections_source: Any = attempt.assessment.sections
+        diagnostic_report = None
         if attempt.assessment.is_diagnostic:
             delivered_questions = await load_delivered_questions(db, attempt_id)
+            historical_skill_ids = {
+                uuid.UUID(str(tag_value(tag, "skill_id")))
+                for q in delivered_questions
+                for tag in delivered_tags(q, answer_map.get(q.id))
+            }
+            historical_skills = {
+                str(skill.id): skill
+                for skill in (
+                    await db.scalars(select(Skill).where(Skill.id.in_(historical_skill_ids)))
+                ).all()
+            }
+            delivered_questions = [
+                frozen_result_question(q, answer_map.get(q.id), historical_skills)
+                for q in delivered_questions
+            ]
             sections_source = delivered_only_view(attempt.assessment, delivered_questions).sections
+            diagnostic_report = build_diagnostic_report(attempt, delivered_questions, answer_map)
 
         for section in sections_source:
             questions_data: list[dict[str, Any]] = []
@@ -1681,6 +1799,22 @@ class AssessmentService:
             )
             final_skill_code = canonical_skill.code if canonical_skill else str(skill_key)
 
+            if diagnostic_report is not None:
+                observation = next(
+                    (
+                        s
+                        for s in diagnostic_report.assessed_skills
+                        if str(s.skill_id) == str(skill_key)
+                    ),
+                    None,
+                )
+                if (
+                    not diagnostic_report.complete
+                    or observation is None
+                    or observation.independent_documents < 2
+                ):
+                    continue
+
             if pct >= 75.0:
                 strengths.append(f"{final_skill_name} ({int(pct)}%)")
             elif pct < 70.0:
@@ -1753,8 +1887,17 @@ class AssessmentService:
         for r in recs[:5]:
             if r.entity_type != "exercise":
                 continue
+            if diagnostic_report is not None and (
+                not diagnostic_report.complete
+                or r.skill_id not in {s.skill_id for s in diagnostic_report.assessed_skills}
+            ):
+                continue
             ex = await db.get(Exercise, r.entity_id)
             if not ex:
+                continue
+            if diagnostic_report is not None and (
+                not ex.is_published or str(getattr(ex.category, "value", ex.category)) != "reading"
+            ):
                 continue
             ex_title = ex.title
             ex_level = ex.level
@@ -1785,14 +1928,19 @@ class AssessmentService:
             "started_at": attempt.started_at,
             "expires_at": attempt.expires_at,
             "submitted_at": attempt.submitted_at,
+            "diagnostic": diagnostic_report,
             "score": {
                 "id": attempt.score.id,
                 "attempt_id": attempt.score.attempt_id,
                 "total_points": attempt.score.total_points,
                 "max_points": attempt.score.max_points,
                 "percentage": attempt.score.percentage,
-                "is_passed": attempt.score.is_passed,
-                "estimated_level": attempt.score.estimated_level,
+                "is_passed": attempt.score.is_passed
+                if diagnostic_report is None or diagnostic_report.complete
+                else None,
+                "estimated_level": attempt.score.estimated_level
+                if diagnostic_report is None or diagnostic_report.complete
+                else None,
                 "skill_scores": attempt.score.skill_scores,
                 "scored_at": attempt.score.scored_at,
             },
@@ -1927,7 +2075,9 @@ class AssessmentService:
         user_id: uuid.UUID,
     ) -> dict[str, Any] | None:
         """Provide personalized assessment recommendation based on readiness and gaps."""
-        assessments, _total = await AssessmentService.list_assessments(db, page=1, page_size=10)
+        assessments, _total = await AssessmentService.list_assessments(
+            db, page=1, page_size=10, diagnostic=False
+        )
         if not assessments:
             return None
 

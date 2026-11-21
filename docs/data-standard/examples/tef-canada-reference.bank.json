@@ -1,0 +1,4328 @@
+{
+  "schema_version": "tef.bank.v2.0.0",
+  "catalog_version": "tef.canada.catalog.v1.0.0",
+  "export_id": "EXAMPLE:REFERENCE:001",
+  "exported_at": "2026-11-16T00:00:00Z",
+  "export_purpose": "EXAMPLE",
+  "sources": [
+    {
+      "id": "SRC:CO:GUIDE",
+      "revision": 1,
+      "title": "Official TEF listening examples, October 2024",
+      "kind": "PDF",
+      "uri": "https://www.lefrancaisdesaffaires.fr/wp-content/uploads/2024/10/tef-exemples-epreuves-co.pdf",
+      "file_label": null,
+      "sha256": null,
+      "attribution": "Le français des affaires, CCI Paris Île-de-France",
+      "usage": "UNKNOWN",
+      "usage_note": "Reference for presentation timings only; no example question or recording is copied."
+    }
+  ],
+  "assets": [
+    {
+      "id": "AS:GRAPH:1",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "IMAGE",
+      "media_type": "image/svg+xml",
+      "locator": {
+        "kind": "PACKAGE",
+        "path": "assets/graph-1.svg"
+      },
+      "sha256": "1c71c13fe5fa12ae4b42d876b3f6c138024928ca2dffc2e281368e6d7824d755",
+      "byte_size": 384,
+      "duration_ms": null,
+      "width_px": 400,
+      "height_px": 240
+    },
+    {
+      "id": "AS:GRAPH:2",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "IMAGE",
+      "media_type": "image/svg+xml",
+      "locator": {
+        "kind": "PACKAGE",
+        "path": "assets/graph-2.svg"
+      },
+      "sha256": "359069001d2c1377583810de49c0ec1181b814a0e6089e429ec7d1939d2b92cb",
+      "byte_size": 384,
+      "duration_ms": null,
+      "width_px": 400,
+      "height_px": 240
+    },
+    {
+      "id": "AS:GRAPH:3",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "IMAGE",
+      "media_type": "image/svg+xml",
+      "locator": {
+        "kind": "PACKAGE",
+        "path": "assets/graph-3.svg"
+      },
+      "sha256": "9cbd5f825cfb6125b75c74553f4272f0bce3bc125da94c09de67cbade26001ea",
+      "byte_size": 385,
+      "duration_ms": null,
+      "width_px": 400,
+      "height_px": 240
+    },
+    {
+      "id": "AS:GRAPH:4",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "IMAGE",
+      "media_type": "image/svg+xml",
+      "locator": {
+        "kind": "PACKAGE",
+        "path": "assets/graph-4.svg"
+      },
+      "sha256": "f40185bddd4ac16fbb2d544554922fcef059499934bab6e82dcb41f59babb41b",
+      "byte_size": 383,
+      "duration_ms": null,
+      "width_px": 400,
+      "height_px": 240
+    },
+    {
+      "id": "AS:INTERVIEW",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "AUDIO",
+      "media_type": "audio/mpeg",
+      "locator": null,
+      "sha256": null,
+      "byte_size": null,
+      "duration_ms": null,
+      "width_px": null,
+      "height_px": null
+    },
+    {
+      "id": "AS:CONVERSATION",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "AUDIO",
+      "media_type": "audio/mpeg",
+      "locator": null,
+      "sha256": null,
+      "byte_size": null,
+      "duration_ms": null,
+      "width_px": null,
+      "height_px": null
+    },
+    {
+      "id": "AS:DRAWING:A",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "IMAGE",
+      "media_type": "image/svg+xml",
+      "locator": {
+        "kind": "PACKAGE",
+        "path": "assets/drawing-a.svg"
+      },
+      "sha256": "15739e4372e819abc389682ad1c1ece73a41a986f0ae8d3ba1ac6cf5998783f1",
+      "byte_size": 385,
+      "duration_ms": null,
+      "width_px": 400,
+      "height_px": 240
+    },
+    {
+      "id": "AS:DRAWING:B",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "IMAGE",
+      "media_type": "image/svg+xml",
+      "locator": {
+        "kind": "PACKAGE",
+        "path": "assets/drawing-b.svg"
+      },
+      "sha256": "2896ad698730a3d618666abd945828ac2e01eeb93630168bc550c2a77a2f633a",
+      "byte_size": 323,
+      "duration_ms": null,
+      "width_px": 400,
+      "height_px": 240
+    },
+    {
+      "id": "AS:DRAWING:C",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "IMAGE",
+      "media_type": "image/svg+xml",
+      "locator": {
+        "kind": "PACKAGE",
+        "path": "assets/drawing-c.svg"
+      },
+      "sha256": "41ab41799669cda62aa57459f62eec002323d6124057d79ea7b5e612c0b42235",
+      "byte_size": 272,
+      "duration_ms": null,
+      "width_px": 400,
+      "height_px": 240
+    },
+    {
+      "id": "AS:DRAWING:D",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "kind": "IMAGE",
+      "media_type": "image/svg+xml",
+      "locator": {
+        "kind": "PACKAGE",
+        "path": "assets/drawing-d.svg"
+      },
+      "sha256": "82543f4231c9e98dd498ca55050dc270571bc1b41b8e19131fac9e6568d27b62",
+      "byte_size": 407,
+      "duration_ms": null,
+      "width_px": 400,
+      "height_px": 240
+    }
+  ],
+  "rubrics": [
+    {
+      "id": "RU:WRITING",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "title": "Grille descriptive de pratique écrite",
+      "authority": "PLATFORM_PRACTICE",
+      "criteria": [
+        {
+          "criterion_id": "TASK",
+          "label": "Réalisation de la tâche",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        },
+        {
+          "criterion_id": "ORGANIZATION",
+          "label": "Organisation et développement",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        },
+        {
+          "criterion_id": "LANGUAGE",
+          "label": "Maîtrise de la langue",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        }
+      ],
+      "aggregation": "DESCRIPTIVE_PROFILE",
+      "official_score_conversion": null
+    },
+    {
+      "id": "RU:ORAL",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "title": "Grille descriptive de pratique orale",
+      "authority": "PLATFORM_PRACTICE",
+      "criteria": [
+        {
+          "criterion_id": "OBJECTIVE",
+          "label": "Réalisation de l’objectif",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        },
+        {
+          "criterion_id": "INTERACTION",
+          "label": "Écoute et adaptation à l’interlocuteur",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        },
+        {
+          "criterion_id": "LANGUAGE",
+          "label": "Clarté et maîtrise de la langue",
+          "description": "Apprécier ce critère dans le contexte de la tâche.",
+          "bands": [
+            {
+              "band_id": "DEVELOPING",
+              "descriptor": "L’objectif est partiellement atteint ; des difficultés gênent la communication."
+            },
+            {
+              "band_id": "EFFECTIVE",
+              "descriptor": "L’objectif est atteint avec une communication claire et adaptée."
+            }
+          ]
+        }
+      ],
+      "aggregation": "DESCRIPTIVE_PROFILE",
+      "official_score_conversion": null
+    }
+  ],
+  "stimuli": [
+    {
+      "id": "ST:NOTICE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Fermeture de la bibliothèque",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ANNOUNCEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "La bibliothèque sera fermée mardi pour travaux. Elle rouvrira mercredi à 9 heures."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:BOOKING",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Réservation : exemple original",
+      "content_type": "DOCUMENT",
+      "content_subtype": "RESERVATION_CONFIRMATION",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Votre réservation au restaurant est confirmée."
+            }
+          ]
+        },
+        {
+          "block_id": "DETAILS",
+          "audience": "CANDIDATE",
+          "type": "field_group",
+          "fields": [
+            {
+              "field_id": "TIME",
+              "label": "Heure",
+              "value": "19h30"
+            },
+            {
+              "field_id": "PARTY",
+              "label": "Nombre de personnes",
+              "value": "4"
+            }
+          ]
+        },
+        {
+          "block_id": "P2",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Toute modification ou annulation doit être signalée au moins 24 heures à l’avance."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:CLOZE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Horaires du service",
+      "content_type": "TEXT",
+      "content_subtype": "CLOZE_PASSAGE",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Le service est ouvert "
+            },
+            {
+              "type": "gap",
+              "gap_id": "G1",
+              "source_label": "(1)"
+            },
+            {
+              "type": "text",
+              "text": " lundi au vendredi. Les demandes reçues le week-end seront traitées le "
+            },
+            {
+              "type": "gap",
+              "gap_id": "G2",
+              "source_label": "(2)"
+            },
+            {
+              "type": "text",
+              "text": " suivant."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:ADS:1",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Annonce 1",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ADVERTISEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Atelier photo : apprenez à réaliser des portraits."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:ADS:2",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Annonce 2",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ADVERTISEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Atelier cuisine : préparez des plats de saison."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:ADS:3",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Annonce 3",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ADVERTISEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Atelier vélo : apprenez à réparer une crevaison."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:ADS:4",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Annonce 4",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ADVERTISEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Atelier jardin : cultivez des herbes aromatiques."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:GRAPH:1",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Graphique 1",
+      "content_type": "GRAPH",
+      "content_subtype": "GRAPH",
+      "blocks": [
+        {
+          "block_id": "IMG",
+          "audience": "CANDIDATE",
+          "type": "image",
+          "asset": {
+            "id": "AS:GRAPH:1",
+            "revision": 1
+          },
+          "caption": null,
+          "alternative_text": "La valeur augmente régulièrement.",
+          "alternative_text_policy": "REVIEW_ONLY"
+        }
+      ]
+    },
+    {
+      "id": "ST:GRAPH:2",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Graphique 2",
+      "content_type": "GRAPH",
+      "content_subtype": "GRAPH",
+      "blocks": [
+        {
+          "block_id": "IMG",
+          "audience": "CANDIDATE",
+          "type": "image",
+          "asset": {
+            "id": "AS:GRAPH:2",
+            "revision": 1
+          },
+          "caption": null,
+          "alternative_text": "La valeur diminue régulièrement.",
+          "alternative_text_policy": "REVIEW_ONLY"
+        }
+      ]
+    },
+    {
+      "id": "ST:GRAPH:3",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Graphique 3",
+      "content_type": "GRAPH",
+      "content_subtype": "GRAPH",
+      "blocks": [
+        {
+          "block_id": "IMG",
+          "audience": "CANDIDATE",
+          "type": "image",
+          "asset": {
+            "id": "AS:GRAPH:3",
+            "revision": 1
+          },
+          "caption": null,
+          "alternative_text": "La valeur reste constante.",
+          "alternative_text_policy": "REVIEW_ONLY"
+        }
+      ]
+    },
+    {
+      "id": "ST:GRAPH:4",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Graphique 4",
+      "content_type": "GRAPH",
+      "content_subtype": "GRAPH",
+      "blocks": [
+        {
+          "block_id": "IMG",
+          "audience": "CANDIDATE",
+          "type": "image",
+          "asset": {
+            "id": "AS:GRAPH:4",
+            "revision": 1
+          },
+          "caption": null,
+          "alternative_text": "La valeur fluctue.",
+          "alternative_text_policy": "REVIEW_ONLY"
+        }
+      ]
+    },
+    {
+      "id": "ST:INTERVIEW",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Entretien sur un service municipal",
+      "content_type": "AUDIO",
+      "content_subtype": "INTERVIEW",
+      "blocks": [
+        {
+          "block_id": "AUDIO",
+          "audience": "CANDIDATE",
+          "type": "audio",
+          "asset": {
+            "id": "AS:INTERVIEW",
+            "revision": 1
+          },
+          "segment": null
+        },
+        {
+          "block_id": "TRANSCRIPT",
+          "audience": "REVIEW_ONLY",
+          "type": "dialogue",
+          "turns": [
+            {
+              "turn_id": "T1",
+              "speaker": "Journaliste",
+              "text": "Quel est le but de votre nouveau service ?",
+              "start_ms": null,
+              "end_ms": null
+            },
+            {
+              "turn_id": "T2",
+              "speaker": "Responsable",
+              "text": "Nous prêtons des vélos aux habitants pour faciliter leurs déplacements. Le service commencera en septembre.",
+              "start_ms": null,
+              "end_ms": null
+            }
+          ],
+          "audio_asset": {
+            "id": "AS:INTERVIEW",
+            "revision": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "ST:CONVERSATION",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Conversation dans un lieu public",
+      "content_type": "AUDIO",
+      "content_subtype": "DIALOGUE",
+      "blocks": [
+        {
+          "block_id": "AUDIO",
+          "audience": "CANDIDATE",
+          "type": "audio",
+          "asset": {
+            "id": "AS:CONVERSATION",
+            "revision": 1
+          },
+          "segment": null
+        },
+        {
+          "block_id": "TRANSCRIPT",
+          "audience": "REVIEW_ONLY",
+          "type": "dialogue",
+          "turns": [
+            {
+              "turn_id": "T1",
+              "speaker": "Cliente",
+              "text": "Bonjour, je voudrais emprunter ces deux livres.",
+              "start_ms": null,
+              "end_ms": null
+            },
+            {
+              "turn_id": "T2",
+              "speaker": "Agent",
+              "text": "Bien sûr. Puis-je voir votre carte de bibliothèque ?",
+              "start_ms": null,
+              "end_ms": null
+            }
+          ],
+          "audio_asset": {
+            "id": "AS:CONVERSATION",
+            "revision": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "ST:EE:A",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Amorce de fait divers",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ARTICLE",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Hier matin, à l’ouverture du marché, une commerçante a découvert une valise oubliée devant son étal. En l’ouvrant avec les autorités, elle a eu une grande surprise..."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:EE:B",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Opinion publiée dans un journal",
+      "content_type": "TEXT",
+      "content_subtype": "OPINION_STATEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "« Les centres-villes devraient réserver davantage de rues aux piétons. »"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:EO:A",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Annonce pour une interaction orale",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ADVERTISEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Atelier de réparation de vélos : séances pour débutants. Matériel disponible sur place. Contactez le centre pour connaître les horaires et les tarifs."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST:EO:B",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Annonce pour une interaction orale",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ADVERTISEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Une association organise une journée de nettoyage du quartier samedi. Les habitants peuvent participer par équipes pendant la matinée."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "question_groups": [
+    {
+      "id": "GR:NOTICE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Lisez le document et choisissez une réponse.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "CE",
+        "task_code": "CE_DAILY_DOCUMENT",
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": "CA_CE",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:NOTICE",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:NOTICE",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:BOOKING",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Lisez le document et répondez aux deux questions.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "CE",
+        "task_code": "CE_ADMIN_PRO",
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": "CA_CE",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:BOOKING",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:BOOKING:PARTY",
+          "revision": 1
+        },
+        {
+          "id": "Q:BOOKING:DEADLINE",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:CLOZE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Choisissez le mot qui convient pour chaque blanc numéroté.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "CE",
+        "task_code": "CE_CLOZE_TEXT",
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": "CA_CE",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:CLOZE",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:CLOZE:G1",
+          "revision": 1
+        },
+        {
+          "id": "Q:CLOZE:G2",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:ADS",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Comparez les quatre annonces.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "CE",
+        "task_code": "CE_MULTI_DOCUMENT",
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": "CA_CE",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:ADS:1",
+            "revision": 1
+          },
+          "display_label": "Annonce 1"
+        },
+        {
+          "stimulus": {
+            "id": "ST:ADS:2",
+            "revision": 1
+          },
+          "display_label": "Annonce 2"
+        },
+        {
+          "stimulus": {
+            "id": "ST:ADS:3",
+            "revision": 1
+          },
+          "display_label": "Annonce 3"
+        },
+        {
+          "stimulus": {
+            "id": "ST:ADS:4",
+            "revision": 1
+          },
+          "display_label": "Annonce 4"
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:ADS",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:GRAPH",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Comparez les quatre graphiques.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "CE",
+        "task_code": "CE_GRAPH",
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": "CA_CE",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:GRAPH:1",
+            "revision": 1
+          },
+          "display_label": "Graphique 1"
+        },
+        {
+          "stimulus": {
+            "id": "ST:GRAPH:2",
+            "revision": 1
+          },
+          "display_label": "Graphique 2"
+        },
+        {
+          "stimulus": {
+            "id": "ST:GRAPH:3",
+            "revision": 1
+          },
+          "display_label": "Graphique 3"
+        },
+        {
+          "stimulus": {
+            "id": "ST:GRAPH:4",
+            "revision": 1
+          },
+          "display_label": "Graphique 4"
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:GRAPH",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:INTERVIEW",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Écoutez l’entretien et répondez aux deux questions.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "CO",
+        "task_code": "CO_RADIO_INTERVIEW",
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": "CA_CO",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:INTERVIEW",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:INTERVIEW:PURPOSE",
+          "revision": 1
+        },
+        {
+          "id": "Q:INTERVIEW:START",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": [
+          {
+            "event_id": "PLAY1",
+            "audio_target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:INTERVIEW",
+                "revision": 1
+              },
+              "block_id": "AUDIO"
+            },
+            "question_refs": [
+              {
+                "id": "Q:INTERVIEW:PURPOSE",
+                "revision": 1
+              },
+              {
+                "id": "Q:INTERVIEW:START",
+                "revision": 1
+              }
+            ],
+            "preview_ms": 20000,
+            "response_ms": 30000,
+            "timing_basis": "SOURCE",
+            "timing_source_refs": [
+              {
+                "source": {
+                  "id": "SRC:CO:GUIDE",
+                  "revision": 1
+                },
+                "pages": [
+                  6
+                ],
+                "item_reference": "Presentation instructions",
+                "section_label": null,
+                "question_number": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "GR:CONVERSATION",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Écoutez la conversation et choisissez le dessin correspondant.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "CO",
+        "task_code": "CO_CONVERSATION_IMAGE",
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": "CA_CO",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:CONVERSATION",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:CONVERSATION",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": [
+          {
+            "event_id": "PLAY1",
+            "audio_target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:CONVERSATION",
+                "revision": 1
+              },
+              "block_id": "AUDIO"
+            },
+            "question_refs": [
+              {
+                "id": "Q:CONVERSATION",
+                "revision": 1
+              }
+            ],
+            "preview_ms": 5000,
+            "response_ms": 10000,
+            "timing_basis": "SOURCE",
+            "timing_source_refs": [
+              {
+                "source": {
+                  "id": "SRC:CO:GUIDE",
+                  "revision": 1
+                },
+                "pages": [
+                  3
+                ],
+                "item_reference": "Presentation instructions",
+                "section_label": null,
+                "question_number": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "GR:EE:A",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Réalisez la tâche écrite.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "EE",
+        "task_code": "EE_A_CONTINUATION",
+        "mapping_status": "PENDING",
+        "section_code": "A"
+      },
+      "profile_code": "CA_EE_A",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:EE:A",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:EE:A",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:EE:B",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Réalisez la tâche écrite.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "EE",
+        "task_code": "EE_B_OPINION",
+        "mapping_status": "PENDING",
+        "section_code": "B"
+      },
+      "profile_code": "CA_EE_B",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:EE:B",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:EE:B",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:EO:A",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Réalisez le jeu de rôle avec un interlocuteur.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "EO",
+        "task_code": "EO_A_INFORMATION",
+        "mapping_status": "PENDING",
+        "section_code": "A"
+      },
+      "profile_code": "CA_EO_A",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:EO:A",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:EO:A",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    },
+    {
+      "id": "GR:EO:B",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Réalisez le jeu de rôle avec un interlocuteur.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "EO",
+        "task_code": "EO_B_PERSUASION",
+        "mapping_status": "PENDING",
+        "section_code": "B"
+      },
+      "profile_code": "CA_EO_B",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:EO:B",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:EO:B",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q:NOTICE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quand la bibliothèque rouvrira-t-elle ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CE_TEXT_MC4",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:NOTICE",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Mardi à 9 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Mercredi à 9 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Mercredi à 19 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Jeudi à 9 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "B"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "Le document annonce une réouverture mercredi à 9 heures.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:NOTICE",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": "Elle rouvrira mercredi à 9 heures.",
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:BOOKING:PARTY",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Pour combien de personnes la réservation est-elle prévue ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CE_TEXT_MC4",
+      "targets": [
+        {
+          "kind": "FIELD",
+          "stimulus": {
+            "id": "ST:BOOKING",
+            "revision": 1
+          },
+          "block_id": "DETAILS",
+          "field_id": "PARTY"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Deux"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Quatre"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Six"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Huit"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "B"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "Le champ « Nombre de personnes » indique 4.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "FIELD",
+              "stimulus": {
+                "id": "ST:BOOKING",
+                "revision": 1
+              },
+              "block_id": "DETAILS",
+              "field_id": "PARTY"
+            },
+            "quote": "4",
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:BOOKING:DEADLINE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quel est le délai minimal pour signaler une annulation ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CE_TEXT_MC4",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:BOOKING",
+            "revision": 1
+          },
+          "block_id": "P2"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "12 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "24 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "48 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "72 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "B"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "La demande doit être signalée au moins 24 heures avant la réservation.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:BOOKING",
+                "revision": 1
+              },
+              "block_id": "P2"
+            },
+            "quote": "au moins 24 heures à l’avance",
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:CLOZE:G1",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CE_GAP_MC4",
+      "targets": [
+        {
+          "kind": "GAP",
+          "stimulus": {
+            "id": "ST:CLOZE",
+            "revision": 1
+          },
+          "block_id": "P1",
+          "gap_id": "G1"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "dans"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "du"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "sur"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "avec"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "B"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "La construction correcte est « du lundi au vendredi ».",
+        "evidence": [
+          {
+            "target": {
+              "kind": "GAP",
+              "stimulus": {
+                "id": "ST:CLOZE",
+                "revision": 1
+              },
+              "block_id": "P1",
+              "gap_id": "G1"
+            },
+            "quote": null,
+            "note": "Interpréter le contexte autour du blanc, sans remplacer le marqueur dans le document source."
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "GRAMMATICAL_COHESION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:CLOZE:G2",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CE_GAP_MC4",
+      "targets": [
+        {
+          "kind": "GAP",
+          "stimulus": {
+            "id": "ST:CLOZE",
+            "revision": 1
+          },
+          "block_id": "P1",
+          "gap_id": "G2"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "dimanche"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "lundi"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "samedi"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "vendredi"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "B"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "Le lundi est le premier jour ouvré après le week-end dans ce document.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "GAP",
+              "stimulus": {
+                "id": "ST:CLOZE",
+                "revision": 1
+              },
+              "block_id": "P1",
+              "gap_id": "G2"
+            },
+            "quote": null,
+            "note": "Interpréter le contexte autour du blanc, sans remplacer le marqueur dans le document source."
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "UNDERSTAND_GLOBAL_MEANING",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:ADS",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quelle annonce propose d’apprendre à entretenir un moyen de transport ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CE_DOCUMENT_SET_MC4",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:ADS:1",
+            "revision": 1
+          },
+          "block_id": "P1"
+        },
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:ADS:2",
+            "revision": 1
+          },
+          "block_id": "P1"
+        },
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:ADS:3",
+            "revision": 1
+          },
+          "block_id": "P1"
+        },
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:ADS:4",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Annonce 1"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": {
+            "kind": "BLOCK",
+            "stimulus": {
+              "id": "ST:ADS:1",
+              "revision": 1
+            },
+            "block_id": "P1"
+          }
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Annonce 2"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": {
+            "kind": "BLOCK",
+            "stimulus": {
+              "id": "ST:ADS:2",
+              "revision": 1
+            },
+            "block_id": "P1"
+          }
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Annonce 3"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": {
+            "kind": "BLOCK",
+            "stimulus": {
+              "id": "ST:ADS:3",
+              "revision": 1
+            },
+            "block_id": "P1"
+          }
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Annonce 4"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": {
+            "kind": "BLOCK",
+            "stimulus": {
+              "id": "ST:ADS:4",
+              "revision": 1
+            },
+            "block_id": "P1"
+          }
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "C"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "L’atelier vélo enseigne la réparation d’une crevaison.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:ADS:3",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": "réparer une crevaison",
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:GRAPH",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quel graphique représente une hausse régulière ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CE_GRAPH_SET_MC4",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:GRAPH:1",
+            "revision": 1
+          },
+          "block_id": "IMG"
+        },
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:GRAPH:2",
+            "revision": 1
+          },
+          "block_id": "IMG"
+        },
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:GRAPH:3",
+            "revision": 1
+          },
+          "block_id": "IMG"
+        },
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:GRAPH:4",
+            "revision": 1
+          },
+          "block_id": "IMG"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Graphique 1"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": {
+            "kind": "BLOCK",
+            "stimulus": {
+              "id": "ST:GRAPH:1",
+              "revision": 1
+            },
+            "block_id": "IMG"
+          }
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Graphique 2"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": {
+            "kind": "BLOCK",
+            "stimulus": {
+              "id": "ST:GRAPH:2",
+              "revision": 1
+            },
+            "block_id": "IMG"
+          }
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Graphique 3"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": {
+            "kind": "BLOCK",
+            "stimulus": {
+              "id": "ST:GRAPH:3",
+              "revision": 1
+            },
+            "block_id": "IMG"
+          }
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Graphique 4"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": {
+            "kind": "BLOCK",
+            "stimulus": {
+              "id": "ST:GRAPH:4",
+              "revision": 1
+            },
+            "block_id": "IMG"
+          }
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "A"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "Le premier graphique montre une progression continue et régulière.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "IMAGE_REGION",
+              "stimulus": {
+                "id": "ST:GRAPH:1",
+                "revision": 1
+              },
+              "block_id": "IMG",
+              "x": 0.1,
+              "y": 0.1,
+              "width": 0.85,
+              "height": 0.75
+            },
+            "quote": null,
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "INTERPRET_GRAPH",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:INTERVIEW:PURPOSE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quel est l’objectif du service ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CO_AUDIO_TEXT_MC4",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:INTERVIEW",
+            "revision": 1
+          },
+          "block_id": "AUDIO"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Vendre des vélos"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Faciliter les déplacements"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Organiser des courses"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Former des mécaniciens"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "B"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "Le service facilite les déplacements grâce au prêt de vélos.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:INTERVIEW",
+                "revision": 1
+              },
+              "block_id": "TRANSCRIPT"
+            },
+            "quote": "pour faciliter leurs déplacements",
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "IDENTIFY_PURPOSE",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:INTERVIEW:START",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quand le service commencera-t-il ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CO_AUDIO_TEXT_MC4",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:INTERVIEW",
+            "revision": 1
+          },
+          "block_id": "AUDIO"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "En juin"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "En septembre"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "En décembre"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "En mars"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "B"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "La responsable annonce un lancement en septembre.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:INTERVIEW",
+                "revision": 1
+              },
+              "block_id": "TRANSCRIPT"
+            },
+            "quote": "Le service commencera en septembre.",
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:CONVERSATION",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quel dessin correspond à la conversation ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CO_AUDIO_IMAGE_MC4",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:CONVERSATION",
+            "revision": 1
+          },
+          "block_id": "AUDIO"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "IMG:A",
+              "audience": "CANDIDATE",
+              "type": "image",
+              "asset": {
+                "id": "AS:DRAWING:A",
+                "revision": 1
+              },
+              "caption": null,
+              "alternative_text": "Des livres sont rangés sur une étagère.",
+              "alternative_text_policy": "REVIEW_ONLY"
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "IMG:B",
+              "audience": "CANDIDATE",
+              "type": "image",
+              "asset": {
+                "id": "AS:DRAWING:B",
+                "revision": 1
+              },
+              "caption": null,
+              "alternative_text": "Deux personnes sont assises à une table.",
+              "alternative_text_policy": "REVIEW_ONLY"
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "IMG:C",
+              "audience": "CANDIDATE",
+              "type": "image",
+              "asset": {
+                "id": "AS:DRAWING:C",
+                "revision": 1
+              },
+              "caption": null,
+              "alternative_text": "Une maison avec une porte.",
+              "alternative_text_policy": "REVIEW_ONLY"
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "IMG:D",
+              "audience": "CANDIDATE",
+              "type": "image",
+              "asset": {
+                "id": "AS:DRAWING:D",
+                "revision": 1
+              },
+              "caption": null,
+              "alternative_text": "Un vélo.",
+              "alternative_text_policy": "REVIEW_ONLY"
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "A"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "L’emprunt de livres et la carte de bibliothèque situent la conversation dans une bibliothèque.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:CONVERSATION",
+                "revision": 1
+              },
+              "block_id": "TRANSCRIPT"
+            },
+            "quote": "carte de bibliothèque",
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "LOCATE_EXPLICIT_INFORMATION",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:EE:A",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Continuez cet article en ajoutant au moins 80 mots, répartis en plusieurs paragraphes."
+            }
+          ]
+        }
+      ],
+      "response_type": "LONG_TEXT",
+      "format_code": "EE_A_WRITTEN_TASK",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:EE:A",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "min_words": 80,
+        "max_words": null,
+        "minimum_arguments": null,
+        "genre": "ARTICLE_CONTINUATION",
+        "audience": "Lecteurs du journal",
+        "purpose": "Continuer un fait divers de manière cohérente.",
+        "requirements": [
+          "Respecter la situation initiale.",
+          "Ajouter au moins 80 mots.",
+          "Organiser la suite en plusieurs paragraphes."
+        ]
+      },
+      "options": [],
+      "answer_key": null,
+      "evaluation": {
+        "rubric": {
+          "id": "RU:WRITING",
+          "revision": 1
+        },
+        "assessment_unit": "WHOLE_TASK",
+        "sample_response": null,
+        "interlocutor_guidance": null,
+        "evaluation_note": "Évaluation descriptive de pratique ; aucun score officiel TEF ou NCLC."
+      },
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": null,
+        "evidence": [],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "ORGANIZE_WRITING",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:EE:B",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Écrivez au journal pour présenter votre point de vue en au moins 200 mots. Développez au moins trois arguments."
+            }
+          ]
+        }
+      ],
+      "response_type": "LONG_TEXT",
+      "format_code": "EE_B_WRITTEN_TASK",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:EE:B",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "min_words": 200,
+        "max_words": null,
+        "minimum_arguments": 3,
+        "genre": "LETTER_TO_NEWSPAPER",
+        "audience": "Rédaction du journal",
+        "purpose": "Exprimer et justifier un point de vue.",
+        "requirements": [
+          "Réagir à l’affirmation.",
+          "Développer au moins trois arguments.",
+          "Écrire au moins 200 mots."
+        ]
+      },
+      "options": [],
+      "answer_key": null,
+      "evaluation": {
+        "rubric": {
+          "id": "RU:WRITING",
+          "revision": 1
+        },
+        "assessment_unit": "WHOLE_TASK",
+        "sample_response": null,
+        "interlocutor_guidance": null,
+        "evaluation_note": "Évaluation descriptive de pratique ; aucun score officiel TEF ou NCLC."
+      },
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": null,
+        "evidence": [],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "DEVELOP_ARGUMENT",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:EO:A",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Vous souhaitez participer à cet atelier. Téléphonez au centre et posez une dizaine de questions pour obtenir des renseignements."
+            }
+          ]
+        }
+      ],
+      "response_type": "INTERACTION",
+      "format_code": "EO_A_ROLEPLAY",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:EO:A",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "channel": "AUDIO",
+        "learner_role": "Personne intéressée par l’atelier",
+        "interlocutor_role": "Agent du centre",
+        "objective": "OBTAIN_INFORMATION",
+        "requirements": [
+          "Demander des précisions et réagir aux réponses."
+        ],
+        "turn_policy": "OPEN_ENDED"
+      },
+      "options": [],
+      "answer_key": null,
+      "evaluation": {
+        "rubric": {
+          "id": "RU:ORAL",
+          "revision": 1
+        },
+        "assessment_unit": "WHOLE_INTERACTION",
+        "sample_response": null,
+        "interlocutor_guidance": "Adapter les réponses aux questions du candidat sans lui fournir de texte à réciter.",
+        "evaluation_note": "Évaluation descriptive de pratique ; aucun score officiel TEF ou NCLC."
+      },
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": null,
+        "evidence": [],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "ASK_AND_CLARIFY",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    },
+    {
+      "id": "Q:EO:B",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Présentez cette annonce à votre ami et essayez de le convaincre de participer avec vous."
+            }
+          ]
+        }
+      ],
+      "response_type": "INTERACTION",
+      "format_code": "EO_B_ROLEPLAY",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:EO:B",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {
+        "channel": "AUDIO",
+        "learner_role": "Ami souhaitant participer à la journée",
+        "interlocutor_role": "Ami à convaincre",
+        "objective": "PERSUADE_INTERLOCUTOR",
+        "requirements": [
+          "Présenter l’annonce.",
+          "Développer des arguments et répondre aux objections."
+        ],
+        "turn_policy": "OPEN_ENDED"
+      },
+      "options": [],
+      "answer_key": null,
+      "evaluation": {
+        "rubric": {
+          "id": "RU:ORAL",
+          "revision": 1
+        },
+        "assessment_unit": "WHOLE_INTERACTION",
+        "sample_response": null,
+        "interlocutor_guidance": "Adapter les réponses aux questions du candidat sans lui fournir de texte à réciter.",
+        "evaluation_note": "Évaluation descriptive de pratique ; aucun score officiel TEF ou NCLC."
+      },
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": null,
+        "evidence": [],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "INTERACT_AND_PERSUADE",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    }
+  ]
+}

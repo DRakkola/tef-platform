@@ -10,7 +10,8 @@ from __future__ import annotations
 import datetime
 import uuid
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -18,13 +19,18 @@ from app.core.database import get_db
 from app.core.exceptions import AppException
 from app.core.rate_limit import check_rate_limit
 from app.core.security import generate_secure_token
+from app.core.storage import StorageService, get_storage
+from app.modules.admin.bank_asset_service import resolve_stimulus_assets
+from app.modules.assessments.bank_schemas import ResolvedBankAssetList
 from app.modules.assessments.dependencies import (
     GUEST_SESSION_COOKIE,
     AssessmentActor,
     get_assessment_actor,
+    get_optional_assessment_actor,
 )
+from app.modules.assessments.diagnostic_policy import RESUME_HOURS, RETAKE_DAYS, entry_state
 from app.modules.assessments.enums import AttemptStatus
-from app.modules.assessments.models import Attempt, GuestSession
+from app.modules.assessments.models import Attempt, AttemptDeliveredItem, GuestSession, Question
 from app.modules.assessments.schemas import (
     AdaptiveDiagnosticConfig,
     AttemptAnswerStudentResponse,
@@ -69,9 +75,9 @@ def _attempt_detail(attempt: Attempt) -> AttemptDetailResponse:
         user_id=attempt.user_id,
         student_id=attempt.user_id,
         status=attempt.status,
-        started_at=attempt.started_at,
-        expires_at=attempt.expires_at,
-        submitted_at=attempt.submitted_at,
+        started_at=_as_utc(attempt.started_at) if attempt.started_at else None,
+        expires_at=_as_utc(attempt.expires_at) if attempt.expires_at else None,
+        submitted_at=_as_utc(attempt.submitted_at) if attempt.submitted_at else None,
         remaining_seconds=_remaining_seconds(attempt),
         answers=[AttemptAnswerStudentResponse.model_validate(a) for a in attempt.answers],
     )
@@ -241,19 +247,24 @@ async def create_guest_session(
 async def get_public_diagnostic(
     request: Request,
     db: AsyncSession = Depends(get_db),
+    actor: AssessmentActor = Depends(get_optional_assessment_actor),
 ) -> GuestDiagnosticOverviewResponse:
     """Resolve the published diagnostic without requiring a session."""
     await check_rate_limit(request, key_prefix="guest_diagnostic")
     assessment = await AssessmentService.get_published_diagnostic(db)
     config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
+    state = await entry_state(db, assessment_id=assessment.id, **actor.owner_kwargs())
     return GuestDiagnosticOverviewResponse(
         assessment_id=assessment.id,
         title=assessment.title,
         description=assessment.description,
-        duration_seconds=assessment.duration_seconds,
-        estimated_completion_time_minutes=max(5, round(assessment.duration_seconds / 60)),
+        duration_seconds=RESUME_HOURS * 3600,
+        estimated_completion_time_minutes=15,
         min_items=config.min_items,
         max_items=config.max_items,
+        resume_window_hours=RESUME_HOURS,
+        retake_interval_days=RETAKE_DAYS,
+        **state,
     )
 
 
@@ -264,6 +275,7 @@ async def get_public_diagnostic(
 )
 async def start_public_diagnostic(
     request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     actor: AssessmentActor = Depends(get_assessment_actor),
 ) -> AttemptDetailResponse:
@@ -275,7 +287,54 @@ async def start_public_diagnostic(
         assessment_id=assessment.id,
         **actor.owner_kwargs(),
     )
+    if actor.guest_session is not None and attempt.expires_at is not None:
+        actor.guest_session.expires_at = max(
+            _as_utc(actor.guest_session.expires_at), _as_utc(attempt.expires_at)
+        )
+        await db.flush()
+        _set_guest_cookies(response, actor.guest_session)
     return _attempt_detail(attempt)
+
+
+@router.get(
+    "/diagnostic/attempts/{attempt_id}/questions/{question_id}/assets",
+    response_model=ResolvedBankAssetList,
+)
+async def get_diagnostic_document_assets(
+    attempt_id: uuid.UUID,
+    question_id: uuid.UUID,
+    request: Request,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    actor: AssessmentActor = Depends(get_assessment_actor),
+    storage: StorageService = Depends(get_storage),
+) -> ResolvedBankAssetList:
+    """Sign only candidate assets belonging to an owned, delivered question."""
+    await check_rate_limit(request, key_prefix="guest_diagnostic")
+    await AssessmentService.get_attempt(
+        db, attempt_id, current_user_id=actor.user_id, guest_session_id=actor.guest_session_id
+    )
+    delivered = (
+        await db.execute(
+            select(Question.stimulus_id, AttemptDeliveredItem.selection_meta)
+            .join(AttemptDeliveredItem, AttemptDeliveredItem.question_id == Question.id)
+            .where(AttemptDeliveredItem.attempt_id == attempt_id, Question.id == question_id)
+        )
+    ).first()
+    if delivered is None:
+        raise AppException(
+            "Document indisponible pour cette question.", "DOCUMENT_NOT_DELIVERED", 404
+        )
+    stimulus_id, meta = delivered
+    frozen_stimulus = (meta or {}).get("question", {}).get("stimulus")
+    if frozen_stimulus:
+        stimulus_id = uuid.UUID(frozen_stimulus["id"])
+    if stimulus_id is None:
+        raise AppException("Document indisponible.", "DOCUMENT_NOT_DELIVERED", 404)
+    return await resolve_stimulus_assets(
+        db, storage, stimulus_id, (meta or {}).get("stimulus_version"), page, page_size
+    )
 
 
 @router.get(
@@ -365,7 +424,7 @@ async def submit_public_diagnostic(
 ) -> GuestDiagnosticCompletionResponse:
     """Grade server-side but return no score, corrections, or explanations."""
     await check_rate_limit(request, key_prefix="guest_diagnostic")
-    attempt, _score = await AssessmentService.submit_attempt(
+    attempt, score = await AssessmentService.submit_attempt(
         db=db,
         attempt_id=attempt_id,
         current_user_id=actor.user_id,
@@ -376,7 +435,7 @@ async def submit_public_diagnostic(
         attempt_id=attempt.id,
         status=attempt.status,
         submitted_at=attempt.submitted_at,
-        completed=attempt.status in (AttemptStatus.SUBMITTED, AttemptStatus.EXPIRED),
+        completed=attempt.status == AttemptStatus.SUBMITTED and score.estimated_level is not None,
         results_locked=results_locked,
         results_require_account=results_locked,
     )
@@ -408,6 +467,17 @@ async def get_public_diagnostic_results(
             code="RESULTS_REQUIRE_ACCOUNT",
             status_code=403,
         )
+    last_delivery = await db.scalar(
+        select(AttemptDeliveredItem)
+        .where(AttemptDeliveredItem.attempt_id == attempt_id)
+        .order_by(AttemptDeliveredItem.order_index.desc())
+        .limit(1)
+    )
+    canonical_id = (
+        (last_delivery.selection_meta or {}).get("canonical_result_id") if last_delivery else None
+    )
+    if canonical_id:
+        attempt_id = uuid.UUID(canonical_id)
     results = await AssessmentService.get_attempt_results(
         db=db,
         attempt_id=attempt_id,

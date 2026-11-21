@@ -11,10 +11,13 @@ import type {
   LoginCredentials,
   RegisterPayload,
   AuthContextType,
+  RegistrationResult,
 } from "./types"
 import { config, getApiUrl } from "@/core/config"
 import { apiClient } from "@/core/api"
 import { supabase } from "@/core/supabase"
+import { authResponseSchema, userProfileSchema } from "./authSchemas"
+import { EmailConfirmationRequiredError } from "./authErrors"
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
@@ -29,9 +32,14 @@ const isSupabaseConfigured = Boolean(
  * authenticated account. The guest identity lives in an HttpOnly cookie, so no
  * attempt id is sent. Failures never block an otherwise successful auth flow.
  */
-export async function claimGuestDiagnostic(): Promise<void> {
+interface DiagnosticClaim {
+  attempt_id?: string | null
+  has_results?: boolean
+}
+
+export async function claimGuestDiagnostic(): Promise<DiagnosticClaim | undefined> {
   try {
-    await apiClient("/guest/claim", { method: "POST", credentials: "include" })
+    return await apiClient<DiagnosticClaim>("/guest/claim", { method: "POST", credentials: "include" })
   } catch {
     // No guest session, nothing to claim, or transient failure: ignore.
   }
@@ -59,6 +67,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const fetchCurrentUser = useCallback(async (authToken: string) => {
     try {
       const response = await fetch(getApiUrl("/auth/me"), {
+        credentials: "include",
         headers: {
           Authorization: `Bearer ${authToken}`,
           Accept: "application/json",
@@ -66,7 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       })
 
       if (response.ok) {
-        const userData = await response.json()
+        const userData = userProfileSchema.parse(await response.json())
         setUser(userData)
         return userData
       } else if (response.status === 401) {
@@ -189,20 +198,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [fetchCurrentUser, token])
 
   // Login handler with Supabase Auth first, fallback to FastAPI
-  const login = async (credentials: LoginCredentials) => {
+  const login = async (credentials: LoginCredentials): Promise<UserProfile> => {
     setIsLoading(true)
     const cleanEmail = credentials.email.trim().toLowerCase()
 
     try {
       // 1. Attempt Supabase Auth GoTrue sign in if configured
       if (isSupabaseConfigured) {
+        let providerAuthenticated = false
         try {
           const { data: supaData, error: supaError } = await supabase.auth.signInWithPassword({
             email: cleanEmail,
             password: credentials.password,
           })
 
+          if (supaError?.code === "email_not_confirmed") throw new EmailConfirmationRequiredError(cleanEmail)
+
           if (!supaError) {
+            providerAuthenticated = true
             if (supaData?.session) {
               const accessToken = supaData.session.access_token
               try {
@@ -211,12 +224,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 // Ignore
               }
               setToken(accessToken)
-              await fetchCurrentUser(accessToken)
+              const profile = await fetchCurrentUser(accessToken)
+              if (!profile) throw new Error("Votre compte ne peut pas être chargé. Réessayez dans un instant.")
               await claimGuestDiagnostic()
+              return profile
             }
-            return
+            throw new Error("La connexion n’a pas pu être finalisée. Réessayez.")
           }
         } catch (supaErr) {
+          if (providerAuthenticated || supaErr instanceof EmailConfirmationRequiredError) throw supaErr
           console.debug("[Auth] Supabase sign-in fallback to backend API:", supaErr)
         }
       }
@@ -224,6 +240,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 2. Fallback to backend /api/v1/auth/login
       const response = await fetch(getApiUrl("/auth/login"), {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
@@ -246,7 +263,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error(message)
       }
 
-      const accessToken = data.access_token
+      const parsed = authResponseSchema.safeParse(data)
+      if (!parsed.success) throw new Error("Votre session n’a pas pu être ouverte. Veuillez réessayer.")
+      const authenticated = parsed.data
+      const accessToken = authenticated.access_token
       try {
         localStorage.setItem("auth_token", accessToken)
       } catch {
@@ -254,15 +274,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       setToken(accessToken)
-      setUser(data.user)
+      setUser(authenticated.user)
       await claimGuestDiagnostic()
+      return authenticated.user
     } finally {
       setIsLoading(false)
     }
   }
 
   // Register handler with Supabase Auth first, fallback to FastAPI
-  const register = async (payload: RegisterPayload) => {
+  const register = async (payload: RegisterPayload): Promise<RegistrationResult> => {
     setIsLoading(true)
     const cleanEmail = payload.email.trim().toLowerCase()
     const timezone =
@@ -272,12 +293,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       // 1. Attempt Supabase Auth GoTrue registration if configured
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && !payload.invitation_code) {
+        let providerRegistered = false
         try {
           const { data: supaData, error: supaError } = await supabase.auth.signUp({
             email: cleanEmail,
             password: payload.password,
             options: {
+              emailRedirectTo: payload.email_redirect_to,
               data: {
                 role: payload.role || "student",
                 target_exam: payload.target_exam || "TEF Canada",
@@ -289,6 +312,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           })
 
           if (!supaError) {
+            providerRegistered = true
             if (supaData?.session) {
               const accessToken = supaData.session.access_token
               try {
@@ -297,15 +321,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 // Ignore
               }
               setToken(accessToken)
-              await fetchCurrentUser(accessToken)
+              const profile = await fetchCurrentUser(accessToken)
+              if (!profile) throw new Error("Votre compte a été créé. Connectez-vous pour continuer.")
               await claimGuestDiagnostic()
+              return { status: "authenticated", user: profile }
             } else if (supaData?.user) {
-              console.info("[Auth] Supabase sign-up successful, email confirmation required")
-              // Just return to avoid falling back
+              return { status: "verification_required", email: cleanEmail }
             }
-            return
+            throw new Error("La création du compte n’a pas pu être finalisée.")
           }
         } catch (supaErr) {
+          if (providerRegistered) throw supaErr
           console.debug("[Auth] Supabase sign-up fallback to backend API:", supaErr)
         }
       }
@@ -313,6 +339,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 2. Fallback to backend /api/v1/auth/register
       const response = await fetch(getApiUrl("/auth/register"), {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
@@ -339,7 +366,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error(message)
       }
 
-      const accessToken = data.access_token
+      const parsed = authResponseSchema.safeParse(data)
+      if (!parsed.success) throw new Error("Votre session n’a pas pu être ouverte. Veuillez vous connecter pour continuer.")
+      const authenticated = parsed.data
+      const accessToken = authenticated.access_token
       try {
         localStorage.setItem("auth_token", accessToken)
       } catch {
@@ -347,8 +377,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       setToken(accessToken)
-      setUser(data.user)
+      setUser(authenticated.user)
       await claimGuestDiagnostic()
+      return { status: "authenticated", user: authenticated.user }
     } finally {
       setIsLoading(false)
     }
@@ -392,7 +423,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const value: AuthContextType = {
     user,
     token,
-    isAuthenticated: Boolean(token),
+    isAuthenticated: Boolean(token && user),
     isLoading,
     login,
     register,
@@ -412,8 +443,8 @@ export function useAuth(): AuthContextType {
       isAuthenticated:
         typeof window !== "undefined" && Boolean(localStorage.getItem("auth_token")),
       isLoading: false,
-      login: async () => {},
-      register: async () => {},
+      login: async () => { throw new Error("Le service de connexion n’est pas disponible. Rechargez la page.") },
+      register: async () => { throw new Error("Le service d’inscription n’est pas disponible. Rechargez la page.") },
       logout: async () => {
         try {
           localStorage.removeItem("auth_token")

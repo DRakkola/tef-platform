@@ -1,0 +1,128 @@
+"""Conservative, attempt-specific evidence for the preliminary reading report."""
+
+import datetime
+import uuid
+from types import SimpleNamespace
+
+from app.modules.assessments.diagnostic_policy import RETAKE_DAYS, as_utc
+from app.modules.assessments.enums import AttemptStatus
+from app.modules.assessments.schemas import (
+    AdaptiveDiagnosticConfig,
+    DiagnosticObservedSkillResponse,
+    DiagnosticReportResponse,
+)
+from app.modules.assessments.skill_evidence import (
+    delivered_snapshot,
+    delivered_tags,
+    document_cluster,
+    tag_value,
+)
+
+
+def frozen_result_question(question, answer, skills):
+    """Render corrections from the same published revision used for grading."""
+    snapshot = delivered_snapshot(answer)
+    if not snapshot:
+        return question
+    fields = {
+        name: snapshot.get(name, getattr(question, name, None))
+        for name in (
+            "prompt",
+            "instructions",
+            "question_type",
+            "order_index",
+            "level",
+            "difficulty",
+            "points",
+            "explanation",
+            "media_url",
+            "response_type",
+            "target_cefr",
+            "difficulty_rating",
+            "cognitive_complexity",
+        )
+    }
+    return SimpleNamespace(
+        **fields,
+        id=question.id,
+        section_id=None,
+        stimulus=SimpleNamespace(**snapshot["stimulus"]) if snapshot.get("stimulus") else None,
+        options=[
+            SimpleNamespace(
+                id=uuid.UUID(option["id"]),
+                content=option["content"],
+                order_index=option.get("order_index", index),
+                is_correct=option.get("is_correct", False),
+                explanation=option.get("explanation"),
+            )
+            for index, option in enumerate(snapshot.get("options", []))
+        ],
+        skill_tags=[
+            SimpleNamespace(
+                skill_id=uuid.UUID(tag["skill_id"]),
+                skill=skills.get(str(tag["skill_id"])),
+                subskill=tag.get("subskill"),
+                context=tag.get("context") or {},
+            )
+            for tag in snapshot.get("skill_tags", [])
+        ],
+    )
+
+
+def build_diagnostic_report(attempt, questions, answers) -> DiagnosticReportResponse:
+    config = AdaptiveDiagnosticConfig.from_assessment(attempt.assessment.adaptive_config)
+    complete = (
+        attempt.status == AttemptStatus.SUBMITTED
+        and attempt.score.estimated_level is not None
+        and len(answers) >= config.min_items
+    )
+    level = attempt.score.estimated_level if complete else None
+    labels = {
+        "A2": "Zone A2 — les niveaux inférieurs ne sont pas distingués",
+        "B1": "B1 estimé en compréhension écrite",
+        "B2": "Zone B2 — les niveaux supérieurs ne sont pas distingués",
+    }
+    counts: dict[str, set] = {}
+    documents: dict[str, set] = {}
+    names = {}
+    for question in questions:
+        answer = answers.get(question.id)
+        if answer is None:
+            continue
+        live_names = {str(t.skill_id): t.skill.name for t in question.skill_tags if t.skill}
+        for tag in delivered_tags(question, answer):
+            key = str(tag_value(tag, "skill_id"))
+            counts.setdefault(key, set()).add(question.id)
+            context = tag_value(tag, "context", {}) or {}
+            if context.get("evidence_type", "DIRECT") == "DIRECT":
+                documents.setdefault(key, set()).add(document_cluster(question, answer))
+            names[key] = live_names.get(key, key)
+    skills = []
+    for key, ids in counts.items():
+        data = (attempt.score.skill_scores or {}).get(key, {})
+        percentage = float(data.get("percentage", 0)) if isinstance(data, dict) else float(data)
+        independent = len(documents.get(key, set()))
+        skills.append(
+            DiagnosticObservedSkillResponse(
+                skill_id=uuid.UUID(key),
+                name=names[key],
+                question_count=len(ids),
+                independent_documents=independent,
+                percentage=percentage,
+                evidence_label="Signal préliminaire"
+                if independent >= 2
+                else "À confirmer par la pratique",
+            )
+        )
+    return DiagnosticReportResponse(
+        complete=complete,
+        answered_count=len(answers),
+        minimum_answers=config.min_items,
+        estimated_level_label=labels.get(level) if level else None,
+        assessed_skills=skills,
+        retake_available_at=(
+            as_utc(attempt.submitted_at) + datetime.timedelta(days=RETAKE_DAYS)
+            if complete and attempt.submitted_at
+            else None
+        ),
+    )

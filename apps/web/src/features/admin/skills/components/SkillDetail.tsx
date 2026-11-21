@@ -39,7 +39,10 @@ interface SkillDetailProps {
   onSelectSkill?: (id: string) => void;
   onAddRelation: () => void;
   onDeleteRelation: (relationId: string) => void;
-  onEditCefrDescriptor: (level: CEFRBand, current?: SkillLevelDescriptor) => void;
+  onEditCefrDescriptor: (
+    level: CEFRBand,
+    current?: SkillLevelDescriptor,
+  ) => void;
   onDeleteCefrDescriptor: (level: CEFRBand) => void;
   activeTab: string;
   onTabChange: (tab: string) => void;
@@ -100,9 +103,13 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
           <GitBranch className="size-6 text-muted-foreground/60" />
         </div>
         <div className="space-y-1">
-          <h2 className="text-base font-bold text-foreground">Sélectionnez une compétence</h2>
+          <h2 className="text-base font-bold text-foreground">
+            Sélectionnez une compétence
+          </h2>
           <p className="text-xs text-muted-foreground max-w-sm">
-            Choisissez une compétence dans l'arborescence à gauche pour inspecter ses descripteurs CECRL, ses sous-compétences, son graphe de dépendance et son impact.
+            Choisissez une compétence dans l'arborescence à gauche pour
+            inspecter ses descripteurs CECRL, ses sous-compétences, son graphe
+            de dépendance et son impact.
           </p>
         </div>
       </div>
@@ -110,7 +117,9 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
   }
 
   const subskillsCount = skill.children?.length || 0;
-  const relationsCount = (skill.outgoing_relations?.length || 0) + (skill.incoming_relations?.length || 0);
+  const relationsCount =
+    (skill.outgoing_relations?.length || 0) +
+    (skill.incoming_relations?.length || 0);
   const descriptorsCount = skill.level_descriptors?.length || 0;
   const isReasoning = skill.dimension === "reasoning";
 
@@ -135,15 +144,20 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
           </div>
 
           <div className="flex items-center gap-2 text-xs flex-wrap">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => handleCopyCode(skill.code)}
-              className="font-mono text-xs px-2.5 py-0.5 rounded bg-muted text-muted-foreground border border-border font-medium flex items-center gap-1.5 hover:text-foreground hover:border-primary/40 transition cursor-pointer"
+              className="h-auto min-h-11 max-w-full justify-start whitespace-normal break-all text-left font-mono text-xs px-2.5 py-0.5 rounded bg-muted text-muted-foreground border border-border font-medium flex items-center gap-1.5 hover:text-foreground hover:border-primary/40 transition cursor-pointer"
               title="Copier le code machine"
             >
               {skill.code}
-              {copiedCode ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-            </button>
+              {copiedCode ? (
+                <Check className="size-3 text-emerald-600" />
+              ) : (
+                <Copy className="size-3" />
+              )}
+            </Button>
 
             {/* Dimension Badge */}
             <span
@@ -232,7 +246,11 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
       </div>
 
       {/* Tabs Workspace */}
-      <Tabs value={currentTab} onValueChange={handleTabChange} className="w-full">
+      <Tabs
+        value={currentTab}
+        onValueChange={handleTabChange}
+        className="w-full"
+      >
         <TabsList className="bg-muted/60 p-1 rounded-xl h-auto flex flex-wrap gap-1">
           <TabsTrigger value="overview" className="text-xs">
             Vue d'ensemble

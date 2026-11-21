@@ -1,0 +1,13 @@
+{
+  "schema_version": "tef.bank.v2.0.0",
+  "catalog_version": "tef.canada.catalog.v1.0.0",
+  "export_id": "BANK:REPLACE_WITH_STABLE_ID",
+  "exported_at": "2026-11-16T00:00:00Z",
+  "export_purpose": "DATA",
+  "sources": [],
+  "assets": [],
+  "rubrics": [],
+  "stimuli": [],
+  "question_groups": [],
+  "questions": []
+}

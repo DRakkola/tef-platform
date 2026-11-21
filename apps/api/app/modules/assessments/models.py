@@ -33,7 +33,7 @@ from sqlalchemy import (
 from sqlalchemy import (
     Enum as SQLEnum,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import SQLEnumValues, TimeStampedUUIDModel, UUIDModel
@@ -224,6 +224,10 @@ class Assessment(TimeStampedUUIDModel):
 
     __tablename__ = "assessments"
 
+    forked_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("assessments.id", ondelete="RESTRICT"), nullable=True, index=True,
+    )
+
     title: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
@@ -374,6 +378,24 @@ class Stimulus(TimeStampedUUIDModel):
     """Reusable reading passage, listening audio, or graphic stimulus decoupled from questions."""
 
     __tablename__ = "stimuli"
+    __table_args__ = (Index("uq_stimuli_external_id", "external_id", unique=True),)
+
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    content_blocks: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
+    student_presentation: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
+    source_metadata: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
+    provenance_payload: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
 
     title: Mapped[str] = mapped_column(
         String(255),
@@ -431,6 +453,13 @@ class Question(TimeStampedUUIDModel):
     """Assessment question with metadata, points, difficulty, and options."""
 
     __tablename__ = "questions"
+    __table_args__ = (Index("uq_questions_external_id", "external_id", unique=True),)
+
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bank_payload: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
 
     stimulus_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -1106,7 +1135,6 @@ class AttemptAnswer(TimeStampedUUIDModel):
     )
     selected_option_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("question_options.id", ondelete="SET NULL"),
         nullable=True,
     )
     selected_option_ids: Mapped[list[str]] = mapped_column(
@@ -1160,6 +1188,8 @@ class AttemptAnswer(TimeStampedUUIDModel):
     )
     selected_option: Mapped[QuestionOption | None] = relationship(
         "QuestionOption",
+        primaryjoin="foreign(AttemptAnswer.selected_option_id) == QuestionOption.id",
+        viewonly=True,
     )
 
 

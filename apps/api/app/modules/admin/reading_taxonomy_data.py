@@ -1283,6 +1283,11 @@ async def seed_reading_taxonomy(db: AsyncSession) -> dict[str, int]:
     )
     active_version = (await db.execute(stmt_v)).scalar_one_or_none()
 
+    # This legacy emitter must never add a parallel tree to the managed release.
+    if active_version and active_version.version in {"v1", "v2-diagnostic"}:
+        logger.info("taxonomy.reading.managed_release_preserved", version=active_version.version)
+        return {"task_types": 0, "skills": 0, "descriptors": 0, "relations": 0}
+
     now = datetime.datetime.now(datetime.UTC)
 
     if not active_version:

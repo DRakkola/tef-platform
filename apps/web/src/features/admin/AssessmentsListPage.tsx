@@ -172,6 +172,8 @@ export const AssessmentsListPage: React.FC = () => {
               Manage simulated TEF practice exams, section builders, and version freezes.
             </p>
           </div>
+          <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="min-h-11"><Link to="/admin/diagnostic">Configurer le diagnostic</Link></Button>
           <Button
             onClick={() => setCreateModalOpen(true)}
             size="sm"
@@ -179,6 +181,7 @@ export const AssessmentsListPage: React.FC = () => {
           >
             <Plus className="h-4 w-4" /> Create Assessment
           </Button>
+          </div>
         </div>
 
         {/* Feedback Alert */}

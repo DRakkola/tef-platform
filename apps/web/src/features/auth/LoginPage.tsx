@@ -1,286 +1,595 @@
-/**
- * LoginPage component: Clean, academic authentication portal.
- * Supports sign-in, account creation, and 1-click dev demo credentials.
- */
-
-import React, { useState } from "react"
-import { useNavigate, useLocation, Link } from "react-router-dom"
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useForm, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation } from "@tanstack/react-query";
 import {
   ArrowRight,
-  AlertCircle,
+  Eye,
+  EyeOff,
+  MailCheck,
+  Check,
   Loader2,
-  Lock,
-  Mail,
-  UserCheck,
-  ShieldCheck,
-} from "lucide-react"
-import { Card, CardHeader, CardContent, CardFooter } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { useAuth } from "./AuthContext"
+} from "lucide-react";
+import { useAuth } from "./AuthContext";
+import { EmailConfirmationRequiredError } from "./authErrors";
+import {
+  authDestination,
+  authPath,
+  authReturnPath,
+  isDiagnosticResultPath,
+  type AuthMode,
+} from "./authNavigation";
+import { authFormSchema, type AuthFormValues } from "./authSchemas";
+import { supabase } from "@/core/supabase";
+import { PublicBrand } from "@/components/layout/PublicBrand";
+import { PublicJourneySteps } from "@/components/layout/PublicJourneySteps";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectGroup,
+  SelectLabel,
+  SelectItem,
+} from "@/components/ui/select";
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from "@/components/ui/collapsible";
 
 export interface LoginPageProps {
-  initialTab?: "login" | "register"
+  initialTab?: AuthMode;
 }
+const primaryAction =
+  "min-h-11 bg-foreground text-background hover:bg-foreground/90";
 
-export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = "login" }) => {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const { login, register, isAuthenticated, user } = useAuth()
+export function LoginPage({ initialTab = "login" }: LoginPageProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { login, register: createAccount, isAuthenticated, user } = useAuth();
+  const mode =
+    location.pathname === "/register"
+      ? "register"
+      : location.pathname === "/login"
+        ? "login"
+        : initialTab;
+  const returnTo = authReturnPath(location.state, location.search);
+  const hasDiagnostic = isDiagnosticResultPath(returnTo);
+  const [showPassword, setShowPassword] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [verificationEmail, setVerificationEmail] = useState<string | null>(
+    null,
+  );
+  const form = useForm<AuthFormValues>({
+    resolver: zodResolver(authFormSchema(mode)),
+    defaultValues: {
+      email: "",
+      password: "",
+      targetExam: "TEF Canada",
+      targetLevel: "B2",
+      invitationCode:
+        new URLSearchParams(location.search).get("invitation_code") || "",
+    },
+  });
+  const pending = form.formState.isSubmitting;
+  const errors = form.formState.errors;
+  const confirmationUrl = () =>
+    new URL(
+      authPath("login", returnTo || "/diagnostic"),
+      window.location.origin,
+    ).href;
+  const resend = useMutation({
+    mutationFn: async () => {
+      if (!verificationEmail) return;
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: verificationEmail,
+        options: { emailRedirectTo: confirmationUrl() },
+      });
+      if (error)
+        throw new Error(
+          "L’envoi n’a pas abouti. Patientez un moment avant de réessayer.",
+        );
+    },
+  });
 
-  const [activeTab, setActiveTab] = useState<"login" | "register">(initialTab)
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [targetExam, setTargetExam] = useState("TEF Canada")
-  const [targetLevel, setTargetLevel] = useState("B2")
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  useEffect(() => {
+    if (isAuthenticated && user && !pending)
+      navigate(authDestination(user, mode, returnTo), { replace: true });
+  }, [isAuthenticated, user, pending, mode, returnTo, navigate]);
 
-  // Redirect destination: prefer an explicit return URL (router state or ?next=),
-  // then role-based landing pages.
-  const nextParam = new URLSearchParams(location.search).get("next")
-  const stateFrom = (location.state as any)?.from?.pathname
-  const safeNext =
-    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : null
-  const from = stateFrom || safeNext || (user?.role === "admin" ? "/admin" : "/dashboard")
-
-  // If already authenticated, redirect immediately
-  React.useEffect(() => {
-    if (isAuthenticated && !isSubmitting) {
-      navigate(from, { replace: true })
-    }
-  }, [isAuthenticated, isSubmitting, navigate, from])
-
-  // Demo shortcut fills
-  const fillDemoStudent = () => {
-    setEmail("student.demo@example.com")
-    setPassword("DemoStudent2026!")
-    setErrorMsg(null)
-  }
-
-  const fillDemoAdmin = () => {
-    setEmail("admin@example.com")
-    setPassword("AdminPass2026!")
-    setErrorMsg(null)
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setErrorMsg(null)
-    setIsSubmitting(true)
-
+  const switchMode = (value: string) => {
+    if (value !== "login" && value !== "register") return;
+    setServerError(null);
+    form.clearErrors();
+    navigate(authPath(value, returnTo), { replace: true });
+  };
+  const submit = form.handleSubmit(async (values) => {
+    setServerError(null);
     try {
-      if (activeTab === "login") {
-        await login({ email, password })
+      if (mode === "login") {
+        const profile = await login({
+          email: values.email,
+          password: values.password,
+        });
+        navigate(authDestination(profile, mode, returnTo), { replace: true });
       } else {
-        await register({
-          email,
-          password,
-          target_exam: targetExam,
-          target_level: targetLevel,
-        })
+        const result = await createAccount({
+          email: values.email,
+          password: values.password,
+          target_exam: values.targetExam,
+          target_level: values.targetLevel,
+          invitation_code: values.invitationCode || undefined,
+          email_redirect_to: confirmationUrl(),
+        });
+        if (result.status === "verification_required") {
+          setVerificationEmail(result.email);
+          form.resetField("password");
+          return;
+        }
+        navigate(authDestination(result.user, mode, returnTo), {
+          replace: true,
+        });
       }
-      navigate(from, { replace: true })
-    } catch (err: any) {
-      setErrorMsg(err.message || "Une erreur est survenue lors de l'authentification.")
-    } finally {
-      setIsSubmitting(false)
+    } catch (error) {
+      if (error instanceof EmailConfirmationRequiredError) {
+        setVerificationEmail(error.email);
+        form.resetField("password");
+        return;
+      }
+      setServerError(
+        error instanceof Error
+          ? error.message
+          : "La connexion n’a pas abouti. Réessayez dans un instant.",
+      );
     }
-  }
+  });
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md space-y-6">
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-bold shadow-xs mx-auto text-lg">
-            TEF
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Portail de préparation TEF
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground max-w-xs mx-auto">
-            Accédez à votre espace d'apprentissage personnalisé et vos simulations officielles.
+    <div className="min-h-dvh bg-background text-foreground">
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-6">
+        <PublicBrand />
+        <Button asChild variant="ghost" className="min-h-11">
+          <Link to="/">Accueil</Link>
+        </Button>
+      </header>
+      <main className="mx-auto grid max-w-5xl items-start gap-12 px-4 py-8 sm:px-6 sm:py-14 lg:grid-cols-2 lg:gap-16">
+        <aside
+          className="hidden space-y-7 lg:block"
+          aria-label="Votre parcours de préparation"
+        >
+          <Badge variant="secondary">
+            {hasDiagnostic
+              ? "Votre premier pas est fait"
+              : "Votre préparation, étape par étape"}
+          </Badge>
+          <h2 className="max-w-sm text-3xl leading-tight font-semibold tracking-tight">
+            {hasDiagnostic
+              ? "Votre diagnostic est terminé. Retrouvez vos résultats."
+              : "Un espace pour donner du sens à votre pratique."}
+          </h2>
+          <p className="max-w-sm leading-relaxed text-muted-foreground">
+            {hasDiagnostic
+              ? "Votre compte vous permet de retrouver ce premier repère en lecture et de commencer l’activité recommandée."
+              : "Commencez par situer votre niveau estimé en lecture. Retrouvez ensuite vos priorités et votre progression."}
           </p>
-        </div>
-
-        {/* Auth Card */}
-        <Card className="border-border/70 shadow-xs bg-card">
-          <CardHeader className="pb-4">
-            {/* Tab switchers */}
-            <div className="grid grid-cols-2 rounded-lg bg-muted/40 p-1 border border-border/50">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("login")
-                  setErrorMsg(null)
-                }}
-                className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                  activeTab === "login"
-                    ? "bg-card text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Connexion
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("register")
-                  setErrorMsg(null)
-                }}
-                className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                  activeTab === "register"
-                    ? "bg-card text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Créer un compte
-              </button>
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-4 pt-0">
-            {/* Error Banner */}
-            {errorMsg && (
-              <div
-                role="alert"
-                className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-start gap-2.5"
-              >
-                <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span className="leading-relaxed">{errorMsg}</span>
-              </div>
-            )}
-
-            {/* Form */}
-            <form id="auth-form" onSubmit={handleSubmit} className="space-y-3.5">
-              {/* Email */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                  <Mail className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                  <span>Adresse courriel</span>
-                </label>
-                <input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="candidat@exemple.com"
-                  className="w-full rounded-lg border border-border/80 bg-background px-3 py-2 text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40"
-                />
-              </div>
-
-              {/* Password */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                  <Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                  <span>Mot de passe</span>
-                </label>
-                <input
-                  type="password"
-                  required
-                  autoComplete={activeTab === "login" ? "current-password" : "new-password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={activeTab === "register" ? "Minimum 12 caractères" : "••••••••••••"}
-                  className="w-full rounded-lg border border-border/80 bg-background px-3 py-2 text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40"
-                />
-                {activeTab === "register" && (
-                  <p className="text-[11px] text-muted-foreground">
-                    Le mot de passe doit comporter au moins 12 caractères.
+          <PublicJourneySteps
+            current={hasDiagnostic ? "account" : "diagnostic"}
+            className="sm:grid-cols-1"
+          />
+          {!hasDiagnostic && (
+            <Button asChild variant="outline" className="min-h-11">
+              <Link to="/diagnostic">
+                Essayer le diagnostic sans compte
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          )}
+        </aside>
+        <Card className="w-full rounded-2xl border-0 shadow-sm">
+          {verificationEmail ? (
+            <>
+              <CardHeader className="space-y-3">
+                <MailCheck className="size-7" aria-hidden="true" />
+                <CardTitle
+                  role="heading"
+                  aria-level={1}
+                  className="text-2xl font-semibold leading-snug sm:text-2xl"
+                >
+                  Vérifiez votre courriel.
+                </CardTitle>
+                <CardDescription className="leading-relaxed">
+                  Un lien de confirmation a été demandé pour {verificationEmail}
+                  . Ouvrez-le pour activer votre compte et continuer.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {hasDiagnostic && (
+                  <Alert>
+                    <AlertTitle>Votre diagnostic reste sauvegardé</AlertTitle>
+                    <AlertDescription>
+                      Revenez dans ce navigateur après confirmation pour
+                      retrouver vos résultats. La session invitée reste
+                      accessible pendant sa période de validité.
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Consultez aussi votre dossier de courriels indésirables. Si
+                  vous avez déjà confirmé votre adresse, connectez-vous.
+                </p>
+                {resend.isError && (
+                  <Alert variant="destructive">
+                    <AlertTitle>Envoi interrompu</AlertTitle>
+                    <AlertDescription>{resend.error.message}</AlertDescription>
+                  </Alert>
+                )}
+                {resend.isSuccess && (
+                  <p role="status" className="text-sm">
+                    Un nouveau lien de confirmation a été demandé.
                   </p>
                 )}
-              </div>
-
-              {/* Registration Extra Fields */}
-              {activeTab === "register" && (
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Épreuve visée</label>
-                    <select
-                      value={targetExam}
-                      onChange={(e) => setTargetExam(e.target.value)}
-                      className="w-full rounded-lg border border-border/80 bg-background px-3 py-2 text-xs text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40"
-                    >
-                      <option value="TEF Canada">TEF Canada</option>
-                      <option value="TEF IRN">TEF IRN</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Niveau cible</label>
-                    <select
-                      value={targetLevel}
-                      onChange={(e) => setTargetLevel(e.target.value)}
-                      className="w-full rounded-lg border border-border/80 bg-background px-3 py-2 text-xs text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40"
-                    >
-                      <option value="B1">Niveau B1</option>
-                      <option value="B2">Niveau B2</option>
-                      <option value="C1">Niveau C1</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-
-              {/* Submit Button */}
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full cursor-pointer gap-2 font-medium mt-2 shadow-xs"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                    <span>Traitement en cours…</span>
-                  </>
-                ) : activeTab === "login" ? (
-                  <>
-                    <span>Se connecter</span>
-                    <ArrowRight className="size-4" aria-hidden="true" />
-                  </>
-                ) : (
-                  <>
-                    <span>Créer mon compte</span>
-                    <ArrowRight className="size-4" aria-hidden="true" />
-                  </>
+              </CardContent>
+              <CardFooter className="flex flex-col items-stretch gap-3">
+                <Button asChild className={primaryAction}>
+                  <Link
+                    to={authPath("login", returnTo || "/diagnostic")}
+                    onClick={() => {
+                      setVerificationEmail(null);
+                      resend.reset();
+                    }}
+                  >
+                    J’ai confirmé, me connecter
+                  </Link>
+                </Button>
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={resend.isPending || resend.isSuccess}
+                  onClick={() => resend.mutate()}
+                >
+                  {resend.isPending ? "Envoi en cours…" : "Renvoyer le lien"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="min-h-11"
+                  onClick={() => {
+                    setVerificationEmail(null);
+                    resend.reset();
+                  }}
+                >
+                  Modifier mon adresse courriel
+                </Button>
+              </CardFooter>
+            </>
+          ) : (
+            <>
+              <CardHeader className="space-y-3">
+                {hasDiagnostic && (
+                  <Badge variant="secondary" className="w-fit gap-1.5">
+                    <Check className="size-3.5" aria-hidden="true" />
+                    Diagnostic sauvegardé
+                  </Badge>
                 )}
-              </Button>
-            </form>
-
-            {/* Quick Demo Pre-fills */}
-            <div className="pt-3 border-t border-border/50 space-y-2">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                Comptes de test (Environnement local)
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={fillDemoStudent}
-                  className="px-2.5 py-1 rounded-md border border-border/60 bg-muted/30 hover:bg-muted/60 text-xs font-medium text-foreground transition-colors cursor-pointer flex items-center gap-1.5"
+                <CardTitle
+                  role="heading"
+                  aria-level={1}
+                  className="text-2xl font-semibold leading-snug sm:text-2xl"
                 >
-                  <UserCheck className="size-3 text-primary" aria-hidden="true" />
-                  <span>Étudiant Démo</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={fillDemoAdmin}
-                  className="px-2.5 py-1 rounded-md border border-border/60 bg-muted/30 hover:bg-muted/60 text-xs font-medium text-foreground transition-colors cursor-pointer flex items-center gap-1.5"
-                >
-                  <ShieldCheck className="size-3 text-amber-500" aria-hidden="true" />
-                  <span>Admin Démo</span>
-                </button>
-              </div>
-            </div>
-          </CardContent>
-
-          <CardFooter className="pt-0 justify-center text-xs text-muted-foreground border-t border-border/40 py-3">
-            <Link to="/" className="hover:text-foreground hover:underline transition-colors">
-              &larr; Retour à l'accueil
-            </Link>
-          </CardFooter>
+                  {hasDiagnostic
+                    ? "Votre diagnostic vous attend."
+                    : mode === "register"
+                      ? "Un compte pour la suite."
+                      : "Retrouvez votre préparation."}
+                </CardTitle>
+                <CardDescription className="leading-relaxed">
+                  {hasDiagnostic
+                    ? "Créez votre compte gratuit ou connectez-vous pour découvrir votre résultat et votre première activité."
+                    : mode === "register"
+                      ? "Créez votre compte, puis commencez votre diagnostic de lecture à votre rythme."
+                      : "Connectez-vous pour reprendre votre parcours et retrouver votre progression."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Tabs value={mode} onValueChange={switchMode}>
+                  <TabsList className="grid min-h-11 w-full grid-cols-2">
+                    <TabsTrigger
+                      value="login"
+                      disabled={pending}
+                      className="min-h-11"
+                    >
+                      Connexion
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="register"
+                      disabled={pending}
+                      className="min-h-11"
+                    >
+                      Créer un compte
+                    </TabsTrigger>
+                  </TabsList>
+                  <TabsContent value={mode} className="pt-5">
+                    <form noValidate onSubmit={submit} className="space-y-5">
+                      {(serverError ||
+                        new URLSearchParams(location.search).has("error")) && (
+                        <Alert variant="destructive">
+                          <AlertTitle>Nous n’avons pas pu continuer</AlertTitle>
+                          <AlertDescription>
+                            {serverError ||
+                              "Ce lien de confirmation n’est plus valide. Connectez-vous ou demandez un nouveau lien depuis l’étape de confirmation."}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+                      <div className="space-y-2">
+                        <Label htmlFor="auth-email">Adresse courriel</Label>
+                        <Input
+                          id="auth-email"
+                          type="email"
+                          autoComplete="email"
+                          placeholder="candidat@exemple.com"
+                          className="min-h-11"
+                          disabled={pending}
+                          aria-invalid={Boolean(errors.email)}
+                          aria-describedby={
+                            errors.email ? "auth-email-error" : undefined
+                          }
+                          {...form.register("email")}
+                        />
+                        {errors.email && (
+                          <p
+                            id="auth-email-error"
+                            className="text-xs text-destructive"
+                          >
+                            {errors.email.message}
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="auth-password">Mot de passe</Label>
+                        <div className="relative">
+                          <Input
+                            id="auth-password"
+                            type={showPassword ? "text" : "password"}
+                            autoComplete={
+                              mode === "login"
+                                ? "current-password"
+                                : "new-password"
+                            }
+                            placeholder={
+                              mode === "register"
+                                ? "Minimum 12 caractères"
+                                : "••••••••••••"
+                            }
+                            className="min-h-11 pr-12"
+                            disabled={pending}
+                            aria-invalid={Boolean(errors.password)}
+                            aria-describedby={
+                              errors.password
+                                ? "auth-password-error"
+                                : mode === "register"
+                                  ? "auth-password-hint"
+                                  : undefined
+                            }
+                            {...form.register("password")}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="absolute top-0 right-0 size-11 p-0"
+                            aria-label={
+                              showPassword
+                                ? "Masquer le mot de passe"
+                                : "Afficher le mot de passe"
+                            }
+                            aria-pressed={showPassword}
+                            disabled={pending}
+                            onClick={() =>
+                              setShowPassword((previous) => !previous)
+                            }
+                          >
+                            {showPassword ? (
+                              <EyeOff className="size-4" />
+                            ) : (
+                              <Eye className="size-4" />
+                            )}
+                          </Button>
+                        </div>
+                        {errors.password ? (
+                          <p
+                            id="auth-password-error"
+                            className="text-xs text-destructive"
+                          >
+                            {errors.password.message}
+                          </p>
+                        ) : (
+                          mode === "register" && (
+                            <p
+                              id="auth-password-hint"
+                              className="text-xs text-muted-foreground"
+                            >
+                              Utilisez entre 12 et 128 caractères.
+                            </p>
+                          )
+                        )}
+                      </div>
+                      {mode === "register" && (
+                        <>
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="space-y-2">
+                              <Label htmlFor="auth-exam">Épreuve visée</Label>
+                              <Controller
+                                name="targetExam"
+                                control={form.control}
+                                render={({ field }) => (
+                                  <Select
+                                    value={field.value}
+                                    onValueChange={field.onChange}
+                                    disabled={pending}
+                                  >
+                                    <SelectTrigger
+                                      id="auth-exam"
+                                      className="min-h-11 w-full"
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectGroup>
+                                        <SelectLabel>Épreuve</SelectLabel>
+                                        <SelectItem value="TEF Canada">
+                                          TEF Canada
+                                        </SelectItem>
+                                        <SelectItem value="TEF IRN">
+                                          TEF IRN
+                                        </SelectItem>
+                                      </SelectGroup>
+                                    </SelectContent>
+                                  </Select>
+                                )}
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="auth-target">Niveau cible</Label>
+                              <Controller
+                                name="targetLevel"
+                                control={form.control}
+                                render={({ field }) => (
+                                  <Select
+                                    value={field.value}
+                                    onValueChange={field.onChange}
+                                    disabled={pending}
+                                  >
+                                    <SelectTrigger
+                                      id="auth-target"
+                                      className="min-h-11 w-full"
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectGroup>
+                                        <SelectLabel>
+                                          Votre objectif
+                                        </SelectLabel>
+                                        <SelectItem value="B1">
+                                          Niveau B1
+                                        </SelectItem>
+                                        <SelectItem value="B2">
+                                          Niveau B2
+                                        </SelectItem>
+                                        <SelectItem value="C1">
+                                          Niveau C1
+                                        </SelectItem>
+                                      </SelectGroup>
+                                    </SelectContent>
+                                  </Select>
+                                )}
+                              />
+                            </div>
+                          </div>
+                          <p className="text-xs leading-relaxed text-muted-foreground">
+                            Le niveau cible est votre objectif, pas votre niveau
+                            actuel. Le diagnostic donne un premier repère en
+                            lecture.
+                          </p>
+                          <Collapsible
+                            defaultOpen={Boolean(
+                              form.getValues("invitationCode"),
+                            )}
+                          >
+                            <CollapsibleTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                className="min-h-11 px-0 text-sm"
+                                disabled={pending}
+                              >
+                                J’ai un code d’invitation
+                              </Button>
+                            </CollapsibleTrigger>
+                            <CollapsibleContent className="space-y-2 pt-2">
+                              <Label htmlFor="auth-invitation">
+                                Code d’invitation
+                              </Label>
+                              <Input
+                                id="auth-invitation"
+                                className="min-h-11"
+                                disabled={pending}
+                                autoComplete="off"
+                                aria-invalid={Boolean(errors.invitationCode)}
+                                {...form.register("invitationCode")}
+                              />
+                              {errors.invitationCode && (
+                                <p className="text-xs text-destructive">
+                                  {errors.invitationCode.message}
+                                </p>
+                              )}
+                            </CollapsibleContent>
+                          </Collapsible>
+                        </>
+                      )}
+                      <Button
+                        type="submit"
+                        disabled={pending}
+                        className={`${primaryAction} w-full gap-2`}
+                      >
+                        {pending ? (
+                          <>
+                            <Loader2
+                              className="size-4 animate-spin"
+                              aria-hidden="true"
+                            />
+                            {mode === "login"
+                              ? "Connexion…"
+                              : "Création du compte…"}
+                          </>
+                        ) : (
+                          <>
+                            {mode === "login"
+                              ? "Se connecter"
+                              : "Créer mon compte"}
+                            <ArrowRight className="size-4" aria-hidden="true" />
+                          </>
+                        )}
+                      </Button>
+                      {hasDiagnostic && (
+                        <p className="text-center text-xs leading-relaxed text-muted-foreground">
+                          Après connexion, vous retrouvez directement vos
+                          résultats. Vous n’avez pas à refaire le test.
+                        </p>
+                      )}
+                    </form>
+                  </TabsContent>
+                </Tabs>
+              </CardContent>
+              <CardFooter className="flex flex-col items-stretch gap-2 text-center">
+                <CardDescription className="text-xs leading-relaxed">
+                  Les niveaux affichés sont des estimations internes, sans
+                  valeur de certification officielle.
+                </CardDescription>
+                {!hasDiagnostic && (
+                  <Button asChild variant="ghost" className="min-h-11">
+                    <Link to="/diagnostic">Commencer sans compte</Link>
+                  </Button>
+                )}
+              </CardFooter>
+            </>
+          )}
         </Card>
-      </div>
+      </main>
     </div>
-  )
+  );
 }

@@ -28,8 +28,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
-from app.modules.admin.enums import SkillRelationType
-from app.modules.admin.models import SkillLevelDescriptor, SkillRelation
+from app.modules.admin.enums import SkillRelationType, TaxonomyLifecycleStatus
+from app.modules.admin.models import SkillLevelDescriptor, SkillRelation, TaxonomyVersion
 from app.modules.assessments.models import Skill
 from app.modules.learning.assessment_mapping import default_mapping_provider
 from app.modules.learning.engine import RecommendationEngine
@@ -43,6 +43,7 @@ from app.modules.learning.models import (
     SkillEvidence,
     StudentSkill,
 )
+from app.modules.learning.readiness_engine import ReadinessEngine
 from app.modules.users.models import StudentProfile
 
 
@@ -95,7 +96,9 @@ class RecommendationEngineV2:
         """
         sources_summary = sources_summary or {}
         parts: list[str] = []
-        if sources_summary.get("assessment_item"):
+        if sources_summary.get("independent_documents"):
+            parts.append(f"{sources_summary['independent_documents']} document(s) distinct(s)")
+        elif sources_summary.get("assessment_item"):
             parts.append(f"{sources_summary['assessment_item']} question(s) d'évaluation")
         elif sources_summary.get("assessment"):
             parts.append(f"{sources_summary['assessment']} épreuve(s)")
@@ -145,14 +148,19 @@ class RecommendationEngineV2:
 
         and deduplication, and persist recommendations.
         """
+        if taxonomy_version_id is None:
+            taxonomy_version_id = await db.scalar(
+                select(TaxonomyVersion.id)
+                .where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+                .order_by(TaxonomyVersion.activated_at.desc(), TaxonomyVersion.id)
+                .limit(1)
+            )
         now = datetime.datetime.now(datetime.UTC)
         cooldown_cutoff = now - datetime.timedelta(hours=cls.COOLDOWN_HOURS)
         expiry_date = now + datetime.timedelta(days=cls.EXPIRY_DAYS)
 
         # 1. Fetch student target goals
-        profile = await db.scalar(
-            select(StudentProfile).where(StudentProfile.user_id == user_id)
-        )
+        profile = await db.scalar(select(StudentProfile).where(StudentProfile.user_id == user_id))
         target_level = profile.target_level if profile else "B2"
         target_date = profile.target_date if profile else None
         days_to_target: int | None = None
@@ -168,7 +176,17 @@ class RecommendationEngineV2:
             .join(Skill, Skill.id == StudentSkill.skill_id)
             .where(
                 StudentSkill.user_id == user_id,
-                StudentSkill.mastery_score < cls.MASTERY_THRESHOLD,
+                or_(
+                    StudentSkill.mastery_score < cls.MASTERY_THRESHOLD,
+                    select(SkillEvidence.id)
+                    .where(
+                        SkillEvidence.student_id == user_id,
+                        SkillEvidence.skill_id == StudentSkill.skill_id,
+                        SkillEvidence.metadata_payload["weighting_model"].as_string()
+                        == "question_diagnostic_v1",
+                    )
+                    .exists(),
+                ),
                 Skill.is_active.is_(True),
             )
             .options(
@@ -180,7 +198,9 @@ class RecommendationEngineV2:
             .order_by(StudentSkill.mastery_score.asc())
         )
         if taxonomy_version_id is not None:
-            weak_skills_stmt = weak_skills_stmt.where(Skill.taxonomy_version_id == taxonomy_version_id)
+            weak_skills_stmt = weak_skills_stmt.where(
+                Skill.taxonomy_version_id == taxonomy_version_id
+            )
 
         student_skills = list((await db.execute(weak_skills_stmt)).scalars().all())
 
@@ -212,12 +232,19 @@ class RecommendationEngineV2:
         for rel in prereq_relations:
             if rel.from_skill is None or not rel.from_skill.is_active:
                 continue
-            if taxonomy_version_id is not None and rel.from_skill.taxonomy_version_id != taxonomy_version_id:
+            if (
+                taxonomy_version_id is not None
+                and rel.from_skill.taxonomy_version_id != taxonomy_version_id
+            ):
                 continue
 
             prereq_ss = all_student_skills.get(rel.from_skill_id)
             # If prerequisite has not been assessed or has mastery < 70% or confidence < 0.35, it is unmet!
-            if prereq_ss is None or prereq_ss.mastery_score < cls.MASTERY_THRESHOLD or prereq_ss.confidence < 0.35:
+            if (
+                prereq_ss is None
+                or prereq_ss.mastery_score < cls.MASTERY_THRESHOLD
+                or prereq_ss.confidence < 0.35
+            ):
                 unmet_prereqs_by_skill.setdefault(rel.to_skill_id, []).append(rel.from_skill)
 
         # 5. Query canonical SkillEvidence for weak skills and prerequisites
@@ -350,7 +377,9 @@ class RecommendationEngineV2:
                         )
                     )
                     if existing_skill_rec:
-                        existing_skill_rec.priority = max(existing_skill_rec.priority, prereq_priority)
+                        existing_skill_rec.priority = max(
+                            existing_skill_rec.priority, prereq_priority
+                        )
                         existing_skill_rec.reason = prereq_reason
                         existing_skill_rec.generated_at = now
                         existing_skill_rec.expires_at = expiry_date
@@ -388,26 +417,60 @@ class RecommendationEngineV2:
                 else []
             )
 
+            diagnostic = any(
+                (ev.metadata_payload or {}).get("weighting_model") == "question_diagnostic_v1"
+                for ev in evs
+            )
+            evidence_confidence = ss.confidence
+            evidence_mastery = ss.mastery_score
+            diagnostic_insufficient = False
+            if diagnostic:
+                modality_names = sorted(
+                    {
+                        str((ev.metadata_payload or {}).get("modality"))
+                        for ev in evs
+                        if (ev.metadata_payload or {}).get("modality")
+                        in {"reading", "listening", "writing", "speaking"}
+                    }
+                )
+                estimate = ReadinessEngine.calculate_skill_estimate(evs, now=now)
+                obs_count = estimate["observation_count"]
+                evidence_confidence = estimate["confidence"]
+                evidence_mastery = (
+                    estimate["estimate"] if estimate["estimate"] is not None else ss.mastery_score
+                )
+                diagnostic_insufficient = estimate["insufficient_data"]
+                sources_summary = {"independent_documents": obs_count}
+                if not diagnostic_insufficient and evidence_mastery >= cls.MASTERY_THRESHOLD:
+                    continue
+            if ss.skill and not ss.skill.is_assessable:
+                continue
+
             # Classify weakness state (Requirement 6 & 7)
             weakness_state, _ = cls.classify_weakness_state(
                 observation_count=obs_count,
-                confidence=ss.confidence,
-                mastery_score=ss.mastery_score,
+                confidence=evidence_confidence,
+                mastery_score=evidence_mastery,
             )
+
+            if diagnostic_insufficient:
+                weakness_state = "insufficient_evidence"
 
             # Priority calculation based on evidence strength
             if weakness_state == "insufficient_evidence":
                 # Do not generate strong recommendations from extremely weak evidence (Requirement 6)
                 # Keep priority <= 45 and scale with confidence
-                priority = max(10, min(45, int(ss.confidence * 40 + (100.0 - ss.mastery_score) * 0.15)))
+                priority = max(
+                    10, min(45, int(evidence_confidence * 40 + (100.0 - evidence_mastery) * 0.15))
+                )
             elif weakness_state == "emerging_weakness":
-                target_gap = max(0.0, target_threshold - ss.mastery_score)
+                target_gap = max(0.0, target_threshold - evidence_mastery)
                 base = 50 + int(target_gap * 0.3) + min(10, mistakes_total * 2)
                 priority = max(45, min(70, base))
             else:  # confirmed_weakness
-                target_gap = max(0.0, target_threshold - ss.mastery_score)
+                target_gap = max(0.0, target_threshold - evidence_mastery)
                 priority = RecommendationEngine.calculate_priority(
-                    mastery_score=ss.mastery_score,
+                    mastery_score=evidence_mastery,
                     mistake_count=mistakes_total,
                     target_gap=target_gap,
                     days_to_target=days_to_target,
@@ -419,7 +482,7 @@ class RecommendationEngineV2:
                 skill_code=ss.skill.code if ss.skill else "",
                 weakness_state=weakness_state,
                 observation_count=obs_count,
-                mastery_score=ss.mastery_score,
+                mastery_score=evidence_mastery,
                 mistake_count=mistakes_total,
                 sources_summary=sources_summary,
                 target_level=target_level,
@@ -429,9 +492,9 @@ class RecommendationEngineV2:
 
             # 10. Search exercises hierarchically (direct skill -> parent -> children)
             target_skill_ids = [ss.skill_id]
-            if ss.skill and ss.skill.parent_id:
+            if not diagnostic and ss.skill and ss.skill.parent_id:
                 target_skill_ids.append(ss.skill.parent_id)
-            if ss.skill and ss.skill.children:
+            if not diagnostic and ss.skill and ss.skill.children:
                 target_skill_ids.extend([c.id for c in ss.skill.children if c.is_active])
 
             exercises_stmt = (
@@ -469,7 +532,9 @@ class RecommendationEngineV2:
                     )
 
                     if existing_rec:
-                        existing_rec.priority = max(existing_rec.priority, priority)
+                        existing_rec.priority = (
+                            priority if diagnostic else max(existing_rec.priority, priority)
+                        )
                         existing_rec.reason = reason
                         existing_rec.generated_at = now
                         existing_rec.expires_at = expiry_date
@@ -511,7 +576,9 @@ class RecommendationEngineV2:
                     )
                 )
                 if existing_comp_rec:
-                    existing_comp_rec.priority = max(existing_comp_rec.priority, priority)
+                    existing_comp_rec.priority = (
+                        priority if diagnostic else max(existing_comp_rec.priority, priority)
+                    )
                     existing_comp_rec.reason = reason
                     existing_comp_rec.generated_at = now
                     existing_comp_rec.expires_at = expiry_date
@@ -546,6 +613,7 @@ class RecommendationEngineV2:
         """Retrieve personalized recommendations for student with exercise details."""
         stmt = (
             select(Recommendation)
+            .join(Skill, Skill.id == Recommendation.skill_id)
             .where(Recommendation.user_id == user_id)
             .options(
                 selectinload(Recommendation.skill).selectinload(Skill.modalities),
@@ -554,6 +622,14 @@ class RecommendationEngineV2:
             .order_by(Recommendation.priority.desc(), desc(Recommendation.generated_at))
             .limit(limit)
         )
+        active_version_id = await db.scalar(
+            select(TaxonomyVersion.id)
+            .where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+            .order_by(TaxonomyVersion.activated_at.desc(), TaxonomyVersion.id)
+            .limit(1)
+        )
+        if active_version_id is not None:
+            stmt = stmt.where(Skill.taxonomy_version_id == active_version_id)
         if status_filter:
             stmt = stmt.where(Recommendation.status == status_filter)
         else:
@@ -586,7 +662,9 @@ class RecommendationEngineV2:
                 )
                 descriptors_map[(desc_row.skill_id, level_str.upper())] = desc_row.descriptor
                 if desc_row.evidence_guidance:
-                    guidance_map[(desc_row.skill_id, level_str.upper())] = desc_row.evidence_guidance
+                    guidance_map[(desc_row.skill_id, level_str.upper())] = (
+                        desc_row.evidence_guidance
+                    )
 
         for r in recs:
             ex = None
@@ -596,7 +674,11 @@ class RecommendationEngineV2:
             level = (
                 ex.level
                 if ex and hasattr(ex, "level")
-                else (r.skill.level if r.skill and hasattr(r.skill, "level") and r.skill.level else "B2")
+                else (
+                    r.skill.level
+                    if r.skill and hasattr(r.skill, "level") and r.skill.level
+                    else "B2"
+                )
             )
             difficulty = ex.difficulty if ex and hasattr(ex, "difficulty") else 3
             title = (
@@ -610,7 +692,9 @@ class RecommendationEngineV2:
             if ex and getattr(ex, "domain", None):
                 domain_val = ex.domain.value if hasattr(ex.domain, "value") else str(ex.domain)
             elif ex and ex.category:
-                domain_val = ex.category.value if hasattr(ex.category, "value") else str(ex.category)
+                domain_val = (
+                    ex.category.value if hasattr(ex.category, "value") else str(ex.category)
+                )
             elif r.skill:
                 if r.skill.domain:
                     domain_val = r.skill.domain
@@ -661,11 +745,7 @@ class RecommendationEngineV2:
                     "reason": r.reason,
                     "priority": r.priority,
                     "priority_label": (
-                        "critical"
-                        if r.priority >= 80
-                        else "high"
-                        if r.priority >= 60
-                        else "medium"
+                        "critical" if r.priority >= 80 else "high" if r.priority >= 60 else "medium"
                     ),
                     "status": r.status,
                     "generated_at": r.generated_at,

@@ -193,8 +193,8 @@ describe("Multi-Gap Question Components Suite", () => {
     render(<QuestionMainEditorTab question={mockMultiGapQuestion} onPatch={handlePatch} />);
 
     // Format select element should be gap_fill
-    const formatSelect = screen.getByDisplayValue("Texte à trous (Gap fill)");
-    expect(formatSelect).toBeInTheDocument();
+    const formatSelect = screen.getByRole("combobox", { name: "Format de réponse" });
+    expect(formatSelect).toHaveTextContent("Texte à trous (Gap fill)");
 
     // GapFillEditor cards present
     expect(screen.getByText("Trou [1]")).toBeInTheDocument();

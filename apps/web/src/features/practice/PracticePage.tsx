@@ -133,7 +133,7 @@ export const PracticePage: React.FC = () => {
         {/* 1. Recommended Practice Section (Hero & Secondary Cards) */}
         <RecommendedPracticeSection
               recommendations={recommendations}
-              onTakeDiagnostic={() => navigate("/assessment")}
+              onTakeDiagnostic={() => navigate("/diagnostic")}
               onExploreClick={() => {
                 const el = document.getElementById("explore-catalog")
                 if (el) {

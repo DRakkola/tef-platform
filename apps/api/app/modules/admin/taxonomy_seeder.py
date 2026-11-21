@@ -108,7 +108,9 @@ class TaxonomySeedValidator:
         for mod in modalities_data:
             code = mod.get("code")
             if not code or code not in VALID_MODALITIES:
-                errors.append(f"Invalid modality code: '{code}'. Allowed: {sorted(VALID_MODALITIES)}")
+                errors.append(
+                    f"Invalid modality code: '{code}'. Allowed: {sorted(VALID_MODALITIES)}"
+                )
             if code in seen_modalities:
                 errors.append(f"Duplicate modality code: '{code}'.")
             seen_modalities.add(code)
@@ -157,7 +159,9 @@ class TaxonomySeedValidator:
             # Dimension validation
             dim = s.get("dimension")
             if dim not in VALID_DIMENSIONS:
-                errors.append(f"Skill '{code}' has invalid dimension '{dim}'. Allowed: {sorted(VALID_DIMENSIONS)}")
+                errors.append(
+                    f"Skill '{code}' has invalid dimension '{dim}'. Allowed: {sorted(VALID_DIMENSIONS)}"
+                )
 
             # Domain validation
             if not s.get("domain"):
@@ -170,7 +174,9 @@ class TaxonomySeedValidator:
                     errors.append(f"Assessable skill '{code}' must have a description.")
                 mods = s.get("applicable_modalities", [])
                 if not mods:
-                    errors.append(f"Assessable skill '{code}' must have at least one applicable modality.")
+                    errors.append(
+                        f"Assessable skill '{code}' must have at least one applicable modality."
+                    )
                 for m in mods:
                     if m not in VALID_MODALITIES:
                         errors.append(f"Skill '{code}' specifies invalid modality '{m}'.")
@@ -181,7 +187,9 @@ class TaxonomySeedValidator:
             parent_code = s.get("parent_code")
             if parent_code:
                 if parent_code not in skill_map:
-                    errors.append(f"Skill '{code}' references non-existent parent_code '{parent_code}'.")
+                    errors.append(
+                        f"Skill '{code}' references non-existent parent_code '{parent_code}'."
+                    )
                 elif parent_code == code:
                     errors.append(f"Skill '{code}' cannot have itself as parent.")
                 else:
@@ -204,7 +212,9 @@ class TaxonomySeedValidator:
                 errors.append(f"task_type_skills maps unknown task_type '{t_code}'.")
             for sk_code in s_list:
                 if sk_code not in skill_map:
-                    errors.append(f"task_type_skills maps unknown skill '{sk_code}' to task '{t_code}'.")
+                    errors.append(
+                        f"task_type_skills maps unknown skill '{sk_code}' to task '{t_code}'."
+                    )
 
         # 7. Skill Relations
         relations = data.get("skill_relations", [])
@@ -223,7 +233,9 @@ class TaxonomySeedValidator:
             if f_code and t_code and f_code == t_code:
                 errors.append(f"Self-relation not allowed on skill '{f_code}'.")
             if r_type not in VALID_RELATION_TYPES:
-                errors.append(f"Invalid relation_type '{r_type}'. Allowed: {sorted(VALID_RELATION_TYPES)}")
+                errors.append(
+                    f"Invalid relation_type '{r_type}'. Allowed: {sorted(VALID_RELATION_TYPES)}"
+                )
 
             rel_key = (f_code, t_code, r_type)
             if rel_key in seen_relations:
@@ -236,7 +248,9 @@ class TaxonomySeedValidator:
         # Check for dependency cycles in prerequisite / depends_on graph using cycle finder
         has_rel_cycle, cycle_node = cls._has_dependency_cycle(adj_list)
         if has_rel_cycle:
-            errors.append(f"Dependency cycle detected in skill relations starting at '{cycle_node}'.")
+            errors.append(
+                f"Dependency cycle detected in skill relations starting at '{cycle_node}'."
+            )
 
         # 8. CEFR Descriptors
         descriptors = data.get("cefr_descriptors", [])
@@ -249,13 +263,17 @@ class TaxonomySeedValidator:
             if not sk_code or sk_code not in skill_map:
                 errors.append(f"CEFR descriptor references unknown skill '{sk_code}'.")
             if not level or level not in VALID_CEFR_LEVELS:
-                errors.append(f"CEFR descriptor for '{sk_code}' has invalid level '{level}'. Allowed: {sorted(VALID_CEFR_LEVELS)}")
+                errors.append(
+                    f"CEFR descriptor for '{sk_code}' has invalid level '{level}'. Allowed: {sorted(VALID_CEFR_LEVELS)}"
+                )
             if not text_desc or not text_desc.strip():
                 errors.append(f"CEFR descriptor for '{sk_code}' [{level}] is empty.")
 
             desc_key = (sk_code, level)
             if desc_key in seen_descriptors:
-                errors.append(f"Duplicate CEFR descriptor for skill '{sk_code}' at level '{level}'.")
+                errors.append(
+                    f"Duplicate CEFR descriptor for skill '{sk_code}' at level '{level}'."
+                )
             seen_descriptors.add(desc_key)
 
         if errors:
@@ -306,6 +324,7 @@ class TaxonomySeeder:
         db: AsyncSession,
         yaml_path: str | Path | None = None,
         force_archive_others: bool = True,
+        commit: bool = True,
     ) -> dict[str, Any]:
         """Seed taxonomy idempotently from structured YAML source with bulk operations."""
         data = cls.load_yaml(yaml_path)
@@ -316,13 +335,26 @@ class TaxonomySeeder:
 
         tv_info = data["taxonomy_version"]
         version_str = tv_info["version"]
-        target_version_id = uuid.UUID(tv_info["id"]) if tv_info.get("id") else uuid.UUID("00000000-0000-4000-a000-000000000001")
+        target_version_id = (
+            uuid.UUID(tv_info["id"])
+            if tv_info.get("id")
+            else uuid.UUID("00000000-0000-4000-a000-000000000001")
+        )
 
         # 2. Upsert TaxonomyVersion
         stmt = select(TaxonomyVersion).where(TaxonomyVersion.version == version_str)
         taxonomy_version = (await db.execute(stmt)).scalar_one_or_none()
 
         now = datetime.datetime.now(datetime.UTC)
+        desired_status = TaxonomyLifecycleStatus(tv_info.get("status", "active"))
+        if (
+            taxonomy_version
+            and taxonomy_version.status == TaxonomyLifecycleStatus.ACTIVE
+            and desired_status == TaxonomyLifecycleStatus.DRAFT
+        ):
+            raise TaxonomyValidationError(
+                "An activated release cannot be downgraded by draft seeding"
+            )
         if not taxonomy_version:
             existing_by_id = await db.get(TaxonomyVersion, target_version_id)
             if existing_by_id:
@@ -330,34 +362,42 @@ class TaxonomySeeder:
                 taxonomy_version.version = version_str
                 taxonomy_version.name = tv_info["name"]
                 taxonomy_version.description = tv_info.get("description")
-                taxonomy_version.status = TaxonomyLifecycleStatus.ACTIVE
-                taxonomy_version.activated_at = now
+                taxonomy_version.status = desired_status
+                taxonomy_version.activated_at = (
+                    now if desired_status == TaxonomyLifecycleStatus.ACTIVE else None
+                )
             else:
                 taxonomy_version = TaxonomyVersion(
                     id=target_version_id,
                     version=version_str,
                     name=tv_info["name"],
                     description=tv_info.get("description"),
-                    status=TaxonomyLifecycleStatus.ACTIVE,
-                    activated_at=now,
+                    status=desired_status,
+                    activated_at=now if desired_status == TaxonomyLifecycleStatus.ACTIVE else None,
                 )
                 db.add(taxonomy_version)
         else:
             taxonomy_version.name = tv_info["name"]
             taxonomy_version.description = tv_info.get("description")
-            taxonomy_version.status = TaxonomyLifecycleStatus.ACTIVE
+            taxonomy_version.status = desired_status
             if not taxonomy_version.activated_at:
-                taxonomy_version.activated_at = now
+                taxonomy_version.activated_at = (
+                    now if desired_status == TaxonomyLifecycleStatus.ACTIVE else None
+                )
 
-        if force_archive_others:
+        if force_archive_others and desired_status == TaxonomyLifecycleStatus.ACTIVE:
             other_versions = (
-                await db.execute(
-                    select(TaxonomyVersion).where(
-                        TaxonomyVersion.id != taxonomy_version.id,
-                        TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE,
+                (
+                    await db.execute(
+                        select(TaxonomyVersion).where(
+                            TaxonomyVersion.id != taxonomy_version.id,
+                            TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE,
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             for ov in other_versions:
                 ov.status = TaxonomyLifecycleStatus.ARCHIVED
                 ov.archived_at = now
@@ -383,7 +423,7 @@ class TaxonomySeeder:
                     is_active=True,
                 )
                 db.add(tt)
-            else:
+            elif desired_status == TaxonomyLifecycleStatus.ACTIVE:
                 tt.modality = tt_data["modality"]
                 tt.name = tt_data["name"]
                 tt.description = tt_data.get("description")
@@ -395,8 +435,14 @@ class TaxonomySeeder:
 
         # 4. Bulk fetch and upsert Skills
         existing_skills = (
-            await db.execute(select(Skill).where(Skill.taxonomy_version_id == taxonomy_version.id))
-        ).scalars().all()
+            (
+                await db.execute(
+                    select(Skill).where(Skill.taxonomy_version_id == taxonomy_version.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
         existing_skill_map = {s.code: s for s in existing_skills}
 
         skills_data = data.get("skills", [])
@@ -509,15 +555,15 @@ class TaxonomySeeder:
             if not f_skill or not t_skill:
                 continue
 
-            key = (f_skill.id, t_skill.id, r_type)
-            if key not in existing_rel_set:
+            relation_key = (f_skill.id, t_skill.id, r_type)
+            if relation_key not in existing_rel_set:
                 sr = SkillRelation(
                     from_skill_id=f_skill.id,
                     to_skill_id=t_skill.id,
                     relation_type=r_type,
                 )
                 db.add(sr)
-                existing_rel_set.add(key)
+                existing_rel_set.add(relation_key)
             relation_count += 1
 
         # 8. Bulk fetch and upsert CEFR Descriptors
@@ -549,7 +595,8 @@ class TaxonomySeeder:
                 sld.evidence_guidance = desc_data.get("evidence_guidance")
             descriptor_count += 1
 
-        await db.commit()
+        if commit:
+            await db.commit()
 
         stats = {
             "taxonomy_version": taxonomy_version.version,
@@ -558,8 +605,12 @@ class TaxonomySeeder:
             "skills": len(skill_map),
             "assessable_skills": sum(1 for s in skill_map.values() if s.is_assessable),
             "container_skills": sum(1 for s in skill_map.values() if not s.is_assessable),
-            "reasoning_skills": sum(1 for s in skill_map.values() if s.dimension == SkillDimension.REASONING),
-            "language_skills": sum(1 for s in skill_map.values() if s.dimension == SkillDimension.LANGUAGE),
+            "reasoning_skills": sum(
+                1 for s in skill_map.values() if s.dimension == SkillDimension.REASONING
+            ),
+            "language_skills": sum(
+                1 for s in skill_map.values() if s.dimension == SkillDimension.LANGUAGE
+            ),
             "skill_modalities": skill_modality_count,
             "task_type_skills": task_skill_count,
             "skill_relations": relation_count,

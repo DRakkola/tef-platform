@@ -324,9 +324,13 @@ class TaxonomyService:
         actor_id: uuid.UUID | None = None,
     ) -> TaxonomyVersion:
         """Create a new taxonomy version snapshot."""
-        existing = await db.scalar(select(TaxonomyVersion).where(TaxonomyVersion.version == payload.version.strip()))
+        existing = await db.scalar(
+            select(TaxonomyVersion).where(TaxonomyVersion.version == payload.version.strip())
+        )
         if existing:
-            raise AppException(f"Taxonomy version '{payload.version}' already exists", status_code=400)
+            raise AppException(
+                f"Taxonomy version '{payload.version}' already exists", status_code=400
+            )
 
         now = datetime.datetime.now(datetime.UTC)
         version = TaxonomyVersion(
@@ -345,7 +349,11 @@ class TaxonomyService:
             action=AuditAction.CREATE,
             entity_type="taxonomy_version",
             entity_id=version.id,
-            payload={"version": version.version, "name": version.name, "status": version.status.value},
+            payload={
+                "version": version.version,
+                "name": version.name,
+                "status": version.status.value,
+            },
         )
         return version
 
@@ -367,11 +375,14 @@ class TaxonomyService:
         if payload.description is not None:
             version.description = payload.description.strip() if payload.description else None
         if payload.status is not None:
-            if payload.status == TaxonomyLifecycleStatus.ACTIVE and version.status != TaxonomyLifecycleStatus.ACTIVE:
+            if (
+                payload.status == TaxonomyLifecycleStatus.ACTIVE
+                and version.status != TaxonomyLifecycleStatus.ACTIVE
+            ):
                 # Mark other active versions as deprecated
-                deprecate_stmt = (
-                    select(TaxonomyVersion)
-                    .where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE, TaxonomyVersion.id != version.id)
+                deprecate_stmt = select(TaxonomyVersion).where(
+                    TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE,
+                    TaxonomyVersion.id != version.id,
                 )
                 other_actives = (await db.execute(deprecate_stmt)).scalars().all()
                 for other in other_actives:
@@ -397,76 +408,130 @@ class TaxonomyService:
     # ---------------------------------------------------------------------------
 
     @staticmethod
-    async def get_metadata(db: AsyncSession) -> TaxonomyMetadataResponse:
-        """Retrieve taxonomy dimensions, active domains, relation types, and summary counts."""
-        active_version = await TaxonomyService.get_active_version(db)
-
-        # Distinct domains in DB
-        domain_stmt = select(func.distinct(Skill.domain)).where(Skill.domain.is_not(None)).order_by(Skill.domain)
-        domains = list((await db.execute(domain_stmt)).scalars().all())
-
-        # Total skills & breakdown
-        total_skills_stmt = select(func.count(Skill.id))
-        total_skills = (await db.scalar(total_skills_stmt)) or 0
-
-        total_roots_stmt = select(func.count(Skill.id)).where(Skill.parent_id.is_(None))
-        total_roots = (await db.scalar(total_roots_stmt)) or 0
-
-        total_subskills_stmt = select(func.count(Skill.id)).where(Skill.parent_id.is_not(None))
-        total_subskills = (await db.scalar(total_subskills_stmt)) or 0
-
-        active_stmt = select(func.count(Skill.id)).where(Skill.is_active.is_(True))
-        active_skills = (await db.scalar(active_stmt)) or 0
-
-        archived_skills = total_skills - active_skills
-
-        # Dimension breakdown
-        dim_stmt = select(Skill.dimension, func.count(Skill.id)).group_by(Skill.dimension)
-        dimensions_breakdown = {
-            (d.value if hasattr(d, "value") else str(d)): cnt
-            for d, cnt in (await db.execute(dim_stmt)).all()
-        }
-
-        # Domain breakdown
-        dom_stmt = select(Skill.domain, func.count(Skill.id)).group_by(Skill.domain)
-        domains_breakdown = {dom: cnt for dom, cnt in (await db.execute(dom_stmt)).all()}
-
-        # Total relations & descriptors
-        rel_stmt = select(func.count(SkillRelation.id))
-        total_relations = (await db.scalar(rel_stmt)) or 0
-
-        desc_stmt = select(func.count(SkillLevelDescriptor.id))
-        total_descriptors = (await db.scalar(desc_stmt)) or 0
-
-        metrics = TaxonomyMetricsSummary(
-            total_skills=total_skills,
-            total_subskills=total_subskills,
-            total_competencies=total_roots,
-            dimensions_breakdown=dimensions_breakdown,
-            domains_breakdown=domains_breakdown,
-            active_skills=active_skills,
-            archived_skills=archived_skills,
-            total_relations=total_relations,
-            total_descriptors=total_descriptors,
+    async def catalog_version(db: AsyncSession, version_id: uuid.UUID | None = None):
+        if version_id is not None:
+            selected = await db.get(TaxonomyVersion, version_id)
+            if selected is None:
+                raise AppException("Taxonomy release not found", "NOT_FOUND", 404)
+            return selected
+        return await db.scalar(
+            select(TaxonomyVersion)
+            .order_by(
+                (TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE).desc(),
+                TaxonomyVersion.created_at.desc(),
+                TaxonomyVersion.id,
+            )
+            .limit(1)
         )
 
-        active_version_resp = None
-        if active_version:
-            # Count skills in this version
-            v_cnt = (
-                await db.scalar(select(func.count(Skill.id)).where(Skill.taxonomy_version_id == active_version.id))
-            ) or 0
-            active_version_resp = TaxonomyVersionResponse(
-                id=active_version.id,
-                version=active_version.version,
-                name=active_version.name,
-                status=active_version.status,
-                description=active_version.description,
-                activated_at=active_version.activated_at,
-                archived_at=active_version.archived_at,
-                created_at=active_version.created_at,
-                updated_at=active_version.updated_at,
-                skill_count=v_cnt,
+    @staticmethod
+    async def get_metadata(
+        db: AsyncSession, version_id: uuid.UUID | None = None
+    ) -> TaxonomyMetadataResponse:
+        selected = await TaxonomyService.catalog_version(db, version_id)
+        active = await db.scalar(
+            select(TaxonomyVersion)
+            .where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+            .order_by(TaxonomyVersion.created_at.desc(), TaxonomyVersion.id)
+            .limit(1)
+        )
+        scope = (
+            Skill.taxonomy_version_id == selected.id
+            if selected
+            else Skill.taxonomy_version_id.is_(None)
+        )
+        domains = list(
+            (
+                await db.scalars(
+                    select(Skill.domain)
+                    .where(scope, Skill.domain.is_not(None))
+                    .distinct()
+                    .order_by(Skill.domain)
+                )
+            ).all()
+        )
+        total = await db.scalar(select(func.count(Skill.id)).where(scope)) or 0
+        roots = (
+            await db.scalar(select(func.count(Skill.id)).where(scope, Skill.parent_id.is_(None)))
+            or 0
+        )
+        active_count = (
+            await db.scalar(select(func.count(Skill.id)).where(scope, Skill.is_active.is_(True)))
+            or 0
+        )
+        dimensions = {
+            getattr(dim, "value", str(dim)): count
+            for dim, count in (
+                await db.execute(
+                    select(Skill.dimension, func.count(Skill.id))
+                    .where(scope)
+                    .group_by(Skill.dimension)
+                )
+            ).all()
+        }
+        domain_counts = {
+            str(domain): count
+            for domain, count in (
+                await db.execute(
+                    select(Skill.domain, func.count(Skill.id)).where(scope).group_by(Skill.domain)
+                )
+            ).all()
+        }
+        ids = select(Skill.id).where(scope)
+        relations = (
+            await db.scalar(
+                select(func.count(SkillRelation.id)).where(
+                    SkillRelation.from_skill_id.in_(ids), SkillRelation.to_skill_id.in_(ids)
+                )
+            )
+            or 0
+        )
+        descriptors = (
+            await db.scalar(
+                select(func.count(SkillLevelDescriptor.id)).where(
+                    SkillLevelDescriptor.skill_id.in_(ids)
+                )
+            )
+            or 0
+        )
+        active_total = (
+            total
+            if active and selected and active.id == selected.id
+            else (
+                await db.scalar(
+                    select(func.count(Skill.id)).where(Skill.taxonomy_version_id == active.id)
+                )
+                or 0
+            )
+            if active
+            else 0
+        )
+
+        def release(row):
+            return (
+                TaxonomyVersionResponse.model_validate(
+                    {
+                        **{
+                            name: getattr(row, name)
+                            for name in (
+                                "id",
+                                "version",
+                                "name",
+                                "status",
+                                "description",
+                                "activated_at",
+                                "archived_at",
+                                "created_at",
+                                "updated_at",
+                            )
+                        },
+                        "skill_count": total
+                        if selected and row.id == selected.id
+                        else active_total,
+                    }
+                )
+                if row
+                else None
             )
 
         return TaxonomyMetadataResponse(
@@ -474,8 +539,19 @@ class TaxonomyService:
             domains=domains,
             relation_types=[r.value for r in SkillRelationType],
             cefr_bands=[b.value for b in CEFRBand],
-            active_version=active_version_resp,
-            metrics=metrics,
+            active_version=release(active),
+            selected_version=release(selected),
+            metrics=TaxonomyMetricsSummary(
+                total_skills=total,
+                total_subskills=total - roots,
+                total_competencies=roots,
+                dimensions_breakdown=dimensions,
+                domains_breakdown=domain_counts,
+                active_skills=active_count,
+                archived_skills=total - active_count,
+                total_relations=relations,
+                total_descriptors=descriptors,
+            ),
         )
 
     # ---------------------------------------------------------------------------
@@ -491,6 +567,8 @@ class TaxonomyService:
         is_active: bool | None = True,
     ) -> list[TaxonomyTreeNodeResponse]:
         """Load entire competency tree with nested children, descriptors, and batch usage counts."""
+        selected = await TaxonomyService.catalog_version(db, version_id)
+        version_id = selected.id if selected else None
         stmt = select(Skill).options(selectinload(Skill.level_descriptors))
 
         if version_id is not None:
@@ -532,7 +610,13 @@ class TaxonomyService:
                 SkillLevelDescriptorResponse.model_validate(desc)
                 for desc in (sk.level_descriptors or [])
             ]
-            descriptors.sort(key=lambda d: ["A1", "A2", "B1", "B2", "C1", "C2"].index(d.level) if d.level in ["A1", "A2", "B1", "B2", "C1", "C2"] else 99)
+            descriptors.sort(
+                key=lambda d: (
+                    ["A1", "A2", "B1", "B2", "C1", "C2"].index(d.level)
+                    if d.level in ["A1", "A2", "B1", "B2", "C1", "C2"]
+                    else 99
+                )
+            )
 
             return TaxonomyTreeNodeResponse(
                 id=sk.id,
@@ -540,7 +624,9 @@ class TaxonomyService:
                 name=sk.name,
                 dimension=sk.dimension,
                 domain=sk.domain,
-                category=sk.category.value if hasattr(sk.category, "value") and sk.category else (str(sk.category) if sk.category else None),
+                category=sk.category.value
+                if hasattr(sk.category, "value") and sk.category
+                else (str(sk.category) if sk.category else None),
                 description=sk.description,
                 parent_id=sk.parent_id,
                 is_active=sk.is_active,
@@ -682,12 +768,23 @@ class TaxonomyService:
         is_active: bool | None = None,
         parent_id: uuid.UUID | None = None,
         roots_only: bool = False,
+        version_id: uuid.UUID | None = None,
+        modality: str | None = None,
         sort_by: str = "name",
         sort_dir: str = "asc",
     ) -> TaxonomySkillListResponse:
         """List skills with server-side pagination, sorting, search, filtering, and Zero N+1 usage counts."""
+        selected = await TaxonomyService.catalog_version(db, version_id)
         stmt = select(Skill)
 
+        if selected:
+            stmt = stmt.where(Skill.taxonomy_version_id == selected.id)
+        if modality:
+            stmt = stmt.where(
+                select(SkillModality.id)
+                .where(SkillModality.skill_id == Skill.id, SkillModality.modality == modality)
+                .exists()
+            )
         if roots_only:
             stmt = stmt.where(Skill.parent_id.is_(None))
         elif parent_id is not None:
@@ -768,7 +865,9 @@ class TaxonomyService:
                 name=s.name,
                 dimension=s.dimension,
                 domain=s.domain,
-                category=s.category.value if hasattr(s.category, "value") and s.category else (str(s.category) if s.category else None),
+                category=s.category.value
+                if hasattr(s.category, "value") and s.category
+                else (str(s.category) if s.category else None),
                 description=s.description,
                 parent_id=s.parent_id,
                 is_active=s.is_active,
@@ -794,7 +893,9 @@ class TaxonomyService:
     # ---------------------------------------------------------------------------
 
     @staticmethod
-    async def get_skill_detail(db: AsyncSession, skill_id: uuid.UUID) -> TaxonomySkillDetailResponse:
+    async def get_skill_detail(
+        db: AsyncSession, skill_id: uuid.UUID
+    ) -> TaxonomySkillDetailResponse:
         """Retrieve full skill graph node details, including relations, descriptors, and usage stats."""
         stmt = (
             select(Skill)
@@ -824,7 +925,9 @@ class TaxonomyService:
                 name=skill.parent.name,
                 dimension=skill.parent.dimension,
                 domain=skill.parent.domain,
-                category=skill.parent.category.value if hasattr(skill.parent.category, "value") and skill.parent.category else (str(skill.parent.category) if skill.parent.category else None),
+                category=skill.parent.category.value
+                if hasattr(skill.parent.category, "value") and skill.parent.category
+                else (str(skill.parent.category) if skill.parent.category else None),
                 is_active=skill.parent.is_active,
             )
 
@@ -835,7 +938,9 @@ class TaxonomyService:
                 name=c.name,
                 dimension=c.dimension,
                 domain=c.domain,
-                category=c.category.value if hasattr(c.category, "value") and c.category else (str(c.category) if c.category else None),
+                category=c.category.value
+                if hasattr(c.category, "value") and c.category
+                else (str(c.category) if c.category else None),
                 is_active=c.is_active,
             )
             for c in (skill.subskills or [])
@@ -845,7 +950,13 @@ class TaxonomyService:
             SkillLevelDescriptorResponse.model_validate(desc)
             for desc in (skill.level_descriptors or [])
         ]
-        descriptors.sort(key=lambda d: ["A1", "A2", "B1", "B2", "C1", "C2"].index(d.level) if d.level in ["A1", "A2", "B1", "B2", "C1", "C2"] else 99)
+        descriptors.sort(
+            key=lambda d: (
+                ["A1", "A2", "B1", "B2", "C1", "C2"].index(d.level)
+                if d.level in ["A1", "A2", "B1", "B2", "C1", "C2"]
+                else 99
+            )
+        )
 
         outgoing = [
             SkillRelationResponse(
@@ -875,14 +986,8 @@ class TaxonomyService:
             for rel in (skill.incoming_relations or [])
         ]
 
-        modalities = [
-            SkillModalityResponse.model_validate(m)
-            for m in (skill.modalities or [])
-        ]
-        aliases = [
-            SkillAliasResponse.model_validate(a)
-            for a in (skill.aliases or [])
-        ]
+        modalities = [SkillModalityResponse.model_validate(m) for m in (skill.modalities or [])]
+        aliases = [SkillAliasResponse.model_validate(a) for a in (skill.aliases or [])]
 
         return TaxonomySkillDetailResponse(
             id=skill.id,
@@ -891,7 +996,9 @@ class TaxonomyService:
             name=skill.name,
             dimension=skill.dimension,
             domain=skill.domain,
-            category=skill.category.value if hasattr(skill.category, "value") and skill.category else (str(skill.category) if skill.category else None),
+            category=skill.category.value
+            if hasattr(skill.category, "value") and skill.category
+            else (str(skill.category) if skill.category else None),
             description=skill.description,
             parent_id=skill.parent_id,
             is_active=skill.is_active,
@@ -899,7 +1006,9 @@ class TaxonomyService:
             updated_at=skill.updated_at,
             parent=parent_summary,
             children=children_summaries,
-            subskills_legacy=[AdminSkillChildResponse.model_validate(sub) for sub in (skill.subskills or [])],
+            subskills_legacy=[
+                AdminSkillChildResponse.model_validate(sub) for sub in (skill.subskills or [])
+            ],
             level_descriptors=descriptors,
             outgoing_relations=outgoing,
             incoming_relations=incoming,
@@ -916,9 +1025,9 @@ class TaxonomyService:
     def validate_canonical_code(code: str) -> str:
         """Validate and format skill code to canonical convention (lowercase, snake_case)."""
         cleaned = code.strip().lower()
-        if not re.match(r"^[a-z0-9]+(?:_[a-z0-9]+)*$", cleaned):
+        if not re.match(r"^[a-z0-9]+(?:[_.][a-z0-9]+)*$", cleaned):
             raise AppException(
-                message=f"Skill code '{code}' violates canonical convention. Must be lowercase snake_case (e.g. 'reasoning_locate_information').",
+                message=f"Skill code '{code}' violates canonical convention. Use lowercase segments separated by underscores or dots (e.g. 'reasoning_locate_information').",
                 code="INVALID_SKILL_CODE",
                 status_code=400,
             )
@@ -1032,7 +1141,10 @@ class TaxonomyService:
                 visited = {skill.id}
                 while curr and curr.parent_id:
                     if curr.parent_id in visited:
-                        raise AppException("Cannot re-parent a skill under one of its own descendants", status_code=400)
+                        raise AppException(
+                            "Cannot re-parent a skill under one of its own descendants",
+                            status_code=400,
+                        )
                     visited.add(curr.id)
                     curr = await db.get(Skill, curr.parent_id)
 
@@ -1049,7 +1161,11 @@ class TaxonomyService:
             action=AuditAction.UPDATE,
             entity_type="skill",
             entity_id=skill.id,
-            payload={"code": skill.code, "name": skill.name, "parent_id": str(skill.parent_id) if skill.parent_id else None},
+            payload={
+                "code": skill.code,
+                "name": skill.name,
+                "parent_id": str(skill.parent_id) if skill.parent_id else None,
+            },
         )
         return await TaxonomyService.get_skill_detail(db, skill.id)
 
@@ -1180,7 +1296,9 @@ class TaxonomyService:
                 name=c.name,
                 dimension=c.dimension,
                 domain=c.domain,
-                category=c.category.value if hasattr(c.category, "value") and c.category else (str(c.category) if c.category else None),
+                category=c.category.value
+                if hasattr(c.category, "value") and c.category
+                else (str(c.category) if c.category else None),
                 description=c.description,
                 parent_id=c.parent_id,
                 is_active=c.is_active,
@@ -1209,7 +1327,12 @@ class TaxonomyService:
             name=payload.name,
             dimension=payload.dimension or parent.dimension,
             domain=payload.domain or parent.domain,
-            category=payload.category or (parent.category.value if hasattr(parent.category, "value") and parent.category else (str(parent.category) if parent.category else None)),
+            category=payload.category
+            or (
+                parent.category.value
+                if hasattr(parent.category, "value") and parent.category
+                else (str(parent.category) if parent.category else None)
+            ),
             description=payload.description,
             parent_id=parent_id,
             taxonomy_version_id=parent.taxonomy_version_id,
@@ -1234,7 +1357,13 @@ class TaxonomyService:
         stmt = select(SkillLevelDescriptor).where(SkillLevelDescriptor.skill_id == skill_id)
         items = list((await db.execute(stmt)).scalars().all())
         responses = [SkillLevelDescriptorResponse.model_validate(it) for it in items]
-        responses.sort(key=lambda d: ["A1", "A2", "B1", "B2", "C1", "C2"].index(d.level) if d.level in ["A1", "A2", "B1", "B2", "C1", "C2"] else 99)
+        responses.sort(
+            key=lambda d: (
+                ["A1", "A2", "B1", "B2", "C1", "C2"].index(d.level)
+                if d.level in ["A1", "A2", "B1", "B2", "C1", "C2"]
+                else 99
+            )
+        )
         return responses
 
     @staticmethod
@@ -1250,7 +1379,10 @@ class TaxonomyService:
         )
         desc = (await db.execute(stmt)).scalar_one_or_none()
         if not desc:
-            raise AppException(f"Descriptor for CEFR level '{level.value}' not found on this skill", status_code=404)
+            raise AppException(
+                f"Descriptor for CEFR level '{level.value}' not found on this skill",
+                status_code=404,
+            )
         return SkillLevelDescriptorResponse.model_validate(desc)
 
     @staticmethod
@@ -1274,13 +1406,17 @@ class TaxonomyService:
         action = AuditAction.UPDATE if desc else AuditAction.CREATE
         if desc:
             desc.descriptor = payload.descriptor.strip()
-            desc.evidence_guidance = payload.evidence_guidance.strip() if payload.evidence_guidance else None
+            desc.evidence_guidance = (
+                payload.evidence_guidance.strip() if payload.evidence_guidance else None
+            )
         else:
             desc = SkillLevelDescriptor(
                 skill_id=skill_id,
                 level=payload.level,
                 descriptor=payload.descriptor.strip(),
-                evidence_guidance=payload.evidence_guidance.strip() if payload.evidence_guidance else None,
+                evidence_guidance=payload.evidence_guidance.strip()
+                if payload.evidence_guidance
+                else None,
             )
             db.add(desc)
 
@@ -1387,7 +1523,9 @@ class TaxonomyService:
         """Create a directed dependency edge with cycle detection."""
         to_skill_id = payload.to_skill_id
         if from_skill_id == to_skill_id:
-            raise AppException("A skill cannot have a dependency relationship with itself", status_code=400)
+            raise AppException(
+                "A skill cannot have a dependency relationship with itself", status_code=400
+            )
 
         from_skill = await db.get(Skill, from_skill_id)
         if not from_skill:
@@ -1415,11 +1553,16 @@ class TaxonomyService:
             while queue and depth < 30:
                 curr_id = queue.pop(0)
                 if curr_id == from_skill_id:
-                    raise AppException("Cycle detected: this dependency edge creates a circular prerequisite loop", status_code=400)
+                    raise AppException(
+                        "Cycle detected: this dependency edge creates a circular prerequisite loop",
+                        status_code=400,
+                    )
 
                 edges_stmt = select(SkillRelation.to_skill_id).where(
                     SkillRelation.from_skill_id == curr_id,
-                    SkillRelation.relation_type.in_([SkillRelationType.PREREQUISITE, SkillRelationType.DEPENDS_ON]),
+                    SkillRelation.relation_type.in_(
+                        [SkillRelationType.PREREQUISITE, SkillRelationType.DEPENDS_ON]
+                    ),
                 )
                 next_nodes = list((await db.execute(edges_stmt)).scalars().all())
                 for nxt in next_nodes:
@@ -1491,38 +1634,37 @@ class TaxonomyService:
     async def verify_canonical_taxonomy_integrity(db: AsyncSession) -> dict[str, Any]:
         """Verify that every active taxonomy competency exists exclusively in canonical skills hierarchy."""
         total_skills = (await db.scalar(select(func.count(Skill.id)))) or 0
-        active_skills = (await db.scalar(select(func.count(Skill.id)).where(Skill.is_active.is_(True)))) or 0
-        root_skills = (await db.scalar(select(func.count(Skill.id)).where(Skill.parent_id.is_(None)))) or 0
-        child_skills = (await db.scalar(select(func.count(Skill.id)).where(Skill.parent_id.is_not(None)))) or 0
+        active_skills = (
+            await db.scalar(select(func.count(Skill.id)).where(Skill.is_active.is_(True)))
+        ) or 0
+        root_skills = (
+            await db.scalar(select(func.count(Skill.id)).where(Skill.parent_id.is_(None)))
+        ) or 0
+        child_skills = (
+            await db.scalar(select(func.count(Skill.id)).where(Skill.parent_id.is_not(None)))
+        ) or 0
 
         # Check for broken parent references
-        orphan_children_stmt = (
-            select(Skill.id, Skill.code)
-            .where(
-                Skill.parent_id.is_not(None),
-                ~Skill.parent_id.in_(select(Skill.id)),
-            )
+        orphan_children_stmt = select(Skill.id, Skill.code).where(
+            Skill.parent_id.is_not(None),
+            ~Skill.parent_id.in_(select(Skill.id)),
         )
         orphan_children = list((await db.execute(orphan_children_stmt)).all())
 
         # Check tagging foreign keys: question tags without valid skill
-        broken_q_tags_stmt = (
-            select(QuestionSkillTag.id)
-            .where(~QuestionSkillTag.skill_id.in_(select(Skill.id)))
+        broken_q_tags_stmt = select(QuestionSkillTag.id).where(
+            ~QuestionSkillTag.skill_id.in_(select(Skill.id))
         )
         broken_q_tags = list((await db.execute(broken_q_tags_stmt)).all())
 
         # Check exercise tagging foreign keys
-        broken_ex_tags_stmt = (
-            select(ExerciseSkill.id)
-            .where(~ExerciseSkill.skill_id.in_(select(Skill.id)))
+        broken_ex_tags_stmt = select(ExerciseSkill.id).where(
+            ~ExerciseSkill.skill_id.in_(select(Skill.id))
         )
         broken_ex_tags = list((await db.execute(broken_ex_tags_stmt)).all())
 
         is_valid = (
-            len(orphan_children) == 0
-            and len(broken_q_tags) == 0
-            and len(broken_ex_tags) == 0
+            len(orphan_children) == 0 and len(broken_q_tags) == 0 and len(broken_ex_tags) == 0
         )
 
         return {
@@ -1780,7 +1922,9 @@ class TaxonomyService:
 
         old_skill.is_active = False
 
-        target_summary = f"Split into {len(target_skill_ids)} skills: {[str(t) for t in target_skill_ids]}"
+        target_summary = (
+            f"Split into {len(target_skill_ids)} skills: {[str(t) for t in target_skill_ids]}"
+        )
         mig_rec = await db.scalar(
             select(TaxonomyMigrationRecord).where(
                 TaxonomyMigrationRecord.source_table == "skills",
@@ -1821,15 +1965,19 @@ class TaxonomyService:
 
         # 1. Inspect unversioned or historical skills
         historical_skills = (
-            await db.execute(
-                select(Skill).where(
-                    or_(
-                        Skill.taxonomy_version_id.is_(None),
-                        Skill.taxonomy_version_id != (active_ver.id if active_ver else None),
+            (
+                await db.execute(
+                    select(Skill).where(
+                        or_(
+                            Skill.taxonomy_version_id.is_(None),
+                            Skill.taxonomy_version_id != (active_ver.id if active_ver else None),
+                        )
                     )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         for h_skill in historical_skills:
             existing_rec = await db.scalar(
@@ -2034,7 +2182,9 @@ class TaxonomyService:
         if existing:
             if existing.skill_id == skill_id:
                 return existing
-            raise AppException(f"Alias '{target_alias}' already maps to skill {existing.skill_id}", status_code=400)
+            raise AppException(
+                f"Alias '{target_alias}' already maps to skill {existing.skill_id}", status_code=400
+            )
         alias = SkillAlias(
             skill_id=skill_id,
             alias_code=target_alias,
@@ -2048,7 +2198,8 @@ class TaxonomyService:
     @staticmethod
     async def remove_skill_alias(db: AsyncSession, alias_code: str) -> bool:
         """Remove a registered skill alias."""
-        res = await db.execute(delete(SkillAlias).where(SkillAlias.alias_code == alias_code.strip()))
+        res = await db.execute(
+            delete(SkillAlias).where(SkillAlias.alias_code == alias_code.strip())
+        )
         await db.flush()
         return bool(res.rowcount and res.rowcount > 0)
-

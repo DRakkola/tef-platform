@@ -10,15 +10,18 @@ dependencies = [
     "bcrypt>=5.0.0",
     "boto3>=1.43.96",
     "celery>=5.6.3",
+    "defusedxml>=0.7.1",
     "email-validator>=2.3.0",
     "fastapi>=0.141.1",
     "httpx>=0.28.1",
+    "jsonschema>=4.26.0",
     "openpyxl>=3.1.5",
     "orjson>=3.12.0",
     "pwdlib[argon2]>=0.3.1",
     "pydantic-settings>=2.15.0",
     "pyjwt[crypto]>=2.14.0",
     "python-multipart>=0.0.32",
+    "pyyaml>=6.0.3",
     "redis>=8.1.0",
     "sqlalchemy>=2.0.54",
     "stripe>=15.6.1",
@@ -31,6 +34,7 @@ validate-content = "app.cli.validate_content:main"
 seed-db = "app.cli.seed:main"
 publish-diagnostic-bank = "app.cli.publish_diagnostic_bank:main"
 sync-supabase-users = "app.cli.sync_users_to_supabase:main"
+import-question-bank = "app.cli.import_question_bank:main"
 
 [dependency-groups]
 dev = [

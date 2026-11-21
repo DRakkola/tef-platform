@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, Navigate } from "react-router-dom";
 import {
   ChevronLeft,
   Layers,
@@ -195,6 +195,8 @@ export const AssessmentEditorPage: React.FC = () => {
       setMsg({ type: "error", text: err.message || "Failed to add question." });
     }
   };
+
+  if (assessment?.is_diagnostic) return <Navigate to="/admin/diagnostic" replace />;
 
   if (isLoading || !assessment) {
     return (

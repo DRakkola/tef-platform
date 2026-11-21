@@ -2,9 +2,9 @@
 
 Selects questions one at a time for a diagnostic attempt, estimates the
 student's ability between items, and decides when to stop. The item pool is
-the published reading bank: single-choice questions tagged with at least one
-``skills.domain = 'reasoning'`` competency, whose stimulus (when present) is a
-reading document, targeting A2-B2.
+the published reading bank: single-choice questions tagged with an active,
+assessable reading skill in the active taxonomy, targeting A2-B2. Unversioned
+reasoning tags remain supported until a taxonomy is activated.
 
 Estimation model: 1PL (Rasch) MAP with a fixed normal prior around the
 config's ``initial_theta``; standard error comes from observed information.
@@ -25,6 +25,8 @@ from sqlalchemy import ColumnElement, Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.admin.enums import TaxonomyLifecycleStatus
+from app.modules.admin.models import SkillModality, TaxonomyVersion
 from app.modules.assessments.models import (
     AttemptDeliveredItem,
     Question,
@@ -51,12 +53,24 @@ def reading_pool_where() -> list[ColumnElement[bool]]:
     Shared by the publish CLI and the adaptive selection engine so the bank
     definition can never drift between them.
     """
+    active_release = select(TaxonomyVersion.id).where(
+        TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE
+    )
+    reading_skill = select(SkillModality.skill_id).where(SkillModality.modality == "reading")
     reasoning_tag_exists = (
         select(QuestionSkillTag.question_id)
         .join(Skill, Skill.id == QuestionSkillTag.skill_id)
         .where(
             QuestionSkillTag.question_id == Question.id,
-            Skill.domain == "reasoning",
+            Skill.is_active.is_(True),
+            Skill.is_assessable.is_(True),
+            or_(
+                Skill.taxonomy_version_id.in_(active_release) & Skill.id.in_(reading_skill),
+                # Unversioned installations remain usable before a catalog is activated.
+                (Skill.taxonomy_version_id.is_(None))
+                & ~active_release.exists()
+                & (Skill.domain == "reasoning"),
+            ),
         )
         .exists()
     )
@@ -270,6 +284,21 @@ def outcome_is_correct(question: Question, selected_option_id: uuid.UUID | None)
         if opt.id == selected_option_id:
             return bool(opt.is_correct)
     return False
+
+
+def delivered_outcome(
+    item: AttemptDeliveredItem, selected_option_id: uuid.UUID | None
+) -> tuple[float, bool]:
+    """Adaptive estimates use the difficulty and answer key captured at delivery."""
+    meta = item.selection_meta or {}
+    difficulty = meta.get("difficulty", item.question.difficulty)
+    if "correct_option_ids" in meta:
+        correct = (
+            selected_option_id is not None and str(selected_option_id) in meta["correct_option_ids"]
+        )
+    else:
+        correct = bool(outcome_is_correct(item.question, selected_option_id))
+    return difficulty_to_logit(difficulty), correct
 
 
 def delivered_only_view(assessment: Any, questions: list[Question]) -> Any:

@@ -42,7 +42,7 @@ from app.modules.admin.schemas import (
     SkillUsageCounts,
     ValidationIssue,
 )
-from app.modules.assessments.enums import QuestionType
+from app.modules.assessments.enums import AssessmentType, QuestionType
 from app.modules.assessments.models import (
     Assessment,
     AssessmentSection,
@@ -298,6 +298,15 @@ class MediaAssetService:
         if not asset:
             raise AppException(message="Media asset not found", code="NOT_FOUND", status_code=404)
 
+        from app.modules.assessments.bank_models import QuestionBankAsset
+
+        if await db.scalar(
+            select(QuestionBankAsset.id)
+            .where(QuestionBankAsset.media_asset_id == asset_id)
+            .limit(1)
+        ):
+            raise AppException("Media asset is pinned by a question-bank revision", "ASSET_IN_USE", 409)
+
         try:
             storage.delete_file(asset.storage_object_key)
         except Exception as e:  # noqa: BLE001
@@ -354,6 +363,34 @@ class PublishingValidationEngine:
                     message="Assessment duration must be greater than 0 seconds",
                 )
             )
+
+        # Adaptive diagnostics draw from the reviewed reading pool rather than sections.
+        if asmt.is_diagnostic:
+            from app.modules.assessments.diagnostic_readiness import diagnostic_bank_readiness
+            from app.modules.assessments.schemas import AdaptiveDiagnosticConfig
+
+            if asmt.assessment_type != AssessmentType.READING:
+                errors.append(
+                    ValidationIssue(
+                        field="assessment_type",
+                        message="Le diagnostic public doit être un diagnostic de lecture.",
+                    )
+                )
+            try:
+                config = AdaptiveDiagnosticConfig.from_assessment(asmt.adaptive_config)
+            except ValueError:
+                errors.append(
+                    ValidationIssue(
+                        field="adaptive_config", message="Les paramètres adaptatifs sont invalides."
+                    )
+                )
+                return False, errors, warnings
+            readiness = await diagnostic_bank_readiness(db, config)
+            errors.extend(
+                ValidationIssue(field="diagnostic_bank", message=reason)
+                for reason in readiness.blocking_reasons
+            )
+            return not errors, errors, warnings
 
         # 2. Section presence
         if not asmt.sections:
@@ -879,7 +916,7 @@ class AdminContentService:
     @staticmethod
     async def add_question(
         db: AsyncSession,
-        section_id: uuid.UUID,
+        section_id: uuid.UUID | None,
         payload: AdminQuestionCreate,
         actor_id: uuid.UUID | None = None,
     ) -> Question:
@@ -888,9 +925,7 @@ class AdminContentService:
         stim_text = getattr(payload, "stimulus_text", None)
         if not stim_id and stim_text and stim_text.strip():
             modality_val = "reading"
-            if payload.question_type == QuestionType.AUDIO_MATCHING or getattr(
-                payload, "audio_url", None
-            ):
+            if getattr(payload, "audio_url", None):
                 modality_val = "listening"
             from app.modules.admin.schemas import AdminStimulusCreate
 
@@ -907,8 +942,15 @@ class AdminContentService:
             )
             stim_id = created_stim.id
 
+        if payload.external_id and await db.scalar(
+            select(Question.id).where(Question.external_id == payload.external_id)
+        ):
+            raise AppException("Portable question ID already exists", "EXTERNAL_ID_CONFLICT", 409)
         q = Question(
             stimulus_id=stim_id,
+            external_id=payload.external_id,
+            source_revision=payload.source_revision,
+            bank_payload=payload.bank_payload,
             question_type=payload.question_type,
             response_type=getattr(payload, "response_type", "single_choice"),
             prompt=payload.prompt,
@@ -1011,7 +1053,9 @@ class AdminContentService:
     # --- Standalone Question Management ---
 
     @staticmethod
-    async def get_question(db: AsyncSession, question_id: uuid.UUID) -> Question:
+    async def get_question(
+        db: AsyncSession, question_id: uuid.UUID, *, for_update: bool = False
+    ) -> Question:
         stmt = (
             select(Question)
             .where(Question.id == question_id)
@@ -1024,6 +1068,8 @@ class AdminContentService:
                 selectinload(Question.validations),
             )
         )
+        if for_update:
+            stmt = stmt.with_for_update(of=Question).execution_options(populate_existing=True)
         q = (await db.execute(stmt)).scalar_one_or_none()
         if not q:
             raise AppException(message="Question not found", code="NOT_FOUND", status_code=404)
@@ -1168,33 +1214,10 @@ class AdminContentService:
         payload: AdminStimulusCreate,
         actor_id: uuid.UUID | None = None,
     ) -> Stimulus:
-        """Create or reuse an existing Stimulus record matching content hash."""
-        import hashlib
+        """Keep the existing API while recording immutable stimulus revisions."""
+        from app.modules.admin.bank_service import BankContentService
 
-        content_for_hash = f"{payload.title}:{payload.modality}:{payload.content_text or ''}:{payload.media_url or ''}"
-        c_hash = hashlib.sha256(content_for_hash.encode("utf-8")).hexdigest()
-
-        existing = await db.scalar(select(Stimulus).where(Stimulus.content_hash == c_hash))
-        if existing:
-            return existing
-
-        word_count = payload.word_count
-        if word_count is None and payload.content_text:
-            word_count = len(payload.content_text.split())
-
-        stim = Stimulus(
-            title=payload.title,
-            modality=payload.modality,
-            content_text=payload.content_text,
-            text_format=payload.text_format or "plain",
-            word_count=word_count,
-            media_url=payload.media_url,
-            source_citation=payload.source_citation,
-            content_hash=c_hash,
-        )
-        db.add(stim)
-        await db.flush()
-        return stim
+        return await BankContentService.create_stimulus(db, payload, actor_id)
 
     @staticmethod
     async def list_stimuli(
@@ -1235,7 +1258,7 @@ class AdminContentService:
         payload: AdminStandaloneQuestionUpdate,
         actor_id: uuid.UUID | None = None,
     ) -> Question:
-        q = await AdminContentService.get_question(db, question_id)
+        q = await AdminContentService.get_question(db, question_id, for_update=True)
 
         # Immutability guard: Only draft or rejected questions can be modified in-place
         if q.status not in (ContentStatus.DRAFT.value, ContentStatus.REJECTED.value):
@@ -1264,8 +1287,28 @@ class AdminContentService:
                 status_code=409,
             )
 
+        if payload.model_fields_set - {"expected_version"}:
+            frozen = await db.scalar(
+                select(QuestionVersion.id)
+                .where(QuestionVersion.question_id == q.id, QuestionVersion.version == q.version)
+                .limit(1)
+            )
+            if frozen:
+                # Existing edit screens may still edit a draft after a group pins it.
+                # Move the working revision forward instead of overwriting that snapshot.
+                q.version += 1
+
         if payload.prompt is not None:
             q.prompt = payload.prompt
+        if payload.external_id and await db.scalar(
+            select(Question.id).where(
+                Question.external_id == payload.external_id, Question.id != q.id
+            )
+        ):
+            raise AppException("Portable question ID already exists", "EXTERNAL_ID_CONFLICT", 409)
+        for bank_field in ("external_id", "source_revision", "bank_payload"):
+            if bank_field in payload.model_fields_set:
+                setattr(q, bank_field, getattr(payload, bank_field))
         if payload.instructions is not None:
             q.instructions = payload.instructions
         if payload.question_type is not None:
@@ -1278,16 +1321,24 @@ class AdminContentService:
         if getattr(payload, "stimulus_text", None) is not None:
             st_text = payload.stimulus_text.strip()
             if q.stimulus:
-                q.stimulus.content_text = st_text
-                if getattr(payload, "stimulus_title", None):
-                    q.stimulus.title = payload.stimulus_title
-                q.stimulus.word_count = len(st_text.split()) if st_text else 0
-                q.stimulus.updated_at = datetime.datetime.now(datetime.UTC)
+                from app.modules.admin.bank_service import BankContentService
+                from app.modules.assessments.bank_schemas import StimulusPatch
+
+                await BankContentService.revise_stimulus(
+                    db,
+                    q.stimulus.id,
+                    StimulusPatch(
+                        expected_version=q.stimulus.version,
+                        content_text=st_text,
+                        title=payload.stimulus_title or q.stimulus.title,
+                    ),
+                    actor_id,
+                )
             elif st_text:
                 from app.modules.admin.schemas import AdminStimulusCreate
 
                 modality_val = "reading"
-                if q.question_type == QuestionType.AUDIO_MATCHING or q.media_url:
+                if q.task_type and q.task_type.modality == "listening":
                     modality_val = "listening"
                 stim_create = AdminStimulusCreate(
                     title=getattr(payload, "stimulus_title", None) or f"Document {q.level}",
@@ -1332,23 +1383,9 @@ class AdminContentService:
 
         # Replace options if provided
         if payload.options is not None:
-            await db.execute(
-                delete(QuestionOption).where(QuestionOption.question_id == question_id)
-            )
-            now = datetime.datetime.now(datetime.UTC)
-            for opt in payload.options:
-                q_opt = QuestionOption(
-                    question_id=q.id,
-                    content=opt.content,
-                    order_index=opt.order_index,
-                    is_correct=opt.is_correct,
-                    explanation=opt.explanation,
-                    misconception_type=getattr(opt, "misconception_type", None),
-                    distractor_rationale=getattr(opt, "distractor_rationale", None),
-                    created_at=now,
-                    updated_at=now,
-                )
-                db.add(q_opt)
+            from app.modules.admin.bank_question_edits import update_options
+
+            update_options(q, payload.options)
 
         if payload.task_type_id is not None:
             q.task_type_id = payload.task_type_id
@@ -1810,7 +1847,12 @@ class AdminContentService:
         has_subskills: bool | None = None,
     ) -> list[tuple[Skill, SkillUsageCounts]]:
         """List skills with subskills and usage metrics, filtering root competencies by default."""
+        from app.modules.admin.enums import TaxonomyLifecycleStatus
+        from app.modules.admin.models import TaxonomyVersion
+        active_version_id = await db.scalar(select(TaxonomyVersion.id).where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE).order_by(TaxonomyVersion.created_at.desc(),TaxonomyVersion.id).limit(1))
         stmt = select(Skill).options(selectinload(Skill.subskills))
+        if active_version_id is not None:
+            stmt = stmt.where(Skill.taxonomy_version_id == active_version_id)
         if parent_id is not None:
             stmt = stmt.where(Skill.parent_id == parent_id)
         else:

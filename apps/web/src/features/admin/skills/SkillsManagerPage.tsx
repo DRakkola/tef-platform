@@ -12,6 +12,7 @@ import { AdminLayout } from "../AdminLayout";
 
 import {
   fetchTaxonomyMetadata,
+  fetchTaggingReleases,
   fetchTaxonomySkills,
   getSkillDetail,
   createSkill,
@@ -52,6 +53,18 @@ import { DeleteSkillDialog } from "./components/DeleteSkillDialog";
 import { CefrDescriptorDialog } from "./components/CefrDescriptorDialog";
 import { SkillRelationDialog } from "./components/SkillRelationDialog";
 
+import { Label } from "@/components/ui/label";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { BankPagination } from "../questions/bank/BankFeedback";
+
 const fallbackQueryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: false },
@@ -63,6 +76,8 @@ const SkillsManagerPageContent: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // URL State
+  const versionFilter = searchParams.get("version") || "";
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const searchQuery = searchParams.get("search") || "";
   const dimensionFilter = searchParams.get("dimension") || "all";
   const modalityFilter = searchParams.get("modality") || "all";
@@ -72,25 +87,35 @@ const SkillsManagerPageContent: React.FC = () => {
   const activeTab = searchParams.get("tab") || "overview";
 
   // Transient feedback banner
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Sheets & Dialogs
   const [skillSheetOpen, setSkillSheetOpen] = useState(false);
-  const [skillToEdit, setSkillToEdit] = useState<TaxonomySkillDetail | TaxonomySkillItem | null>(null);
+  const [skillToEdit, setSkillToEdit] = useState<
+    TaxonomySkillDetail | TaxonomySkillItem | null
+  >(null);
 
   const [subskillSheetOpen, setSubskillSheetOpen] = useState(false);
-  const [subskillToEdit, setSubskillToEdit] = useState<TaxonomySkillSummary | null>(null);
-  const [parentSkillForSubskill, setParentSkillForSubskill] = useState<TaxonomySkillDetail | null>(null);
+  const [subskillToEdit, setSubskillToEdit] =
+    useState<TaxonomySkillSummary | null>(null);
+  const [parentSkillForSubskill, setParentSkillForSubskill] =
+    useState<TaxonomySkillDetail | null>(null);
 
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
-  const [skillToArchive, setSkillToArchive] = useState<TaxonomySkillDetail | null>(null);
+  const [skillToArchive, setSkillToArchive] =
+    useState<TaxonomySkillDetail | null>(null);
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [skillToDelete, setSkillToDelete] = useState<TaxonomySkillDetail | null>(null);
+  const [skillToDelete, setSkillToDelete] =
+    useState<TaxonomySkillDetail | null>(null);
 
   const [descriptorDialogOpen, setDescriptorDialogOpen] = useState(false);
   const [descriptorLevel, setDescriptorLevel] = useState<CEFRBand | null>(null);
-  const [descriptorToEdit, setDescriptorToEdit] = useState<SkillLevelDescriptor | null>(null);
+  const [descriptorToEdit, setDescriptorToEdit] =
+    useState<SkillLevelDescriptor | null>(null);
 
   const [relationDialogOpen, setRelationDialogOpen] = useState(false);
 
@@ -98,6 +123,8 @@ const SkillsManagerPageContent: React.FC = () => {
   const updateUrlParam = (key: string, val: string | null) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
+      if (key !== "page" && key !== "skill" && key !== "tab")
+        next.delete("page");
       if (!val || val === "all") {
         next.delete(key);
       } else {
@@ -109,7 +136,8 @@ const SkillsManagerPageContent: React.FC = () => {
 
   // Convert filters for API call
   const filterParams = useMemo(() => {
-    const p: SkillFilterParams = { page_size: 100 };
+    const p: SkillFilterParams = { page_size: 100, page };
+    if (versionFilter) p.version_id = versionFilter;
 
     if (searchQuery.trim()) p.q = searchQuery.trim();
     if (dimensionFilter !== "all") p.dimension = dimensionFilter;
@@ -119,13 +147,38 @@ const SkillsManagerPageContent: React.FC = () => {
     if (statusFilter === "archived") p.is_active = false;
 
     return p;
-  }, [searchQuery, dimensionFilter, domainFilter, modalityFilter, statusFilter]);
+  }, [
+    searchQuery,
+    dimensionFilter,
+    domainFilter,
+    modalityFilter,
+    statusFilter,
+    versionFilter,
+    page,
+  ]);
 
   // Query: Taxonomy Metadata & Global Metrics
   const { data: metadata = null, isLoading: isLoadingMetadata } = useQuery({
-    queryKey: ["admin", "taxonomy", "metadata"],
-    queryFn: fetchTaxonomyMetadata,
+    queryKey: ["admin", "taxonomy", "metadata", versionFilter],
+    queryFn: () => fetchTaxonomyMetadata(versionFilter || undefined),
   });
+
+  const releases = useQuery({
+    queryKey: ["admin", "taxonomy", "releases", versionFilter],
+    queryFn: () => fetchTaggingReleases(versionFilter || undefined),
+  });
+  const visibleVersion = metadata?.selected_version || metadata?.active_version;
+  const releaseChoices =
+    releases.data?.releases || (visibleVersion ? [visibleVersion] : []);
+  const changeRelease = (id: string) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("version", id);
+      ["skill", "tab", "page", "search", "domain", "status"].forEach((key) =>
+        next.delete(key),
+      );
+      return next;
+    });
 
   // Query: Skills List
   const {
@@ -141,10 +194,7 @@ const SkillsManagerPageContent: React.FC = () => {
   const skillsList: TaxonomySkillItem[] = skillsResponse?.items || [];
 
   // Query: Selected Skill Detail
-  const {
-    data: selectedSkill = null,
-    isLoading: isLoadingDetail,
-  } = useQuery({
+  const { data: selectedSkill = null, isLoading: isLoadingDetail } = useQuery({
     queryKey: ["admin", "taxonomy", "skill", selectedSkillId],
     queryFn: () => getSkillDetail(selectedSkillId!),
     enabled: !!selectedSkillId,
@@ -167,10 +217,16 @@ const SkillsManagerPageContent: React.FC = () => {
 
   // Invalidation helper
   const invalidateCatalog = () => {
-    queryClient.invalidateQueries({ queryKey: ["admin", "taxonomy", "skills"] });
-    queryClient.invalidateQueries({ queryKey: ["admin", "taxonomy", "metadata"] });
+    queryClient.invalidateQueries({
+      queryKey: ["admin", "taxonomy", "skills"],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["admin", "taxonomy", "metadata"],
+    });
     if (selectedSkillId) {
-      queryClient.invalidateQueries({ queryKey: ["admin", "taxonomy", "skill", selectedSkillId] });
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "taxonomy", "skill", selectedSkillId],
+      });
     }
   };
 
@@ -178,6 +234,7 @@ const SkillsManagerPageContent: React.FC = () => {
   const createSkillMutation = useMutation({
     mutationFn: (values: SkillFormValues) =>
       createSkill({
+        taxonomy_version_id: versionFilter || visibleVersion?.id,
         code: values.code,
         name: values.name,
         dimension: values.dimension,
@@ -190,10 +247,16 @@ const SkillsManagerPageContent: React.FC = () => {
       invalidateCatalog();
       updateUrlParam("skill", newSkill.id);
       setSkillSheetOpen(false);
-      setFeedback({ type: "success", text: `La compétence "${newSkill.name}" a été créée avec succès.` });
+      setFeedback({
+        type: "success",
+        text: `La compétence "${newSkill.name}" a été créée avec succès.`,
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de la création de la compétence." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de la création de la compétence.",
+      });
     },
   });
 
@@ -211,10 +274,16 @@ const SkillsManagerPageContent: React.FC = () => {
       invalidateCatalog();
       setSkillSheetOpen(false);
       setSkillToEdit(null);
-      setFeedback({ type: "success", text: `La compétence "${updated.name}" a été mise à jour.` });
+      setFeedback({
+        type: "success",
+        text: `La compétence "${updated.name}" a été mise à jour.`,
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de la mise à jour." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de la mise à jour.",
+      });
     },
   });
 
@@ -225,10 +294,16 @@ const SkillsManagerPageContent: React.FC = () => {
       setArchiveDialogOpen(false);
       setDeleteDialogOpen(false);
       setSkillToArchive(null);
-      setFeedback({ type: "success", text: `La compétence "${archived.name}" a été archivée avec succès.` });
+      setFeedback({
+        type: "success",
+        text: `La compétence "${archived.name}" a été archivée avec succès.`,
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de l'archivage." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de l'archivage.",
+      });
     },
   });
 
@@ -236,10 +311,16 @@ const SkillsManagerPageContent: React.FC = () => {
     mutationFn: (id: string) => restoreSkill(id),
     onSuccess: (restored) => {
       invalidateCatalog();
-      setFeedback({ type: "success", text: `La compétence "${restored.name}" a été réactivée.` });
+      setFeedback({
+        type: "success",
+        text: `La compétence "${restored.name}" a été réactivée.`,
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de la réactivation." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de la réactivation.",
+      });
     },
   });
 
@@ -250,15 +331,27 @@ const SkillsManagerPageContent: React.FC = () => {
       setDeleteDialogOpen(false);
       setSkillToDelete(null);
       updateUrlParam("skill", null);
-      setFeedback({ type: "success", text: "Compétence supprimée définitivement." });
+      setFeedback({
+        type: "success",
+        text: "Compétence supprimée définitivement.",
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de la suppression." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de la suppression.",
+      });
     },
   });
 
   const createChildMutation = useMutation({
-    mutationFn: ({ parentId, values }: { parentId: string; values: ChildSkillFormValues }) =>
+    mutationFn: ({
+      parentId,
+      values,
+    }: {
+      parentId: string;
+      values: ChildSkillFormValues;
+    }) =>
       createChildSkill(parentId, {
         code: values.code,
         name: values.name,
@@ -270,15 +363,27 @@ const SkillsManagerPageContent: React.FC = () => {
       invalidateCatalog();
       setSubskillSheetOpen(false);
       setSubskillToEdit(null);
-      setFeedback({ type: "success", text: `Sous-compétence "${child.name}" ajoutée avec succès.` });
+      setFeedback({
+        type: "success",
+        text: `Sous-compétence "${child.name}" ajoutée avec succès.`,
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de l'ajout de la sous-compétence." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de l'ajout de la sous-compétence.",
+      });
     },
   });
 
   const upsertDescriptorMutation = useMutation({
-    mutationFn: ({ skillId, values }: { skillId: string; values: CefrDescriptorFormValues }) =>
+    mutationFn: ({
+      skillId,
+      values,
+    }: {
+      skillId: string;
+      values: CefrDescriptorFormValues;
+    }) =>
       upsertSkillDescriptor(skillId, {
         level: values.level,
         descriptor: values.descriptor,
@@ -288,10 +393,18 @@ const SkillsManagerPageContent: React.FC = () => {
       invalidateCatalog();
       setDescriptorDialogOpen(false);
       setDescriptorToEdit(null);
-      setFeedback({ type: "success", text: `Descripteur CECRL ${vars.values.level} enregistré avec succès.` });
+      setFeedback({
+        type: "success",
+        text: `Descripteur CECRL ${vars.values.level} enregistré avec succès.`,
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de l'enregistrement du descripteur CECRL." });
+      setFeedback({
+        type: "error",
+        text:
+          err.message ||
+          "Erreur lors de l'enregistrement du descripteur CECRL.",
+      });
     },
   });
 
@@ -300,15 +413,27 @@ const SkillsManagerPageContent: React.FC = () => {
       deleteSkillDescriptor(skillId, level),
     onSuccess: (_, vars) => {
       invalidateCatalog();
-      setFeedback({ type: "success", text: `Descripteur CECRL ${vars.level} supprimé.` });
+      setFeedback({
+        type: "success",
+        text: `Descripteur CECRL ${vars.level} supprimé.`,
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de la suppression du descripteur." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de la suppression du descripteur.",
+      });
     },
   });
 
   const createRelationMutation = useMutation({
-    mutationFn: ({ skillId, values }: { skillId: string; values: SkillRelationFormValues }) =>
+    mutationFn: ({
+      skillId,
+      values,
+    }: {
+      skillId: string;
+      values: SkillRelationFormValues;
+    }) =>
       createSkillRelation(skillId, {
         to_skill_id: values.to_skill_id,
         relation_type: values.relation_type,
@@ -316,22 +441,36 @@ const SkillsManagerPageContent: React.FC = () => {
     onSuccess: () => {
       invalidateCatalog();
       setRelationDialogOpen(false);
-      setFeedback({ type: "success", text: "Relation de dépendance ajoutée avec succès au graphe." });
+      setFeedback({
+        type: "success",
+        text: "Relation de dépendance ajoutée avec succès au graphe.",
+      });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de la création de la relation." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de la création de la relation.",
+      });
     },
   });
 
   const deleteRelationMutation = useMutation({
-    mutationFn: ({ skillId, relationId }: { skillId: string; relationId: string }) =>
-      deleteSkillRelation(skillId, relationId),
+    mutationFn: ({
+      skillId,
+      relationId,
+    }: {
+      skillId: string;
+      relationId: string;
+    }) => deleteSkillRelation(skillId, relationId),
     onSuccess: () => {
       invalidateCatalog();
       setFeedback({ type: "success", text: "Relation supprimée du graphe." });
     },
     onError: (err: any) => {
-      setFeedback({ type: "error", text: err.message || "Erreur lors de la suppression de la relation." });
+      setFeedback({
+        type: "error",
+        text: err.message || "Erreur lors de la suppression de la relation.",
+      });
     },
   });
 
@@ -367,7 +506,10 @@ const SkillsManagerPageContent: React.FC = () => {
     setSubskillSheetOpen(true);
   };
 
-  const handleOpenDescriptorModal = (level: CEFRBand, current?: SkillLevelDescriptor) => {
+  const handleOpenDescriptorModal = (
+    level: CEFRBand,
+    current?: SkillLevelDescriptor,
+  ) => {
     setDescriptorLevel(level);
     setDescriptorToEdit(current || null);
     setDescriptorDialogOpen(true);
@@ -376,6 +518,7 @@ const SkillsManagerPageContent: React.FC = () => {
   const handleResetFilters = () => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
+      next.delete("page");
       next.delete("search");
       next.delete("dimension");
       next.delete("domain");
@@ -397,10 +540,63 @@ const SkillsManagerPageContent: React.FC = () => {
       <div className="space-y-6">
         {/* Header */}
         <SkillsHeader
-          totalCount={metadata?.metrics?.total_competencies || skillsList.length}
-          activeVersion={metadata?.active_version}
+          totalCount={
+            releases.data &&
+            releases.data.taxonomy_version_id === visibleVersion?.id
+              ? releases.data.total
+              : metadata?.metrics?.total_skills || skillsList.length
+          }
+          activeVersion={visibleVersion}
+          disabled={
+            isLoadingMetadata ||
+            !visibleVersion ||
+            visibleVersion.status === "archived"
+          }
           onNewSkill={handleOpenNewSkill}
         />
+
+        <Card className="shadow-none">
+          <CardContent className="space-y-2 pt-5">
+            <Label htmlFor="catalog-release">Version du référentiel</Label>
+            <Select
+              value={versionFilter || visibleVersion?.id || ""}
+              onValueChange={(value) => {
+                if (value) changeRelease(value);
+              }}
+            >
+              <SelectTrigger id="catalog-release" className="min-h-11 max-w-xl">
+                <SelectValue placeholder="Choisir une version" />
+              </SelectTrigger>
+              <SelectContent>
+                {releaseChoices.map((version) => (
+                  <SelectItem key={version.id} value={version.id}>
+                    {version.name} ·{" "}
+                    {version.status === "draft"
+                      ? "Brouillon"
+                      : version.status === "active"
+                        ? "Active"
+                        : "Archivée"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {releases.data?.taxonomy_version_id === visibleVersion?.id && (
+              <p className="text-sm text-muted-foreground">
+                {releases.data?.total} cibles évaluables ·{" "}
+                {metadata?.metrics.total_skills} éléments au total
+              </p>
+            )}
+          </CardContent>
+        </Card>
+        {visibleVersion?.status === "draft" && (
+          <Alert>
+            <AlertTitle>Version en préparation</AlertTitle>
+            <AlertDescription>
+              Les compétences et les indicateurs affichés concernent uniquement
+              ce brouillon. Le référentiel actif reste inchangé.
+            </AlertDescription>
+          </Alert>
+        )}
 
         {/* Global Feedback Banner */}
         {feedback && (
@@ -430,7 +626,10 @@ const SkillsManagerPageContent: React.FC = () => {
         )}
 
         {/* Global Taxonomy Metrics */}
-        <SkillsMetrics metrics={metadata?.metrics || null} isLoading={isLoadingMetadata} />
+        <SkillsMetrics
+          metrics={metadata?.metrics || null}
+          isLoading={isLoadingMetadata}
+        />
 
         {/* Master-Detail Split Workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -460,7 +659,8 @@ const SkillsManagerPageContent: React.FC = () => {
                   Erreur de chargement du référentiel
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {(skillsError as any)?.message || "Impossible de contacter l'API taxonomie."}
+                  {(skillsError as any)?.message ||
+                    "Impossible de contacter l'API taxonomie."}
                 </p>
               </div>
             ) : (
@@ -471,12 +671,26 @@ const SkillsManagerPageContent: React.FC = () => {
                 isLoading={isLoadingSkills}
               />
             )}
+            {skillsResponse && (
+              <BankPagination
+                page={page}
+                total={skillsResponse.total}
+                pageSize={100}
+                onChange={(value) => updateUrlParam("page", String(value))}
+              />
+            )}
           </div>
 
           {/* RIGHT COLUMN: Selected Competency Console Workspace */}
           <div className="lg:col-span-7 xl:col-span-8 min-w-0">
             <SkillDetail
-              skill={selectedSkill}
+              skill={
+                selectedSkill &&
+                (!visibleVersion ||
+                  selectedSkill.taxonomy_version_id === visibleVersion.id)
+                  ? selectedSkill
+                  : null
+              }
               isLoading={isLoadingDetail}
               onEditSkill={handleEditSkill}
               onArchiveSkill={handleArchiveSkill}
@@ -495,13 +709,19 @@ const SkillsManagerPageContent: React.FC = () => {
               onAddRelation={() => setRelationDialogOpen(true)}
               onDeleteRelation={(relationId) => {
                 if (selectedSkill) {
-                  deleteRelationMutation.mutate({ skillId: selectedSkill.id, relationId });
+                  deleteRelationMutation.mutate({
+                    skillId: selectedSkill.id,
+                    relationId,
+                  });
                 }
               }}
               onEditCefrDescriptor={handleOpenDescriptorModal}
               onDeleteCefrDescriptor={(level) => {
                 if (selectedSkill) {
-                  deleteDescriptorMutation.mutate({ skillId: selectedSkill.id, level });
+                  deleteDescriptorMutation.mutate({
+                    skillId: selectedSkill.id,
+                    level,
+                  });
                 }
               }}
               activeTab={activeTab}
@@ -519,12 +739,17 @@ const SkillsManagerPageContent: React.FC = () => {
         skillToEdit={skillToEdit}
         onSubmit={async (values) => {
           if (skillToEdit) {
-            await updateSkillMutation.mutateAsync({ id: skillToEdit.id, values });
+            await updateSkillMutation.mutateAsync({
+              id: skillToEdit.id,
+              values,
+            });
           } else {
             await createSkillMutation.mutateAsync(values);
           }
         }}
-        isSubmitting={createSkillMutation.isPending || updateSkillMutation.isPending}
+        isSubmitting={
+          createSkillMutation.isPending || updateSkillMutation.isPending
+        }
         availableDomains={metadata?.domains || []}
       />
 
@@ -583,7 +808,10 @@ const SkillsManagerPageContent: React.FC = () => {
         descriptorToEdit={descriptorToEdit}
         onSubmit={async (values) => {
           if (selectedSkill) {
-            await upsertDescriptorMutation.mutateAsync({ skillId: selectedSkill.id, values });
+            await upsertDescriptorMutation.mutateAsync({
+              skillId: selectedSkill.id,
+              values,
+            });
           }
         }}
         isSubmitting={upsertDescriptorMutation.isPending}
@@ -597,7 +825,10 @@ const SkillsManagerPageContent: React.FC = () => {
         availableSkills={skillsList}
         onSubmit={async (values) => {
           if (selectedSkill) {
-            await createRelationMutation.mutateAsync({ skillId: selectedSkill.id, values });
+            await createRelationMutation.mutateAsync({
+              skillId: selectedSkill.id,
+              values,
+            });
           }
         }}
         isSubmitting={createRelationMutation.isPending}

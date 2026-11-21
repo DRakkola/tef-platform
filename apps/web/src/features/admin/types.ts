@@ -54,8 +54,11 @@ export interface QuestionValidationResult {
 export interface AdminStimulus {
   id: string;
   title: string;
-  content?: string;
-  content_text?: string;
+  content?: string | null;
+  content_text?: string | null;
+  version?: number;
+  student_presentation?: import("./questions/bank/contracts").Presentation | null;
+  content_blocks?: import("./questions/bank/contracts").RichBlock[] | null;
   modality?: string | null;
   media_url?: string | null;
   audio_url?: string | null;
@@ -115,6 +118,7 @@ export interface QuestionOption {
 }
 
 export interface QuestionSkillTag {
+  taxonomy_version_id?: string | null;
   id?: string;
   skill_id: string;
   subskill_id?: string | null;
@@ -156,6 +160,10 @@ export interface QuestionFilterParams {
 }
 
 export interface QuestionItem {
+  instructions?: string | null;
+  external_id?: string | null;
+  source_revision?: number | null;
+  bank_payload?: Record<string, import("./questions/bank/contracts").Json> | null;
   id: string;
   section_id?: string | null;
   question_type: QuestionResponseType;
@@ -223,6 +231,7 @@ export interface QuestionCreatePayload {
   points?: number;
   penalty_points?: number;
   options?: Array<{
+    id?: string;
     content: string;
     order_index?: number;
     is_correct: boolean;
@@ -257,6 +266,8 @@ export interface AssessmentSectionItem {
 }
 
 export interface AssessmentItem {
+  is_diagnostic?: boolean;
+  adaptive_config?: Record<string, unknown> | null;
   id: string;
   title: string;
   description?: string | null;

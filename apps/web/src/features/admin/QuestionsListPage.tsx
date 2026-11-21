@@ -53,6 +53,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { BulkImportModal } from "./questions/BulkImportModal";
 import { QuestionQuickPreviewModal } from "./questions/QuestionQuickPreviewModal";
 import { QuestionSheetGuideModal } from "./questions/QuestionSheetGuideModal";
+import { BankNavigation } from "./questions/bank/BankNavigation";
 
 export const QuestionsListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -483,6 +484,7 @@ export const QuestionsListPage: React.FC = () => {
           </div>
         </div>
 
+        <BankNavigation active="questions" />
         {/* Global Feedback Banner */}
         {msg && (
           <div

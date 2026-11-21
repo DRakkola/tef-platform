@@ -753,6 +753,20 @@ class InteractionStrategy(BaseScoringStrategy):
         )
 
 
+class BankAwareStrategy(BaseScoringStrategy):
+    """Preserve portable answer semantics while retaining legacy scoring behavior."""
+
+    def __init__(self, legacy: BaseScoringStrategy):
+        self.legacy = legacy
+
+    def score(self, question_data: dict[str, Any], answer: AttemptAnswer | None) -> ItemScoreResult:
+        if "portable_bank_v2" in (question_data.get("scoring_payload") or {}):
+            from app.modules.assessments.bank_scoring import score_portable
+
+            return score_portable(question_data, answer)
+        return self.legacy.score(question_data, answer)
+
+
 class ScoringStrategyRegistry:
     """Registry providing strategy resolution for all question response types."""
 
@@ -775,7 +789,6 @@ class ScoringStrategyRegistry:
     @classmethod
     def get_strategy(cls, response_type: QuestionResponseType | str | None) -> BaseScoringStrategy:
         """Resolve scoring strategy by response_type or fallback to single choice."""
-        if not response_type:
-            return cls._strategies[QuestionResponseType.SINGLE_CHOICE.value]
         key = response_type.value if hasattr(response_type, "value") else str(response_type)
-        return cls._strategies.get(key, cls._strategies[QuestionResponseType.SINGLE_CHOICE.value])
+        legacy = cls._strategies.get(key, cls._strategies[QuestionResponseType.SINGLE_CHOICE.value])
+        return BankAwareStrategy(legacy)

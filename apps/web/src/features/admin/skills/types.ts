@@ -141,6 +141,7 @@ export interface TaxonomyVersion {
 }
 
 export interface TaxonomyMetadata {
+  selected_version?: TaxonomyVersion | null;
   dimensions: string[];
   domains: string[];
   relation_types: string[];
@@ -161,6 +162,7 @@ export interface TaskType {
 }
 
 export interface SkillFilterParams {
+  version_id?: string;
   q?: string;
   dimension?: string;
   domain?: string;
@@ -177,6 +179,7 @@ export interface SkillFilterParams {
 }
 
 export interface SkillCreatePayload {
+  taxonomy_version_id?: string;
   code: string;
   name: string;
   dimension: SkillDimension;

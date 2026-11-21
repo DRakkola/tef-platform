@@ -1,8 +1,12 @@
 import React from "react";
 import { HelpCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Label } from "@/components/ui/label";
 import { QuestionStimulusEditor } from "./QuestionStimulusEditor";
+import { SharedQuestionDocument } from "../bank/QuestionBankContext";
+import type { BankStimulus } from "../bank/contracts";
 import { QuestionResponseEditor } from "./QuestionResponseEditor";
 import { QuestionExplanationEditor } from "./QuestionExplanationEditor";
 import type { QuestionItem, QuestionOption, QuestionResponseType } from "../../types";
@@ -11,12 +15,14 @@ interface QuestionMainEditorTabProps {
   question: Partial<QuestionItem>;
   onPatch: (patch: Partial<QuestionItem>) => void;
   disabled?: boolean;
+  onSharedDocumentSaved?: (doc: BankStimulus) => void;
 }
 
 export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
   question,
   onPatch,
   disabled = false,
+  onSharedDocumentSaved,
 }) => {
   const effectiveType =
     question.response_type ||
@@ -39,7 +45,7 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Document support (Stimulus) */}
-      <QuestionStimulusEditor
+      {question.stimulus?.id && question.stimulus.version ? <SharedQuestionDocument disabled={disabled} question={question} onSaved={doc => onSharedDocumentSaved?.(doc)} /> : <QuestionStimulusEditor
         stimulusTitle={stimTitle}
         stimulusText={stimText}
         mediaUrl={question.media_url || question.audio_url}
@@ -61,7 +67,7 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
           });
         }}
         disabled={disabled}
-      />
+      />}
 
       {/* 2. Prompt Stem & Question Type */}
       <div className="p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4">
@@ -97,10 +103,10 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
             <Label className="text-xs font-semibold text-foreground">
               Format de réponse
             </Label>
-            <select
+            <Select
               value={effectiveType}
-              onChange={(e) => {
-                const newType = e.target.value as QuestionResponseType;
+              onValueChange={(value) => {
+                const newType = value as QuestionResponseType;
                 if (newType === "gap_fill" || newType === "cloze") {
                   const hasGaps = Array.isArray(question.scoring_payload?.gaps) && question.scoring_payload.gaps.length > 0;
                   const defaultGaps = [
@@ -229,24 +235,27 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
                   });
                 }
               }}
-              disabled={disabled}
-              className="w-full rounded-md border border-border bg-background p-2 text-xs font-semibold text-foreground"
+              disabled={disabled || Boolean(question.bank_payload)}
             >
-              <option value="single_choice">Choix unique (QCM 1/4)</option>
-              <option value="multiple_choice">Choix multiple</option>
-              <option value="matching">Appariement (Paires)</option>
-              <option value="ordering">Ordonnancement</option>
-              <option value="gap_fill">Texte à trous (Gap fill)</option>
-              <option value="short_text">Réponse courte</option>
-              <option value="long_text">Production écrite</option>
-              <option value="spoken_response">Production orale</option>
-            </select>
+              <SelectTrigger aria-label="Format de réponse" className="min-h-11"><SelectValue /></SelectTrigger>
+              <SelectContent>
+              <SelectItem value="single_choice">Choix unique (QCM 1/4)</SelectItem>
+              <SelectItem value="multiple_choice">Choix multiple</SelectItem>
+              <SelectItem value="matching">Appariement (Paires)</SelectItem>
+              <SelectItem value="ordering">Ordonnancement</SelectItem>
+              <SelectItem value="gap_fill">Texte à trous (Gap fill)</SelectItem>
+              <SelectItem value="short_text">Réponse courte</SelectItem>
+              <SelectItem value="long_text">Production écrite</SelectItem>
+              <SelectItem value="spoken_response">Production orale</SelectItem>
+              {effectiveType === "interaction" && <SelectItem value="interaction">Interaction orale</SelectItem>}
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </div>
 
       {/* 3. Response Configuration */}
-      <QuestionResponseEditor
+      {question.bank_payload && !["single_choice", "multiple_choice"].includes(effectiveType) ? <Alert><AlertTitle>Configuration importée conservée</AlertTitle><AlertDescription>Consultez les champs de réponse dans l’aperçu candidat. L’énoncé, l’explication et les documents restent modifiables ici.</AlertDescription></Alert> : <QuestionResponseEditor
         questionId={question.id}
         questionPrompt={question.prompt}
         stimulusText={stimText}
@@ -256,7 +265,7 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
         onOptionsChange={(newOptions: QuestionOption[]) => onPatch({ options: newOptions })}
         onScoringPayloadChange={(payload) => onPatch({ scoring_payload: payload })}
         disabled={disabled}
-      />
+      />}
 
       {/* 4. Didactic Explanation */}
       <QuestionExplanationEditor

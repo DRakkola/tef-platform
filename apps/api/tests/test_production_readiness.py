@@ -151,17 +151,18 @@ def test_celery_worker_resilience_configuration() -> None:
 
 
 def test_alembic_metadata_contains_all_models() -> None:
-    """Alembic target_metadata must have visibility over all 37 database tables."""
+    """Alembic target_metadata must have visibility over all application tables."""
     from pathlib import Path
 
     env_path = Path(__file__).parent.parent / "alembic" / "env.py"
     env_content = env_path.read_text(encoding="utf-8")
 
-    # Verify all 9 domain model modules are imported in alembic/env.py
+    # Verify domain and question-bank model imports in alembic/env.py.
     for module in [
         "app.modules.admin.models",
         "app.modules.analytics.models",
         "app.modules.assessments.models",
+        "app.modules.assessments.bank_models",
         "app.modules.billing.models",
         "app.modules.learning.models",
         "app.modules.practice_pool.models",
@@ -173,8 +174,8 @@ def test_alembic_metadata_contains_all_models() -> None:
         assert f"import {module}" in env_content, f"alembic/env.py missing import of {module}"
 
     table_names = set(Base.metadata.tables.keys())
-    assert len(table_names) == 106, (
-        f"Expected 106 tables in Base.metadata, found {len(table_names)}"
+    assert len(table_names) == 114, (
+        f"Expected 114 tables in Base.metadata, found {len(table_names)}"
     )
 
     expected_tables = {
@@ -195,6 +196,14 @@ def test_alembic_metadata_contains_all_models() -> None:
         "assessment_section_questions",
         "assessment_versions",
         "stimuli",
+        "stimulus_versions",
+        "question_groups",
+        "question_group_stimuli",
+        "question_group_questions",
+        "question_group_versions",
+        "question_bank_sources",
+        "question_bank_assets",
+        "question_bank_revisions",
         "questions",
         "question_options",
         "question_versions",

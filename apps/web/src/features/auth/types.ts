@@ -31,11 +31,16 @@ export interface RegisterPayload {
   timezone?: string
   native_language?: string
   invitation_code?: string
+  email_redirect_to?: string
 }
 
+export type RegistrationResult =
+  | { status: "authenticated"; user: UserProfile }
+  | { status: "verification_required"; email: string }
+
 export interface AuthContextType extends AuthState {
-  login: (credentials: LoginCredentials) => Promise<void>
-  register: (payload: RegisterPayload) => Promise<void>
+  login: (credentials: LoginCredentials) => Promise<UserProfile>
+  register: (payload: RegisterPayload) => Promise<RegistrationResult>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }

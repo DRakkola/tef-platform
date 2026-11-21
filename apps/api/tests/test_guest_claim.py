@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
 from app.main import app
+from app.modules.admin.enums import TaxonomyLifecycleStatus
+from app.modules.admin.models import SkillModality, TaxonomyVersion
 from app.modules.assessments.enums import (
     AssessmentType,
     AttemptStatus,
@@ -42,7 +44,19 @@ DIAGNOSTIC_CONFIG = {
 
 
 async def _make_question(db_session: AsyncSession, index: int) -> Question:
+    taxonomy = await db_session.scalar(
+        select(TaxonomyVersion).where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+    )
+    if taxonomy is None:
+        taxonomy = TaxonomyVersion(
+            version="test-reading-diagnostic",
+            name="Diagnostic test catalog",
+            status=TaxonomyLifecycleStatus.ACTIVE,
+        )
+        db_session.add(taxonomy)
+        await db_session.flush()
     skill = Skill(
+        taxonomy_version_id=taxonomy.id,
         code=f"RSN-{uuid.uuid4().hex[:8]}",
         name="Reading reasoning",
         domain="reasoning",
@@ -63,6 +77,7 @@ async def _make_question(db_session: AsyncSession, index: int) -> Question:
     )
     db_session.add(question)
     await db_session.flush()
+    db_session.add(SkillModality(skill_id=skill.id, modality="reading"))
     db_session.add(QuestionSkillTag(question_id=question.id, skill_id=skill.id, role="primary"))
     db_session.add_all(
         [
@@ -435,6 +450,7 @@ async def test_account_completed_diagnostic_is_preserved(
         )
 
     # A separate guest completes their own diagnostic.
+    learning_before = await db_session.scalar(select(func.count(SkillAssessment.id)))
     async with _second_client() as guest:
         await _bootstrap(guest)
         guest_attempt_id = (await _start(guest)).json()["id"]
@@ -449,6 +465,8 @@ async def test_account_completed_diagnostic_is_preserved(
             },
         )
         assert response.status_code == 200, response.text
+        assert response.json()["outcome"] == "account_completed_preserved"
+        assert response.json()["attempt_id"] == account_attempt_id
 
     account_attempt = await db_session.get(Attempt, uuid.UUID(account_attempt_id))
     guest_attempt = await db_session.get(Attempt, uuid.UUID(guest_attempt_id))
@@ -460,6 +478,13 @@ async def test_account_completed_diagnostic_is_preserved(
     assert account_attempt.status == AttemptStatus.SUBMITTED
     # Guest attempt linked into history without replacing the canonical result.
     assert guest_attempt.user_id == test_student.id
+    assert guest_attempt.status == AttemptStatus.ABANDONED
+    assert await db_session.scalar(select(func.count(SkillAssessment.id))) == learning_before
+    preserved = await client.get(
+        f"/api/v1/guest/diagnostic/attempts/{guest_attempt_id}/results", headers=auth
+    )
+    assert preserved.status_code == 200, preserved.text
+    assert preserved.json()["attempt_id"] == account_attempt_id
 
 
 @pytest.mark.asyncio

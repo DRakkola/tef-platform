@@ -91,7 +91,7 @@ export const FALLBACK_ASSESSMENTS: AssessmentListItem[] = [
 
 async function fetchAssessmentList(): Promise<AssessmentListItem[]> {
   const headers = getAuthHeaders()
-  const response = await fetch("/api/v1/assessments?page_size=50", {
+  const response = await fetch("/api/v1/assessments?page_size=50&diagnostic=false", {
     method: "GET",
     headers,
     credentials: "include",

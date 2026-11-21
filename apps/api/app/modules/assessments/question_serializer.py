@@ -8,6 +8,7 @@ Provides deterministic projections of Question entities for:
 
 from __future__ import annotations
 
+import copy
 import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +25,15 @@ FORBIDDEN_STUDENT_KEYS: frozenset[str] = frozenset({
     "scoring_payload",
     "validations",
     "provenance",
+    "answer_key",
+    "correct_answers",
+    "correct_option_ids",
+    "bank_payload",
+    "source_metadata",
+    "provenance_payload",
+    "evaluation",
+    "feedback",
+    "option_feedback",
 })
 
 
@@ -64,6 +74,10 @@ class QuestionSerializer:
                 "media_url": stim.media_url,
                 "source_citation": stim.source_citation,
             }
+            if getattr(stim, "student_presentation", None):
+                from app.modules.admin.bank_service import student_stimulus
+
+                stimulus_data = student_stimulus(stim)
 
         skill_tags_data = []
         if getattr(question, "skill_tags", None):
@@ -148,6 +162,11 @@ class QuestionSerializer:
                 "created_at": stim.created_at.isoformat() if stim.created_at else None,
                 "updated_at": stim.updated_at.isoformat() if stim.updated_at else None,
             }
+            for field in (
+                "version", "external_id", "source_revision", "content_type", "content_blocks",
+                "student_presentation", "source_metadata", "provenance_payload",
+            ):
+                stimulus_data[field] = copy.deepcopy(getattr(stim, field, None))
 
         skill_tags_data = []
         if getattr(question, "skill_tags", None):
@@ -213,6 +232,9 @@ class QuestionSerializer:
         return {
             "id": str(question.id),
             "section_id": str(admin_sec_id) if admin_sec_id else None,
+            "external_id": getattr(question, "external_id", None),
+            "source_revision": getattr(question, "source_revision", None),
+            "bank_payload": copy.deepcopy(getattr(question, "bank_payload", None)),
             "stimulus_id": str(question.stimulus_id) if question.stimulus_id else None,
             "stimulus": stimulus_data,
             "question_type": q_type_str,
@@ -273,19 +295,9 @@ class QuestionSerializer:
 
         stimulus_snapshot = None
         if getattr(question, "stimulus", None) and question.stimulus:
-            stim = question.stimulus
-            stimulus_snapshot = {
-                "id": str(stim.id),
-                "title": stim.title,
-                "modality": stim.modality,
-                "content_text": stim.content_text,
-                "text_format": stim.text_format,
-                "word_count": stim.word_count,
-                "register": stim.register,
-                "media_url": stim.media_url,
-                "source_citation": stim.source_citation,
-                "content_hash": stim.content_hash,
-            }
+            from app.modules.admin.bank_service import stimulus_snapshot as snapshot_stimulus
+
+            stimulus_snapshot = snapshot_stimulus(question.stimulus)
 
         skill_tags_snapshot = []
         if getattr(question, "skill_tags", None):
@@ -324,6 +336,9 @@ class QuestionSerializer:
             "snapshot_timestamp": now_iso,
             "changelog": changelog,
             "question_id": str(question.id),
+            "external_id": getattr(question, "external_id", None),
+            "source_revision": getattr(question, "source_revision", None),
+            "bank_payload": copy.deepcopy(getattr(question, "bank_payload", None)),
             "version": question.version,
             "prompt": question.prompt,
             "instructions": question.instructions,

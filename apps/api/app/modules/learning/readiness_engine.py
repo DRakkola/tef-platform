@@ -14,6 +14,7 @@ from typing import Any, ClassVar
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import AppException
 from app.core.metrics import metrics
 from app.modules.admin.models import SkillLevelDescriptor
 from app.modules.assessments.models import Skill
@@ -37,7 +38,7 @@ class ReadinessEngine:
     blocking competencies, progression velocity, and overall readiness.
     """
 
-    CALCULATION_VERSION = "v2.0.0"
+    CALCULATION_VERSION = "v2.1.0-diagnostic"
 
     # Exponential time-decay half-life: 45 days
     HALF_LIFE_DAYS = 45.0
@@ -115,7 +116,7 @@ class ReadinessEngine:
                 elif stdev > 25.0:
                     # V2: Explicit variance penalty for contradictory scores prevents overconfidence
                     consistency_factor = -0.15
-            except (TypeError, ValueError, statistics.StatisticsError):
+            except TypeError, ValueError, statistics.StatisticsError:
                 consistency_factor = 0.0
 
         # 4. Recency factor
@@ -131,7 +132,9 @@ class ReadinessEngine:
         if "assessment" in source_types or "teacher_evaluation" in source_types:
             high_trust_bonus = 0.10
 
-        total_conf = sample_conf + diversity_bonus + consistency_factor + recency_factor + high_trust_bonus
+        total_conf = (
+            sample_conf + diversity_bonus + consistency_factor + recency_factor + high_trust_bonus
+        )
         confidence = round(max(0.0, min(1.0, total_conf)), 2)
 
         insufficient_data = (
@@ -181,6 +184,8 @@ class ReadinessEngine:
         source_types: set[str] = set()
         sources_summary: dict[str, int] = {}
         scores: list[float] = []
+        evidence_clusters: dict[str, list[tuple[float, float, float]]] = {}
+        diagnostic_clusters: set[str] = set()
         latest_observed_at = evidences[0].observed_at
 
         for ev in evidences:
@@ -199,18 +204,57 @@ class ReadinessEngine:
 
             src_weight = cls.get_source_weight(src)
             rec_weight = cls.calculate_recency_weight(days_ago)
-            eff_weight = src_weight * rec_weight * max(0.1, ev.confidence) * max(0.1, ev.weight)
+            metadata = ev.metadata_payload or {}
+            diagnostic = metadata.get("weighting_model") == "question_diagnostic_v1"
+            item_weight = max(0.0, ev.weight) if diagnostic else max(0.1, ev.weight)
+            eff_weight = src_weight * rec_weight * max(0.1, ev.confidence) * item_weight
+            cluster = (
+                str(metadata.get("document_cluster") or "unlinked")
+                if diagnostic
+                else f"legacy:{len(evidence_clusters)}"
+            )
+            if diagnostic:
+                diagnostic_clusters.add(cluster)
+            evidence_clusters.setdefault(cluster, []).append((score, eff_weight, item_weight))
 
-            weighted_sum += eff_weight * score
-            total_weight += eff_weight
+        # Several questions/retakes on one document are correlated observations.
+        # Average within the document and cap its total influence to one item.
+        scores = []
+        effective_exposure = 0.0
+        for cluster, entries in evidence_clusters.items():
+            mass = sum(e[1] for e in entries)
+            cluster_score = sum(e[0] * e[1] for e in entries) / mass if mass else 0.0
+            cluster_weight = max(e[1] for e in entries)
+            weighted_sum += cluster_score * cluster_weight
+            total_weight += cluster_weight
+            scores.append(cluster_score)
+            if cluster in diagnostic_clusters:
+                effective_exposure += max(e[2] for e in entries)
 
         days_since_last = max(0.0, (now_dt - _to_utc(latest_observed_at)).total_seconds() / 86400.0)
         confidence, conf_label, insufficient_data = cls.calculate_skill_confidence(
-            observation_count=len(evidences),
+            observation_count=len(evidence_clusters),
             source_types=source_types,
             scores=scores,
             days_since_last=days_since_last,
         )
+
+        if diagnostic_clusters:
+            confidence = round(min(confidence, 0.70 * effective_exposure / 2.0), 2)
+            insufficient_data = (
+                insufficient_data
+                or len(diagnostic_clusters) < 3
+                or confidence < cls.MIN_CONFIDENCE_THRESHOLD
+            )
+            conf_label = (
+                "insufficient_data"
+                if insufficient_data
+                else "high"
+                if confidence >= 0.70
+                else "medium"
+                if confidence >= 0.45
+                else "low"
+            )
 
         estimate = round(weighted_sum / total_weight, 1) if total_weight > 0 else None
         if estimate is not None:
@@ -224,6 +268,8 @@ class ReadinessEngine:
 
         # Build human-readable explainability summary
         src_parts = []
+        if diagnostic_clusters:
+            src_parts.append(f"{len(diagnostic_clusters)} document(s) distinct(s)")
         if sources_summary.get("assessment"):
             src_parts.append(f"{sources_summary['assessment']} épreuve(s)")
         if sources_summary.get("teacher_evaluation"):
@@ -237,7 +283,7 @@ class ReadinessEngine:
 
         if insufficient_data:
             explanation = (
-                f"Données insuffisantes ({len(evidences)} observation(s)). "
+                f"Données insuffisantes ({len(evidence_clusters)} observation(s){' indépendante(s)' if diagnostic_clusters else ''}). "
                 "Complétez des évaluations ciblées pour calibrer l'estimation."
             )
         else:
@@ -249,7 +295,9 @@ class ReadinessEngine:
             "confidence": confidence,
             "confidence_label": conf_label,
             "insufficient_data": insufficient_data,
-            "observation_count": len(evidences),
+            "observation_count": len(evidence_clusters),
+            "diagnostic_document_count": len(diagnostic_clusters),
+            "diagnostic_effective_exposure": round(effective_exposure, 4),
             "sources_summary": sources_summary,
             "last_observed_at": latest_observed_at,
             "explanation": explanation,
@@ -278,7 +326,9 @@ class ReadinessEngine:
         else:
             gap = max(0.0, round(target_threshold - current_estimate, 1))
             if gap == 0.0:
-                explanation = f"Maîtrise estimée conforme au seuil {target_level} ({current_estimate:.0f}%)."
+                explanation = (
+                    f"Maîtrise estimée conforme au seuil {target_level} ({current_estimate:.0f}%)."
+                )
             else:
                 explanation = f"Écart de {gap:.0f} points par rapport au seuil cible {target_level} ({target_threshold:.0f}%)."
 
@@ -302,13 +352,15 @@ class ReadinessEngine:
         if is_core is not None:
             resolved_core = is_core
         elif dimension:
-            resolved_core = (dimension.lower() == "reasoning")
+            resolved_core = dimension.lower() == "reasoning"
         else:
             resolved_core = category in cls.CORE_CATEGORIES
         core_multiplier = 1.4 if resolved_core else 1.0
 
         # Prioritization formula: (gap * 0.5) * core_mult * urgency_mult + (mistakes * 2)
-        base_priority = (gap * 0.6) * core_multiplier * urgency_multiplier + min(15.0, mistake_count * 3.0)
+        base_priority = (gap * 0.6) * core_multiplier * urgency_multiplier + min(
+            15.0, mistake_count * 3.0
+        )
         # Prioritize confident gaps over purely unobserved ones
         if confidence >= cls.MIN_CONFIDENCE_THRESHOLD:
             base_priority += 10.0
@@ -394,12 +446,10 @@ class ReadinessEngine:
         def _is_core(s: dict[str, Any]) -> bool:
             dim = s.get("dimension")
             if dim:
-                return (dim.lower() == "reasoning")
+                return dim.lower() == "reasoning"
             return s.get("category") in cls.CORE_CATEGORIES
 
-        core_skills = [
-            s for s in skills_summary if _is_core(s) and not s["insufficient_data"]
-        ]
+        core_skills = [s for s in skills_summary if _is_core(s) and not s["insufficient_data"]]
         supporting_skills = [
             s for s in skills_summary if not _is_core(s) and not s["insufficient_data"]
         ]
@@ -422,7 +472,9 @@ class ReadinessEngine:
             overall = core_avg
 
         overall_estimate = round(max(0.0, min(100.0, overall)), 1)
-        estimated_level = default_mapping_provider.map_score_to_estimate(overall_estimate)["estimated_cefr"]
+        estimated_level = default_mapping_provider.map_score_to_estimate(overall_estimate)[
+            "estimated_cefr"
+        ]
 
         # Average confidence across evaluated skills
         all_evaluated = core_skills + supporting_skills
@@ -443,7 +495,9 @@ class ReadinessEngine:
         else:
             # Check if any core skill has a massive deficit (> 15 pts below target)
             has_major_deficit = any(s["estimate"] < (target_threshold - 15.0) for s in core_skills)
-            band = ReadinessBand.NEAR_TARGET if has_major_deficit else ReadinessBand.TARGET_CONSISTENT
+            band = (
+                ReadinessBand.NEAR_TARGET if has_major_deficit else ReadinessBand.TARGET_CONSISTENT
+            )
 
         return overall_estimate, estimated_level, avg_conf, conf_label, band
 
@@ -460,7 +514,11 @@ class ReadinessEngine:
         def get_window_trend(window_days: int | None) -> str:
             filtered = []
             for ev in evidences:
-                obs_dt = ev.observed_at if ev.observed_at.tzinfo else ev.observed_at.replace(tzinfo=datetime.UTC)
+                obs_dt = (
+                    ev.observed_at
+                    if ev.observed_at.tzinfo
+                    else ev.observed_at.replace(tzinfo=datetime.UTC)
+                )
                 delta_d = (now_dt - obs_dt).total_seconds() / 86400.0
                 if window_days is None or delta_d <= window_days:
                     filtered.append((obs_dt, ev.normalized_score))
@@ -495,7 +553,11 @@ class ReadinessEngine:
         if len(evidences) >= 3:
             sorted_ev = sorted(
                 evidences,
-                key=lambda x: x.observed_at if x.observed_at.tzinfo else x.observed_at.replace(tzinfo=datetime.UTC),
+                key=lambda x: (
+                    x.observed_at
+                    if x.observed_at.tzinfo
+                    else x.observed_at.replace(tzinfo=datetime.UTC)
+                ),
             )
             oldest_dt = sorted_ev[0].observed_at
             if not oldest_dt.tzinfo:
@@ -577,11 +639,23 @@ class ReadinessEngine:
             meta.setdefault("skill_name", skill.name)
             meta.setdefault(
                 "skill_dimension",
-                skill.dimension.value if hasattr(skill.dimension, "value") else str(skill.dimension) if skill.dimension else None,
+                skill.dimension.value
+                if hasattr(skill.dimension, "value")
+                else str(skill.dimension)
+                if skill.dimension
+                else None,
             )
             meta.setdefault("skill_domain", skill.domain)
         if taxonomy_version_id is not None:
             meta.setdefault("taxonomy_version_id", str(taxonomy_version_id))
+
+        diagnostic_weight = meta.get("weighting_model") == "question_diagnostic_v1"
+        if diagnostic_weight and not (math.isfinite(float(weight)) and 0.0 < float(weight) <= 1.0):
+            raise AppException(
+                "Diagnostic evidence weight must be finite and between zero and one",
+                "INVALID_DIAGNOSTIC_WEIGHT",
+                422,
+            )
 
         evidence = SkillEvidence(
             student_id=student_id,
@@ -592,7 +666,7 @@ class ReadinessEngine:
             raw_score=round(float(raw_score), 2),
             normalized_score=round(max(0.0, min(100.0, float(normalized_score))), 2),
             confidence=round(max(0.0, min(1.0, float(confidence))), 2),
-            weight=round(max(0.1, float(weight)), 2),
+            weight=float(weight) if diagnostic_weight else round(max(0.1, float(weight)), 2),
             observed_at=observed_at,
             calculation_version=cls.CALCULATION_VERSION,
             metadata_payload=meta,
@@ -614,13 +688,19 @@ class ReadinessEngine:
             now = datetime.datetime.now(datetime.UTC)
 
             # 1. Fetch student profile targets
-            profile = await db.scalar(select(StudentProfile).where(StudentProfile.user_id == student_id))
+            profile = await db.scalar(
+                select(StudentProfile).where(StudentProfile.user_id == student_id)
+            )
             target_exam = profile.target_exam if profile else "TEF Canada"
             target_level = (
-                (profile.target_cefr_level or profile.target_level)
-                if profile and (profile.target_cefr_level or profile.target_level)
-                else "B2"
-            ).strip().upper()
+                (
+                    (profile.target_cefr_level or profile.target_level)
+                    if profile and (profile.target_cefr_level or profile.target_level)
+                    else "B2"
+                )
+                .strip()
+                .upper()
+            )
             target_date = profile.target_date if profile else None
 
             days_remaining = None
@@ -674,7 +754,10 @@ class ReadinessEngine:
                 desc_stmt = desc_stmt.where(SkillLevelDescriptor.skill_id.in_(active_skill_ids))
             desc_rows = (await db.execute(desc_stmt)).scalars().all() if active_skill_ids else []
             descriptors_by_skill_level: dict[tuple[uuid.UUID, str], SkillLevelDescriptor] = {
-                (d.skill_id, (d.level.value if hasattr(d.level, "value") else str(d.level)).upper()): d
+                (
+                    d.skill_id,
+                    (d.level.value if hasattr(d.level, "value") else str(d.level)).upper(),
+                ): d
                 for d in desc_rows
             }
 
@@ -685,7 +768,11 @@ class ReadinessEngine:
             for s in all_skills:
                 skill_evs = ev_by_skill.get(s.id, [])
                 estimate_data = cls.calculate_skill_estimate(skill_evs, now=now)
-                cat = s.category.value if s.category and hasattr(s.category, "value") else str(s.category or "general")
+                cat = (
+                    s.category.value
+                    if s.category and hasattr(s.category, "value")
+                    else str(s.category or "general")
+                )
                 dim = s.dimension.value if hasattr(s, "dimension") and s.dimension else None
                 dom = s.domain if hasattr(s, "domain") else None
                 parent_str = str(s.parent_id) if s.parent_id else None
@@ -699,12 +786,14 @@ class ReadinessEngine:
                         if c_evs:
                             c_est = cls.calculate_skill_estimate(c_evs, now=now)
                             if c_est["estimate"] is not None:
-                                child_metrics.append({
-                                    "pts_earned": 0.0,
-                                    "pts_max": 0.0,
-                                    "mastery_score": c_est["estimate"],
-                                    "confidence": c_est["confidence"],
-                                })
+                                child_metrics.append(
+                                    {
+                                        "pts_earned": 0.0,
+                                        "pts_max": 0.0,
+                                        "mastery_score": c_est["estimate"],
+                                        "confidence": c_est["confidence"],
+                                    }
+                                )
                     if child_metrics:
                         rollup = SkillEngine.calculate_parent_rollup(
                             child_metrics, total_children_count=len(children)
@@ -741,8 +830,14 @@ class ReadinessEngine:
                     "confidence_label": estimate_data["confidence_label"],
                     "insufficient_data": estimate_data["insufficient_data"],
                     "observation_count": estimate_data["observation_count"],
+                    "weighting_model": "question_diagnostic_v1"
+                    if estimate_data.get("diagnostic_document_count")
+                    else "legacy",
+                    "diagnostic_document_count": estimate_data.get("diagnostic_document_count", 0),
                     "last_observed_at": (
-                        estimate_data["last_observed_at"].isoformat() if estimate_data["last_observed_at"] else None
+                        estimate_data["last_observed_at"].isoformat()
+                        if estimate_data["last_observed_at"]
+                        else None
                     ),
                     "descriptor": desc_text,
                     "evidence_guidance": guidance_text,
@@ -766,22 +861,29 @@ class ReadinessEngine:
 
             # 5b. Compute dimension breakdown (Requirement 6)
             reasoning_skills = [
-                s for s in skills_summary
+                s
+                for s in skills_summary
                 if s.get("dimension") == "reasoning" and not s.get("insufficient_data")
             ]
             language_skills = [
-                s for s in skills_summary
+                s
+                for s in skills_summary
                 if s.get("dimension") == "language" and not s.get("insufficient_data")
             ]
             dimension_summary = {
                 "reasoning": {
                     "estimate": (
-                        round(sum(s["estimate"] for s in reasoning_skills) / len(reasoning_skills), 1)
+                        round(
+                            sum(s["estimate"] for s in reasoning_skills) / len(reasoning_skills), 1
+                        )
                         if reasoning_skills
                         else None
                     ),
                     "confidence": (
-                        round(sum(s["confidence"] for s in reasoning_skills) / len(reasoning_skills), 2)
+                        round(
+                            sum(s["confidence"] for s in reasoning_skills) / len(reasoning_skills),
+                            2,
+                        )
                         if reasoning_skills
                         else 0.0
                     ),
@@ -794,7 +896,9 @@ class ReadinessEngine:
                         else None
                     ),
                     "confidence": (
-                        round(sum(s["confidence"] for s in language_skills) / len(language_skills), 2)
+                        round(
+                            sum(s["confidence"] for s in language_skills) / len(language_skills), 2
+                        )
                         if language_skills
                         else 0.0
                     ),
@@ -831,14 +935,8 @@ class ReadinessEngine:
                     confidence_label=conf_label,
                     readiness_band=band,
                     summary_skills=summary_skills_payload,
-                    summary_gaps=[
-                        {**g, "skill_id": str(g["skill_id"])}
-                        for g in gaps
-                    ],
-                    summary_blockers=[
-                        {**b, "skill_id": str(b["skill_id"])}
-                        for b in blockers
-                    ],
+                    summary_gaps=[{**g, "skill_id": str(g["skill_id"])} for g in gaps],
+                    summary_blockers=[{**b, "skill_id": str(b["skill_id"])} for b in blockers],
                     last_calculated_at=now,
                     calculation_version=cls.CALCULATION_VERSION,
                 )
@@ -854,12 +952,10 @@ class ReadinessEngine:
                 readiness_profile.readiness_band = band
                 readiness_profile.summary_skills = summary_skills_payload
                 readiness_profile.summary_gaps = [
-                    {**g, "skill_id": str(g["skill_id"])}
-                    for g in gaps
+                    {**g, "skill_id": str(g["skill_id"])} for g in gaps
                 ]
                 readiness_profile.summary_blockers = [
-                    {**b, "skill_id": str(b["skill_id"])}
-                    for b in blockers
+                    {**b, "skill_id": str(b["skill_id"])} for b in blockers
                 ]
                 readiness_profile.last_calculated_at = now
                 readiness_profile.calculation_version = cls.CALCULATION_VERSION
@@ -894,4 +990,3 @@ class ReadinessEngine:
         except Exception:
             metrics.inc("readiness_calculation_failed_total")
             raise
-

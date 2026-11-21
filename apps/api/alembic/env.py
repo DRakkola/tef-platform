@@ -13,6 +13,7 @@ import app.modules.admin.models
 import app.modules.admin.speaking_config_models
 import app.modules.admin.speaking_scenario_models
 import app.modules.analytics.models
+import app.modules.assessments.bank_models
 import app.modules.assessments.models
 import app.modules.billing.models
 import app.modules.learning.models

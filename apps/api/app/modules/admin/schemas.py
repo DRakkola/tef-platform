@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.admin.enums import ContentStatus, MediaType, ReviewStatus
+from app.modules.assessments.bank_schemas import QuestionBankFields, StimulusBankFields
 from app.modules.assessments.enums import (
     AssessmentType,
     NavigationPolicy,
@@ -143,6 +144,7 @@ class AdminSkillMetricsSummary(BaseModel):
 
 # --- Question & Option Admin Schemas ---
 class AdminOptionCreate(BaseModel):
+    id: uuid.UUID | None = None
     content: str
     order_index: int = 0
     is_correct: bool = False
@@ -164,7 +166,7 @@ class AdminOptionResponse(BaseModel):
     distractor_rationale: str | None = None
 
 
-class AdminStimulusCreate(BaseModel):
+class AdminStimulusCreate(StimulusBankFields):
     title: str
     modality: str
     content_text: str | None = None
@@ -178,7 +180,7 @@ class AdminStimulusCreate(BaseModel):
     word_count: int | None = None
 
 
-class AdminStimulusUpdate(BaseModel):
+class AdminStimulusUpdate(StimulusBankFields):
     title: str | None = None
     modality: str | None = None
     content_text: str | None = None
@@ -192,7 +194,7 @@ class AdminStimulusUpdate(BaseModel):
     word_count: int | None = None
 
 
-class AdminStimulusResponse(BaseModel):
+class AdminStimulusResponse(StimulusBankFields):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -311,7 +313,7 @@ class AdminExerciseSkillTagCreate(BaseModel):
     context: dict | None = None
 
 
-class AdminQuestionCreate(BaseModel):
+class AdminQuestionCreate(QuestionBankFields):
     section_id: uuid.UUID | None = None
     stimulus_id: uuid.UUID | None = None
     question_type: QuestionType = QuestionType.SINGLE_CHOICE
@@ -339,7 +341,7 @@ class AdminQuestionCreate(BaseModel):
     skill_tags: list[AdminQuestionSkillTagCreate] = Field(default_factory=list)
 
 
-class AdminStandaloneQuestionCreate(BaseModel):
+class AdminStandaloneQuestionCreate(QuestionBankFields):
     section_id: uuid.UUID | None = None
     stimulus_id: uuid.UUID | None = None
     question_type: QuestionType = QuestionType.SINGLE_CHOICE
@@ -367,7 +369,7 @@ class AdminStandaloneQuestionCreate(BaseModel):
     skill_tags: list[AdminQuestionSkillTagCreate] = Field(default_factory=list)
 
 
-class AdminStandaloneQuestionUpdate(BaseModel):
+class AdminStandaloneQuestionUpdate(QuestionBankFields):
     expected_version: int | None = None
     section_id: uuid.UUID | None = None
     stimulus_id: uuid.UUID | None = None
@@ -443,12 +445,17 @@ class AdminQuestionSkillTagResponse(BaseModel):
     skill_code: str | None = None
     skill_name: str | None = None
 
+    taxonomy_version_id: uuid.UUID | None = None
+    dimension: str | None = None
+
     @model_validator(mode="before")
     @classmethod
     def populate_skill_fields(cls, data: Any) -> Any:
         if not isinstance(data, dict):
             d = dict(data.__dict__) if hasattr(data, "__dict__") else {}
             skill_obj = getattr(data, "skill", None)
+            d["taxonomy_version_id"] = skill_obj.taxonomy_version_id if skill_obj else None
+            d["dimension"] = (skill_obj.dimension.value if hasattr(skill_obj.dimension, "value") else skill_obj.dimension) if skill_obj else None
             d["skill_code"] = getattr(data, "skill_code", None) or (
                 getattr(skill_obj, "code", None) if skill_obj else None
             )
@@ -459,7 +466,7 @@ class AdminQuestionSkillTagResponse(BaseModel):
         return data
 
 
-class AdminQuestionResponse(BaseModel):
+class AdminQuestionResponse(QuestionBankFields):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID

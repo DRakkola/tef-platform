@@ -228,6 +228,135 @@ async def _create_valid_draft_question(
 
 
 @pytest.mark.asyncio
+async def test_bulk_publication_preserves_pinned_revision_and_is_idempotent(db_session):
+    from app.modules.admin.bank_service import BankContentService
+    from app.modules.admin.diagnostic_staging import _digest
+    from app.modules.admin.models import QuestionVersion
+    from app.modules.admin.question_publication import validate_and_publish
+    from types import SimpleNamespace
+
+    admin = User(email="bulk-publisher@example.test", role="admin", is_active=True)
+    db_session.add(admin)
+    await db_session.flush()
+    task, stimulus, reasoning, language = await _make_test_fixtures(db_session)
+    q = await _create_valid_draft_question(
+        db_session, task, stimulus, reasoning, language, admin.id
+    )
+    old = await BankContentService._question_version(
+        db_session, SimpleNamespace(question_id=q.id, version=q.version), admin.id
+    )
+    before = await _digest(db_session, QuestionVersion.__table__, QuestionVersion.id == old.id)
+    await db_session.commit()
+    published = await validate_and_publish(db_session, q.id, admin.id)
+    assert published["outcome"] == "published" and published["version"] == 2
+    assert (
+        await _digest(db_session, QuestionVersion.__table__, QuestionVersion.id == old.id) == before
+    )
+    again = await validate_and_publish(db_session, q.id, admin.id)
+    assert again["outcome"] == "already_published" and again["version"] == 2
+
+
+@pytest.mark.asyncio
+async def test_shared_gap_prompt_validation_requires_a_real_matching_candidate_blank(db_session):
+    import copy
+    from app.modules.assessments.question_validation import QuestionValidationEngine
+
+    task, stimulus, reasoning, language = await _make_test_fixtures(db_session)
+    q = await _create_valid_draft_question(db_session, task, stimulus, reasoning, language)
+    stimulus.external_id = "TEST:SHARED:CLOZE"
+    stimulus.source_revision = 2
+    stimulus.content_blocks = [
+        {
+            "type": "paragraph",
+            "block_id": "P1",
+            "audience": "CANDIDATE",
+            "runs": [
+                {"type": "text", "text": "Le train arrive "},
+                {"type": "gap", "gap_id": "G1"},
+                {"type": "text", "text": " demain."},
+            ],
+        }
+    ]
+    q.prompt = ""
+    q.bank_payload = {
+        "targets": [
+            {
+                "kind": "GAP",
+                "stimulus": {"id": stimulus.external_id, "revision": 2},
+                "block_id": "P1",
+                "gap_id": "G1",
+            }
+        ]
+    }
+    await db_session.flush()
+    valid = await QuestionValidationEngine.validate_question(db_session, q, check_duplication=False)
+    assert "ERR_PROMPT_EMPTY" not in {e.code for e in valid.errors}
+    assert q.prompt == ""
+    for field, value in [("gap_id", "G2"), ("block_id", "NOT_THE_BLOCK")]:
+        invalid_bank = copy.deepcopy(q.bank_payload)
+        invalid_bank["targets"][0][field] = value
+        q.bank_payload = invalid_bank
+        invalid = await QuestionValidationEngine.validate_question(
+            db_session, q, check_duplication=False
+        )
+        assert "ERR_PROMPT_EMPTY" in {e.code for e in invalid.errors}
+    q.bank_payload = None
+    missing = await QuestionValidationEngine.validate_question(
+        db_session, q, check_duplication=False
+    )
+    assert "ERR_PROMPT_EMPTY" in {e.code for e in missing.errors}
+
+
+@pytest.mark.asyncio
+async def test_bulk_publication_keeps_invalid_questions_draft_and_checks_admin(db_session):
+    from app.modules.admin.question_publication import validate_and_publish
+
+    admin = User(email="bulk-validation@example.test", role="admin", is_active=True)
+    student = User(email="bulk-validation-student@example.test", role="student", is_active=True)
+    db_session.add_all([admin, student])
+    await db_session.flush()
+    task, stimulus, reasoning, language = await _make_test_fixtures(db_session)
+    q = await _create_valid_draft_question(db_session, task, stimulus, reasoning, language)
+    with pytest.raises(AppException) as denied:
+        await validate_and_publish(db_session, q.id, student.id)
+    assert denied.value.code == "FORBIDDEN"
+    for option in q.options:
+        option.is_correct = False
+    await db_session.commit()
+    result = await validate_and_publish(db_session, q.id, admin.id)
+    assert result["outcome"] == "blocked"
+    assert "ERR_NO_CORRECT_ANSWER" in {e["code"] for e in result["errors"]}
+    assert q.status == "draft"
+
+
+@pytest.mark.asyncio
+async def test_bulk_publication_verification_rolls_back_unexpected_content_changes(
+    db_session, monkeypatch
+):
+    from app.modules.admin.question_publication import validate_and_publish
+
+    admin = User(email="bulk-rollback@example.test", role="admin", is_active=True)
+    db_session.add(admin)
+    await db_session.flush()
+    task, stimulus, reasoning, language = await _make_test_fixtures(db_session)
+    q = await _create_valid_draft_question(db_session, task, stimulus, reasoning, language)
+    qid, actor_id, original = q.id, admin.id, q.prompt
+    publish = QuestionLifecycleService.publish_question
+
+    async def mutate_after_publication(*args, **kwargs):
+        published = await publish(*args, **kwargs)
+        published.prompt = "Unexpected editorial change"
+        return published
+
+    monkeypatch.setattr(QuestionLifecycleService, "publish_question", mutate_after_publication)
+    with pytest.raises(AppException) as failed:
+        await validate_and_publish(db_session, qid, actor_id)
+    assert failed.value.code == "PUBLICATION_INVARIANT_FAILED"
+    restored = await db_session.get(Question, qid)
+    assert restored.status == "draft" and restored.prompt == original
+
+
+@pytest.mark.asyncio
 async def test_canonical_lifecycle_happy_path(db_session: AsyncSession) -> None:
     """Verify happy path: DRAFT -> IN_REVIEW -> APPROVED -> PUBLISHED -> ARCHIVED."""
     tt, stim, sk_rea, sk_lang = await _make_test_fixtures(db_session)
@@ -238,16 +367,22 @@ async def test_canonical_lifecycle_happy_path(db_session: AsyncSession) -> None:
     assert q.version == 1
 
     # 1. Submit for review
-    q = await QuestionLifecycleService.submit_for_review(db_session, q.id, actor_id=admin_id, comments="Ready for QA")
+    q = await QuestionLifecycleService.submit_for_review(
+        db_session, q.id, actor_id=admin_id, comments="Ready for QA"
+    )
     assert q.status == ContentStatus.IN_REVIEW.value
 
     # 2. Approve
-    q = await QuestionLifecycleService.approve_question(db_session, q.id, actor_id=admin_id, notes="Looks solid")
+    q = await QuestionLifecycleService.approve_question(
+        db_session, q.id, actor_id=admin_id, notes="Looks solid"
+    )
     assert q.status == ContentStatus.APPROVED.value
     assert q.provenance.reviewed_by_user_id == admin_id
 
     # 3. Publish
-    q = await QuestionLifecycleService.publish_question(db_session, q.id, actor_id=admin_id, changelog="Initial release")
+    q = await QuestionLifecycleService.publish_question(
+        db_session, q.id, actor_id=admin_id, changelog="Initial release"
+    )
     assert q.status == ContentStatus.PUBLISHED.value
     assert q.is_live_delivered is True
 
@@ -259,7 +394,9 @@ async def test_canonical_lifecycle_happy_path(db_session: AsyncSession) -> None:
     assert ver.snapshot_payload["changelog"] == "Initial release"
 
     # 4. Archive
-    q = await QuestionLifecycleService.archive_question(db_session, q.id, actor_id=admin_id, reason="Deprecated item")
+    q = await QuestionLifecycleService.archive_question(
+        db_session, q.id, actor_id=admin_id, reason="Deprecated item"
+    )
     assert q.status == ContentStatus.ARCHIVED.value
 
 
@@ -275,17 +412,25 @@ async def test_lifecycle_rejection_and_re_draft_flow(db_session: AsyncSession) -
     assert q.status == ContentStatus.IN_REVIEW.value
 
     # 2. Reject with feedback
-    q = await QuestionLifecycleService.reject_question(db_session, q.id, actor_id=admin_id, notes="Distractors need improvement")
+    q = await QuestionLifecycleService.reject_question(
+        db_session, q.id, actor_id=admin_id, notes="Distractors need improvement"
+    )
     assert q.status == ContentStatus.REJECTED.value
     assert q.provenance.review_notes == "Distractors need improvement"
 
     # 3. Rejected items can be edited in place
-    update_payload = AdminStandaloneQuestionUpdate(prompt="Quel est l'objectif premier de cette annonce ?")
-    q_updated = await AdminContentService.update_question(db_session, q.id, update_payload, actor_id=admin_id)
+    update_payload = AdminStandaloneQuestionUpdate(
+        prompt="Quel est l'objectif premier de cette annonce ?"
+    )
+    q_updated = await AdminContentService.update_question(
+        db_session, q.id, update_payload, actor_id=admin_id
+    )
     assert q_updated.prompt == "Quel est l'objectif premier de cette annonce ?"
 
     # 4. Re-submit for review
-    q = await QuestionLifecycleService.submit_for_review(db_session, q.id, actor_id=admin_id, comments="Addressed notes")
+    q = await QuestionLifecycleService.submit_for_review(
+        db_session, q.id, actor_id=admin_id, comments="Addressed notes"
+    )
     assert q.status == ContentStatus.IN_REVIEW.value
 
     # 5. Approve
@@ -336,7 +481,9 @@ async def test_forbidden_lifecycle_state_transitions(db_session: AsyncSession) -
 
 
 @pytest.mark.asyncio
-async def test_approved_and_published_questions_cannot_be_mutated_in_place(db_session: AsyncSession) -> None:
+async def test_approved_and_published_questions_cannot_be_mutated_in_place(
+    db_session: AsyncSession,
+) -> None:
     """Verify immutability: approved or published questions reject update_question calls."""
     tt, stim, sk_rea, sk_lang = await _make_test_fixtures(db_session)
     admin_id = uuid.uuid4()
@@ -374,13 +521,17 @@ async def test_optimistic_concurrency_conflict_detection(db_session: AsyncSessio
 
     # Update with correct expected_version succeeds
     payload_ok = AdminStandaloneQuestionUpdate(prompt="Correct version edit", expected_version=1)
-    q_updated = await AdminContentService.update_question(db_session, q.id, payload_ok, actor_id=admin_id)
+    q_updated = await AdminContentService.update_question(
+        db_session, q.id, payload_ok, actor_id=admin_id
+    )
     assert q_updated.prompt == "Correct version edit"
 
     # Update with stale expected_version (e.g. 0 or 2) fails with 409
     payload_conflict = AdminStandaloneQuestionUpdate(prompt="Stale edit", expected_version=2)
     with pytest.raises(AppException) as exc:
-        await AdminContentService.update_question(db_session, q.id, payload_conflict, actor_id=admin_id)
+        await AdminContentService.update_question(
+            db_session, q.id, payload_conflict, actor_id=admin_id
+        )
     assert exc.value.status_code == 409
     assert exc.value.code == "CONCURRENT_MODIFICATION_CONFLICT"
 
@@ -400,14 +551,18 @@ async def test_create_draft_version_branches_v2_preserving_v1(db_session: AsyncS
     # Publish Version 1
     await QuestionLifecycleService.submit_for_review(db_session, q.id, actor_id=admin_id)
     await QuestionLifecycleService.approve_question(db_session, q.id, actor_id=admin_id)
-    await QuestionLifecycleService.publish_question(db_session, q.id, actor_id=admin_id, changelog="V1 Initial")
+    await QuestionLifecycleService.publish_question(
+        db_session, q.id, actor_id=admin_id, changelog="V1 Initial"
+    )
 
     v1_snapshot = await QuestionLifecycleService.get_version(db_session, q.id, 1)
     assert v1_snapshot.prompt == q.prompt
     assert v1_snapshot.snapshot_payload["prompt"] == q.prompt
 
     # Branch new draft version (creates V2)
-    q_v2 = await QuestionLifecycleService.create_draft_version(db_session, q.id, actor_id=admin_id, changelog="Starting V2")
+    q_v2 = await QuestionLifecycleService.create_draft_version(
+        db_session, q.id, actor_id=admin_id, changelog="Starting V2"
+    )
     assert q_v2.version == 2
     assert q_v2.status == ContentStatus.DRAFT.value
     assert q_v2.is_live_delivered is False
@@ -417,7 +572,9 @@ async def test_create_draft_version_branches_v2_preserving_v1(db_session: AsyncS
         prompt="Nouveau libellé pour la Version 2",
         difficulty_rating=460,
     )
-    q_v2_edited = await AdminContentService.update_question(db_session, q_v2.id, edit_payload, actor_id=admin_id)
+    q_v2_edited = await AdminContentService.update_question(
+        db_session, q_v2.id, edit_payload, actor_id=admin_id
+    )
     assert q_v2_edited.prompt == "Nouveau libellé pour la Version 2"
     assert q_v2_edited.difficulty_rating == 460
 
@@ -528,11 +685,15 @@ async def test_attempt_pins_delivered_question_version(db_session: AsyncSession)
 
 
 @pytest.mark.asyncio
-async def test_question_fork_creates_independent_entity_with_lineage(db_session: AsyncSession) -> None:
+async def test_question_fork_creates_independent_entity_with_lineage(
+    db_session: AsyncSession,
+) -> None:
     """Verify that forking a question clones options and skills without altering source."""
     tt, stim, sk_rea, sk_lang = await _make_test_fixtures(db_session)
     admin_id = uuid.uuid4()
-    source_q = await _create_valid_draft_question(db_session, tt, stim, sk_rea, sk_lang, actor_id=admin_id)
+    source_q = await _create_valid_draft_question(
+        db_session, tt, stim, sk_rea, sk_lang, actor_id=admin_id
+    )
 
     # Publish source question
     await QuestionLifecycleService.submit_for_review(db_session, source_q.id, actor_id=admin_id)
@@ -563,7 +724,9 @@ async def test_question_fork_creates_independent_entity_with_lineage(db_session:
     assert f":v{source_q.version}" in forked_q.provenance.source_reference
 
     # Verify source question is completely untouched
-    source_reloaded = await QuestionLifecycleService.get_question_with_relations(db_session, source_q.id)
+    source_reloaded = await QuestionLifecycleService.get_question_with_relations(
+        db_session, source_q.id
+    )
     assert source_reloaded.status == ContentStatus.PUBLISHED.value
     assert not source_reloaded.prompt.startswith("[Variante]")
 
@@ -596,7 +759,9 @@ async def test_validation_gate_blocks_review_if_blocking_error(db_session: Async
 
     # Submitting for review must fail with 422 QUESTION_VALIDATION_FAILED
     with pytest.raises(AppException) as exc:
-        await QuestionLifecycleService.submit_for_review(db_session, invalid_q.id, actor_id=admin_id)
+        await QuestionLifecycleService.submit_for_review(
+            db_session, invalid_q.id, actor_id=admin_id
+        )
     assert exc.value.status_code == 422
     assert exc.value.code == "QUESTION_VALIDATION_FAILED"
     assert exc.value.details["blocking_error_count"] > 0
@@ -736,14 +901,20 @@ async def test_revert_to_draft_flow_and_forbidden_states(db_session: AsyncSessio
     # 2. IN_REVIEW -> DRAFT (author withdraws review request)
     await QuestionLifecycleService.submit_for_review(db_session, q.id, actor_id=admin_id)
     assert q.status == ContentStatus.IN_REVIEW.value
-    q_rev = await QuestionLifecycleService.revert_to_draft(db_session, q.id, actor_id=admin_id, reason="Author withdrew")
+    q_rev = await QuestionLifecycleService.revert_to_draft(
+        db_session, q.id, actor_id=admin_id, reason="Author withdrew"
+    )
     assert q_rev.status == ContentStatus.DRAFT.value
 
     # 3. REJECTED -> DRAFT (author acknowledges rejection)
     await QuestionLifecycleService.submit_for_review(db_session, q.id, actor_id=admin_id)
-    await QuestionLifecycleService.reject_question(db_session, q.id, actor_id=admin_id, notes="Needs fix")
+    await QuestionLifecycleService.reject_question(
+        db_session, q.id, actor_id=admin_id, notes="Needs fix"
+    )
     assert q.status == ContentStatus.REJECTED.value
-    q_reopened = await QuestionLifecycleService.revert_to_draft(db_session, q.id, actor_id=admin_id, reason="Reopening to fix")
+    q_reopened = await QuestionLifecycleService.revert_to_draft(
+        db_session, q.id, actor_id=admin_id, reason="Reopening to fix"
+    )
     assert q_reopened.status == ContentStatus.DRAFT.value
 
     # 4. APPROVED -> DRAFT via revert_to_draft is forbidden
@@ -768,9 +939,13 @@ async def test_delivered_question_freeze_blocks_in_place_edits(db_session: Async
     await db_session.flush()
 
     # Attempting to edit in place must fail with DELIVERED_QUESTION_IMMUTABLE
-    update_payload = AdminStandaloneQuestionUpdate(prompt="Attempted modification to delivered question")
+    update_payload = AdminStandaloneQuestionUpdate(
+        prompt="Attempted modification to delivered question"
+    )
     with pytest.raises(AppException) as exc:
-        await AdminContentService.update_question(db_session, q.id, update_payload, actor_id=admin_id)
+        await AdminContentService.update_question(
+            db_session, q.id, update_payload, actor_id=admin_id
+        )
     assert exc.value.status_code == 400
     assert exc.value.code == "DELIVERED_QUESTION_IMMUTABLE"
 

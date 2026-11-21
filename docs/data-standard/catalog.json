@@ -1,0 +1,367 @@
+{
+  "catalog_version": "tef.canada.catalog.v1.0.0",
+  "verified_on": "2026-11-16",
+  "code_authority": "PLATFORM_INTERNAL",
+  "sources": {
+    "format": "https://www.lefrancaisdesaffaires.fr/candidat/test-evaluation-francais/tef-canada/passation/",
+    "scoring": "https://www.lefrancaisdesaffaires.fr/candidat/test-evaluation-francais/tef-canada/resultats/",
+    "CE": "https://www.lefrancaisdesaffaires.fr/wp-content/uploads/2024/10/tef-exemples-epreuves-ce.pdf",
+    "CO": "https://www.lefrancaisdesaffaires.fr/wp-content/uploads/2024/10/tef-exemples-epreuves-co.pdf",
+    "EE": "https://www.lefrancaisdesaffaires.fr/wp-content/uploads/2024/10/tef-exemples-epreuve-ee.pdf",
+    "EO": "https://www.lefrancaisdesaffaires.fr/wp-content/uploads/2024/10/tef-exemples-epreuve-eo.pdf"
+  },
+  "profiles": {
+    "CA_CE": {
+      "module": "CE",
+      "section": null,
+      "response_type": "SINGLE_CHOICE",
+      "module_duration_seconds": 3600,
+      "module_item_count": 40,
+      "navigation": "FREE",
+      "correct_points": 1,
+      "incorrect_points": 0,
+      "missing_points": 0
+    },
+    "CA_CO": {
+      "module": "CO",
+      "section": null,
+      "response_type": "SINGLE_CHOICE",
+      "module_duration_seconds": 2400,
+      "module_item_count": 40,
+      "navigation": "FORWARD_ONLY",
+      "audio_plays": 1,
+      "audio_start": "AUTOMATIC",
+      "correct_points": 1,
+      "incorrect_points": 0,
+      "missing_points": 0
+    },
+    "CA_EE_A": {
+      "module": "EE",
+      "section": "A",
+      "response_type": "LONG_TEXT",
+      "section_duration_seconds": 1500,
+      "min_words": 80,
+      "genre": "ARTICLE_CONTINUATION"
+    },
+    "CA_EE_B": {
+      "module": "EE",
+      "section": "B",
+      "response_type": "LONG_TEXT",
+      "section_duration_seconds": 2100,
+      "min_words": 200,
+      "minimum_arguments": 3,
+      "genre": "LETTER_TO_NEWSPAPER"
+    },
+    "CA_EO_A": {
+      "module": "EO",
+      "section": "A",
+      "response_type": "INTERACTION",
+      "section_duration_seconds": 300,
+      "objective": "OBTAIN_INFORMATION"
+    },
+    "CA_EO_B": {
+      "module": "EO",
+      "section": "B",
+      "response_type": "INTERACTION",
+      "section_duration_seconds": 600,
+      "objective": "PERSUADE_INTERLOCUTOR"
+    }
+  },
+  "tasks": [
+    {
+      "code": "CE_DAILY_DOCUMENT",
+      "module": "CE",
+      "section": null,
+      "label": "Documents de la vie quotidienne"
+    },
+    {
+      "code": "CE_CLOZE_SENTENCE",
+      "module": "CE",
+      "section": null,
+      "label": "Phrase lacunaire"
+    },
+    {
+      "code": "CE_CLOZE_TEXT",
+      "module": "CE",
+      "section": null,
+      "label": "Texte lacunaire"
+    },
+    {
+      "code": "CE_MULTI_DOCUMENT",
+      "module": "CE",
+      "section": null,
+      "label": "Recherche dans plusieurs documents"
+    },
+    {
+      "code": "CE_GRAPH",
+      "module": "CE",
+      "section": null,
+      "label": "Lecture de graphiques"
+    },
+    {
+      "code": "CE_ADMIN_PRO",
+      "module": "CE",
+      "section": null,
+      "label": "Document administratif ou professionnel"
+    },
+    {
+      "code": "CE_PRESS",
+      "module": "CE",
+      "section": null,
+      "label": "Article de presse"
+    },
+    {
+      "code": "CO_CONVERSATION_IMAGE",
+      "module": "CO",
+      "section": null,
+      "label": "Conversation et dessins"
+    },
+    {
+      "code": "CO_SHORT_MESSAGE",
+      "module": "CO",
+      "section": null,
+      "label": "Message court"
+    },
+    {
+      "code": "CO_RADIO_INTERVIEW",
+      "module": "CO",
+      "section": null,
+      "label": "Chronique, interview ou reportage"
+    },
+    {
+      "code": "CO_EVERYDAY_AUDIO",
+      "module": "CO",
+      "section": null,
+      "label": "Document sonore du quotidien"
+    },
+    {
+      "code": "EE_A_CONTINUATION",
+      "module": "EE",
+      "section": "A",
+      "label": "Suite d’article"
+    },
+    {
+      "code": "EE_B_OPINION",
+      "module": "EE",
+      "section": "B",
+      "label": "Point de vue argumenté"
+    },
+    {
+      "code": "EO_A_INFORMATION",
+      "module": "EO",
+      "section": "A",
+      "label": "Obtenir des renseignements"
+    },
+    {
+      "code": "EO_B_PERSUASION",
+      "module": "EO",
+      "section": "B",
+      "label": "Argumenter pour convaincre"
+    }
+  ],
+  "formats": [
+    {
+      "code": "CE_TEXT_MC4",
+      "response_type": "SINGLE_CHOICE",
+      "task_codes": [
+        "CE_DAILY_DOCUMENT",
+        "CE_ADMIN_PRO",
+        "CE_PRESS"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "CE_GAP_MC4",
+      "response_type": "SINGLE_CHOICE",
+      "task_codes": [
+        "CE_CLOZE_SENTENCE",
+        "CE_CLOZE_TEXT"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "CE_DOCUMENT_SET_MC4",
+      "response_type": "SINGLE_CHOICE",
+      "task_codes": [
+        "CE_MULTI_DOCUMENT"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "CE_GRAPH_SET_MC4",
+      "response_type": "SINGLE_CHOICE",
+      "task_codes": [
+        "CE_GRAPH"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "CO_AUDIO_TEXT_MC4",
+      "response_type": "SINGLE_CHOICE",
+      "task_codes": [
+        "CO_SHORT_MESSAGE",
+        "CO_RADIO_INTERVIEW",
+        "CO_EVERYDAY_AUDIO"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "CO_AUDIO_IMAGE_MC4",
+      "response_type": "SINGLE_CHOICE",
+      "task_codes": [
+        "CO_CONVERSATION_IMAGE"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "EE_A_WRITTEN_TASK",
+      "response_type": "LONG_TEXT",
+      "task_codes": [
+        "EE_A_CONTINUATION"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "EE_B_WRITTEN_TASK",
+      "response_type": "LONG_TEXT",
+      "task_codes": [
+        "EE_B_OPINION"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "EO_A_ROLEPLAY",
+      "response_type": "INTERACTION",
+      "task_codes": [
+        "EO_A_INFORMATION"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "EO_B_ROLEPLAY",
+      "response_type": "INTERACTION",
+      "task_codes": [
+        "EO_B_PERSUASION"
+      ],
+      "mode": "TEF_CANADA_FORMAT"
+    },
+    {
+      "code": "PRACTICE_SINGLE_CHOICE",
+      "response_type": "SINGLE_CHOICE",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    },
+    {
+      "code": "PRACTICE_MULTIPLE_CHOICE",
+      "response_type": "MULTIPLE_CHOICE",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    },
+    {
+      "code": "PRACTICE_MATCHING",
+      "response_type": "MATCHING",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    },
+    {
+      "code": "PRACTICE_ORDERING",
+      "response_type": "ORDERING",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    },
+    {
+      "code": "PRACTICE_GAP_FILL",
+      "response_type": "GAP_FILL",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    },
+    {
+      "code": "PRACTICE_SHORT_TEXT",
+      "response_type": "SHORT_TEXT",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    },
+    {
+      "code": "PRACTICE_LONG_TEXT",
+      "response_type": "LONG_TEXT",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    },
+    {
+      "code": "PRACTICE_SPOKEN_RESPONSE",
+      "response_type": "SPOKEN_RESPONSE",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    },
+    {
+      "code": "PRACTICE_INTERACTION",
+      "response_type": "INTERACTION",
+      "task_codes": [],
+      "mode": "PRACTICE_EXTENSION"
+    }
+  ],
+  "skills": [
+    {
+      "code": "LOCATE_EXPLICIT_INFORMATION",
+      "label": "Repérer une information explicite"
+    },
+    {
+      "code": "IDENTIFY_PURPOSE",
+      "label": "Identifier une intention communicative"
+    },
+    {
+      "code": "INFER_MEANING",
+      "label": "Déduire une information implicite"
+    },
+    {
+      "code": "UNDERSTAND_GLOBAL_MEANING",
+      "label": "Comprendre le sens global"
+    },
+    {
+      "code": "VOCABULARY_IN_CONTEXT",
+      "label": "Comprendre le lexique en contexte"
+    },
+    {
+      "code": "GRAMMATICAL_COHESION",
+      "label": "Comprendre les liens grammaticaux"
+    },
+    {
+      "code": "INTERPRET_GRAPH",
+      "label": "Interpréter un graphique"
+    },
+    {
+      "code": "ORGANIZE_WRITING",
+      "label": "Organiser une production écrite"
+    },
+    {
+      "code": "DEVELOP_ARGUMENT",
+      "label": "Développer et justifier un point de vue"
+    },
+    {
+      "code": "ASK_AND_CLARIFY",
+      "label": "Demander et préciser des renseignements"
+    },
+    {
+      "code": "INTERACT_AND_PERSUADE",
+      "label": "Interagir et convaincre"
+    }
+  ],
+  "content_subtypes": [
+    "EMAIL",
+    "RESERVATION_CONFIRMATION",
+    "ARTICLE",
+    "ADVERTISEMENT",
+    "ANNOUNCEMENT",
+    "INTERVIEW",
+    "SENTENCE",
+    "CLOZE_PASSAGE",
+    "GRAPH",
+    "DIALOGUE",
+    "OPINION_STATEMENT"
+  ],
+  "notes": [
+    "Educational skill tags and difficulty labels are not official TEF item calibration.",
+    "Profiles define requirements; they are not a complete exam assembly blueprint.",
+    "Audio preview/response times depend on the activity; unknown is null, never a fabricated universal default."
+  ]
+}

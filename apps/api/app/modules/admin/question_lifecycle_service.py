@@ -15,6 +15,7 @@ Enforces:
 
 from __future__ import annotations
 
+import copy
 import datetime
 import uuid
 
@@ -616,6 +617,7 @@ class QuestionLifecycleService:
 
         new_q = Question(
             prompt=new_prompt,
+            bank_payload=copy.deepcopy(source_q.bank_payload),
             instructions=source_q.instructions,
             question_type=source_q.question_type,
             response_type=source_q.response_type,

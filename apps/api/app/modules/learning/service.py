@@ -13,7 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
-from app.modules.admin.models import ExerciseVersion
+from app.modules.admin.diagnostic_tagging import is_diagnostic
+from app.modules.admin.enums import TaxonomyLifecycleStatus
+from app.modules.admin.models import ExerciseVersion, TaxonomyVersion
 from app.modules.assessments.models import (
     Assessment,
     Attempt,
@@ -21,6 +23,13 @@ from app.modules.assessments.models import (
     Skill,
 )
 from app.modules.assessments.scoring import ScoreCalculationResult
+from app.modules.assessments.skill_evidence import (
+    delivered_points,
+    delivered_tags,
+    document_cluster,
+    exercise_document_cluster,
+    tag_value,
+)
 from app.modules.exercises.evaluator import ExerciseEvaluator
 from app.modules.learning.activity import ActivityTracker
 from app.modules.learning.engine import RecommendationEngine, SkillEngine
@@ -114,13 +123,18 @@ class LearningService:
                     user_ans_text = "Non répondu"
 
                 # Record mistake for each skill tag associated with this question
-                for tag in question.skill_tags:
+                for tag in delivered_tags(question, ans):
+                    if (
+                        is_diagnostic(tag)
+                        and (tag_value(tag, "context") or {}).get("evidence_type") == "SUPPORTING"
+                    ):
+                        continue  # An associated item failure does not prove this prerequisite failed.
                     # Check if previous mistake exists for this question and student
                     existing_mistake = await db.scalar(
                         select(Mistake).where(
                             Mistake.user_id == user_id,
                             Mistake.question_id == question.id,
-                            Mistake.skill_id == tag.skill_id,
+                            Mistake.skill_id == uuid.UUID(str(tag_value(tag, "skill_id"))),
                         )
                     )
                     if existing_mistake:
@@ -130,7 +144,7 @@ class LearningService:
                     else:
                         mistake = Mistake(
                             user_id=user_id,
-                            skill_id=tag.skill_id,
+                            skill_id=uuid.UUID(str(tag_value(tag, "skill_id"))),
                             source_type="assessment",
                             source_id=attempt.id,
                             question_id=question.id,
@@ -150,13 +164,13 @@ class LearningService:
             ):
                 continue
             question = question_map.get(ans.question_id)
-            if not question or not question.skill_tags:
+            if not question or not delivered_tags(question, ans):
                 continue
             item_source_id = getattr(ans, "id", None) or uuid.uuid5(attempt.id, str(question.id))
             pts_awarded = float(ans.points_awarded) if ans.points_awarded is not None else 0.0
-            q_points = float(question.points)
-            for tag in question.skill_tags:
-                tag_weight = float(getattr(tag, "weight", 1.0))
+            q_points = delivered_points(question, ans)
+            for tag in delivered_tags(question, ans):
+                tag_weight = float(tag_value(tag, "weight", 1.0))
                 contribution = pts_awarded * tag_weight
                 normalized = (
                     round((contribution / (q_points * tag_weight) * 100.0), 2)
@@ -166,23 +180,51 @@ class LearningService:
                 await ReadinessEngine.ingest_evidence(
                     db=db,
                     student_id=user_id,
-                    skill_id=tag.skill_id,
+                    skill_id=uuid.UUID(str(tag_value(tag, "skill_id"))),
                     source_type="assessment_item",
                     source_id=item_source_id,
                     raw_score=round(contribution, 4),
                     normalized_score=max(0.0, min(100.0, normalized)),
-                    confidence=0.85,
+                    confidence=0.55
+                    if is_diagnostic(tag)
+                    and (tag_value(tag, "context") or {}).get("evidence_type") == "SUPPORTING"
+                    else 0.85,
                     weight=tag_weight,
                     observed_at=now,
                     metadata_payload={
                         "question_id": str(question.id),
                         "attempt_id": str(attempt.id),
-                        "role": getattr(tag, "role", "primary").value
-                        if hasattr(getattr(tag, "role", "primary"), "value")
-                        else str(getattr(tag, "role", "primary")),
+                        "role": tag_value(tag, "role", "primary").value
+                        if hasattr(tag_value(tag, "role", "primary"), "value")
+                        else str(tag_value(tag, "role", "primary")),
+                        **(
+                            {
+                                "weighting_model": "question_diagnostic_v1",
+                                "document_cluster": document_cluster(question, ans),
+                                "attribution": "ASSOCIATED_ITEM_OUTCOME",
+                                "modality": getattr(
+                                    getattr(assessment, "assessment_type", None),
+                                    "value",
+                                    getattr(assessment, "assessment_type", None),
+                                ),
+                                "evidence_type": (tag_value(tag, "context") or {}).get(
+                                    "evidence_type"
+                                ),
+                            }
+                            if is_diagnostic(tag)
+                            else {}
+                        ),
                         "points_possible": q_points * tag_weight,
                     },
                 )
+
+        diagnostic_skill_ids = {
+            uuid.UUID(str(tag_value(tag, "skill_id")))
+            for ans in score_result.evaluated_answers
+            if question_map.get(ans.question_id)
+            for tag in delivered_tags(question_map[ans.question_id], ans)
+            if is_diagnostic(tag)
+        }
 
         # 2. Record immutable SkillAssessments and update StudentSkills
         # Collect skills to update: skill_obj and its parent hierarchy
@@ -251,23 +293,24 @@ class LearningService:
             )
             db.add(skill_assessment)
 
-            # Ingest append-only SkillEvidence
-            await ReadinessEngine.ingest_evidence(
-                db=db,
-                student_id=user_id,
-                skill_id=target_skill.id,
-                source_type="assessment",
-                source_id=attempt.id,
-                raw_score=pts_earned,
-                normalized_score=score_pct,
-                confidence=0.85,
-                weight=1.0,
-                observed_at=now,
-                metadata_payload={
-                    "assessment_id": str(attempt.assessment_id),
-                    "points_possible": pts_max,
-                },
-            )
+            if target_skill.id not in diagnostic_skill_ids:
+                # Ingest append-only SkillEvidence
+                await ReadinessEngine.ingest_evidence(
+                    db=db,
+                    student_id=user_id,
+                    skill_id=target_skill.id,
+                    source_type="assessment",
+                    source_id=attempt.id,
+                    raw_score=pts_earned,
+                    normalized_score=score_pct,
+                    confidence=0.85,
+                    weight=1.0,
+                    observed_at=now,
+                    metadata_payload={
+                        "assessment_id": str(attempt.assessment_id),
+                        "points_possible": pts_max,
+                    },
+                )
 
             # 2b. Rolling StudentSkill estimate update
             student_skill = await db.scalar(
@@ -622,6 +665,7 @@ class LearningService:
         """List active personalized learning recommendations sorted by priority."""
         stmt = (
             select(Recommendation)
+            .join(Skill, Skill.id == Recommendation.skill_id)
             .where(
                 Recommendation.user_id == user_id,
                 Recommendation.status == RecommendationStatus.ACTIVE,
@@ -629,6 +673,14 @@ class LearningService:
             .options(selectinload(Recommendation.skill))
             .order_by(Recommendation.priority.desc(), Recommendation.generated_at.desc())
         )
+        active_version_id = await db.scalar(
+            select(TaxonomyVersion.id)
+            .where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+            .order_by(TaxonomyVersion.activated_at.desc(), TaxonomyVersion.id)
+            .limit(1)
+        )
+        if active_version_id is not None:
+            stmt = stmt.where(Skill.taxonomy_version_id == active_version_id)
         result = await db.execute(stmt)
         recs = result.scalars().all()
 
@@ -949,6 +1001,7 @@ class LearningService:
         stmt = (
             select(Exercise)
             .where(Exercise.id == exercise_id, Exercise.is_published.is_(True))
+            .with_for_update(read=True, of=Exercise)
             .options(
                 selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
                 selectinload(Exercise.skills).selectinload(ExerciseSkill.subskill),
@@ -1059,6 +1112,7 @@ class LearningService:
         # Update associated StudentSkills and record immutable SkillAssessments
         score_pct = 100.0 if is_correct else 0.0
         for es in ex.skills:
+            es_weight = float(getattr(es, "weight", 1.0))
             snap_level = LevelEstimationService.estimate_cefr(score_pct)
             # Historical snapshot
             snap = SkillAssessment(
@@ -1067,8 +1121,8 @@ class LearningService:
                 source_type="exercise_attempt",
                 source_id=attempt.id,
                 score=score_pct,
-                points_earned=pts_awarded,
-                points_possible=float(ex.points),
+                points_earned=pts_awarded * es_weight if is_diagnostic(es) else pts_awarded,
+                points_possible=float(ex.points) * es_weight if is_diagnostic(es) else float(ex.points),
                 estimated_level=snap_level,
                 confidence=0.5,
                 assessed_at=now,
@@ -1076,7 +1130,6 @@ class LearningService:
             db.add(snap)
 
             # Ingest append-only SkillEvidence — use tag weight for contribution
-            es_weight = float(getattr(es, "weight", 1.0))
             await ReadinessEngine.ingest_evidence(
                 db=db,
                 student_id=user_id,
@@ -1090,10 +1143,25 @@ class LearningService:
                 observed_at=now,
                 metadata_payload={
                     "exercise_id": str(ex.id),
+                    "exercise_version_id": str(active_version.id),
+                    "exercise_version": ex.version,
                     "is_correct": is_correct,
                     "role": getattr(es, "role", "primary").value
                     if hasattr(getattr(es, "role", "primary"), "value")
                     else str(getattr(es, "role", "primary")),
+                    **(
+                        {
+                            "weighting_model": "question_diagnostic_v1",
+                            "document_cluster": exercise_document_cluster(ex),
+                            "tag_context": es.context,
+                            "attribution": "ASSOCIATED_ITEM_OUTCOME",
+                            "evidence_type": (es.context or {}).get("evidence_type"),
+                            "points_possible": float(ex.points) * es_weight,
+                            "weighted_points_earned": pts_awarded * es_weight,
+                        }
+                        if is_diagnostic(es)
+                        else {}
+                    ),
                 },
             )
 

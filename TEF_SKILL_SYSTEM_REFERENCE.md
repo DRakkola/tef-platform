@@ -9,6 +9,8 @@
 
 ---
 
+The diagnostic V2 extension is defined in [Diagnostic taxonomy V2](docs/data-standard/DIAGNOSTIC_TAXONOMY_V2.md). It introduces assessable micro-skills and opt-in question-wide weighting while preserving the legacy release and its evidence. V2 was explicitly activated on 20 November 2026 after migrating the 80 published legacy exercises; V1 is deprecated and retained for history. V2 has 174 assessable leaves and 58 containers. Historical mastery is not transferred automatically.
+
 ## 0. Purpose
 
 This document is the canonical reference point for the TEF Platform's **Skill System**.

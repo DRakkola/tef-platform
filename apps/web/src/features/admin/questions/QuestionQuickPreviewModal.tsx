@@ -1,4 +1,6 @@
 import React from "react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter, SheetClose } from "@/components/ui/sheet";
+import { QuestionBankPreview } from "./bank/QuestionBankPreview";
 import { X, CheckCircle2, BookOpen, Music, Tag, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { QuestionItem } from "../types";
@@ -11,7 +13,7 @@ interface QuestionQuickPreviewModalProps {
   onEdit: (q: QuestionItem) => void;
 }
 
-export const QuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> = ({
+const LegacyQuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> = ({
   question,
   isOpen,
   onClose,
@@ -287,4 +289,15 @@ export const QuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps>
       </div>
     </div>
   );
+};
+
+export const QuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> = (props) => {
+  if (!props.question?.bank_payload) return <LegacyQuestionQuickPreviewModal {...props} />;
+  return <Sheet open={props.isOpen} onOpenChange={open => { if (!open) props.onClose(); }}>
+    <SheetContent side="bottom" className="mx-auto max-h-[92dvh] max-w-5xl rounded-t-2xl p-0">
+      <SheetHeader className="px-6"><SheetTitle>Aperçu de la question</SheetTitle><SheetDescription>Affichage candidat et correction éditoriale dans le contexte du groupe.</SheetDescription></SheetHeader>
+      <div className="min-h-0 overflow-y-auto px-6 pb-6"><QuestionBankPreview question={props.question} /></div>
+      <SheetFooter className="flex-row justify-end px-6"><SheetClose asChild><Button variant="outline" className="min-h-11">Fermer</Button></SheetClose><Button className="min-h-11" onClick={() => { props.onEdit(props.question!); props.onClose(); }}>Modifier la question</Button></SheetFooter>
+    </SheetContent>
+  </Sheet>;
 };

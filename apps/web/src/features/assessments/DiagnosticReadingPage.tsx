@@ -1,184 +1,249 @@
-import React, { useEffect, useRef, useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
-import { Award, ArrowRight, Clock, Lock } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { ErrorState } from "@/components/common/ErrorState"
-import { AnswerGroup } from "./components/AnswerGroup"
-import { useDiagnosticAttempt } from "./useDiagnosticAttempt"
+import { useCallback, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowRight, Check } from "lucide-react";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { AnswerGroup } from "./components/AnswerGroup";
+import { DiagnosticDocument } from "./components/DiagnosticDocument";
+import { diagnosticDate } from "./diagnosticContracts";
+import { useDiagnosticAttempt } from "./useDiagnosticAttempt";
 
-export const DiagnosticReadingPage: React.FC = () => {
-  const { attemptId } = useParams<{ attemptId: string }>()
-  const navigate = useNavigate()
-  const {
-    question,
-    orderIndex,
-    progress,
-    finished,
-    isLoading,
-    isSubmittingAnswer,
-    isSubmitting,
-    completion,
-    resultsLocked,
-    error,
-    answerQuestion,
-    submitDiagnostic,
-  } = useDiagnosticAttempt(attemptId)
-
-  const [selected, setSelected] = useState<string | null>(null)
-  const submitStartedRef = useRef(false)
-
-  // Once the adaptive engine reports completion, submit for locked grading.
-  useEffect(() => {
-    if (finished && !submitStartedRef.current && !completion) {
-      submitStartedRef.current = true
-      void submitDiagnostic()
-    }
-  }, [finished, completion, submitDiagnostic])
-
-  if (isLoading && !question && !finished) {
-    return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm text-muted-foreground font-medium">
-            Chargement du diagnostic de lecture...
-          </p>
-        </div>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
-        <ErrorState
-          title="Erreur"
-          description={error}
-          actionLabel="Retour au tableau de bord"
-          onAction={() => navigate("/dashboard")}
-          onRetry={() => window.location.reload()}
-        />
-      </div>
-    )
-  }
-
-  if (finished && !completion) {
-    return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm text-muted-foreground font-medium">
-            Finalisation de votre diagnostic...
-          </p>
-        </div>
-      </div>
-    )
-  }
-
-  if (completion) {
-    const locked = resultsLocked || completion.results_require_account
-    const resultsPath = attemptId ? `/diagnostic/${attemptId}/results` : "/dashboard"
-    return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
-        <Card className="max-w-md w-full border-border/80 bg-card shadow-lg text-center p-6 space-y-4">
-          <div className="size-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
-            {locked ? <Lock className="size-6" /> : <Award className="size-6" />}
-          </div>
-          <CardHeader className="p-0 space-y-1">
-            <CardTitle className="text-lg font-bold text-foreground">
-              Diagnostic de niveau - Lecture terminé
-            </CardTitle>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {locked
-                ? "Votre diagnostic est terminé. Créez un compte pour débloquer votre niveau estimé et vos résultats détaillés."
-                : "Votre niveau estimé est prêt. Consultez vos résultats pour le détail."}
-            </p>
-          </CardHeader>
-          <CardContent className="p-0 pt-2">
-            <Button
-              onClick={() => navigate(resultsPath)}
-              className="w-full cursor-pointer font-semibold text-xs gap-1.5 h-10 shadow-xs"
-            >
-              <span>Voir le résultat</span>
-              <ArrowRight className="size-3.5" />
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  if (!question) {
-    return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
-        <ErrorState
-          title="Question indisponible"
-          description="Impossible de charger la question du diagnostic."
-          actionLabel="Retour au tableau de bord"
-          onAction={() => navigate("/dashboard")}
-        />
-      </div>
-    )
-  }
-
-  const handleSubmit = async () => {
-    if (!selected || !question) return
-    await answerQuestion(question.id, selected)
-  }
+export function DiagnosticReadingPage() {
+  const { attemptId } = useParams<{ attemptId: string }>();
+  const state = useDiagnosticAttempt(attemptId);
+  const [selection, setSelection] = useState<{
+    questionId: string;
+    optionId: string;
+  } | null>(null);
+  const [readyQuestionId, setReadyQuestionId] = useState<string | null>(null);
+  const question = state.question;
+  const onDocumentReady = useCallback(
+    (ready: boolean) =>
+      setReadyQuestionId(ready ? (question?.id ?? null) : null),
+    [question?.id],
+  );
+  const selected =
+    selection?.questionId === question?.id ? selection?.optionId : null;
+  const busy =
+    state.isLoading || state.isSubmittingAnswer || state.isSubmitting;
+  const needsAssets = Boolean(
+    question?.stimulus?.student_presentation?.asset_refs.length ||
+    question?.stimulus?.media_url,
+  );
+  const disabled =
+    busy ||
+    state.answerSaved ||
+    (needsAssets && readyQuestionId !== question?.id);
+  const resultsPath = `/diagnostic/${attemptId}/results`;
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans antialiased">
-      <header className="border-b border-border/70 bg-card/80 backdrop-blur supports-[backdrop-filter]:bg-card/60">
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-sm font-semibold">Diagnostic de niveau - Lecture</p>
-            <p className="text-xs text-muted-foreground">
-              Question {typeof orderIndex === "number" ? orderIndex + 1 : "-"}
-              {progress
-                ? ` / ${progress.min_items}-${progress.max_items}`
-                : ""}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Clock className="size-3.5" />
-            <span>Non chronométré</span>
-          </div>
-        </div>
-      </header>
-      <main className="flex-1 max-w-4xl mx-auto w-full px-4 py-6">
-        <Card className="border-border/80 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base leading-relaxed whitespace-pre-wrap">
-              {question.prompt}
-            </CardTitle>
-            {question.instructions ? (
-              <p className="text-xs text-muted-foreground whitespace-pre-wrap">{question.instructions}</p>
-            ) : null}
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <AnswerGroup
-              key={question.id}
-              questionId={question.id}
-              prompt={question.prompt}
-              options={question.options}
-              selectedOptionId={selected}
-              onSelect={setSelected}
-              disabled={isSubmittingAnswer || isSubmitting}
-            />
-            <div className="flex justify-end">
-              <Button
-                onClick={handleSubmit}
-                disabled={!selected || isSubmittingAnswer || isSubmitting}
-                className="gap-1.5"
-              >
-                {isSubmittingAnswer ? "Envoi..." : "Valider et continuer"}
-                <ArrowRight className="size-3.5" />
+    <main className="min-h-dvh bg-background px-4 py-6 sm:py-10">
+      <div className="mx-auto max-w-4xl space-y-6">
+        <nav
+          aria-label="Navigation du diagnostic"
+          className="flex items-center justify-between gap-4"
+        >
+          <Button asChild variant="ghost" className="min-h-11">
+            <Link to="/diagnostic">Quitter et reprendre plus tard</Link>
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            Sans chronomètre
+          </span>
+        </nav>
+        {state.terminal ? (
+          <Card className="rounded-2xl border-0">
+            <CardHeader>
+              <CardTitle>Session de diagnostic expirée</CardTitle>
+              <CardDescription>
+                Cette session ne peut plus être reprise. Un diagnostic incomplet
+                ne donne pas de niveau estimé.
+              </CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button asChild className="min-h-11">
+                <Link to="/diagnostic">Revenir au diagnostic</Link>
               </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </main>
-    </div>
-  )
+            </CardFooter>
+          </Card>
+        ) : state.completion ? (
+          <Card className="mx-auto max-w-lg rounded-2xl border-0 shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-2xl font-semibold">
+                {state.completion.completed
+                  ? "Diagnostic de niveau - Lecture terminé"
+                  : "Diagnostic incomplet"}
+              </CardTitle>
+              <CardDescription>
+                {!state.completion.completed
+                  ? "Nous n’avons pas assez de réponses pour estimer votre niveau. Vous pouvez recommencer lorsque la banque est disponible."
+                  : state.completion.results_require_account
+                    ? "Créez un compte pour débloquer votre niveau estimé et les premières pistes de pratique."
+                    : "Votre premier profil de lecture est prêt."}
+              </CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button asChild className="min-h-11 w-full">
+                <Link
+                  to={state.completion.completed ? resultsPath : "/diagnostic"}
+                >
+                  {state.completion.completed
+                    ? "Voir le résultat"
+                    : "Revenir au diagnostic"}
+                </Link>
+              </Button>
+            </CardFooter>
+          </Card>
+        ) : (
+          <>
+            {state.error && (
+              <Alert variant="destructive">
+                <AlertTitle>
+                  {state.answerSaved
+                    ? "Réponse sauvegardée, chargement interrompu"
+                    : "Connexion interrompue"}
+                </AlertTitle>
+                <AlertDescription>
+                  Vos réponses validées restent sauvegardées. Réessayez pour
+                  continuer.
+                </AlertDescription>
+                <Button
+                  variant="outline"
+                  className="mt-3 min-h-11"
+                  disabled={busy}
+                  onClick={state.retry}
+                >
+                  Réessayer
+                </Button>
+              </Alert>
+            )}
+            {!question ? (
+              state.error ? null : (
+                <Skeleton
+                  className="h-80 rounded-2xl"
+                  aria-label={
+                    state.finished
+                      ? "Finalisation de votre diagnostic"
+                      : "Chargement du diagnostic de lecture"
+                  }
+                />
+              )
+            ) : (
+              <>
+                <header className="space-y-3">
+                  <h1 className="text-2xl font-semibold">
+                    Diagnostic de lecture
+                  </h1>
+                  <p className="text-sm text-muted-foreground">
+                    Question {(state.orderIndex ?? 0) + 1} · Entre{" "}
+                    {state.progress?.min_items} et {state.progress?.max_items}{" "}
+                    questions au total
+                  </p>
+                  <Progress
+                    value={
+                      state.progress
+                        ? (state.progress.answered_count /
+                            state.progress.max_items) *
+                          100
+                        : 0
+                    }
+                    aria-label="Progression vers le maximum de questions"
+                  />
+                  {state.expiresAt && (
+                    <p className="text-xs text-muted-foreground">
+                      Session disponible jusqu’au{" "}
+                      {diagnosticDate(state.expiresAt)}.
+                    </p>
+                  )}
+                </header>
+                <div
+                  className={
+                    question.stimulus
+                      ? "grid items-start gap-6 lg:grid-cols-2"
+                      : ""
+                  }
+                >
+                  {question.stimulus && attemptId && (
+                    <DiagnosticDocument
+                      key={question.id}
+                      stimulus={question.stimulus}
+                      attemptId={attemptId}
+                      questionId={question.id}
+                      onReady={onDocumentReady}
+                    />
+                  )}
+                  <Card className="rounded-2xl border-0 shadow-sm">
+                    <CardHeader>
+                      <CardTitle className="whitespace-pre-wrap text-lg font-medium leading-relaxed">
+                        {question.prompt}
+                      </CardTitle>
+                      {question.instructions && (
+                        <CardDescription className="whitespace-pre-wrap">
+                          {question.instructions}
+                        </CardDescription>
+                      )}
+                    </CardHeader>
+                    <CardContent>
+                      <AnswerGroup
+                        questionId={question.id}
+                        prompt={question.prompt}
+                        options={question.options}
+                        selectedOptionId={selected}
+                        onSelect={(optionId) =>
+                          setSelection({ questionId: question.id, optionId })
+                        }
+                        disabled={disabled}
+                      />
+                    </CardContent>
+                    <CardFooter className="flex flex-col items-stretch gap-3">
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-center gap-2 text-xs text-muted-foreground"
+                      >
+                        {state.answerSaved ? (
+                          <>
+                            <Check className="size-4" />
+                            Réponse sauvegardée.
+                          </>
+                        ) : state.isSubmittingAnswer ? (
+                          "Enregistrement…"
+                        ) : (
+                          "Une fois validée, votre réponse devient définitive."
+                        )}
+                      </p>
+                      <Button
+                        className="min-h-11 gap-2"
+                        disabled={!selected || disabled}
+                        onClick={() =>
+                          selected &&
+                          state.answerQuestion(question.id, selected)
+                        }
+                      >
+                        {state.isSubmittingAnswer
+                          ? "Enregistrement…"
+                          : state.answerSaved
+                            ? "Chargement…"
+                            : "Valider et continuer"}
+                        <ArrowRight className="size-4" />
+                      </Button>
+                    </CardFooter>
+                  </Card>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </main>
+  );
 }

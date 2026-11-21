@@ -7,8 +7,12 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.admin.enums import TaxonomyLifecycleStatus
+from app.modules.admin.models import TaxonomyVersion
+from app.modules.assessments.models import Skill
 from app.modules.learning.engine import SkillEngine
 from app.modules.learning.models import SkillAssessment, StudentSkill
+from app.modules.learning.readiness_models import ReadinessProfile, ReadinessSnapshot
 
 
 class StrengthsWeaknessesService:
@@ -36,6 +40,37 @@ class StrengthsWeaknessesService:
         )
         skills = (await db.execute(skills_stmt)).scalars().all()
 
+        active_version_id = await db.scalar(
+            select(TaxonomyVersion.id)
+            .where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+            .order_by(TaxonomyVersion.activated_at.desc(), TaxonomyVersion.id)
+            .limit(1)
+        )
+        readiness = await db.scalar(
+            select(ReadinessProfile).where(ReadinessProfile.student_id == user_id)
+        )
+        previous_snapshot = await db.scalar(
+            select(ReadinessSnapshot)
+            .where(ReadinessSnapshot.student_id == user_id)
+            .order_by(ReadinessSnapshot.generated_at.desc(), ReadinessSnapshot.id)
+            .offset(1)
+            .limit(1)
+        )
+        tracked_ids = [ss.skill_id for ss in skills]
+        containers = (
+            set(
+                (
+                    await db.scalars(
+                        select(Skill.parent_id).where(
+                            Skill.parent_id.in_(tracked_ids), Skill.is_active.is_(True)
+                        )
+                    )
+                ).all()
+            )
+            if tracked_ids
+            else set()
+        )
+
         analyzed_skills: list[dict[str, Any]] = []
 
         for ss in skills:
@@ -44,6 +79,19 @@ class StrengthsWeaknessesService:
                 attempts_count=ss.attempts_count,
                 base_confidence=ss.confidence if ss.confidence > 0.0 else None,
             )
+
+            mastery = ss.mastery_score
+            calibrated = (
+                (readiness.summary_skills or {}).get(str(ss.skill_id), {}) if readiness else {}
+            )
+            if calibrated.get("weighting_model") == "question_diagnostic_v1":
+                conf = calibrated.get("confidence", 0.0)
+                is_insufficient = calibrated.get("insufficient_data", True)
+                label = (
+                    "Calibration" if is_insufficient else calibrated.get("confidence_label", "Low")
+                )
+                if calibrated.get("estimate") is not None:
+                    mastery = float(calibrated["estimate"])
 
             # 2. Historical comparison for trend
             history_stmt = (
@@ -62,11 +110,18 @@ class StrengthsWeaknessesService:
                 previous_score = round(history_assessments[1].score, 1)
             elif len(history_assessments) == 1 and ss.attempts_count > 1:
                 previous_score = round(history_assessments[0].score, 1)
-            change = (
-                round(ss.mastery_score - previous_score, 1)
-                if previous_score is not None
-                else None
-            )
+            if calibrated.get("weighting_model") == "question_diagnostic_v1":
+                previous = (
+                    (previous_snapshot.skills or {}).get(str(ss.skill_id), {})
+                    if previous_snapshot
+                    else {}
+                )
+                previous_score = (
+                    previous.get("estimate")
+                    if previous.get("weighting_model") == "question_diagnostic_v1"
+                    else None
+                )
+            change = round(mastery - previous_score, 1) if previous_score is not None else None
 
             # 3. Determine trend
             if is_insufficient or change is None:
@@ -79,10 +134,11 @@ class StrengthsWeaknessesService:
                 trend = "stable"
 
             s_name = ss.skill.name if ss.skill else "Compétence"
-            s_cat = (
-                ss.skill.category.value
-                if ss.skill and hasattr(ss.skill.category, "value")
-                else str(ss.skill.category if ss.skill else "general")
+            category = ss.skill.category if ss.skill else None
+            s_cat = str(
+                getattr(category, "value", category)
+                or (ss.skill.domain if ss.skill else None)
+                or "general"
             )
 
             analyzed_skills.append(
@@ -90,7 +146,16 @@ class StrengthsWeaknessesService:
                     "skill_id": ss.skill_id,
                     "skill_name": s_name,
                     "category": s_cat,
-                    "mastery_score": round(ss.mastery_score, 1),
+                    "mastery_score": round(mastery, 1),
+                    "is_actionable": bool(
+                        ss.skill
+                        and ss.skill.is_assessable
+                        and ss.skill_id not in containers
+                        and (
+                            active_version_id is None
+                            or ss.skill.taxonomy_version_id == active_version_id
+                        )
+                    ),
                     "confidence": conf,
                     "confidence_label": label,
                     "insufficient_data": is_insufficient,
@@ -103,23 +168,25 @@ class StrengthsWeaknessesService:
             )
 
         # Partition into strengths, weaknesses, improving, declining
-        strongest = [s for s in analyzed_skills if s["mastery_score"] >= cls.STRENGTH_THRESHOLD]
+        strongest = [
+            s
+            for s in analyzed_skills
+            if s["is_actionable"]
+            and not s["insufficient_data"]
+            and s["mastery_score"] >= cls.STRENGTH_THRESHOLD
+        ]
         strongest.sort(key=lambda x: x["mastery_score"], reverse=True)
-        # If none >= 75%, take top 3 above 0
-        if not strongest and analyzed_skills:
-            sorted_by_score = sorted(analyzed_skills, key=lambda x: x["mastery_score"], reverse=True)
-            strongest = sorted_by_score[:3]
-
-        weakest = [s for s in analyzed_skills if s["mastery_score"] < cls.WEAKNESS_THRESHOLD]
+        weakest = [
+            s
+            for s in analyzed_skills
+            if s["is_actionable"]
+            and not s["insufficient_data"]
+            and s["mastery_score"] < cls.WEAKNESS_THRESHOLD
+        ]
         weakest.sort(key=lambda x: x["mastery_score"])
-        # If none < 65%, take lowest 3
-        if not weakest and analyzed_skills:
-            sorted_by_score = sorted(analyzed_skills, key=lambda x: x["mastery_score"])
-            weakest = sorted_by_score[:3]
-
-        improving = [s for s in analyzed_skills if s["trend"] == "improving"]
-        declining = [s for s in analyzed_skills if s["trend"] == "declining"]
-        calibrating = [s for s in analyzed_skills if s["insufficient_data"]]
+        improving = [s for s in analyzed_skills if s["is_actionable"] and s["trend"] == "improving"]
+        declining = [s for s in analyzed_skills if s["is_actionable"] and s["trend"] == "declining"]
+        calibrating = [s for s in analyzed_skills if s["is_actionable"] and s["insufficient_data"]]
 
         return {
             "all_skills": analyzed_skills,

@@ -20,6 +20,7 @@ import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.security import create_access_token, hash_password
 from app.modules.assessments.models import Skill
@@ -59,7 +60,10 @@ def test_level_estimation_service_cefr_and_nclc() -> None:
     assert LevelEstimationService.estimate_nclc(85.0, "C1") == "NCLC 9"
     assert LevelEstimationService.estimate_nclc(95.0, "C2") == "NCLC 10+"
 
-    assert "simulation" in LevelEstimationService.DISCLAIMER.lower() or "estimation" in LevelEstimationService.DISCLAIMER.lower()
+    assert (
+        "simulation" in LevelEstimationService.DISCLAIMER.lower()
+        or "estimation" in LevelEstimationService.DISCLAIMER.lower()
+    )
     assert "CCI Paris" in LevelEstimationService.DISCLAIMER
 
     # Level distances
@@ -109,7 +113,11 @@ def test_skill_engine_bayesian_aggregation_and_decay() -> None:
     now = datetime.datetime.now(datetime.UTC)
     assessments = [
         {"score": 80.0, "source_type": "assessment", "assessed_at": now},
-        {"score": 85.0, "source_type": "exercise", "assessed_at": now - datetime.timedelta(days=10)},
+        {
+            "score": 85.0,
+            "source_type": "exercise",
+            "assessed_at": now - datetime.timedelta(days=10),
+        },
     ]
     res = SkillEngine.calculate_from_history(assessments, now=now)
     assert 60.0 <= res["mastery_score"] <= 85.0
@@ -206,7 +214,20 @@ async def test_strengths_weaknesses_classification(
 ) -> None:
     """Test classification of skills into strongest, weakest, improving, declining."""
     student = setup_test_student
-    skill = (await db_session.execute(select(Skill).limit(1))).scalar_one()
+    # Classify an assessable leaf; arbitrary first rows can be organizing containers.
+    child = aliased(Skill)
+    skill = (
+        await db_session.execute(
+            select(Skill)
+            .where(
+                Skill.is_assessable.is_(True),
+                ~select(child.id)
+                .where(child.parent_id == Skill.id, child.is_active.is_(True))
+                .exists(),
+            )
+            .limit(1)
+        )
+    ).scalar_one()
 
     # Add student skill with 2 attempts to pass calibration
     ss = StudentSkill(
@@ -269,13 +290,17 @@ async def test_recommendations_v2_deduplication_and_cooldown(
 
     # Count active recommendations in database
     active_recs = (
-        await db_session.execute(
-            select(Recommendation).where(
-                Recommendation.user_id == student.id,
-                Recommendation.status == RecommendationStatus.ACTIVE,
+        (
+            await db_session.execute(
+                select(Recommendation).where(
+                    Recommendation.user_id == student.id,
+                    Recommendation.status == RecommendationStatus.ACTIVE,
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     # Assert deduplication: active recommendations count should not double
     assert len(active_recs) == len(recs_first)
@@ -353,7 +378,9 @@ async def test_student_endpoints_and_privacy_isolation(
         "target_cefr_level": "B2",
         "target_nclc_level": "NCLC 7",
     }
-    resp = await client.put("/api/v1/students/me/target", json=target_payload, headers=student_headers)
+    resp = await client.put(
+        "/api/v1/students/me/target", json=target_payload, headers=student_headers
+    )
     assert resp.status_code == 200
     assert resp.json()["target_cefr_level"] == "B2"
 

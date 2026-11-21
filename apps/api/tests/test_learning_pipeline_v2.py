@@ -142,10 +142,14 @@ async def test_multi_skill_evidence_generation(
     await db_session.commit()
 
     evs = (
-        await db_session.execute(
-            select(SkillEvidence).where(SkillEvidence.student_id == test_student.id)
+        (
+            await db_session.execute(
+                select(SkillEvidence).where(SkillEvidence.student_id == test_student.id)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     assert len(evs) == 2
     skill_ids_in_ev = {e.skill_id for e in evs}
@@ -275,7 +279,9 @@ async def test_insufficient_evidence_recommendations(
 ):
     """Low sample size / confidence generates diagnostic recommendations with non-aggressive priority."""
     tv = await _create_test_taxonomy(db_session)
-    skill = await _create_test_skill(db_session, tv.id, f"diag-{uuid.uuid4().hex[:4]}", "Grammaire test")
+    skill = await _create_test_skill(
+        db_session, tv.id, f"diag-{uuid.uuid4().hex[:4]}", "Grammaire test"
+    )
 
     # Student with only 1 attempt and low confidence (0.15)
     ss = StudentSkill(
@@ -323,7 +329,9 @@ async def test_cefr_estimation_and_descriptors(
 ):
     """CEFR level estimation correctly matches SkillLevelDescriptor can-do statements."""
     tv = await _create_test_taxonomy(db_session)
-    skill = await _create_test_skill(db_session, tv.id, f"desc-{uuid.uuid4().hex[:4]}", "Compréhension B2")
+    skill = await _create_test_skill(
+        db_session, tv.id, f"desc-{uuid.uuid4().hex[:4]}", "Compréhension B2"
+    )
 
     desc = SkillLevelDescriptor(
         skill_id=skill.id,
@@ -368,10 +376,18 @@ async def test_prerequisite_based_recommendations(
 
     # Prerequisite: Résolution de référence (Prerequisite for Inférence)
     prereq_skill = await _create_test_skill(
-        db_session, tv.id, f"prq-{uuid.uuid4().hex[:4]}", "Résolution de référence", SkillDimension.LANGUAGE
+        db_session,
+        tv.id,
+        f"prq-{uuid.uuid4().hex[:4]}",
+        "Résolution de référence",
+        SkillDimension.LANGUAGE,
     )
     target_skill = await _create_test_skill(
-        db_session, tv.id, f"tgt-{uuid.uuid4().hex[:4]}", "Inférence pragmatique", SkillDimension.REASONING
+        db_session,
+        tv.id,
+        f"tgt-{uuid.uuid4().hex[:4]}",
+        "Inférence pragmatique",
+        SkillDimension.REASONING,
     )
 
     # Set relation: prereq_skill -> target_skill (PREREQUISITE)
@@ -426,13 +442,20 @@ async def test_prerequisite_based_recommendations(
 async def test_historical_evidence_immutability(
     db_session: AsyncSession,
     test_student: User,
+    monkeypatch,
 ):
     """Historical evidence records are never overwritten or deleted when skills are updated."""
     tv = await _create_test_taxonomy(db_session)
-    skill = await _create_test_skill(db_session, tv.id, f"imm-{uuid.uuid4().hex[:4]}", "Compétence Imm")
+    skill = await _create_test_skill(
+        db_session, tv.id, f"imm-{uuid.uuid4().hex[:4]}", "Compétence Imm"
+    )
 
     source_id = uuid.uuid4()
     now = datetime.datetime.now(datetime.UTC)
+
+    # Insert under the prior algorithm, then upgrade before checking immutability.
+    current_version = ReadinessEngine.CALCULATION_VERSION
+    monkeypatch.setattr(ReadinessEngine, "CALCULATION_VERSION", "v2.0.0")
 
     # Ingest historical evidence
     await ReadinessEngine.ingest_evidence(
@@ -448,6 +471,8 @@ async def test_historical_evidence_immutability(
         observed_at=now,
     )
     await db_session.commit()
+
+    monkeypatch.setattr(ReadinessEngine, "CALCULATION_VERSION", current_version)
 
     # Mutate skill code, name, and archive it
     skill.code = "MUTATED_CODE"

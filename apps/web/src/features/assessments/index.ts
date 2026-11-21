@@ -6,6 +6,7 @@ export * from "./AssessmentTakingPage";
 export * from "./AssessmentResultsPage";
 export * from "./DiagnosticLandingPage";
 export * from "./DiagnosticReadingPage";
+export * from "./DiagnosticResultsPage";
 export * from "./useDiagnosticAttempt";
 export * from "./AssessmentLibraryHeader";
 export * from "./ActiveAttemptCard";

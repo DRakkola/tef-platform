@@ -10,8 +10,11 @@ describe("Frontend Foundation Components", () => {
   it("renders the root application without crashing", () => {
     render(<App />);
     expect(
-      screen.getByText(/TEF Preparation Platform/i)
+      screen.getByRole("heading", { name: "Commencez là où vous en êtes." }),
     ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: "Découvrir mon niveau" })[0],
+    ).toHaveAttribute("href", "/diagnostic");
   });
 
   it("renders LoadingState correctly with accessible attributes", () => {
@@ -25,11 +28,13 @@ describe("Frontend Foundation Components", () => {
     render(
       <BrowserRouter>
         <NotFoundPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
     expect(screen.getByText("404")).toBeInTheDocument();
     expect(screen.getByText("Page introuvable")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /retour au tableau de bord/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /retour au tableau de bord/i }),
+    ).toBeInTheDocument();
   });
 
   it("renders ErrorBoundary fallback when a child crashes", () => {
@@ -44,11 +49,13 @@ describe("Frontend Foundation Components", () => {
     render(
       <ErrorBoundary>
         <ProblemChild />
-      </ErrorBoundary>
+      </ErrorBoundary>,
     );
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText("Une erreur inattendue est survenue")).toBeInTheDocument();
+    expect(
+      screen.getByText("Une erreur inattendue est survenue"),
+    ).toBeInTheDocument();
 
     console.error = originalError;
   });

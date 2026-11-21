@@ -1,16 +1,19 @@
 import React from "react";
 import { GitBranch, Plus, Tag } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { TaxonomyVersion } from "../types";
 
 interface SkillsHeaderProps {
   totalCount: number;
+  disabled?: boolean;
   activeVersion?: TaxonomyVersion | null;
   onNewSkill: () => void;
 }
 
 export const SkillsHeader: React.FC<SkillsHeaderProps> = ({
   totalCount,
+  disabled = false,
   activeVersion,
   onNewSkill,
 }) => {
@@ -28,14 +31,20 @@ export const SkillsHeader: React.FC<SkillsHeaderProps> = ({
                 {totalCount}
               </span>
               {activeVersion && (
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-1">
+                <Badge variant="secondary" className="gap-1">
                   <Tag className="size-3" />
-                  {activeVersion.version}
-                </span>
+                  <span>{activeVersion.version}</span> ·{" "}
+                  {activeVersion.status === "draft"
+                    ? "Brouillon"
+                    : activeVersion.status === "active"
+                      ? "Active"
+                      : "Archivée"}
+                </Badge>
               )}
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              Taxonomie multidimensionnelle V2 : séparation des compétences cognitives (raisonnement) et linguistiques (langue).
+              Taxonomie multidimensionnelle V2 : séparation des compétences
+              cognitives (raisonnement) et linguistiques (langue).
             </p>
           </div>
         </div>
@@ -43,8 +52,9 @@ export const SkillsHeader: React.FC<SkillsHeaderProps> = ({
 
       <Button
         onClick={onNewSkill}
+        disabled={disabled}
         size="sm"
-        className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold gap-1.5 shadow-xs cursor-pointer self-start sm:self-auto"
+        className="min-h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold gap-1.5 shadow-xs cursor-pointer self-start sm:self-auto"
       >
         <Plus className="h-4 w-4" /> Nouvelle compétence
       </Button>

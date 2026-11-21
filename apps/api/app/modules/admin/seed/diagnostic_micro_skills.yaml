@@ -1,0 +1,216 @@
+# Platform-authored diagnostic targets, not official TEF scoring criteria.
+# parent | suffix | French can-do / practice target. Reusable across modalities.
+locate_information:
+  dates_times: Repérer une date, une heure ou un jour sans les confondre
+  prices_quantities: Repérer un prix, une quantité ou une fréquence explicite
+  places_contacts: Repérer un lieu, une adresse ou un contact
+  people_roles: Identifier une personne et sa fonction explicites
+identify_specific_detail:
+  deadline_duration: Distinguer un délai, une durée et une date limite
+  condition_exception: Identifier une condition nécessaire et ses exceptions
+  obligation_prohibition: Distinguer une obligation, une autorisation et une interdiction
+  procedure_action: Repérer la démarche demandée et le canal à utiliser
+  inclusion_exclusion: Distinguer une prestation incluse, facultative ou exclue
+  scope_restriction: Déterminer à qui et à quoi une règle s'applique
+identify_main_idea:
+  document_topic: Identifier le sujet central d'un document
+  main_proposition: Résumer l'idée directrice sans la réduire à un détail
+  main_vs_detail: Distinguer une information centrale d'un exemple secondaire
+understand_context:
+  sender_recipient: Identifier l'émetteur, le destinataire et leur relation
+  offer_object: Identifier le produit, le service ou l'événement proposé
+  communication_situation: Reconstituer la situation de communication
+understand_sequence:
+  chronological_order: Reconstituer l'ordre chronologique des événements
+  procedure_steps: Ordonner les étapes d'une procédure et leurs préalables
+understand_cause_consequence:
+  explicit_cause: Identifier la cause explicitement donnée
+  consequence: Déduire la conséquence étayée par une relation causale
+  purpose: Distinguer le but recherché de la cause d'un événement
+compare_information:
+  match_multiple_criteria: Faire correspondre une offre à plusieurs critères nécessaires
+  compare_alternatives: Comparer des solutions sur un même critère
+  eliminate_excluded_option: Écarter une offre incompatible avec une contrainte
+synthesize_information:
+  combine_passages: Réunir des informations réparties dans plusieurs passages
+  combine_documents: Réunir des informations provenant de plusieurs documents
+infer_implicit_information:
+  supported_conclusion: Déduire une conclusion sans ajouter une information absente
+  conditional_inference: Déduire un cas particulier à partir d'une règle ou d'une condition
+  uncertainty_limits: Respecter les limites, réserves et incertitudes d'une conclusion
+infer_pragmatic_meaning:
+  indirect_request: Reconnaître une demande ou un refus formulé indirectement
+  nonliteral_meaning: Interpréter une formulation figurée ou ironique en contexte
+identify_stance_and_perspective:
+  qualified_position: Reconnaître une position nuancée plutôt qu'un accord total
+  distinguish_voices: Distinguer la position de l'auteur d'une opinion rapportée
+  proposed_solution: Identifier la solution effectivement préconisée par l'auteur
+identify_tone:
+  evaluative_tone: Identifier une attitude critique, favorable ou réservée à partir d'indices
+  emotional_tone: Reconnaître l'inquiétude, l'enthousiasme ou l'ironie étayée par le discours
+identify_communicative_intention:
+  inform_request: Distinguer une information d'une demande d'action
+  persuade_warn: Distinguer convaincre, avertir, conseiller et rappeler une règle
+  main_purpose: Déterminer la visée principale malgré des informations secondaires
+identify_claim:
+  central_claim: Identifier la thèse centrale réellement défendue
+  argumentative_contrast: Identifier l'opposition ou le paradoxe qui organise le raisonnement
+identify_supporting_reason:
+  reason_example: Distinguer un argument, une preuve et un exemple
+  evidence_limits: Distinguer corrélation, causalité et portée d'une preuve
+handle_counterargument:
+  concession_restriction: Comprendre une concession sans effacer la réserve qui la suit
+  rebuttal: Identifier une objection et la réponse qui lui est apportée
+interpret_data_trends:
+  monotonic_trend: Reconnaître une hausse ou une baisse continue
+  fluctuation_reversal: Distinguer une tendance globale d'une fluctuation ou d'un retournement
+  rate_vs_value: Distinguer la valeur d'une série de sa vitesse de variation
+correlate_data_and_text:
+  proportions: Relier une proportion verbale ou un pourcentage aux parts d'un graphique
+  ranking: Vérifier l'ordre relatif de catégories entre un commentaire et un graphique
+  curve_description: Associer une description temporelle à la courbe correspondante
+vocabulary_in_context:
+  family_relations: Comprendre les relations de parenté et le lexique de la famille
+  body_senses: Comprendre le lexique du corps et des fonctions sensorielles
+  housing_household: Comprendre le lexique du logement et des équipements domestiques
+  clothing_weather: Comprendre le lexique des vêtements et des conditions météorologiques
+  transport_travel: Comprendre le lexique des déplacements et du séjour
+  health_care: Comprendre le lexique des soins et des démarches de santé
+  education_training: Comprendre le lexique de la scolarité, des diplômes et de la formation
+  employment_workplace: Comprendre le lexique des fonctions, du recrutement et de la vie professionnelle
+  administration_contracts: Comprendre le lexique des droits, obligations et démarches contractuelles
+  digital_communication: Comprendre le lexique des outils et services numériques
+  environment_ecology: Comprendre le lexique des milieux naturels et des actions écologiques
+  finance_economy: Comprendre le lexique des prix, résultats et échanges économiques
+  food_drink: Comprendre le lexique de l'alimentation et des boissons
+  emotion_attitude: Comprendre les mots qui expriment une émotion ou une attitude
+  arts_media: Comprendre le lexique des médias et des productions culturelles
+  animals_behaviour: Comprendre le lexique des animaux et de leurs comportements
+  data_surveys: Comprendre le lexique des enquêtes, avis et questionnaires
+  obligation_permission: Distinguer le lexique de la nécessité, de la permission et de l’interdiction
+  local_meaning: Choisir le sens d'un mot à partir des indices immédiats du contexte
+  lexical_field: Identifier le champ lexical nécessaire pour catégoriser une information
+  abstract_concept: Comprendre un concept abstrait indispensable à l'interprétation
+  comparison_degree: Interpréter l'égalité, la supériorité et l'intensité lexicales
+  quantified_expression: Comprendre une fraction, une proportion ou un quantificateur verbal
+paraphrase_and_synonym_recognition:
+  lexical_equivalence: Reconnaître un synonyme approprié au contexte
+  sentence_equivalence: Reconnaître une reformulation de phrase sans altération de sens
+collocations:
+  verb_noun: Choisir une association usuelle entre un verbe et un nom
+  fixed_expression: Compléter une locution ou une expression figée
+  adjectival_combination: Choisir l'association usuelle entre un nom et un adjectif
+word_formation:
+  prefix_suffix: Interpréter un préfixe ou un suffixe productif
+  word_family_category: Choisir la catégorie grammaticale au sein d'une famille de mots
+lexical_precision:
+  precise_word: Choisir un terme précis adapté au sens à exprimer
+  avoid_repetition: Varier les formulations sans introduire de contresens
+register_and_formality:
+  formal_politeness: Interpréter les formules de politesse et de réserve en contexte formel
+  audience_register: Adapter le registre au destinataire et à la situation
+  modality_hedging: Interpréter une atténuation, une réserve ou un degré d'engagement
+grammatical_agreement:
+  noun_adjective: Accorder l'adjectif en genre et en nombre avec le nom
+  subject_verb: Accorder le verbe avec son sujet réel
+  past_participle_etre: Accorder un participe passé employé avec être
+  past_participle_avoir: Déterminer l'accord du participe passé avec avoir et un COD antéposé
+  past_participle_pronominal: Déterminer l'accord du participe passé d'un verbe pronominal selon la fonction de se
+  past_participle_infinitive: Déterminer l'accord d'un participe suivi d'un infinitif selon le rôle de l'antécédent
+articles_and_determiners:
+  noun_number_gender: Choisir un déterminant compatible avec le genre et le nombre du nom
+  definite_indefinite: Distinguer une référence définie d'une référence indéfinie
+  partitive_quantity: Choisir un article partitif ou la forme attendue après une quantité
+  possessive_demonstrative: Choisir un déterminant possessif ou démonstratif adapté
+  superlative_article: Employer l'article défini dans un superlatif
+  indefinite_quantifier: Choisir un déterminant indéfini selon la totalité, l'absence ou la quantité exprimée
+pronoun_usage:
+  stressed_pronoun: Choisir un pronom tonique après une préposition ou dans une coordination
+  direct_object: Choisir et placer un pronom complément d'objet direct
+  indirect_object: Choisir et placer un pronom complément d'objet indirect
+  y_en: Distinguer les reprises par y et en
+  coordinated_person: Choisir le pronom dans un sujet coordonné selon la reprise par nous ou vous
+  subject_person: Identifier le pronom sujet et la personne verbale correspondante
+  combined_object_order: Ordonner deux pronoms compléments devant une forme verbale
+preposition_usage:
+  verb_government: Choisir la préposition régie par un verbe ou une construction
+  geographical: Choisir une préposition devant un pays, une ville ou un lieu
+  temporal: Distinguer depuis, pendant, en et dans selon le repère temporel
+  means_location: Choisir une préposition exprimant le moyen, le mode ou la localisation
+  adjective_government: Choisir la préposition régie par un adjectif
+negation_structures:
+  total_negation: Interpréter une négation simple sans inverser sa portée
+  restriction_ne_que: Distinguer la restriction ne…que d'une négation totale
+  complex_negation: Interpréter ne…plus, ne…jamais, ne…rien et ne…personne
+  expletive_ne: Distinguer un ne explétif facultatif d'une négation qui inverse le sens
+verb_conjugation:
+  present_form: Former et reconnaître une forme correcte du présent
+  pronominal_verb: Construire une forme pronominale avec le pronom réfléchi adapté
+  compound_auxiliary: Choisir l'auxiliaire et construire un temps composé
+  past_participle_form: Former et reconnaître un participe passé
+  future_form: Former et reconnaître une forme correcte du futur simple
+  imperfect_form: Former et reconnaître une forme correcte de l'imparfait
+  conditional_form: Former et reconnaître une forme correcte du conditionnel
+  subjunctive_form: Former et reconnaître une forme correcte du subjonctif
+  gerund_form: Construire le gérondif avec en et le participe présent
+  passive_construction: Construire une forme passive et situer le fait dans le temps
+  imperative_form: Former un impératif adapté à la personne et à la construction
+tense_selection:
+  temporal_anchor: Choisir le temps selon un repère passé, présent ou futur
+  future_in_past: Exprimer le futur dans le passé dans un discours rapporté
+  habitual_past: Employer l'imparfait pour une habitude passée
+  background_event: Distinguer un arrière-plan à l'imparfait d'un événement au passé composé
+  past_anteriority: Marquer l'antériorité d'un fait passé avec le plus-que-parfait
+mood_selection:
+  governed_subjunctive: Choisir le subjonctif après une expression qui le commande
+  indicative_certainty: Distinguer assertion factuelle et contenu envisagé
+  conditional_politeness: Employer le conditionnel pour atténuer une demande
+sentence_structure:
+  basic_word_order: Respecter l'ordre des constituants d'une phrase simple
+  interrogative_structure: Construire une interrogation correspondant à l'information demandée
+  complex_scope: Identifier la portée d'un complément dans une phrase complexe
+  absolute_participial: Construire une proposition participiale avec son sujet propre et sa relation temporelle
+relative_clauses:
+  qui_que: Distinguer le relatif sujet qui du relatif COD que
+  dont_government: Employer dont avec un complément introduit par de
+  ou_place_time: Employer où pour reprendre un lieu ou un moment
+  compound_relative: Choisir et accorder un relatif composé après une préposition ou une locution prépositive
+subordination_and_coordination:
+  completive_que: Introduire une proposition complétive par que
+  conditional_si: Interpréter une condition introduite par si
+  purpose_clause: Interpréter un but introduit par pour que ou afin que
+  causal_clause: Interpréter une cause introduite par parce que ou puisque
+  concessive_clause: Interpréter une concession introduite par bien que ou même si
+conditional_structures:
+  real_condition: Construire une condition réalisable avec si et le présent
+  unreal_present: Construire une hypothèse avec si, imparfait et conditionnel présent
+  unreal_past: Construire une hypothèse irréelle du passé
+  mixed_time: Relier une condition passée irréelle à sa conséquence présente
+  inverted_hypothesis: Reconnaître une hypothèse soutenue exprimée par une inversion sans si
+discourse_connectors:
+  cause: Choisir un connecteur exprimant la cause
+  consequence: Choisir un connecteur exprimant la conséquence
+  opposition_concession: Distinguer l'opposition, la concession et leur portée
+  addition: Choisir un connecteur qui ajoute une information cohérente
+  chronology: Choisir un connecteur temporel et respecter l'ordre des événements
+reference_resolution:
+  pronominal_antecedent: Retrouver l'antécédent d'un pronom dans le discours
+  nominal_antecedent: Résoudre une reprise nominale ou une expression démonstrative
+  clause_reference: Résoudre une reprise qui renvoie à une proposition entière
+textual_cohesion_and_coherence:
+  topic_progression: Maintenir la continuité du thème entre deux phrases
+  paragraph_order: Ordonner des phrases ou paragraphes à partir de leurs liens de cohésion
+  genre_structure: Organiser un texte selon sa visée narrative, explicative ou argumentative
+orthography:
+  lexical_spelling: Orthographier les mots sans altérer leur reconnaissance
+  accents_homophones: Distinguer les accents et homophones grammaticaux en production
+punctuation:
+  sentence_boundaries: Ponctuer les limites de propositions et de phrases
+  argument_segmentation: Segmenter une énumération ou une articulation argumentative
+phonological_control:
+  sound_distinction: Produire des contrastes phonologiques intelligibles
+  liaison_enchainement: Réaliser les liaisons et enchaînements utiles à l'intelligibilité
+  prosodic_grouping: Segmenter la parole en groupes prosodiques cohérents
+oral_fluency:
+  sustained_speech: Développer une intervention sans pauses excessives
+  repair_reformulate: Se corriger ou reformuler sans abandonner le message

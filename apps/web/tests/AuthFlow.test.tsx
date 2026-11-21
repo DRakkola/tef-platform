@@ -1,78 +1,115 @@
 /**
  * Comprehensive integration tests for the Authentication Flow:
- * - LoginPage (login & register tabs, demo credentials shortcut)
+ * - LoginPage (accessible login and registration forms)
  * - AuthContext & useAuth hook (token storage, login, logout)
  * - ProtectedRoute redirection
  * - Error handling & resilient session recovery
  */
 
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react"
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { MemoryRouter, Routes, Route } from "react-router-dom"
-import { AuthProvider, useAuth } from "@/features/auth/AuthContext"
-import { LoginPage } from "@/features/auth/LoginPage"
-import { ProtectedRoute } from "@/features/auth/ProtectedRoute"
+import {
+  render as testingRender,
+  screen,
+  fireEvent,
+  waitFor,
+  cleanup,
+} from "@testing-library/react";
+import type { ReactElement } from "react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import { LoginPage } from "@/features/auth/LoginPage";
+import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
+
+function render(ui: ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return testingRender(
+    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
+  );
+}
 
 describe("Authentication Flow & Session Management", () => {
   beforeEach(() => {
-    vi.restoreAllMocks()
-    localStorage.clear()
-  })
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   afterEach(() => {
-    cleanup()
-    localStorage.clear()
-  })
+    cleanup();
+    localStorage.clear();
+  });
 
-  it("renders LoginPage with email, password inputs, and demo credentials buttons", () => {
+  it("renders accessible login fields without demo credentials in the public flow", () => {
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={["/login"]}>
           <LoginPage />
         </MemoryRouter>
-      </AuthProvider>
-    )
+      </AuthProvider>,
+    );
 
-    expect(screen.getByText("Portail de préparation TEF")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Connexion" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Créer un compte" })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText("candidat@exemple.com")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Étudiant Démo" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Admin Démo" })).toBeInTheDocument()
-  })
+    expect(
+      screen.getByRole("heading", { name: "Retrouvez votre préparation." }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Connexion" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "Créer un compte" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("candidat@exemple.com"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Adresse courriel")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Étudiant Démo" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Admin Démo" }),
+    ).not.toBeInTheDocument();
+  });
 
-  it("populates demo credentials when clicking Étudiant Démo", () => {
+  it("can reveal and hide the password without changing its value", () => {
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={["/login"]}>
           <LoginPage />
         </MemoryRouter>
-      </AuthProvider>
-    )
+      </AuthProvider>,
+    );
 
-    const demoStudentBtn = screen.getByRole("button", { name: "Étudiant Démo" })
-    fireEvent.click(demoStudentBtn)
+    const password = screen.getByLabelText("Mot de passe");
+    fireEvent.change(password, { target: { value: "MyTestPassword123!" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Afficher le mot de passe" }),
+    );
+    expect(password).toHaveAttribute("type", "text");
+    expect(password).toHaveValue("MyTestPassword123!");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Masquer le mot de passe" }),
+    );
+    expect(password).toHaveAttribute("type", "password");
+  });
 
-    const emailInput = screen.getByPlaceholderText("candidat@exemple.com") as HTMLInputElement
-    expect(emailInput.value).toBe("student.demo@example.com")
-  })
-
-  it("switches to registration tab and displays target exam & level selectors", () => {
+  it("switches to registration tab and displays target exam & level selectors", async () => {
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={["/login"]}>
           <LoginPage />
         </MemoryRouter>
-      </AuthProvider>
-    )
+      </AuthProvider>,
+    );
 
-    const registerTabBtn = screen.getByRole("button", { name: "Créer un compte" })
-    fireEvent.click(registerTabBtn)
+    const registerTabBtn = screen.getByRole("tab", { name: "Créer un compte" });
+    await userEvent.click(registerTabBtn);
 
-    expect(screen.getByText("Épreuve visée")).toBeInTheDocument()
-    expect(screen.getByText("Niveau cible")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Créer mon compte" })).toBeInTheDocument()
-  })
+    expect(screen.getByText("Épreuve visée")).toBeInTheDocument();
+    expect(screen.getByText("Niveau cible")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Créer mon compte" }),
+    ).toBeInTheDocument();
+  });
 
   it("authenticates successfully and saves auth_token to localStorage", async () => {
     const mockTokenResponse = {
@@ -87,43 +124,54 @@ describe("Authentication Flow & Session Management", () => {
         first_name: "Jean",
         last_name: "Valjean",
       },
-    }
+    };
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input)
+      const url = String(input);
       if (url.includes("/api/v1/auth/login")) {
         return {
           ok: true,
           json: async () => mockTokenResponse,
-        } as Response
+        } as Response;
       }
-      return { ok: false, status: 404 } as Response
-    })
+      return { ok: false, status: 404 } as Response;
+    });
 
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={["/login"]}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/dashboard" element={<div>Dashboard Destination</div>} />
+            <Route
+              path="/dashboard"
+              element={<div>Dashboard Destination</div>}
+            />
           </Routes>
         </MemoryRouter>
-      </AuthProvider>
-    )
+      </AuthProvider>,
+    );
 
-    // Click demo button to fill
-    fireEvent.click(screen.getByRole("button", { name: "Étudiant Démo" }))
+    fireEvent.change(screen.getByLabelText("Adresse courriel"), {
+      target: { value: "student.demo@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Mot de passe"), {
+      target: { value: "MyTestPassword123!" },
+    });
 
     // Submit
-    const submitBtn = screen.getByRole("button", { name: "Se connecter" })
-    fireEvent.click(submitBtn)
+    const submitBtn = screen.getByRole("button", { name: "Se connecter" });
+    fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(localStorage.getItem("auth_token")).toBe("jwt_token_student_12345")
-    })
+      expect(localStorage.getItem("auth_token")).toBe(
+        "jwt_token_student_12345",
+      );
+    });
 
-    expect(await screen.findByText("Dashboard Destination")).toBeInTheDocument()
-  })
+    expect(
+      await screen.findByText("Dashboard Destination"),
+    ).toBeInTheDocument();
+  });
 
   it("displays error alert when login fails with invalid credentials", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
@@ -136,31 +184,31 @@ describe("Authentication Flow & Session Management", () => {
             message: "Adresse courriel ou mot de passe incorrect.",
           },
         }),
-      } as Response
-    })
+      } as Response;
+    });
 
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={["/login"]}>
           <LoginPage />
         </MemoryRouter>
-      </AuthProvider>
-    )
+      </AuthProvider>,
+    );
 
     fireEvent.change(screen.getByPlaceholderText("candidat@exemple.com"), {
       target: { value: "wrong@test.com" },
-    })
+    });
     fireEvent.change(screen.getByPlaceholderText("••••••••••••"), {
       target: { value: "WrongPass123!" },
-    })
+    });
 
-    fireEvent.click(screen.getByRole("button", { name: "Se connecter" }))
+    fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));
 
     expect(
-      await screen.findByText("Adresse courriel ou mot de passe incorrect.")
-    ).toBeInTheDocument()
-    expect(localStorage.getItem("auth_token")).toBeNull()
-  })
+      await screen.findByText("Adresse courriel ou mot de passe incorrect."),
+    ).toBeInTheDocument();
+    expect(localStorage.getItem("auth_token")).toBeNull();
+  });
 
   it("redirects unauthenticated users to /login via ProtectedRoute", () => {
     render(
@@ -178,57 +226,68 @@ describe("Authentication Flow & Session Management", () => {
             <Route path="/login" element={<div>Login Page Redirected</div>} />
           </Routes>
         </MemoryRouter>
-      </AuthProvider>
-    )
+      </AuthProvider>,
+    );
 
-    expect(screen.getByText("Login Page Redirected")).toBeInTheDocument()
-    expect(screen.queryByText("Secret Protected Content")).not.toBeInTheDocument()
-  })
+    expect(screen.getByText("Login Page Redirected")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Secret Protected Content"),
+    ).not.toBeInTheDocument();
+  });
 
   it("clears session and localStorage on logout", async () => {
-    localStorage.setItem("auth_token", "existing_valid_token")
+    localStorage.setItem("auth_token", "existing_valid_token");
 
     const TestLogoutComponent = () => {
-      const { isAuthenticated, logout } = useAuth()
+      const { isAuthenticated, logout } = useAuth();
       return (
         <div>
-          <span>{isAuthenticated ? "User Authenticated" : "User Logged Out"}</span>
+          <span>
+            {isAuthenticated ? "User Authenticated" : "User Logged Out"}
+          </span>
           <button onClick={() => logout()}>Log out</button>
         </div>
-      )
-    }
+      );
+    };
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input)
+      const url = String(input);
       if (url.includes("/api/v1/auth/me")) {
         return {
           ok: true,
-          json: async () => ({ id: "1", email: "user@test.com", role: "student" }),
-        } as Response
+          json: async () => ({
+            id: "1",
+            email: "user@test.com",
+            role: "student",
+          }),
+        } as Response;
       }
       if (url.includes("/api/v1/auth/logout")) {
-        return { ok: true, json: async () => ({ message: "Logged out" }) } as Response
+        return {
+          ok: true,
+          json: async () => ({ message: "Logged out" }),
+        } as Response;
       }
-      return { ok: false, status: 404 } as Response
-    })
+      return { ok: false, status: 404 } as Response;
+    });
 
     render(
       <AuthProvider>
         <MemoryRouter>
           <TestLogoutComponent />
         </MemoryRouter>
-      </AuthProvider>
-    )
+      </AuthProvider>,
+    );
 
-    expect(await screen.findByText("User Authenticated")).toBeInTheDocument()
+    expect(await screen.findByText("User Authenticated")).toBeInTheDocument();
 
     // Trigger logout
-    fireEvent.click(screen.getByRole("button", { name: "Log out" }))
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
 
     await waitFor(() => {
-      expect(localStorage.getItem("auth_token")).toBeNull()
-    })
+      expect(localStorage.getItem("auth_token")).toBeNull();
+    });
 
-    expect(screen.getByText("User Logged Out")).toBeInTheDocument()
-  })
-})
+    expect(screen.getByText("User Logged Out")).toBeInTheDocument();
+  });
+});

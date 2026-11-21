@@ -1,0 +1,2051 @@
+[
+  {
+    "id": "52a1a21b-7665-42cb-85d0-865a2757e827",
+    "title": "Accord de l'adjectif qualificatif régulier",
+    "source_version": 1,
+    "source_sha256": "6182368ecc48f3324976f7c81b5041c6c7123055cefec8809452dce54fbf5ac0",
+    "content_sha256": "c791116666209c2f05f9f840fe34e972055ea6c277797cfa8b9cd80fbda078bd",
+    "tags": [
+      {
+        "code": "grammatical_agreement.noun_adjective",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'adjectif doit reprendre le féminin singulier de maison; les distracteurs ne changent que les marques d'accord.",
+          "evidence_quote": "Elle habite dans une ______ maison au centre-ville.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "8188fa2a-579a-4cc9-a850-7c8f06934532",
+    "title": "Accord du participe passé avec avoir et COD antéposé",
+    "source_version": 1,
+    "source_sha256": "5f0353fb6137ce184e20f41c44e76db99723ca187d238449f9636dda7404437f",
+    "content_sha256": "f4a63f211ef14916441e6d00a62e95dc8f39dd76fce34a45a58c5ac6d07512c9",
+    "tags": [
+      {
+        "code": "grammatical_agreement.past_participle_avoir",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le COD propositions précède avoir et impose le féminin pluriel dans faites.",
+          "evidence_quote": "Les propositions que tu as ______ ont été acceptées à l'unanimité.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "58488347-a9ff-45a0-a23e-97eea6c99283",
+    "title": "Accord du participe passé avec être",
+    "source_version": 1,
+    "source_sha256": "5130b40f5b8a71d56045f50ad48a9a8f7be5e6b3c5e27744f89ac665cb3f7ecf",
+    "content_sha256": "8194c2cff1504e7b726ba2ec9437f4fd448bef54b0bfa387d8fe4e369f0335ac",
+    "tags": [
+      {
+        "code": "grammatical_agreement.past_participle_etre",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le sujet mes deux sœurs impose le féminin pluriel au participe employé avec être.",
+          "evidence_quote": "Mes deux sœurs sont ______ hier soir à Paris.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "33e250b9-9475-4170-bfbe-d5e081223795",
+    "title": "Accord du participe passé d'un verbe pronominal",
+    "source_version": 1,
+    "source_sha256": "fafe8cdb2b0a87655b6759a802a5064a9636d5afef0a1a54cd72569f288bcf20",
+    "content_sha256": "967edea189425b324fd13bc48ceecce0129d4e5efd0bbd71bacf6cba3dda3628",
+    "tags": [
+      {
+        "code": "grammatical_agreement.past_participle_pronominal",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Dans se sont adressé des reproches, se est COI et le COD suit le verbe; l'accord avec le sujet serait erroné.",
+          "evidence_quote": "Ils se sont ______ de graves reproches lors de la réunion de crise.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "9aea5b05-1563-4f08-856b-24871c847968",
+    "title": "Accord du participe passé suivi d'un infinitif",
+    "source_version": 1,
+    "source_sha256": "67932ae6719c69e661fcdf48172d19bb9ea2bdbc2b68ded3623c3be50f1a2041",
+    "content_sha256": "b4efc6d9bd8f69631ffae37eed57e2d14c0b68f1bd64ce829d642003428882c2",
+    "tags": [
+      {
+        "code": "grammatical_agreement.past_participle_infinitive",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Les sonates subissent l'action de l'infinitif interpréter; le participe entendu reste invariable.",
+          "evidence_quote": "Les sonates que j'ai ______ interpréter par ce jeune prodige étaient sublimes.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "16321c80-a32a-426b-9f96-b4d0e400e655",
+    "title": "Adjectif littéraire pour l'indifférence dédaigneuse",
+    "source_version": 1,
+    "source_sha256": "4e73e97a930fb5f6c3375f2c9037f87271da6fcbf6f70d0e8107bd8981aac776",
+    "content_sha256": "ee157a9499eacfc5ac77c8e68327e95dc485d21831e0f55836458e473671b75d",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le choix oppose une qualification soutenue de l'attitude dédaigneuse à des formes familières ou sémantiquement différentes.",
+          "evidence_quote": "Extrait d'un roman contemporain à tonalité satirique :\n« L'ambassadeur écoutait les suppliques des délégués d'un air singulièrement ______, sans même daigner lever les yeux de ses notes. » / Quel adjectif soutenu qualifie cette attitude méprisante et distante ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Choisir un terme précis adapté au sens à exprimer. Le choix oppose une qualification soutenue de l'attitude dédaigneuse à des formes familières ou sémantiquement différentes.",
+          "evidence_quote": "Extrait d'un roman contemporain à tonalité satirique :\n« L'ambassadeur écoutait les suppliques des délégués d'un air singulièrement ______, sans même daigner lever les yeux de ses notes. » / Quel adjectif soutenu qualifie cette attitude méprisante et distante ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "424213d4-c46b-4793-81bf-7ca48d85aad5",
+    "title": "Adjectif soutenu pour « difficile »",
+    "source_version": 1,
+    "source_sha256": "1d347e1912821b4083d5e790356e5e8d902bd57f3c6f8450d566f45833e07945",
+    "content_sha256": "576c71bae9a6b7761c57cb131a75f724339eefe9a30ef0ca7759d47e34f3d3e1",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le remplacement de difficile doit conserver le sens et le registre officiel, ce qui départage ardue des expressions familières.",
+          "evidence_quote": "Extrait d'un bilan de gestion de crise ministériel :\n« La réorganisation des services s'est avérée une tâche particulièrement ______, nécessitant le déploiement d'experts internationaux. » / Quel adjectif soutenu remplace efficacement « très difficile » dans ce contexte officiel ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "paraphrase_and_synonym_recognition.lexical_equivalence",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Reconnaître un synonyme approprié au contexte. Le remplacement de difficile doit conserver le sens et le registre officiel, ce qui départage ardue des expressions familières.",
+          "evidence_quote": "Extrait d'un bilan de gestion de crise ministériel :\n« La réorganisation des services s'est avérée une tâche particulièrement ______, nécessitant le déploiement d'experts internationaux. » / Quel adjectif soutenu remplace efficacement « très difficile » dans ce contexte officiel ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "ef92c87a-bbca-4433-b504-af23e4ff59ba",
+    "title": "Adjectif soutenu pour « trompeur »",
+    "source_version": 1,
+    "source_sha256": "ff7d96091a0493c7544e333fef222c07b07f2b4d56e1fafcec76df5c067cc41e",
+    "content_sha256": "6cfedf88d1951b8d219e22016e97ab3b0cb94ea485ba61fd70dfb89a8053fc02",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La démonstration trompeuse exige spécieuse dans une critique soutenue; les distracteurs diffèrent par registre ou nuance.",
+          "evidence_quote": "Critique philosophique d'un essai politique :\n« L'argumentaire de l'auteur repose sur une démonstration purement ______, masquant mal la fragilité de ses prémisses logiques. » / Quel adjectif soutenu qualifie cette logique trompeuse ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Choisir un terme précis adapté au sens à exprimer. La démonstration trompeuse exige spécieuse dans une critique soutenue; les distracteurs diffèrent par registre ou nuance.",
+          "evidence_quote": "Critique philosophique d'un essai politique :\n« L'argumentaire de l'auteur repose sur une démonstration purement ______, masquant mal la fragilité de ses prémisses logiques. » / Quel adjectif soutenu qualifie cette logique trompeuse ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "e428a78b-2bd5-4199-ae4c-8691f039a52b",
+    "title": "Article indéfini et genre",
+    "source_version": 1,
+    "source_sha256": "e9a6617411db62e8346c0aaefbeb08e97f27a71c1ae4bd6c6dd136f985f38d47",
+    "content_sha256": "cb861e4aa68ccd501825b019d80d346b4159ea4ff3daccbb9b8a1cd3429bb214",
+    "tags": [
+      {
+        "code": "articles_and_determiners.noun_number_gender",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le déterminant doit être masculin singulier pour introduire livre; les distracteurs changent genre, nombre ou valeur partitive.",
+          "evidence_quote": "Pour mon anniversaire, j'ai reçu ______ livre très intéressant.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "0af76c2a-4703-4a44-b3fb-8f2332189475",
+    "title": "Article partitif devant un nom non comptable",
+    "source_version": 1,
+    "source_sha256": "9cc68004d868aa595527ac5a605a717e6ed89812b94991b85a6e05d349b85f63",
+    "content_sha256": "9ada88a7e0f031ce5f02bd21a9ee7e154ea1deed005e15968124ba93eb89eea5",
+    "tags": [
+      {
+        "code": "articles_and_determiners.partitive_quantity",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Thé désigne une quantité non comptable consommée; le partitif masculin du est requis.",
+          "evidence_quote": "Le matin, je bois toujours ______ thé avec du citron.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "3c16c793-591f-4fb4-b1aa-291a28a6f279",
+    "title": "Collocations et locutions idiomatiques",
+    "source_version": 1,
+    "source_sha256": "87448b365cdc27964f62f0906ad510f76c1f7d9a92e796e725ea87e88d3c22a2",
+    "content_sha256": "4d383e5c95326f2c9546c77520ad6640b681b4fb1db3b07f98b3936d80e13405",
+    "tags": [
+      {
+        "code": "collocations.verb_noun",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La lacune porte sur l'association consacrée porter secours aux personnes sinistrées.",
+          "evidence_quote": "Le gouvernement a promis de prendre des mesures d'urgence pour porter ________ aux sinistrés de la tempête.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "1df8e7b7-0379-4b18-825c-11c4446545df",
+    "title": "Collocations littéraires et expressions consacrées",
+    "source_version": 1,
+    "source_sha256": "804784c436bc8be0260e84da3edc7b70a22d39ac8bb9eb8277ebbceba6ba5b99",
+    "content_sha256": "a29b872bac22388793584d80a26621bce1600247760e8d31e29311509a185f2f",
+    "tags": [
+      {
+        "code": "collocations.fixed_expression",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'élément manquant appartient à la locution figée de bric et de broc et ne se déduit pas par simple proximité sonore.",
+          "evidence_quote": "Cette décision impromptue est le fruit d'un compromis conclu de bric et de ________, dépourvu de toute cohérence doctrinale.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "73289f89-ee05-43cd-afaa-9b395853eeae",
+    "title": "Collocations verbales en milieu professionnel",
+    "source_version": 1,
+    "source_sha256": "d05975a30df281db522e9882695b2969613ba2b61888df765ce9dec8b2ac4f59",
+    "content_sha256": "73c3529f8d02944108b9cb23803164340f70a941128299b067b180f73d906149",
+    "tags": [
+      {
+        "code": "collocations.fixed_expression",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Faire le point est une expression figée; poser ou donner ne complètent pas cette locution.",
+          "evidence_quote": "Avant de lancer la campagne publicitaire, le directeur souhaite ________ le point avec toute l'équipe.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "f0790e71-e538-417c-893e-f00706ead1ab",
+    "title": "Condition de base avec 'si'",
+    "source_version": 1,
+    "source_sha256": "14e5c4bc22a93b39e95fc48ab2aba98a3a65c42cbab8b3d6326156aa7b9941a2",
+    "content_sha256": "b71604da4faeae8accb36d056a114ba29403e765432338a6c420a4b43964c74a",
+    "tags": [
+      {
+        "code": "conditional_structures.real_condition",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La condition réalisable si fait beau renvoie à une conséquence future; le présent concurrent reste une ambiguïté à relire.",
+          "evidence_quote": "S'il fait beau demain, nous _______ au parc.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": [
+      "MULTIPLE_ACCEPTABLE_ANSWERS: Le présent allons est également possible après si au présent."
+    ]
+  },
+  {
+    "id": "2dc96874-69b1-411b-a53a-e4e86f216772",
+    "title": "Condition sans 'si' : inversion du sujet",
+    "source_version": 1,
+    "source_sha256": "0949b6826a87738c6a4454fc888ad9d770134778e73d5470e94722e236714e66",
+    "content_sha256": "721c2c93f40cbdcced062c7d9c694165bf9d4cd162bf6eeca99239dce3d9ec41",
+    "tags": [
+      {
+        "code": "conditional_structures.inverted_hypothesis",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'item vise une hypothèse sans si par inversion et conditionnel, à distinguer d'une interrogation à l'indicatif.",
+          "evidence_quote": "_______ -vous besoin d'une assistance technique, notre équipe reste à votre disposition.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": [
+      "CONDITIONAL_INVERSION_REVIEW: Relire la naturalité de cette protase soutenue."
+    ]
+  },
+  {
+    "id": "4f4056f2-30de-450e-9781-42ec830aa2d6",
+    "title": "Dérivation suffixale : les noms d'action",
+    "source_version": 1,
+    "source_sha256": "8070192de7330a1da02988af6dac84993377ac79e3e94e6d6cb2c944381aaaa1",
+    "content_sha256": "ae972e41b2120f2347ff0015ecb024388f804f2528ac13e60dd2205397c9a156",
+    "tags": [
+      {
+        "code": "word_formation.prefix_suffix",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La nominalisation de aménager exige le suffixe productif ment plutôt que les suffixes inventés proposés.",
+          "evidence_quote": "Le maire a promis l'________ de la nouvelle piste cyclable avant le début de l'été.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "1549a15a-7e03-484a-aecb-db19a75839a9",
+    "title": "Désignation familière d'un ami",
+    "source_version": 1,
+    "source_sha256": "c567d529e1da09a62727406eb8a54a42989f61c2abf1dde75fd4e4dcf874d57b",
+    "content_sha256": "2741a955b5f4f74ed60f457cdae326291df800527a5c59ce84727f4c8a8fb18c",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La présentation à une sœur et l'amitié d'enfance demandent le mot familier pote plutôt que des relations professionnelles.",
+          "evidence_quote": "Marc présente quelqu'un à sa sœur : « Je te présente Luc, c'est mon ______ d'enfance. »",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "4b2910b6-df48-4e58-ae50-6952f2c5f61e",
+    "title": "Déterminant indéfini de totalité",
+    "source_version": 1,
+    "source_sha256": "7e408006b2873ae47d2725ed58b5a2cebbf237e68ce2f6794ef4a64fa92d553a",
+    "content_sha256": "511529f8c31e6848dc8abe6947931d7965884c16fb386e8fce75b9817a4ce299",
+    "tags": [
+      {
+        "code": "articles_and_determiners.noun_number_gender",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Candidates est féminin pluriel; Toutes s'accorde avec ce groupe, contrairement à Tous et Tout.",
+          "evidence_quote": "______ les candidates retenues devront se présenter à l'entretien individuel.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "f05e23c0-60dc-4f28-8523-46e29be10010",
+    "title": "Déterminant indéfini et registre soutenu",
+    "source_version": 1,
+    "source_sha256": "f1ac53d174104c4a25f196892cbc10af87071b62bb207af25064743364d94cae",
+    "content_sha256": "eeec5f64ba6df9efbe379ef2065722e72352584a3b681477e90301a71c95fb2e",
+    "tags": [
+      {
+        "code": "articles_and_determiners.indefinite_quantifier",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La tournure sans que vise l'absence totale de preuve; le déterminant doit être choisi selon cette valeur négative.",
+          "evidence_quote": "Il a réfuté les accusations sans qu'______ preuve concrète n'ait été apportée.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": [
+      "MULTIPLE_ACCEPTABLE_ANSWERS: Nulle preuve peut aussi exprimer l’absence; la justification du distracteur demande relecture."
+    ]
+  },
+  {
+    "id": "2fd131cc-92ce-4aa5-a3a5-6136111cdd4c",
+    "title": "Double enchâssement et concordance",
+    "source_version": 1,
+    "source_sha256": "ccb6b362843889e9fb6ed1c5e159df7235dec2ce6cc8d4cdb62c3968ebdbbaef",
+    "content_sha256": "304a18df24fc6740ff334a29fff2da88f9b4f0af022d45b8c4e2c247ca4fcb7b",
+    "tags": [
+      {
+        "code": "mood_selection.governed_subjunctive",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le verbe douter que commande le subjonctif dans la complétive enchâssée, et non un futur ou un conditionnel.",
+          "evidence_quote": "Le ministre a affirmé qu'il doutait vivement que les négociations _______ à un compromis avant la fin du trimestre.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "fe5082ab-4cbe-4efc-b38d-273a823418c6",
+    "title": "Double pronominalisation",
+    "source_version": 1,
+    "source_sha256": "c1f3ff3e47a9f797114f61c4c793a46e5710b8a1753ff0e2dd21d1ecc8feccdf",
+    "content_sha256": "86e9cd1ac7baadbcc00c866b477e14cd33e0825a8f57b87cbfe243a0c1206a27",
+    "tags": [
+      {
+        "code": "pronoun_usage.combined_object_order",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'ordre préverbal me les doit être conservé pour combiner COI et COD devant a transmis.",
+          "evidence_quote": "Ces documents confidentiels, le directeur ______ a transmis ce matin.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "08da0a05-9823-40a5-8986-a4b982d81371",
+    "title": "Enchâssement complexe avec 'ne' explétif",
+    "source_version": 1,
+    "source_sha256": "db62c3c9bda254adbb109e056f228ac692a3b631b534b5936b5f07e31c1bc610",
+    "content_sha256": "82f4cc32c87c4102548d42611a42d60626a1505c9b4ca4b0bf380482ddad563d",
+    "tags": [
+      {
+        "code": "mood_selection.governed_subjunctive",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Craindre que appelle le subjonctif provoque; le ne présent n'impose pas une valeur négative.",
+          "evidence_quote": "L'exécutif craint que cette controverse ne _______ des répercussions irréversibles sur la stabilité du marché.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "6b3388ef-aa25-403c-8922-d92b39df9e22",
+    "title": "Enchâssement multiple avec infinitive et complétive",
+    "source_version": 1,
+    "source_sha256": "ed4467b9f2306d423f2bf7dc5e46ff966179bdc05025e07af4818514298592ad",
+    "content_sha256": "e889a0ab7d57e72244a57e59d7383bef8e8fa2f1927838d052c5bb216275bb4d",
+    "tags": [
+      {
+        "code": "relative_clauses.qui_que",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Dans les conséquences que pourrait engendrer une politique, l'antécédent est COD du verbe engendrer.",
+          "evidence_quote": "Face à la dégradation des indicateurs macroéconomiques, le comité a jugé impératif d'intervenir sans délai. / Le comité a pris cette décision, non sans avoir mesuré les conséquences _______ pourrait engendrer une telle politique monétaire.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "3b3321c4-0f99-4f47-acfb-156678464c35",
+    "title": "Équivalent familier de la voiture",
+    "source_version": 1,
+    "source_sha256": "ab1af0a6a0212309a5224937b83a212a4b8bf10673ab30558b7e29597ff4e400",
+    "content_sha256": "47805ccd5224ee4cdec87f883b5559affdfc3a084aedbf2e7beabc561ecd29a5",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le contexte de conversation détendue demande le terme familier bagnole plutôt qu'un terme neutre ou administratif.",
+          "evidence_quote": "Dans une conversation détendue : « Elle est en panne, ma ______ ne démarre plus du tout ce matin. »",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "2dcecf0a-ff3b-438e-a3df-980a8aeebfb9",
+    "title": "Équivalent littéraire pour « la peur »",
+    "source_version": 1,
+    "source_sha256": "b33dae34d88bb66ec3aa6906dff73dd29ffe104dc156ea81cb2a516d4814a496",
+    "content_sha256": "c53bfe00a7bfc54c5960dbd12c91cba332860d211971234cbe49572168b59ab5",
+    "tags": [
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le contexte vise une crainte obsédante et durable; le sens précis de hantise et le registre distinguent la réponse.",
+          "evidence_quote": "Extrait d'un éditorial de politique internationale :\n« La flambée des prix de l'énergie réveille chez les épargnants la ______ d'un effondrement monétaire généralisé. » / Quel substantif soutenu convient pour désigner cette grande peur irrationnelle ou pressante ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Adapter le registre au destinataire et à la situation. Le contexte vise une crainte obsédante et durable; le sens précis de hantise et le registre distinguent la réponse.",
+          "evidence_quote": "Extrait d'un éditorial de politique internationale :\n« La flambée des prix de l'énergie réveille chez les épargnants la ______ d'un effondrement monétaire généralisé. » / Quel substantif soutenu convient pour désigner cette grande peur irrationnelle ou pressante ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "3e9f576b-a7c9-4bfa-a6f6-fba2973a0ecf",
+    "title": "Formule de congé formelle",
+    "source_version": 1,
+    "source_sha256": "e828179462c0a201333a5873ae9b42622834c44ec51d319afb407cdad86790bb",
+    "content_sha256": "897d5e8b15f526904f0199ae5c7c9826e00344e2ca2ec76fd3411b36d073986d",
+    "tags": [
+      {
+        "code": "register_and_formality.formal_politeness",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Clore un message officiel exige une formule de congé formelle; les autres formules expriment une proximité amicale.",
+          "evidence_quote": "Extrait d'un courriel adressé au directeur des ressources humaines :\n« Je reste à votre entière disposition pour tout renseignement complémentaire.\n______, \nPaul Martin » / Quelle formule de politesse convient le mieux pour clore ce message officiel ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "bb091d2b-64ff-4df4-87ce-34199fdf9b5a",
+    "title": "Haute précision lexicale : rareté et justesse",
+    "source_version": 1,
+    "source_sha256": "2356a36bae8a0a5ecaa91469f744d8b21385bb0576800af5fd303a875e2a0665",
+    "content_sha256": "41134f0b3aec03a0c51f5217ce47d0084ec4859dd3e1fc78ff1515e6b68a084f",
+    "tags": [
+      {
+        "code": "vocabulary_in_context.emotion_attitude",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'item vise le mot exprimant une attitude hautaine ou dédaigneuse plutôt que la bienveillance ou la lâcheté.",
+          "evidence_quote": "Le prévenu a répondu aux accusations avec une telle ________ qu'il a déconcerté les jurés, feignant une indifférence et un calme absolus face à la gravité des faits.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": [
+      "LEXICAL_CONTEXT_REVIEW: Le contexte exprime surtout calme et indifférence; la hauteur dédaigneuse de morgue est peu étayée."
+    ]
+  },
+  {
+    "id": "a0cf1c64-4abc-4813-9750-09be9923e739",
+    "title": "Hypothèse au présent",
+    "source_version": 1,
+    "source_sha256": "2bc23b6a0e2ff01da72d80a2053397282f912e739e1b80577df5be289dc7bfec",
+    "content_sha256": "fc2aa1a00b5b089a12fba0d8407a0ed4d4bd8afc13646f996eaf2bab76a88320",
+    "tags": [
+      {
+        "code": "conditional_structures.real_condition",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La condition si tu as faim appelle ici une consigne à l'impératif prends; les deux autres formes ne donnent pas cette instruction.",
+          "evidence_quote": "Si tu as faim, _______ une pomme dans la cuisine.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "verb_conjugation.imperative_form",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Former un impératif adapté à la personne et à la construction. La condition si tu as faim appelle ici une consigne à l'impératif prends; les deux autres formes ne donnent pas cette instruction.",
+          "evidence_quote": "Si tu as faim, _______ une pomme dans la cuisine.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "4666b1ee-0ca3-42f6-b495-b0a068ae068d",
+    "title": "Hypothèse inversée au subjonctif plus-que-parfait",
+    "source_version": 1,
+    "source_sha256": "de3ea4a531f1a366da2a93f11f0f7ce3ea20a4ea304ddd9e0f90403c33f4118c",
+    "content_sha256": "bbf4d4a2f380a5a00e581ed6a1ce3f16bbed9869d897aafb19f09f8e7aea7272",
+    "tags": [
+      {
+        "code": "conditional_structures.inverted_hypothesis",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'inversion eût-il consenti exprime une hypothèse irréelle passée sans si, suivie d'une conséquence au conditionnel passé.",
+          "evidence_quote": "_______ -il consenti à cet arbitrage que la crise n'en aurait pas moins éclaté.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "ec0dd128-572e-45ec-98f5-273c5c5a8e2a",
+    "title": "Hypothèse mixte (Passé / Présent)",
+    "source_version": 1,
+    "source_sha256": "3e2b0b638c49c6454ccd288ed847a7eff05574b168fa67e41638a7091c36b009",
+    "content_sha256": "755f8946023c0993867fff245e923bb8ab59b14e053d9f3579216f38597981f8",
+    "tags": [
+      {
+        "code": "conditional_structures.mixed_time",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La condition non réalisée hier entraîne une conséquence aujourd'hui, ce qui exige une hypothèse mixte passée et présente.",
+          "evidence_quote": "Si vous aviez suivi les consignes de sécurité hier, nous ne _______ pas dans cette situation aujourd'hui.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "a6b52a92-eee6-4f02-8a19-ded282819c2f",
+    "title": "Irréel du passé (Si + Plus-que-parfait)",
+    "source_version": 1,
+    "source_sha256": "ee2fedf99bbff871179c11bddc7a05dac2427730d823fa21770e7cc062a20087",
+    "content_sha256": "dcc608189cd1953411f05f60f04f90ca303500ad77d48b6da750f717a7bbbcda",
+    "tags": [
+      {
+        "code": "conditional_structures.unreal_past",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Si tu m'avais prévenu décrit une condition passée non réalisée; serais venu marque la conséquence contrefactuelle passée.",
+          "evidence_quote": "Si tu m'avais prévenu plus tôt, je ne _______ pas venu pour rien.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "d69385b7-e7ff-43d1-871a-99940f2f8386",
+    "title": "Irréel du présent (Si + Imparfait)",
+    "source_version": 1,
+    "source_sha256": "1d2bb6253a5723f4e36c5ca062d3e087c79989314d92602456d3c8d4a547ea93",
+    "content_sha256": "6f0cd651a6c1e35119256b8612d74deb616d2a66e16615009a5cab4c3bfdd2e9",
+    "tags": [
+      {
+        "code": "conditional_structures.unreal_present",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Si j'avais plus de temps appelle une conséquence hypothétique au conditionnel présent apprendrais.",
+          "evidence_quote": "Si j'avais plus de temps libre, j'_______ une nouvelle langue.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "6a390f27-efbe-4c83-8564-2894e3c89570",
+    "title": "Les préfixes d'antonymie",
+    "source_version": 1,
+    "source_sha256": "04b756897773b7ea6da69232ec952a645344f7d7dd87bec8c0a090b9db9dd456",
+    "content_sha256": "5e12f401ad81a44c605d0870b5e2dbe719e32569748c69f084d7539a419c379f",
+    "tags": [
+      {
+        "code": "word_formation.prefix_suffix",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La négation lexicale de parfait se construit avec le préfixe im; les autres préfixations proposées sont inexistantes.",
+          "evidence_quote": "Ce travail est mal fait, il est complètement ________.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "dcbd577f-53f3-443a-a253-16948bc4eee6",
+    "title": "Locution soutenue pour la cause",
+    "source_version": 1,
+    "source_sha256": "38e8378f563c67898939ffa1e78af706f6e27a0b641e62f55c515066af137e42",
+    "content_sha256": "cb8b833b66057fbd8b4ade6872f5902d8c18dc808f589e1bc0371d981a0d0494",
+    "tags": [
+      {
+        "code": "discourse_connectors.cause",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La locution doit expliquer l'échec par l'absence de consensus tout en respectant la construction prépositionnelle et le registre.",
+          "evidence_quote": "Dans une tribune universitaire publiée dans une revue de sociologie :\n« Le projet a échoué, ______ d'un consensus suffisant entre les différents acteurs institutionnels. » / Quelle locution prépositive de registre soutenu exprime correctement le manque ou le défaut dans cette phrase ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Adapter le registre au destinataire et à la situation. La locution doit expliquer l'échec par l'absence de consensus tout en respectant la construction prépositionnelle et le registre.",
+          "evidence_quote": "Dans une tribune universitaire publiée dans une revue de sociologie :\n« Le projet a échoué, ______ d'un consensus suffisant entre les différents acteurs institutionnels. » / Quelle locution prépositive de registre soutenu exprime correctement le manque ou le défaut dans cette phrase ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "ba83e0c9-dab5-4fa5-98fa-a86bc7266d14",
+    "title": "Morphologie lexicale et préfixes savants",
+    "source_version": 1,
+    "source_sha256": "d29a4af6766da64d0051beee1ea40d8042b199f19d5a446fea52f6da7c752474",
+    "content_sha256": "2a262332434899756841f533d6a002b92869dd0229e79f1fd5b5edb3921e47da",
+    "tags": [
+      {
+        "code": "word_formation.prefix_suffix",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le préfixe négatif et la dérivation doivent former irrévocable pour exprimer l'impossibilité de révoquer.",
+          "evidence_quote": "Une décision qui ne peut pas être révoquée ou modifiée par une autorité supérieure est dite ________.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "8c0485e2-2760-4b11-a69e-32205061586d",
+    "title": "Ne explétif en registre très soutenu",
+    "source_version": 1,
+    "source_sha256": "1db198ec6158cd3320efe6000be78415983192cd1f47392a1095ec9dd5733da8",
+    "content_sha256": "5262d65a8906151e07109f94738e161cea1a740ffbb2ceb60e42d060d82f6724",
+    "tags": [
+      {
+        "code": "negation_structures.expletive_ne",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Après de peur que, ne peut être explétif et le verbe reste au subjonctif; ne soient pas inverserait le sens.",
+          "evidence_quote": "Le diplomate a agi promptement de peur que les négociations ______ rompues.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "mood_selection.governed_subjunctive",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Choisir le subjonctif après une expression qui le commande. Après de peur que, ne peut être explétif et le verbe reste au subjonctif; ne soient pas inverserait le sens.",
+          "evidence_quote": "Le diplomate a agi promptement de peur que les négociations ______ rompues.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": [
+      "OPTIONAL_EXPLETIVE_NE: Soient sans ne est grammatical; ne explétif est facultatif."
+    ]
+  },
+  {
+    "id": "6404d8c6-eff4-4214-ad10-c4f56b2696c6",
+    "title": "Négation absolue de quantité",
+    "source_version": 1,
+    "source_sha256": "7ac8373c1fb556884c7ba4f046d2243ba5d05a3158effdc09c9e07f4b457a098",
+    "content_sha256": "a804b700e702ec6e6de0209a2560b2806c4301409f68879c80e4fef67e5c4b56",
+    "tags": [
+      {
+        "code": "articles_and_determiners.partitive_quantity",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Après une négation totale, un article indéfini devient de devant voiture; les distracteurs conservent un déterminant inadéquat.",
+          "evidence_quote": "Je n'ai pas ______ voiture pour aller au travail.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "negation_structures.total_negation",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Interpréter une négation simple sans inverser sa portée. Après une négation totale, un article indéfini devient de devant voiture; les distracteurs conservent un déterminant inadéquat.",
+          "evidence_quote": "Je n'ai pas ______ voiture pour aller au travail.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "534a5115-b02a-495c-90eb-95571887104b",
+    "title": "Négation complexe de cessation",
+    "source_version": 1,
+    "source_sha256": "ca0fe101094cd02beada32025939279fb71fda80a09c7363772ae254ef8cdf5f",
+    "content_sha256": "d04b087febc852fe73af93c62e289928d501123110166a1badad2ee81f7b9781",
+    "tags": [
+      {
+        "code": "negation_structures.complex_negation",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'opposition avant et aujourd'hui signale la cessation de l'habitude; ne plus se distingue de jamais, rien et personne.",
+          "evidence_quote": "Avant, il fumait beaucoup, mais aujourd'hui il ne fume ______.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "0b983157-c52f-4383-a285-4b5c87d1b672",
+    "title": "Nom familier pour l'argent",
+    "source_version": 1,
+    "source_sha256": "5e9b6de7f14f1cfc3a3213cedb9b12a32cc23e4ec3ec80cd2cc84499d754304f",
+    "content_sha256": "8742b926edada42dcb5504c6a8994a7af4ec6685a02ccede999d7498034f6720",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La situation explicitement familière demande sous, plutôt que les noms financiers neutres ou techniques proposés.",
+          "evidence_quote": "Discussion entre deux amis devant un cinéma :\n— Tu viens avec nous voir le film ce soir ?\n— Désolé, je n'ai plus d'argent. / Dans une conversation très détendue entre amis, quel terme familier remplace couramment le mot « argent » ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "d2800c58-c9ef-416b-a1a9-62a1fe593d76",
+    "title": "Nuances sémantiques et registre soutenu",
+    "source_version": 1,
+    "source_sha256": "221889573ed1e6e6141dfa6f047b73733a6b7eadae113d068d3d3a504469bc5f",
+    "content_sha256": "8d95a039097f22d86bfa74711e3f7a0e641d15260e616bc37ca03eb63e5871b1",
+    "tags": [
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Spécieux désigne un raisonnement trompeusement convaincant; spécifique et sommaire ne décrivent pas cette faille.",
+          "evidence_quote": "Cet argument, bien que séduisant de prime abord, repose sur un raisonnement totalement ________ qui ne résiste pas à une analyse logique.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "09969216-d98b-4afa-b280-82550bc5231b",
+    "title": "Objets du quotidien",
+    "source_version": 1,
+    "source_sha256": "d4c4bc511897ed16d63f20ab59e604b8415d282d230e46252c7aafaab250b383",
+    "content_sha256": "269e69b6a0fac29207c4cefb0a56dde5eaf06d677de63679e76e09534e6d0a9a",
+    "tags": [
+      {
+        "code": "collocations.adjectival_combination",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'expression carte bancaire correspond au moyen de paiement; les autres adjectifs ne forment pas l'association adaptée.",
+          "evidence_quote": "Pour payer mes achats au supermarché, j'utilise ma carte ________.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "49752b55-e500-43dd-8e7b-43eb75e64f0e",
+    "title": "Passage du familier au courant : la fatigue",
+    "source_version": 1,
+    "source_sha256": "c01f4c5272f83ca875a87f156a5b612d059f877659513d22b41545f32e0b110b",
+    "content_sha256": "623395a7903be49a0e81dff1150c9bd15d3e20730e33faf9ba1cf5cc0e669313",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le terme neutre épuisé doit remplacer un mot familier sans modifier le sens de fatigue.",
+          "evidence_quote": "Dans un compte rendu médical destiné au dossier d'un patient :\n« Le patient rapporte être complètement crevé en fin d'après-midi. » / Par quel mot neutre et adapté au registre médical faut-il remplacer « crevé » ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "paraphrase_and_synonym_recognition.lexical_equivalence",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Reconnaître un synonyme approprié au contexte. Le terme neutre épuisé doit remplacer un mot familier sans modifier le sens de fatigue.",
+          "evidence_quote": "Dans un compte rendu médical destiné au dossier d'un patient :\n« Le patient rapporte être complètement crevé en fin d'après-midi. » / Par quel mot neutre et adapté au registre médical faut-il remplacer « crevé » ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "eea9babf-7d09-400e-8c90-41ecd247f086",
+    "title": "Polysémie fine et glose herméneutique",
+    "source_version": 1,
+    "source_sha256": "5ad3b56f519818b7ce38481ad470426391bcf6b425511fddf2a4feb8f31adc0e",
+    "content_sha256": "6c91ec6d8c25527b058df51521918e89eb6def7c68319e8d2593052b1f1b2817",
+    "tags": [
+      {
+        "code": "vocabulary_in_context.local_meaning",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'item demande le sens de apocryphe relatif à l'authenticité, à distinguer d'une propriété scientifique ou mystique.",
+          "evidence_quote": "L'érudit a livré une lecture résolument **apocryphe** de ce traité philosophique médiéval, s'écartant des canons herméneutiques établis. / Dans cette phrase, le terme **apocryphe** implique que l'écrit ou son attribution est :",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": [
+      "LEXICAL_CONTEXT_REVIEW: Une lecture apocryphe est une collocation peu naturelle; vérifier le document support."
+    ]
+  },
+  {
+    "id": "121e8004-d86b-4386-a5ad-2ed970f27e0c",
+    "title": "Précision lexicale : verbes d'action",
+    "source_version": 1,
+    "source_sha256": "7acc8855a8f0500178465c78b4c90ff97f82c55cff5a207b72014fc1c49b8e18",
+    "content_sha256": "9c3269a3969b0d287fa391ffa00e1304b305ed871f10fec9c61cbbcc1729435b",
+    "tags": [
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le verbe précis pour faire un gâteau est préparer, plutôt que les opérations construire ou dessiner.",
+          "evidence_quote": "Pour son anniversaire, elle a décidé de **faire** un gâteau au chocolat.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "b3e37345-2a85-4940-a86e-c039fd842a30",
+    "title": "Précision lexicale et nuances d'idées",
+    "source_version": 1,
+    "source_sha256": "7b1b288d4bddf0e9678e619dec6c7693ee4caeb79a4c99d39d39cab6ff860f71",
+    "content_sha256": "0ea044394aaa0ed9fdc2793c2308a01544ce7c30048c2a997e816f5a6cf1e762",
+    "tags": [
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Les dépenses incontrôlées et le manque de rigueur imposent hasardeuse, et non frugale ou anecdotique.",
+          "evidence_quote": "Le rapport d'audit a mis en lumière une gestion financière particulièrement ________, caractérisée par un manque total de rigueur et des dépenses incontrôlées.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "b9624f34-b7de-4918-87be-d4549d12afc8",
+    "title": "Préposition de lieu de base",
+    "source_version": 1,
+    "source_sha256": "dc4a68fcaeb5b833bd5c08cce6e26780bc3b3cc34b7d9dfe329d943f9d94f19b",
+    "content_sha256": "a877ec41ab2bd92311c188746484f7888373fe0fc281dc8d44865930b1404551",
+    "tags": [
+      {
+        "code": "preposition_usage.geographical",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Un pays féminin commençant par une voyelle est introduit par en dans en Italie.",
+          "evidence_quote": "Elle passe ses vacances ______ Italie chaque été.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "9aba009f-3f0d-4023-bdc2-e82d6590e91c",
+    "title": "Pronom adverbial de lieu",
+    "source_version": 1,
+    "source_sha256": "f1a30521e2c6450c40c7e35447983901469641bdccbe8f65951f84a64938d30a",
+    "content_sha256": "e4d58dc9e977355ed0ba1f90034acb16ecbe48a70b7420c07fd29071846d8b84",
+    "tags": [
+      {
+        "code": "pronoun_usage.y_en",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La bibliothèque est un lieu introduit par à; sa reprise exige y plutôt que en ou un pronom objet personnel.",
+          "evidence_quote": "— Tu vas souvent à la bibliothèque ?\n— Oui, j'______ vais deux fois par semaine.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "274c8e98-69b4-4202-90f7-d49ca74d6e6a",
+    "title": "Pronom personnel sujet",
+    "source_version": 1,
+    "source_sha256": "bb5c5b0e50630fb222303cf90e1ca70c41f4bf02319c66366cab8ff74a275fb0",
+    "content_sha256": "eefa37712d97c33a3a6bde447108007ee4ae232e855af8e5a3b005235fa6308a",
+    "tags": [
+      {
+        "code": "pronoun_usage.coordinated_person",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le sujet coordonné mon frère et moi se reprend par nous, ce qui inclut la première personne dans la conjugaison.",
+          "evidence_quote": "Mon frère et moi, ______ allons au cinéma ce soir.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "348675f4-40bf-465c-84da-707ff53127ac",
+    "title": "Pronom relatif composé complexe",
+    "source_version": 1,
+    "source_sha256": "81bd1ba6b60b6b441b490bebe14de70a4a66e02f59d25ba27b3d7599d6893066",
+    "content_sha256": "563d6c824bbd9a472e05213676d7dd1e16b0ecdf13c1ad4ef545437c87aaad7b",
+    "tags": [
+      {
+        "code": "relative_clauses.compound_relative",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La locution au respect de et l'antécédent principes imposent la forme composée desquels.",
+          "evidence_quote": "Les principes éthiques au respect _______ nous sommes tous astreints doivent guider nos décisions.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "f9358028-7e8b-49c5-8ee4-d2b03f26adf4",
+    "title": "Pronom relatif simple 'qui' vs 'que'",
+    "source_version": 1,
+    "source_sha256": "2191bb49f6fe7ad4bbfaab464757c85d3d75b2756ad3950c5f9da6bef5725077",
+    "content_sha256": "de03508881589f8332c5b4844a692c7204eff0b36630a25fc11f6be5c02d282a",
+    "tags": [
+      {
+        "code": "relative_clauses.qui_que",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le train est le sujet de arrive dans la relative; qui se distingue du relatif COD que et du relatif de lieu où.",
+          "evidence_quote": "Le train _______ arrive sur la voie 3 vient de Montréal.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "9d5c41e6-a600-4a19-bbda-bf8785dda293",
+    "title": "Pronoms relatifs composés avec préposition complexe",
+    "source_version": 1,
+    "source_sha256": "6b37664107ede45f819a164e369ca533cef7ab26863c88abf75b65f224f71690",
+    "content_sha256": "a1f019076e2ba92d139314fc601a023ce28e37518a824d266b29eae6582f3d93",
+    "tags": [
+      {
+        "code": "relative_clauses.compound_relative",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La locution à la tête de introduit un relatif composé accordé avec entreprise au féminin singulier.",
+          "evidence_quote": "C'est une entreprise innovante à la tête de ______ se trouve une directrice visionnaire.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "758ce4d9-0fcc-4afa-bb81-928aed9a5362",
+    "title": "Rection adjectivale complexe",
+    "source_version": 1,
+    "source_sha256": "96fb12092e18c64234a81ad63f2bdf6c3afc31a555192a099587aec2cb44c0bb",
+    "content_sha256": "5c988253f75b826efb4dd719813ac604937e5bea038c55da328e52a2c21ed5c3",
+    "tags": [
+      {
+        "code": "preposition_usage.adjective_government",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'adjectif conforme régit à; la contraction avec les produit aux attentes.",
+          "evidence_quote": "Le résultat de l'audit est tout à fait conforme ______ attentes des investisseurs.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "06c8886d-104e-4cc6-8e33-9b45a5278a4b",
+    "title": "Rection prépositionnelle du verbe",
+    "source_version": 1,
+    "source_sha256": "680fdcb619ae85734e5ebd774904e0ec8b8ed6635585dfbf6e034a80931d2ab4",
+    "content_sha256": "d58fd79904e89849e106246604e2880046432a846886e7e4bf8ae6d91869c502",
+    "tags": [
+      {
+        "code": "preposition_usage.verb_government",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Réussir se construit avec à devant un infinitif; les autres prépositions ne conviennent pas à cette rection.",
+          "evidence_quote": "Il a finalement réussi ______ obtenir son visa après de longues démarches.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "2824cbd7-73bb-475c-94b9-b8c190f8a42a",
+    "title": "Reformulation et équivalences lexicales fines",
+    "source_version": 1,
+    "source_sha256": "1db96d72252a25034a665ed98835b66d3d860d2302c6b260b7a8d6cf242118b6",
+    "content_sha256": "cf10364e89c1988699859e97850a326258e72625d3f0adaa90db7c634f5d3811",
+    "tags": [
+      {
+        "code": "paraphrase_and_synonym_recognition.lexical_equivalence",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Aviver conserve le sens d'intensification de exacerber dans les tensions diplomatiques, contrairement à tempérer et occulter.",
+          "evidence_quote": "Ses déclarations répétées n'ont fait qu'**exacerber** les tensions déjà vives entre les deux communautés diplomatiques. / Le verbe **exacerber** peut être remplacé par :",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "3421d85b-77fe-49e2-9700-e25791bd9e1b",
+    "title": "Registre de langue : salutations",
+    "source_version": 1,
+    "source_sha256": "6723e1ed2c5958b8ecb340d88c53d73d66f6cffd3be8d5a08edba0cb9e07ba54",
+    "content_sha256": "91abb95f62b12a29fb1442102aa947f29a531a77fc9f7ff0e4165d4f827212e3",
+    "tags": [
+      {
+        "code": "register_and_formality.formal_politeness",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Les salutations sont départagées par la relation amicale ou formelle avec le destinataire.",
+          "evidence_quote": "Laquelle de ces salutations utilise-t-on uniquement avec des amis proches ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "eb8b31ca-e5cd-4913-a19e-46ed65a8131c",
+    "title": "Registres et variations stylistiques",
+    "source_version": 1,
+    "source_sha256": "c73e3675c8377e0e40c14c748732efb16a4335503f226ff39b1b0c054be29d5a",
+    "content_sha256": "a6ad9105c4c78e3a1e2fe2465de6467d5d7a062a1f4ae2fe56d35081b4871353",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'item demande de repérer boulot comme mot familier incompatible avec le courriel professionnel.",
+          "evidence_quote": "Dans quelle phrase le mot souligné relève-t-il d'un registre familier inadapté à un courriel professionnel ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "594a888e-bf84-455b-838a-42a50c325313",
+    "title": "Relative avec 'dont'",
+    "source_version": 1,
+    "source_sha256": "ebb84e7062a8362aa092cc99070d96325505babea6528d5e77868b3e120f111a",
+    "content_sha256": "90298cc6a15bc676030ef5b42a20e95aee6af145c7e89751bd912aba353a81b6",
+    "tags": [
+      {
+        "code": "relative_clauses.qui_que",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'appartement est le COD direct de visiter; la relative exige que, indépendamment du titre hérité qui mentionne dont.",
+          "evidence_quote": "L'appartement _______ nous avons visité la semaine dernière avait besoin de travaux.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": [
+      "TITLE_SKILL_MISMATCH: Le titre mentionne dont mais la réponse correcte que évalue un COD direct."
+    ]
+  },
+  {
+    "id": "275edd6a-2ab5-44ab-910d-9cf625c767d7",
+    "title": "Salutations formelles du matin",
+    "source_version": 1,
+    "source_sha256": "bbdc402828f91e9608782a0e3608aa0f8db19879350fba3672b57c9401683227",
+    "content_sha256": "fb4c00796678b357ed22ea12d16c8981fd914119d5875927f8bd0a66841200c5",
+    "tags": [
+      {
+        "code": "register_and_formality.formal_politeness",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'agent de mairie est un destinataire institutionnel; Bonjour convient à cette salutation sans familiarité.",
+          "evidence_quote": "À l'accueil de la mairie, vous vous adressez à l'agent : « ______, monsieur, j'ai rendez-vous à 10 h. »",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "c43a344d-e583-4791-bd7a-ac3499b72e67",
+    "title": "Sens contextualisé d'un terme abstrait",
+    "source_version": 1,
+    "source_sha256": "a051f58a1d44ec7d2db1cfc5b9c804b5f48eb8e388ef6650257aa0a2c940b874",
+    "content_sha256": "9912a786dc15139c932d95471480780540ab543b9af83c23eca643b31de842ec",
+    "tags": [
+      {
+        "code": "vocabulary_in_context.abstract_concept",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Probité renvoie à une qualité morale d'honnêteté, à distinguer de l'audace ou de la condescendance.",
+          "evidence_quote": "L'orateur a fait preuve d'une singulière **probité** intellectuelle en reconnaissant ouvertement les limites méthodologiques de sa propre thèse. / Que signifie le terme **probité** dans cette phrase ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "7242f7e5-51ca-4973-a295-4f0e081acf31",
+    "title": "Sens contextuel d'un verbe polysémique",
+    "source_version": 1,
+    "source_sha256": "10a50daa7ddc401d16fcdf7842ef741ebd8addb9c1aa34b9e069a55026c83c0a",
+    "content_sha256": "093cd2cbb0e743a24cabe2e6f443bd710b1654c37806958c34b3b71f0990f827",
+    "tags": [
+      {
+        "code": "vocabulary_in_context.local_meaning",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le contexte des plaintes et de la réduction d'horaires impose le sens figuré céder à une demande et non vendre ou rompre.",
+          "evidence_quote": "Face aux plaintes récurrentes des riverains concernant le bruit nocturne, la municipalité a fini par **céder** en réduisant les heures d'ouverture des terrasses. / Dans cette phrase, le verbe **céder** signifie :",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "a582f0df-a76d-403c-bcf7-561d72c9c04f",
+    "title": "Sens d'un mot usuel en contexte",
+    "source_version": 1,
+    "source_sha256": "58dcf03858cf300cbedc00788615d3159f9800d98bd3670f824c08d70ef16e9c",
+    "content_sha256": "911bc31b347ff646decc0a73e17cc91a949b2eec1d282fbc016f9264534235f9",
+    "tags": [
+      {
+        "code": "vocabulary_in_context.health_care",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le document donnant accès aux médicaments prescrits est une ordonnance; les distracteurs concernent paiement et cuisine.",
+          "evidence_quote": "Le médecin m'a donné une ________ pour aller chercher mes médicaments à la pharmacie.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "acf03799-5492-4900-8ece-f6c9bf3af379",
+    "title": "Structure restrictive",
+    "source_version": 1,
+    "source_sha256": "cd939a67339b2df5b33a89db5e6b9f2af87250b30a7470dd01557202c0fd5e45",
+    "content_sha256": "a9ba187ce19af38beaf611f50ba3c50d5110b3476f91895e68cfce4b529646dc",
+    "tags": [
+      {
+        "code": "negation_structures.restriction_ne_que",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La quantité jugée insuffisante est atteinte mais limitée; ne que exprime seulement et non une négation totale.",
+          "evidence_quote": "Nous n'avons collecté ______ trois cents signatures, ce qui reste insuffisant.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "490c96a6-d326-42b7-ae69-864d770ca0d7",
+    "title": "Subjonctif d'hypothèse avec 'à condition que'",
+    "source_version": 1,
+    "source_sha256": "59677e858e54da2744d964945d8234d6ffee9147792a6ce2ccef4e3a7be95919",
+    "content_sha256": "6f86ffeeb8e225f73a7bf92367129fc3a347b728c318fec03c3801d6053257c4",
+    "tags": [
+      {
+        "code": "mood_selection.governed_subjunctive",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La conjonction à condition que commande le subjonctif valide plutôt que les formes future et conditionnelle.",
+          "evidence_quote": "Le contrat sera signé demain, à condition que le conseil d'administration en _______ les termes.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "5936508e-094a-450c-911c-d9fb3e21c72b",
+    "title": "Subordonnée causale simple",
+    "source_version": 1,
+    "source_sha256": "5ae84f529b480993648850616c40874d210b706976735b34efde3638da1333a2",
+    "content_sha256": "19b3befd406a840eacdebbedddf7b8326a57e2d7ccdb62c6ad246b9f35f71fc5",
+    "tags": [
+      {
+        "code": "subordination_and_coordination.causal_clause",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La deuxième proposition explique la fatigue comme cause de la première; parce que se distingue d'une conséquence et d'une opposition.",
+          "evidence_quote": "Je ne sors pas ce soir _______ je suis très fatigué.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "65b135ee-8372-4711-87c5-875a15773196",
+    "title": "Subordonnée concessive et mode verbal",
+    "source_version": 1,
+    "source_sha256": "e989523e72f36c64193bcbeacef5beaae368b84157ea95441195bc429c405a37",
+    "content_sha256": "3cd9cbc78c8150b7b08b7c3f00b17ab21e2ec358b00165177b71113c6b5c649e",
+    "tags": [
+      {
+        "code": "mood_selection.governed_subjunctive",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Bien que impose le subjonctif soit; les distracteurs proposent des formes de l'indicatif.",
+          "evidence_quote": "Bien que cette mesure _______ impopulaire, la direction l'a immédiatement appliquée.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "961e17ed-c6d6-4fd7-8a71-61b1fa987df1",
+    "title": "Subordonnée conditionnelle restrictive : 'Pour peu que'",
+    "source_version": 1,
+    "source_sha256": "89a3dcb28497e1127f87964b8cdce3cfc25e1a3403be77312afacf2521436951",
+    "content_sha256": "d1342875b0ad278d06ae6ff48c5b6f6af85ca8aa8e66437c52732494e6167f4b",
+    "tags": [
+      {
+        "code": "mood_selection.governed_subjunctive",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Pour peu que commande le subjonctif aient; les distracteurs proposent l'indicatif présent ou futur.",
+          "evidence_quote": "Pour peu que les investisseurs _______ des doutes sur la solvabilité de l'entreprise, le cours de l'action s'effondrera.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "bb5186d6-de9d-4000-9164-c962435f3974",
+    "title": "Subordonnée participiale absolue",
+    "source_version": 1,
+    "source_sha256": "6c327717750e4ab7407cfb529d29cbd7c0245c0c3fd44fb45002af3f232f8e3b",
+    "content_sha256": "6f4ec6ecfc79967d71b8ed31e649f21f0f07101bdf0ff030c95b5693512ad1f6",
+    "tags": [
+      {
+        "code": "sentence_structure.absolute_participial",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La proposition participiale dispose de son propre sujet conditions et marque une antériorité passive avec ayant été.",
+          "evidence_quote": "Les conditions requises _______ réunies, la commission a validé le protocole sans réserve.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "54bb09d2-0f66-4c10-86fc-503b3c5c2bb8",
+    "title": "Subordonnée temporelle d'antériorité",
+    "source_version": 1,
+    "source_sha256": "c8aeaf9d2786cff46a9579ef406fa3067d7309b4ddec1366f7bb30994af51be2",
+    "content_sha256": "8f17e8b433dd32361c0802438be48f126b479aa47176ba1ae36b45542cdee557",
+    "tags": [
+      {
+        "code": "discourse_connectors.chronology",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "L'extinction des téléphones doit précéder le commencement du film; le connecteur avant que impose cet ordre temporel.",
+          "evidence_quote": "Veuillez éteindre vos téléphones _______ le film commence.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "e4fb04eb-6563-4118-b98d-618a718625ed",
+    "title": "Substantif rare et soutenu pour la haine",
+    "source_version": 1,
+    "source_sha256": "c1de3d9c3560eaab604a99faca33fc89cf7deacd68bad58c6e9ebbb42c242d51",
+    "content_sha256": "5fb67d82af910cd81f8e89595c468fe0317d767e1bc1789ce6e3fc98f905c833",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le terme recherché doit désigner une hostilité durable dans un registre soutenu, plutôt qu'une émotion passagère ou une locution familière.",
+          "evidence_quote": "Chronique d'histoire diplomatique :\n« Une ______ ancestrale opposait les deux dynasties rivales, rendant vaine toute tentative de réconciliation durable. » / Quel substantif littéraire et soutenu désigne cette haine inextinguible ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Choisir un terme précis adapté au sens à exprimer. Le terme recherché doit désigner une hostilité durable dans un registre soutenu, plutôt qu'une émotion passagère ou une locution familière.",
+          "evidence_quote": "Chronique d'histoire diplomatique :\n« Une ______ ancestrale opposait les deux dynasties rivales, rendant vaine toute tentative de réconciliation durable. » / Quel substantif littéraire et soutenu désigne cette haine inextinguible ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "587fdcd9-0d50-4e30-966c-5d371306b5ea",
+    "title": "Substantif soutenu pour « problème »",
+    "source_version": 1,
+    "source_sha256": "0a6e99c4aa84a3976a3b3440ee2bb19cbffc3f9cad1d38a434a092e8324ad436",
+    "content_sha256": "ea60aa6a65a2d445c17d9b229809d44c040eb599d61679fd6cdfabdd0eb77d38",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le contexte diplomatique et le retard imprévu demandent contretemps plutôt qu'une expression familière ou un simple souci.",
+          "evidence_quote": "Note diplomatique :\n« Les pourparlers ont été temporairement suspendus en raison d'un ______ protocolaire imprévu qui a retardé la signature du traité. » / Quel terme soutenu s'insère adéquatement dans cette phrase diplomatique ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Choisir un terme précis adapté au sens à exprimer. Le contexte diplomatique et le retard imprévu demandent contretemps plutôt qu'une expression familière ou un simple souci.",
+          "evidence_quote": "Note diplomatique :\n« Les pourparlers ont été temporairement suspendus en raison d'un ______ protocolaire imprévu qui a retardé la signature du traité. » / Quel terme soutenu s'insère adéquatement dans cette phrase diplomatique ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "7485b6df-884c-442b-b4d1-718da727512e",
+    "title": "Synonyme d'une action courante",
+    "source_version": 1,
+    "source_sha256": "7f6c19ebe85f710cae69495367c6793be0b4c437c889ee473e821d257e9fc7cb",
+    "content_sha256": "03843316cbeb14e38d9a40049527e0f1af187267b51cb53959261a8887a0a449",
+    "tags": [
+      {
+        "code": "paraphrase_and_synonym_recognition.lexical_equivalence",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Se promener conserve le sens de marcher comme activité de loisir, contrairement à dormir et conduire.",
+          "evidence_quote": "Le matin, Paul adore **marcher** dans le parc.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "f88ad8b6-4897-4d9f-9a6d-b422adef7f89",
+    "title": "Synonyme soutenu pour « maison »",
+    "source_version": 1,
+    "source_sha256": "180365994c724af5e3c38eb39e5fc70cf757c7694080d5047917a64502a9716b",
+    "content_sha256": "5540ca00f28c1098e3c893917712efd9eb68de37612a9d91050400a944066f87",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Demeure désigne le logement dans un acte officiel; les autres mots appartiennent à un registre familier ou argotique.",
+          "evidence_quote": "Le notaire s'exprime lors de la lecture d'un acte officiel :\n« Les héritiers acceptent la transmission de la propriété ainsi que de ladite ______ située en bord de mer. » / Quel terme de registre soutenu/juridique complète adéquatement cette phrase ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "0a09b9f6-65ae-4264-a47c-01a5c3f2e137",
+    "title": "Synonymie en contexte formel",
+    "source_version": 1,
+    "source_sha256": "912a9308dffa1a3bce13bed97348cd3a906f0823b3d02f96f1500869b7014b7e",
+    "content_sha256": "4ddff7334b3289dc5accb3c20e1731038eb2f1b245e1639d3520a00d62941c37",
+    "tags": [
+      {
+        "code": "paraphrase_and_synonym_recognition.lexical_equivalence",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Provoquer conserve le rapport causal exprimé par engendrer; entraver et dissimuler changeraient le sens.",
+          "evidence_quote": "Les experts estiment que le réchauffement des océans pourrait **engendrer** des conséquences irréversibles sur la faune marine. / Quel terme peut remplacer **engendrer** dans ce contexte ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "4f8df877-1d25-4ef5-9648-449fbc8c999b",
+    "title": "Système de l'irréel du passé soutenu (Conditionnel passé 2e forme)",
+    "source_version": 1,
+    "source_sha256": "a11f676d96d634f628ab99ccd62bf4beda0e379af7a3cebf8d16d902ca1220a6",
+    "content_sha256": "060f15578cd03edccd5d1a9fc41bb22104e24acb2197bbe3b0a6d106e751100b",
+    "tags": [
+      {
+        "code": "conditional_structures.unreal_past",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "La condition passée non réalisée appelle une conséquence irréelle passée, exprimée ici par la forme littéraire eût pu.",
+          "evidence_quote": "Si l'alerte avait été donnée à temps, ce drame _______ être évité.",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "2e96d12b-0bc8-4b5f-8425-78a8a1833901",
+    "title": "Terme familier pour le travail",
+    "source_version": 1,
+    "source_sha256": "7c57b706d55eb33f26d1c144f9452a34c8bc65ad1a588394436f0bce40f9d61b",
+    "content_sha256": "fd0ff24ce72a0b1dcd34f066e4f100a9fc40c36b0fdf97074460af381663f615",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le cadre de conversation entre colocataires demande boulot plutôt qu'un nom littéraire ou une désignation de poste.",
+          "evidence_quote": "Après une longue journée, Julien dit à son colocataire : « J'ai eu une journée épuisante au ______. »",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "5d07dc3b-eb0c-4fd5-849f-af7cdd7063a7",
+    "title": "Terme soutenu désignant un bavardage futile",
+    "source_version": 1,
+    "source_sha256": "d765862df57e3a37f9e6ac3878e9d42d8b546f39c1f6329e1ecc657ee4033ced",
+    "content_sha256": "e7db7afaf146aa737a02dccef84ed692431e9d4172c2c6a08af31eec4993525b",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Le choix vise fadaises pour des propos futiles dans un registre littéraire, à distinguer des mensonges délibérés et des formulations courantes.",
+          "evidence_quote": "Recension d'un débat parlementaire houleux :\n« Face à l'urgence économique qui frappe le pays, l'hémicycle a pourtant sombré dans de stériles ______ de salon qui n'intéressent aucunement nos concitoyens. » / Quel nom féminin pluriel du registre littéraire et soutenu désigne ces bavardages sans substance ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Choisir un terme précis adapté au sens à exprimer. Le choix vise fadaises pour des propos futiles dans un registre littéraire, à distinguer des mensonges délibérés et des formulations courantes.",
+          "evidence_quote": "Recension d'un débat parlementaire houleux :\n« Face à l'urgence économique qui frappe le pays, l'hémicycle a pourtant sombré dans de stériles ______ de salon qui n'intéressent aucunement nos concitoyens. » / Quel nom féminin pluriel du registre littéraire et soutenu désigne ces bavardages sans substance ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "e2199dde-4667-47fd-b3d0-bc9f1e67e6f6",
+    "title": "Verbe d'action familier",
+    "source_version": 1,
+    "source_sha256": "cc43f3272498984859012b077e454253c97a632427b8a13708f1ae66391e7585",
+    "content_sha256": "6855fc58da35d5e2ba8865e01e040edc708239e3593a40aab3abb198697abef3",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 1,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Entre adolescents et dans un échange relâché, bouffer correspond au registre demandé contrairement aux verbes formels proposés.",
+          "evidence_quote": "Entre adolescents le midi : « On a faim ! On va ______ un morceau au snack du coin ? »",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "9a9e3ffe-461a-43d6-9d1f-de7b59835d3e",
+    "title": "Verbe de communication soutenu",
+    "source_version": 1,
+    "source_sha256": "7e5e32de0a8a60f21ea8242beea5b49fef39ada78108fe756d2d59fa04ff4279",
+    "content_sha256": "b99c9c3b69b0f78a531ca7a7e3a7ae2166e561e6490860a166d7144ebd772f3b",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Notifier des directives est une association administrative qui conserve le registre et la fonction officielle du courrier.",
+          "evidence_quote": "Extrait d'un courrier préfectoral :\n« Par la présente, j'ai l'honneur de vous ______ les nouvelles directives applicables aux ERP. » / Quel verbe de registre soutenu et administratif convient pour compléter ce document officiel ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "collocations.verb_noun",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Choisir une association usuelle entre un verbe et un nom. Notifier des directives est une association administrative qui conserve le registre et la fonction officielle du courrier.",
+          "evidence_quote": "Extrait d'un courrier préfectoral :\n« Par la présente, j'ai l'honneur de vous ______ les nouvelles directives applicables aux ERP. » / Quel verbe de registre soutenu et administratif convient pour compléter ce document officiel ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "3f2d1618-d3b2-4773-b22f-560c0cdb3b8d",
+    "title": "Verbe soutenu pour « commencer »",
+    "source_version": 1,
+    "source_sha256": "2806ff039d115c009cb98f5e0c5fc3564e4e6ddb2f13ffeef75628683e4da678",
+    "content_sha256": "2655e948fc78bbe9edacbae2e925649d5c44ace184bcac40b98a9dcdaffc022c",
+    "tags": [
+      {
+        "code": "collocations.verb_noun",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Ouvrir une session est l'association protocolaire attendue; les autres verbes modifient le registre ou la construction.",
+          "evidence_quote": "Le président de la commission prend la parole : « Mesdames et Messieurs, j'ai l'honneur d'______ officiellement notre session annuelle de travail. »",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Adapter le registre au destinataire et à la situation. Ouvrir une session est l'association protocolaire attendue; les autres verbes modifient le registre ou la construction.",
+          "evidence_quote": "Le président de la commission prend la parole : « Mesdames et Messieurs, j'ai l'honneur d'______ officiellement notre session annuelle de travail. »",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  },
+  {
+    "id": "0cff64eb-eb25-420e-b658-c1fe3a3bea84",
+    "title": "Verbe soutenu pour « gaspiller »",
+    "source_version": 1,
+    "source_sha256": "456225a4dff68849e0c21db3386f3b0c108893ab60a2267bd2e61135616aa046",
+    "content_sha256": "aa9fa98cc73b190d9600e7d75dbe893d5f87162cac9730d67be1d94fb0e3f9e9",
+    "tags": [
+      {
+        "code": "register_and_formality.audience_register",
+        "role": "primary",
+        "weight": 0.8,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Dilapider les deniers publics exprime précisément le gaspillage financier dans un registre juridique, contrairement aux variantes familières.",
+          "evidence_quote": "Extrait d'un réquisitoire devant la Cour des comptes :\n« L'équipe dirigeante n'a cessé de ______ les deniers publics dans des investissements somptuaires sans retombée avérée. » / Quel verbe de registre très soigné s'insère parfaitement dans ce contexte répressif financier ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      },
+      {
+        "code": "lexical_precision.precise_word",
+        "role": "secondary",
+        "weight": 0.2,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "SUPPORTING",
+          "rationale": "Appui nécessaire : Choisir un terme précis adapté au sens à exprimer. Dilapider les deniers publics exprime précisément le gaspillage financier dans un registre juridique, contrairement aux variantes familières.",
+          "evidence_quote": "Extrait d'un réquisitoire devant la Cour des comptes :\n« L'équipe dirigeante n'a cessé de ______ les deniers publics dans des investissements somptuaires sans retombée avérée. » / Quel verbe de registre très soigné s'insère parfaitement dans ce contexte répressif financier ?",
+          "basis": "REVIEWED",
+          "confirmation_method": "USER_BULK"
+        }
+      }
+    ],
+    "review_flags": []
+  }
+]

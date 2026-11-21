@@ -1,6 +1,7 @@
 ﻿import React from "react"
 import { Check } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
 
 export interface AnswerOptionProps {
   id: string
@@ -24,7 +25,8 @@ export const AnswerOption: React.FC<AnswerOptionProps> = ({
   className,
 }) => {
   return (
-    <button
+    <Button
+      variant="outline"
       id={`option-${id}`}
       type="button"
       role={type}
@@ -32,7 +34,7 @@ export const AnswerOption: React.FC<AnswerOptionProps> = ({
       disabled={disabled}
       onClick={onSelect}
       className={cn(
-        "w-full text-left p-4 rounded-xl border transition-all flex items-center gap-3.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background cursor-pointer min-h-[52px]",
+        "h-auto min-h-11 w-full justify-start whitespace-normal text-left p-4 rounded-xl border transition-all flex items-center gap-3.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background cursor-pointer",
         isSelected
           ? "border-primary bg-primary/10 text-foreground font-medium shadow-2xs ring-1 ring-primary/30"
           : "border-border/80 bg-card text-foreground/90 hover:border-border hover:bg-muted/40",
@@ -56,6 +58,6 @@ export const AnswerOption: React.FC<AnswerOptionProps> = ({
       <span className="text-sm sm:text-base font-normal leading-relaxed flex-1 select-text">
         {content}
       </span>
-    </button>
+    </Button>
   )
 }

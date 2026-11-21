@@ -1,0 +1,312 @@
+{
+  "schema_version": "tef.bank.v2.1.0",
+  "catalog_version": "tef.canada.catalog.v2.1.0",
+  "export_id": "EXAMPLE:REFERENCE:001",
+  "exported_at": "2026-11-16T00:00:00Z",
+  "export_purpose": "EXAMPLE",
+  "sources": [
+    {
+      "id": "SRC:CO:GUIDE",
+      "revision": 1,
+      "title": "Official TEF listening examples, October 2024",
+      "kind": "PDF",
+      "uri": "https://www.lefrancaisdesaffaires.fr/wp-content/uploads/2024/10/tef-exemples-epreuves-co.pdf",
+      "file_label": null,
+      "sha256": null,
+      "attribution": "Le français des affaires, CCI Paris Île-de-France",
+      "usage": "UNKNOWN",
+      "usage_note": "Reference for presentation timings only; no example question or recording is copied."
+    }
+  ],
+  "assets": [],
+  "rubrics": [],
+  "stimuli": [
+    {
+      "id": "ST:NOTICE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "editorial_title": "Fermeture de la bibliothèque",
+      "content_type": "DOCUMENT",
+      "content_subtype": "ANNOUNCEMENT",
+      "blocks": [
+        {
+          "block_id": "P1",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "La bibliothèque sera fermée mardi pour travaux. Elle rouvrira mercredi à 9 heures."
+            }
+          ]
+        }
+      ],
+      "student_presentation": {
+        "version": "tef.stimulus.presentation.v1.0.0",
+        "format": "GFM",
+        "document_type": "PUBLIC_NOTICE",
+        "markdown": "La bibliothèque sera fermée mardi pour travaux. Elle rouvrira mercredi à 9 heures.",
+        "source_block_ids": [
+          "P1"
+        ],
+        "gap_tokens": [],
+        "asset_refs": [],
+        "data_basis": "SOURCE_TEXT"
+      }
+    }
+  ],
+  "question_groups": [
+    {
+      "id": "GR:NOTICE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": "Lisez le document et choisissez une réponse.",
+      "mode": "TEF_CANADA_FORMAT",
+      "classification": {
+        "exam_code": "TEF",
+        "exam_variant_code": "TEF_CANADA",
+        "module_code": "CE",
+        "task_code": "CE_DAILY_DOCUMENT",
+        "mapping_status": "PENDING",
+        "section_code": null
+      },
+      "profile_code": "CA_CE",
+      "stimuli": [
+        {
+          "stimulus": {
+            "id": "ST:NOTICE",
+            "revision": 1
+          },
+          "display_label": null
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q:NOTICE",
+          "revision": 1
+        }
+      ],
+      "assembly_policy": "KEEP_TOGETHER",
+      "presentation": {
+        "playback_events": []
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q:NOTICE",
+      "revision": 1,
+      "provenance": {
+        "origin": "AI_AUTHORED",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": {
+          "provider": "OpenAI",
+          "model": null,
+          "prompt_version": "tef-bank-examples-v2.0.0",
+          "parameters": {}
+        },
+        "changes": [],
+        "creator_ref": null,
+        "created_at": null
+      },
+      "review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "source_metadata": {},
+      "instruction": null,
+      "prompt": [
+        {
+          "block_id": "PROMPT",
+          "audience": "CANDIDATE",
+          "type": "paragraph",
+          "runs": [
+            {
+              "type": "text",
+              "text": "Quand la bibliothèque rouvrira-t-elle ?"
+            }
+          ]
+        }
+      ],
+      "response_type": "SINGLE_CHOICE",
+      "format_code": "CE_TEXT_MC4",
+      "targets": [
+        {
+          "kind": "BLOCK",
+          "stimulus": {
+            "id": "ST:NOTICE",
+            "revision": 1
+          },
+          "block_id": "P1"
+        }
+      ],
+      "response_config": {},
+      "options": [
+        {
+          "option_id": "A",
+          "source_label": "A",
+          "blocks": [
+            {
+              "block_id": "OPT:A",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Mardi à 9 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "B",
+          "source_label": "B",
+          "blocks": [
+            {
+              "block_id": "OPT:B",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Mercredi à 9 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "C",
+          "source_label": "C",
+          "blocks": [
+            {
+              "block_id": "OPT:C",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Mercredi à 19 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        },
+        {
+          "option_id": "D",
+          "source_label": "D",
+          "blocks": [
+            {
+              "block_id": "OPT:D",
+              "audience": "CANDIDATE",
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Jeudi à 9 heures"
+                }
+              ]
+            }
+          ],
+          "stimulus_target": null
+        }
+      ],
+      "answer_key": {
+        "correct_option_ids": [
+          "B"
+        ]
+      },
+      "evaluation": null,
+      "answer_review": {
+        "status": "PENDING",
+        "reviewer_ref": null,
+        "reviewed_at": null,
+        "notes": "Illustrative example; requires independent editorial review."
+      },
+      "feedback": {
+        "explanation": "Le document annonce une réouverture mercredi à 9 heures.",
+        "evidence": [
+          {
+            "target": {
+              "kind": "BLOCK",
+              "stimulus": {
+                "id": "ST:NOTICE",
+                "revision": 1
+              },
+              "block_id": "P1"
+            },
+            "quote": "Elle rouvrira mercredi à 9 heures.",
+            "note": null
+          }
+        ],
+        "option_feedback": []
+      },
+      "metadata": {
+        "level": {
+          "source_value": null,
+          "normalized_value": null,
+          "basis": "UNKNOWN",
+          "status": "PENDING",
+          "note": null
+        },
+        "difficulty": null,
+        "difficulty_basis": "UNKNOWN",
+        "skill_tags": [
+          {
+            "code": "locate_information",
+            "role": "PRIMARY"
+          }
+        ],
+        "tags": [],
+        "additional_metadata": {}
+      }
+    }
+  ]
+}

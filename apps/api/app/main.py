@@ -21,7 +21,11 @@ from app.core.middleware import (
 from app.core.redis import check_redis_health, redis_service
 from app.core.storage import check_storage_health, storage_service
 from app.modules.admin.ai_sandbox_router import router as ai_sandbox_router
+from app.modules.admin.assessment_api import router as assessment_management_router
+from app.modules.admin.bank_router import router as bank_router
 from app.modules.admin.beta_router import router as beta_router
+from app.modules.admin.diagnostic_catalog_api import router as diagnostic_catalog_router
+from app.modules.admin.diagnostic_setup_api import router as diagnostic_setup_router
 from app.modules.admin.router import router as admin_router
 from app.modules.admin.taxonomy_router import router as taxonomy_router
 from app.modules.analytics.router import (
@@ -220,6 +224,10 @@ api_v1_router.include_router(billing_router)
 api_v1_router.include_router(teacher_billing_router)
 api_v1_router.include_router(admin_billing_router)
 api_v1_router.include_router(admin_router)
+api_v1_router.include_router(bank_router)
+api_v1_router.include_router(diagnostic_catalog_router)
+api_v1_router.include_router(diagnostic_setup_router)
+api_v1_router.include_router(assessment_management_router)
 api_v1_router.include_router(taxonomy_router)
 api_v1_router.include_router(system_router)
 api_v1_router.include_router(admin_system_router)

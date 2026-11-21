@@ -200,6 +200,11 @@ const adminPilotNavigation = [
 
 const adminContentNavigation = [
   {
+    title: "Diagnostic de lecture",
+    url: "/admin/diagnostic",
+    icon: Sliders,
+  },
+  {
     title: "Taxonomie Compétences",
     url: "/admin/skills",
     icon: GitBranch,

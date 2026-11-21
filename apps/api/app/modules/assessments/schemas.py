@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.assessments.bank_schemas import StudentPresentation
 from app.modules.assessments.enums import (
     AssessmentType,
     AttemptStatus,
@@ -96,6 +97,21 @@ class StimulusStudentResponse(BaseModel):
     media_url: str | None = None
     media_type: str | None = None
     source_citation: str | None = None
+    student_presentation: StudentPresentation | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def public_rich_document(cls, data: Any) -> Any:
+        presentation = (
+            data.get("student_presentation")
+            if isinstance(data, dict)
+            else getattr(data, "student_presentation", None)
+        )
+        if presentation:
+            from app.modules.admin.bank_service import student_stimulus
+
+            return student_stimulus(data)
+        return data
 
 
 class QuestionSkillTagResponse(BaseModel):
@@ -302,6 +318,7 @@ class DiagnosticNextResponse(BaseModel):
     question: QuestionStudentResponse | None = None
     order_index: int | None = None
     progress: DiagnosticProgressResponse
+    expires_at: datetime.datetime | None = None
 
 
 # ==========================================
@@ -414,6 +431,28 @@ class StructuredWeaknessResponse(BaseModel):
     exercise_title: str | None = None
 
 
+class DiagnosticObservedSkillResponse(BaseModel):
+    skill_id: uuid.UUID
+    name: str
+    question_count: int
+    independent_documents: int
+    percentage: float
+    evidence_label: str
+
+
+class DiagnosticReportResponse(BaseModel):
+    complete: bool
+    answered_count: int
+    minimum_answers: int
+    scope: str = "reading"
+    estimated_level_label: str | None = None
+    assessed_skills: list[DiagnosticObservedSkillResponse] = Field(default_factory=list)
+    unassessed_modalities: list[str] = Field(
+        default_factory=lambda: ["listening", "writing", "speaking"]
+    )
+    retake_available_at: datetime.datetime | None = None
+
+
 class AttemptResultsResponse(BaseModel):
     attempt_id: uuid.UUID
     assessment_id: uuid.UUID
@@ -423,6 +462,7 @@ class AttemptResultsResponse(BaseModel):
     expires_at: datetime.datetime | None = None
     submitted_at: datetime.datetime | None = None
     score: AttemptScoreResponse
+    diagnostic: DiagnosticReportResponse | None = None
     sections: list[SectionResultResponse] = []
     disclaimer: str = (
         "Ce résultat constitue une estimation indicative de performance basée sur notre algorithme de simulation. "
@@ -505,6 +545,11 @@ class GuestDiagnosticOverviewResponse(BaseModel):
     estimated_completion_time_minutes: int
     min_items: int
     max_items: int
+    resume_window_hours: int = 24
+    retake_interval_days: int = 7
+    active_attempt_id: uuid.UUID | None = None
+    last_result_id: uuid.UUID | None = None
+    retake_available_at: datetime.datetime | None = None
 
 
 class GuestDiagnosticCompletionResponse(BaseModel):

@@ -3,9 +3,9 @@
  */
 
 import React from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { HomePage } from "./HomePage";
-import { LoginPage } from "@/features/auth";
+import { LoginPage, ProtectedRoute } from "@/features/auth";
 import { NotFoundPage } from "@/components/NotFoundPage";
 import { StudentDashboardPage } from "@/features/dashboard";
 import { ReadinessPage } from "@/features/readiness";
@@ -20,6 +20,7 @@ import {
   AssessmentRunnerPage,
   DiagnosticReadingPage,
   DiagnosticLandingPage,
+  DiagnosticResultsPage,
 } from "@/features/assessments";
 import { ExercisePracticePage, ExercisesCatalogPage } from "@/features/exercises";
 import {
@@ -44,10 +45,14 @@ import {
 import { SpeakingSessionPage } from "@/features/speaking";
 import {
   AdminDashboardPage,
+  AdminDiagnosticPage,
   SkillsManagerPage,
   AssessmentsListPage as AdminAssessmentsPage,
   AssessmentEditorPage,
   QuestionsListPage,
+  QuestionGroupsPage,
+  SharedDocumentsPage,
+  QuestionGroupEditorPage,
   QuestionWorkspacePage,
   AIGenerationPage,
   ExercisesListPage,
@@ -95,6 +100,7 @@ import {
 } from "@/features/admin/ai-studio";
 import { ScenariosPage } from "@/features/admin/ai-studio/scenarios/ScenariosPage";
 import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget";
+
 import { NotificationsPage } from "@/features/notifications";
 import { SettingsPage } from "@/features/settings";
 import { HelpPage, ArticleDetailPage } from "@/features/help";
@@ -105,6 +111,12 @@ import {
   ForbiddenPage,
   MaintenancePage,
 } from "@/components/feedback";
+
+function RouteFeedbackWidget() {
+  const { pathname } = useLocation();
+  if (["/", "/login", "/register", "/diagnostic", "/admin/diagnostic"].includes(pathname) || pathname.startsWith("/diagnostic/")) return null;
+  return <MicroFeedbackWidget />;
+}
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -137,7 +149,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/diagnostic/:attemptId" element={<DiagnosticReadingPage />} />
         <Route
           path="/diagnostic/:id/results"
-          element={<AssessmentResultsPage endpointBase="/guest/diagnostic/attempts" />}
+          element={<DiagnosticResultsPage />}
         />
 
         {/* Practice Experience */}
@@ -215,8 +227,13 @@ export const AppRoutes: React.FC = () => {
         <Route path="/admin/billing" element={<AdminBillingPage />} />
         <Route path="/admin/skills" element={<SkillsManagerPage />} />
         <Route path="/admin/assessments" element={<AdminAssessmentsPage />} />
+        <Route path="/admin/diagnostic" element={<ProtectedRoute requiredRole="admin"><AdminDiagnosticPage /></ProtectedRoute>} />
         <Route path="/admin/assessments/:id" element={<AssessmentEditorPage />} />
         <Route path="/admin/questions" element={<QuestionsListPage />} />
+        <Route path="/admin/questions/groups" element={<QuestionGroupsPage />} />
+        <Route path="/admin/questions/groups/new" element={<QuestionGroupEditorPage />} />
+        <Route path="/admin/questions/groups/:groupId" element={<QuestionGroupEditorPage />} />
+        <Route path="/admin/questions/documents" element={<SharedDocumentsPage />} />
         <Route path="/admin/questions/generate" element={<AIGenerationPage />} />
         <Route path="/admin/questions/new" element={<QuestionWorkspacePage mode="create" />} />
         <Route path="/admin/questions/:id" element={<QuestionWorkspacePage mode="edit" />} />
@@ -239,7 +256,7 @@ export const AppRoutes: React.FC = () => {
 
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-      <MicroFeedbackWidget />
+      <RouteFeedbackWidget />
     </BrowserRouter>
   );
 };
