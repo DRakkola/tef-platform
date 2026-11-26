@@ -34,6 +34,7 @@ def frozen_result_question(question, answer, skills):
             "level",
             "difficulty",
             "points",
+            "penalty_points",
             "explanation",
             "media_url",
             "response_type",

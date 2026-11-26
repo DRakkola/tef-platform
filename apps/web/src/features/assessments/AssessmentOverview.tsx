@@ -1,16 +1,18 @@
-import React from "react"
-import { Timer, CheckCircle2, Award, Sparkles } from "lucide-react"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import type { AssessmentDetail } from "./types"
+import React from "react";
+import { Timer, CheckCircle2, Award, Sparkles } from "lucide-react";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import type { AssessmentDetail } from "./types";
 
 export interface AssessmentOverviewProps {
-  assessment: AssessmentDetail
+  assessment: AssessmentDetail;
 }
 
-export const AssessmentOverview: React.FC<AssessmentOverviewProps> = ({ assessment }) => {
+export const AssessmentOverview: React.FC<AssessmentOverviewProps> = ({
+  assessment,
+}) => {
   const durationMins =
     assessment.estimated_completion_time_minutes ||
-    Math.round(assessment.duration_seconds / 60)
+    Math.round(assessment.duration_seconds / 60);
 
   return (
     <Card className="border-border/80 bg-card shadow-2xs">
@@ -31,7 +33,8 @@ export const AssessmentOverview: React.FC<AssessmentOverviewProps> = ({ assessme
                 Épreuve chronométrée
               </h4>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Vous disposerez de {durationMins} minutes pour compléter l'évaluation sous contraintes réelles.
+                Vous disposerez de {durationMins} minutes pour compléter
+                l'évaluation sous contraintes réelles.
               </p>
             </div>
           </div>
@@ -46,7 +49,8 @@ export const AssessmentOverview: React.FC<AssessmentOverviewProps> = ({ assessme
                 Sauvegarde continue
               </h4>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Vos réponses sont enregistrées au fil de l'eau. En cas de déconnexion, votre session est préservée.
+                Vos réponses sont enregistrées au fil de l'eau. En cas de
+                déconnexion, votre session est préservée.
               </p>
             </div>
           </div>
@@ -61,7 +65,8 @@ export const AssessmentOverview: React.FC<AssessmentOverviewProps> = ({ assessme
                 Résultats immédiats
               </h4>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Votre score, équivalence NCLC et analyse des erreurs sont calculés dès votre soumission.
+                Consultez votre score d’entraînement, votre niveau estimé et la
+                correction après soumission.
               </p>
             </div>
           </div>
@@ -76,12 +81,13 @@ export const AssessmentOverview: React.FC<AssessmentOverviewProps> = ({ assessme
                 Progression personnalisée
               </h4>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Vos résultats calibreront votre jauge de préparation et recommanderont vos prochains exercices.
+                Vos résultats calibreront votre jauge de préparation et
+                recommanderont vos prochains exercices.
               </p>
             </div>
           </div>
         </div>
       </CardContent>
     </Card>
-  )
-}
+  );
+};

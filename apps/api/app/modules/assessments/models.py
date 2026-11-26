@@ -225,7 +225,10 @@ class Assessment(TimeStampedUUIDModel):
     __tablename__ = "assessments"
 
     forked_from_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("assessments.id", ondelete="RESTRICT"), nullable=True, index=True,
+        UUID(as_uuid=True),
+        ForeignKey("assessments.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
     )
 
     title: Mapped[str] = mapped_column(
@@ -1004,6 +1007,10 @@ class Attempt(TimeStampedUUIDModel):
         DateTime(timezone=True),
         nullable=True,
     )
+    current_question_index: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+
     assessment_version: Mapped[int] = mapped_column(
         Integer,
         default=1,

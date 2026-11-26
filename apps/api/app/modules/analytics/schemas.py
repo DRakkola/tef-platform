@@ -2,9 +2,9 @@
 
 import datetime
 import uuid
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.modules.analytics.enums import (
     ExperimentStatus,
@@ -331,13 +331,45 @@ class OnboardingUpdateRequest(BaseModel):
     """Update student onboarding preferences and step."""
 
     step: int | None = Field(None, ge=1, le=4)
-    target_exam: str | None = None
-    target_level: str | None = None
+    target_exam: str | None = Field(None, max_length=50)
+    target_level: Literal["A1", "A2", "B1", "B2", "C1", "C2"] | None = None
     target_date: datetime.date | None = None
-    daily_minutes_available: int | None = Field(None, ge=15, le=60)
-    native_language: str | None = None
+    daily_minutes_available: Literal[15, 30, 45, 60] | None = None
+    native_language: str | None = Field(None, max_length=50)
     timezone: str | None = None
     learning_preferences: dict[str, Any] | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def valid_timezone(cls, value):
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except (ZoneInfoNotFoundError, ValueError) as exc:
+                raise ValueError("Fuseau horaire invalide") from exc
+        return value
+
+    @field_validator("learning_preferences")
+    @classmethod
+    def allowed_preferences(cls, value):
+        if value is None:
+            return value
+        if not set(value).issubset({"focus_areas", "email_reminders", "maintenance_mode"}):
+            raise ValueError("Préférence inconnue ou réservée")
+        if "focus_areas" in value and (
+            not isinstance(value["focus_areas"], list)
+            or any(
+                item not in ("reading", "listening", "writing", "speaking")
+                for item in value["focus_areas"]
+            )
+        ):
+            raise ValueError("Compétence invalide")
+        for key in ("email_reminders", "maintenance_mode"):
+            if key in value and not isinstance(value[key], bool):
+                raise ValueError("Valeur booléenne requise")
+        return value
 
 
 class OnboardingCompleteRequest(BaseModel):

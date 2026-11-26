@@ -265,6 +265,15 @@ class Settings(BaseSettings):
     # Server-Side Feature Flags & Emergency Safety Switches
     BETA_ENABLED: bool = True
     PRACTICE_POOL_ENABLED: bool = True
+    LEARNING_REMINDERS_ENABLED: bool = False
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM: str | None = None
+    LEARNING_REFERRALS_ENABLED: bool = False
+    LEARNING_PAID_PACKAGES_ENABLED: bool = False
+
     AI_SPEAKING_ENABLED: bool = True
     AI_WRITING_ENABLED: bool = True
     BOOKINGS_ENABLED: bool = True

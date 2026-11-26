@@ -16,6 +16,8 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: EMBEDDED_CELERY_ENABLED
+        value: "false"
       - key: PORT
         value: 8000
       - key: DATABASE_URL

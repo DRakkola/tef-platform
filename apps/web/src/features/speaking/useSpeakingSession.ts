@@ -191,10 +191,16 @@ export function useSpeakingSession({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Erreur lors de la finalisation."
       setError(msg)
-      setWorkspaceState("submitted")
+      isCompletedRef.current=false
+      setWorkspaceState("failed")
     }
   }, [sessionId])
 
+  useEffect(()=>{
+    if(!sessionId||evaluation||session?.status!=="completed") return
+    const timer=setInterval(()=>{void getSpeakingSession(sessionId).then(data=>{if(data.evaluation)setEvaluation(data.evaluation)}).catch(()=>undefined)},3000)
+    return ()=>clearInterval(timer)
+  },[sessionId,session?.status,evaluation])
   // 5. Prompt Navigation
   const nextPrompt = useCallback(() => {
     setCurrentPromptIndex((prev) => prev + 1)

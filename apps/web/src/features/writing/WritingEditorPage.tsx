@@ -5,22 +5,23 @@
  * SubmitWritingDialog, WritingExitDialog, and WritingSkeleton.
  */
 
-import React, { useState } from "react"
-import { useParams, useNavigate } from "react-router-dom"
-import { AlertTriangle, ArrowLeft } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { FocusedWritingShell } from "@/components/layout/FocusedWritingShell"
-import { WritingInstructionsPanel } from "./components/WritingInstructionsPanel"
-import { WritingEditor } from "./components/WritingEditor"
-import { SubmitWritingDialog } from "./components/SubmitWritingDialog"
-import { WritingExitDialog } from "./components/WritingExitDialog"
-import { WritingSkeleton } from "./components/WritingSkeleton"
-import { useWritingSession } from "./useWritingSession"
-import type { CorrectionType } from "./types"
+import React, { useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { FocusedWritingShell } from "@/components/layout/FocusedWritingShell";
+import { WritingInstructionsPanel } from "./components/WritingInstructionsPanel";
+import { WritingEditor } from "./components/WritingEditor";
+import { SubmitWritingDialog } from "./components/SubmitWritingDialog";
+import { WritingExitDialog } from "./components/WritingExitDialog";
+import { WritingSkeleton } from "./components/WritingSkeleton";
+import { useWritingSession } from "./useWritingSession";
+import type { CorrectionType } from "./types";
 
 export const WritingEditorPage: React.FC = () => {
-  const { id: taskId } = useParams<{ id: string }>()
-  const navigate = useNavigate()
+  const { id: taskId } = useParams<{ id: string }>();
+  const navigate = useNavigate();
 
   const {
     task,
@@ -31,15 +32,18 @@ export const WritingEditorPage: React.FC = () => {
     isLoading,
     isSubmitting,
     error,
+    actionError,
     isReadOnly,
+    isExpired,
+    isSubmitted,
     setContent,
     submitAttempt,
-  } = useWritingSession(taskId)
+  } = useWritingSession(taskId);
 
-  const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false)
-  const [showExitModal, setShowExitModal] = useState<boolean>(false)
-  const [correctionType, setCorrectionType] = useState<CorrectionType>("ai")
-  const [submitSuccess, setSubmitSuccess] = useState<boolean>(false)
+  const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
+  const [showExitModal, setShowExitModal] = useState<boolean>(false);
+  const [correctionType, setCorrectionType] = useState<CorrectionType>("ai");
+  const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
 
   // 1. Loading State
   if (isLoading) {
@@ -54,7 +58,7 @@ export const WritingEditorPage: React.FC = () => {
       >
         <WritingSkeleton />
       </FocusedWritingShell>
-    )
+    );
   }
 
   // 2. Error State (Task Not Found or Unavailable)
@@ -68,7 +72,9 @@ export const WritingEditorPage: React.FC = () => {
           {error || "Épreuve introuvable"}
         </h1>
         <p className="text-sm text-muted-foreground max-w-md mb-6 leading-relaxed">
-          Cette épreuve d'écriture n'est pas disponible ou a été déplacée. Veuillez sélectionner un sujet valide depuis le catalogue d'entraînement.
+          Cette épreuve d'écriture n'est pas disponible ou a été déplacée.
+          Veuillez sélectionner un sujet valide depuis le catalogue
+          d'entraînement.
         </p>
         <div className="flex items-center gap-3">
           <Button
@@ -87,7 +93,7 @@ export const WritingEditorPage: React.FC = () => {
           </Button>
         </div>
       </div>
-    )
+    );
   }
 
   // 3. Active / Read-Only Exam Workspace
@@ -95,15 +101,15 @@ export const WritingEditorPage: React.FC = () => {
     task.task_type === "section_a"
       ? "Section A"
       : task.task_type === "section_b"
-      ? "Section B"
-      : "Épreuve écrite"
+        ? "Section B"
+        : "Épreuve écrite";
 
   const handleSubmit = async () => {
-    const result = await submitAttempt(correctionType)
+    const result = await submitAttempt(correctionType);
     if (result) {
-      setSubmitSuccess(true)
+      setSubmitSuccess(true);
     }
-  }
+  };
 
   return (
     <FocusedWritingShell
@@ -138,12 +144,30 @@ export const WritingEditorPage: React.FC = () => {
       </main>
 
       {/* Confirmation & Routing Dialog */}
+      {(isExpired || isSubmitted) && (
+        <Button
+          className="min-h-11"
+          variant="outline"
+          onClick={() => {
+            sessionStorage.removeItem(`tef_writing_attempt:${taskId}`);
+            window.location.reload();
+          }}
+        >
+          Démarrer un nouvel essai de {task.duration_minutes} minutes
+        </Button>
+      )}
+      {actionError && (
+        <Alert variant="destructive">
+          <AlertTitle>Soumission non confirmée</AlertTitle>
+          <AlertDescription>{actionError}</AlertDescription>
+        </Alert>
+      )}
       <SubmitWritingDialog
         open={showSubmitModal}
         onOpenChange={(open) => {
-          setShowSubmitModal(open)
+          setShowSubmitModal(open);
           if (!open && submitSuccess) {
-            setSubmitSuccess(false)
+            setSubmitSuccess(false);
           }
         }}
         wordCount={wordCount}
@@ -165,6 +189,6 @@ export const WritingEditorPage: React.FC = () => {
         onConfirmExit={() => navigate("/practice")}
       />
     </FocusedWritingShell>
-  )
-}
-export default WritingEditorPage
+  );
+};
+export default WritingEditorPage;

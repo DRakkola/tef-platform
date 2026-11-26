@@ -1,5 +1,5 @@
-import React from "react"
-import { useNavigate } from "react-router-dom"
+import React from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Sparkles,
   ArrowRight,
@@ -9,40 +9,44 @@ import {
   Compass,
   Headphones,
   BookOpen,
-} from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { telemetry } from "@/features/analytics/telemetry"
-import type { AssessmentRecommendation } from "./types"
+} from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardFooter,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { telemetry } from "@/features/analytics/telemetry";
+import type { AssessmentRecommendation } from "./types";
 
 export interface RecommendedAssessmentCardProps {
-  recommendation?: AssessmentRecommendation | null
-  isLoading?: boolean
-  onStart?: (recommendation: AssessmentRecommendation) => void
-  onExplore?: () => void
+  recommendation?: AssessmentRecommendation | null;
+  isLoading?: boolean;
+  onStart?: (recommendation: AssessmentRecommendation) => void;
+  onExplore?: () => void;
 }
 
-export const RecommendedAssessmentCard: React.FC<RecommendedAssessmentCardProps> = ({
-  recommendation,
-  isLoading = false,
-  onStart,
-  onExplore,
-}) => {
-  const navigate = useNavigate()
+export const RecommendedAssessmentCard: React.FC<
+  RecommendedAssessmentCardProps
+> = ({ recommendation, isLoading = false, onStart, onExplore }) => {
+  const navigate = useNavigate();
 
   const handleStart = () => {
-    if (!recommendation) return
+    if (!recommendation) return;
     telemetry.track("assessment_started", {
       assessmentId: recommendation.assessment_id,
       title: recommendation.title,
-    })
+    });
     if (onStart) {
-      onStart(recommendation)
+      onStart(recommendation);
     } else {
-      navigate(`/assessments/${recommendation.assessment_id}`)
+      navigate(`/assessments/${recommendation.assessment_id}`);
     }
-  }
+  };
 
   // Fallback state if no recommendation is available
   if (!recommendation && !isLoading) {
@@ -51,75 +55,64 @@ export const RecommendedAssessmentCard: React.FC<RecommendedAssessmentCardProps>
         data-testid="recommended-assessment-fallback"
         className="border-dashed border-border/80 bg-muted/20"
       >
-        <CardContent className="p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-start gap-4">
-            <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 mt-0.5">
-              <Compass className="size-5" />
-            </div>
-            <div className="space-y-1 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-2">
-                <h3 className="text-base font-semibold text-foreground">
-                  Diagnostic initial recommandé
-                </h3>
-                <Badge variant="outline" size="sm" className="text-[11px] font-medium">
-                  Nouveau candidat
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground max-w-lg leading-relaxed">
-                Passez un premier test blanc complet pour établir votre profil de compétences TEF et générer un plan de révision sur mesure.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onExplore || (() => {
-                const el = document.getElementById("simulations-catalog-heading")
-                if (el) el.scrollIntoView({ behavior: "smooth" })
-              })}
-              className="w-full sm:w-auto cursor-pointer text-xs font-semibold"
-            >
-              <span>Choisir une simulation</span>
-            </Button>
-          </div>
-        </CardContent>
+        <CardHeader>
+          <CardTitle className="text-base font-semibold flex items-center gap-2">
+            <Compass className="size-5" />
+            Diagnostic de lecture
+          </CardTitle>
+          <CardDescription>
+            Un premier bilan adaptatif de 10 à 15 questions, sans chronomètre,
+            pour situer votre compréhension écrite.
+          </CardDescription>
+        </CardHeader>
+        <CardFooter>
+          <Button
+            variant="outline"
+            className="min-h-11"
+            onClick={onExplore || (() => navigate("/diagnostic"))}
+          >
+            Faire le diagnostic
+          </Button>
+        </CardFooter>
       </Card>
-    )
+    );
   }
 
-  if (!recommendation) return null
+  if (!recommendation) return null;
 
-  const isListening = recommendation.assessment_type === "listening"
-  const isReading = recommendation.assessment_type === "reading"
-  const TypeIcon = isListening ? Headphones : isReading ? BookOpen : Layers
+  const isListening = recommendation.assessment_type === "listening";
+  const isReading = recommendation.assessment_type === "reading";
+  const TypeIcon = isListening ? Headphones : isReading ? BookOpen : Layers;
   const typeLabel = isListening
     ? "Compréhension orale"
     : isReading
-    ? "Compréhension écrite"
-    : "Simulation complète"
+      ? "Compréhension écrite"
+      : "Simulation complète";
 
   const durationMins =
     recommendation.estimated_completion_time_minutes ||
-    Math.round(recommendation.duration_seconds / 60)
+    Math.round(recommendation.duration_seconds / 60);
 
   return (
     <Card
       data-testid="recommended-assessment-card"
-      className="relative overflow-hidden border-primary/50 bg-gradient-to-br from-card via-card to-primary/5 shadow-xs"
+      className="rounded-2xl border-border/50 bg-card shadow-xs"
     >
-      <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-
       <CardContent className="p-5 sm:p-6 space-y-4">
         {/* Header Badges */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Badge variant="default" className="gap-1.5 bg-primary text-primary-foreground text-xs font-bold shadow-2xs">
+            <Badge
+              variant="default"
+              className="gap-1.5 bg-primary text-primary-foreground text-xs font-bold shadow-2xs"
+            >
               <Sparkles className="size-3" />
               <span>Évaluation recommandée</span>
             </Badge>
-            <Badge variant="outline" className="font-mono text-xs font-semibold">
+            <Badge
+              variant="outline"
+              className="font-mono text-xs font-semibold"
+            >
               Niveau {recommendation.level}
             </Badge>
           </div>
@@ -178,5 +171,5 @@ export const RecommendedAssessmentCard: React.FC<RecommendedAssessmentCardProps>
         </div>
       </CardContent>
     </Card>
-  )
-}
+  );
+};

@@ -1,5 +1,6 @@
 export type AssessmentType = "reading" | "listening" | "mixed";
-export type AttemptStatus = "created" | "started" | "submitted" | "expired" | "abandoned";
+export type AttemptStatus =
+  "created" | "started" | "submitted" | "expired" | "abandoned";
 
 export interface QuestionOptionStudent {
   id: string;
@@ -8,6 +9,11 @@ export interface QuestionOptionStudent {
 }
 
 export interface QuestionStudent {
+  documents?: import("./diagnosticContracts").DiagnosticStimulus[];
+  document_group_id?: string | null;
+  question_set_id?: string | null;
+  group_instruction?: string | null;
+  stimulus?: import("./diagnosticContracts").DiagnosticStimulus | null;
   id: string;
   section_id: string;
   prompt: string;
@@ -89,6 +95,7 @@ export interface AttemptDetail {
 }
 
 export interface AttemptState {
+  current_question_index?: number;
   attempt_id: string;
   assessment_id: string;
   assessment_version_id?: string | null;
@@ -259,9 +266,11 @@ export interface AssessmentFiltersState {
   search: string;
 }
 
-export type SupportedQuestionType = "single_choice" | "multiple_choice" | "text_input";
+export type SupportedQuestionType =
+  "single_choice" | "multiple_choice" | "text_input";
 
-export type SaveStatusState = "saved" | "saving" | "offline" | "error" | "retrying";
+export type SaveStatusState =
+  "saved" | "saving" | "offline" | "error" | "retrying";
 
 export type TimerSeverity = "normal" | "warning" | "critical" | "expired";
 
@@ -276,13 +285,7 @@ export interface ActiveQuestionItem {
 }
 
 export type AudioPlaybackState =
-  | "idle"
-  | "loading"
-  | "playing"
-  | "paused"
-  | "ended"
-  | "error"
-  | "unavailable";
+  "idle" | "loading" | "playing" | "paused" | "ended" | "error" | "unavailable";
 
 export interface AudioPlaybackRules {
   allow_pause?: boolean;
@@ -335,4 +338,3 @@ export interface ProgressComparisonData {
   isImprovement: boolean;
   isComparable: boolean;
 }
-

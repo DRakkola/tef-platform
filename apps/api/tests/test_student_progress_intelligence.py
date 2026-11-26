@@ -326,8 +326,9 @@ async def test_daily_plan_synthesis_and_activity_tracking(
 
     # Check daily plan
     plan = await DailyPlanService.get_daily_plan(db_session, student.id)
-    assert plan["total_tasks"] >= 3
-    assert plan["estimated_minutes_total"] > 0
+    assert plan["total_tasks"] == 0
+    assert plan["estimated_minutes_total"] == 0
+    assert plan["unavailable_reason"]
     assert plan["completion_percentage"] >= 0.0
 
     # Record activity event
@@ -413,7 +414,8 @@ async def test_student_endpoints_and_privacy_isolation(
     assert resp.status_code == 200
     plan_data = resp.json()
     assert "tasks" in plan_data
-    assert len(plan_data["tasks"]) >= 3
+    assert plan_data["tasks"] == []
+    assert plan_data["unavailable_reason"]
 
     # 7. GET /recommendations
     resp = await client.get("/api/v1/students/me/recommendations", headers=student_headers)

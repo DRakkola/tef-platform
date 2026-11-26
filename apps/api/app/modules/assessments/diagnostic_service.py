@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import math
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
@@ -121,6 +123,69 @@ async def load_reading_pool(
     return list(result.scalars().all())
 
 
+@dataclass
+class DiagnosticCandidate:
+    """Selection metadata; documents and answer keys are loaded only after selection."""
+
+    id: uuid.UUID
+    version: int
+    target_cefr: str
+    difficulty: int
+    bank_payload: dict[str, Any]
+    skill_tags: list[QuestionSkillTag]
+    requires_group: bool = False
+
+
+async def load_reading_candidates(
+    db: AsyncSession, excluded: set[uuid.UUID]
+) -> list[DiagnosticCandidate]:
+    from app.modules.assessments.bank_models import QuestionGroupQuestion
+
+    rows = (
+        await db.execute(
+            select(
+                select(QuestionGroupQuestion.question_id)
+                .where(QuestionGroupQuestion.question_id == Question.id)
+                .exists()
+                .label("requires_group"),
+                Question.id,
+                Question.version,
+                Question.target_cefr,
+                Question.difficulty,
+                Question.bank_payload["targets"].label("targets"),
+            )
+            .where(
+                *reading_pool_where(), Question.status == "published", Question.id.not_in(excluded)
+            )
+            .order_by(Question.target_cefr, Question.difficulty, Question.id)
+        )
+    ).all()
+    if not rows:
+        return []
+    tags = (
+        await db.scalars(
+            select(QuestionSkillTag).where(
+                QuestionSkillTag.question_id.in_([row.id for row in rows])
+            )
+        )
+    ).all()
+    by_question: dict[uuid.UUID, list[QuestionSkillTag]] = {}
+    for tag in tags:
+        by_question.setdefault(tag.question_id, []).append(tag)
+    return [
+        DiagnosticCandidate(
+            row.id,
+            row.version,
+            row.target_cefr,
+            row.difficulty,
+            {"targets": row.targets or []},
+            by_question.get(row.id, []),
+            row.requires_group,
+        )
+        for row in rows
+    ]
+
+
 async def load_delivered_items(
     db: AsyncSession, attempt_id: uuid.UUID
 ) -> list[AttemptDeliveredItem]:
@@ -210,7 +275,7 @@ def should_stop(
     return answered_count >= config.min_items and standard_error <= config.se_stop
 
 
-def _primary_skill_ids(question: Question) -> set[uuid.UUID]:
+def _primary_skill_ids(question: Question | DiagnosticCandidate) -> set[uuid.UUID]:
     return {
         tag.skill_id
         for tag in question.skill_tags
@@ -218,36 +283,36 @@ def _primary_skill_ids(question: Question) -> set[uuid.UUID]:
     }
 
 
-def question_skill_ids(question: Question) -> set[uuid.UUID]:
+def question_skill_ids(question: Question | DiagnosticCandidate) -> set[uuid.UUID]:
     return {tag.skill_id for tag in question.skill_tags}
 
 
 def select_anchor_question(
-    remaining: list[Question],
+    remaining: Sequence[Question | DiagnosticCandidate],
     *,
     delivered_count: int,
     config: AdaptiveDiagnosticConfig,
-) -> Question | None:
+) -> Question | DiagnosticCandidate | None:
     """Deterministic stage-1 pick: spread anchors evenly across the theta range."""
     if not remaining:
         return None
     step = (config.theta_max - config.theta_min) / config.anchor_items
     target = config.theta_min + (delivered_count + 0.5) * step
 
-    def anchor_key(q: Question) -> tuple[float, str]:
+    def anchor_key(q: Question | DiagnosticCandidate) -> tuple[float, str]:
         return (abs(difficulty_to_logit(q.difficulty) - target), str(q.id))
 
     return min(remaining, key=anchor_key)
 
 
 def select_next_question(
-    pool: list[Question],
+    pool: Sequence[Question | DiagnosticCandidate],
     *,
     delivered_ids: set[uuid.UUID],
     covered_skills: set[uuid.UUID],
     theta: float,
     config: AdaptiveDiagnosticConfig,
-) -> Question | None:
+) -> Question | DiagnosticCandidate | None:
     """Pick the next question: anchors first, then info-gain x skill coverage."""
     remaining = [q for q in pool if q.id not in delivered_ids]
     if not remaining:
@@ -260,7 +325,7 @@ def select_next_question(
             config=config,
         )
 
-    best: Question | None = None
+    best: Question | DiagnosticCandidate | None = None
     best_key: tuple[float, float, float] | None = None
     for q in remaining:
         difficulty_logit = difficulty_to_logit(q.difficulty)

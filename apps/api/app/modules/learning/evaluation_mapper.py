@@ -19,9 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.admin.enums import SkillDimension
 from app.modules.admin.models import SkillModality
 from app.modules.assessments.models import Skill, SkillCategory
-from app.modules.learning.engine import SkillEngine
 from app.modules.learning.levels import LevelEstimationService
-from app.modules.learning.models import SkillAssessment, StudentSkill
+from app.modules.learning.models import SkillAssessment
 from app.modules.learning.readiness_engine import ReadinessEngine
 from app.modules.learning.readiness_models import SkillEvidenceSourceType
 from app.modules.speaking.models import SpeakingEvaluation, SpeakingEvaluationSkill
@@ -144,10 +143,15 @@ class EvaluationSkillMapper:
             return False
         if mod == "writing" and sk_domain in ("speaking", "reading", "listening"):
             return False
-        if mod in ("speaking", "writing") and skill.category in (
-            SkillCategory.READING,
-            SkillCategory.LISTENING,
-        ) and skill.dimension != SkillDimension.LANGUAGE:
+        if (
+            mod in ("speaking", "writing")
+            and skill.category
+            in (
+                SkillCategory.READING,
+                SkillCategory.LISTENING,
+            )
+            and skill.dimension != SkillDimension.LANGUAGE
+        ):
             return False
 
         # 2. Positive rules:
@@ -317,7 +321,11 @@ class EvaluationSkillMapper:
                     break
 
         now = datetime.datetime.now(datetime.UTC)
-        is_teacher = evaluation.evaluator_type.value == "teacher" if hasattr(evaluation.evaluator_type, "value") else str(evaluation.evaluator_type) == "teacher"
+        is_teacher = (
+            evaluation.evaluator_type.value == "teacher"
+            if hasattr(evaluation.evaluator_type, "value")
+            else str(evaluation.evaluator_type) == "teacher"
+        )
         source_type = (
             SkillEvidenceSourceType.TEACHER_EVALUATION.value
             if is_teacher
@@ -356,36 +364,6 @@ class EvaluationSkillMapper:
             )
             db.add(sa)
 
-            # Update rolling StudentSkill
-            st_skill = await db.scalar(
-                select(StudentSkill).where(
-                    StudentSkill.user_id == student_id,
-                    StudentSkill.skill_id == skill.id,
-                )
-            )
-            if st_skill:
-                new_mastery, new_conf = SkillEngine.update_mastery(
-                    current_mastery=st_skill.mastery_score,
-                    attempts_count=st_skill.attempts_count,
-                    new_score=mean_score,
-                )
-                st_skill.mastery_score = new_mastery
-                st_skill.confidence = new_conf
-                st_skill.attempts_count += 1
-                st_skill.last_assessed_at = now
-                st_skill.estimated_level = LevelEstimationService.estimate_cefr(new_mastery)
-            else:
-                st_skill = StudentSkill(
-                    user_id=student_id,
-                    skill_id=skill.id,
-                    mastery_score=mean_score,
-                    confidence=0.5,
-                    attempts_count=1,
-                    last_assessed_at=now,
-                    estimated_level=evaluation.estimated_level or cefr_lvl,
-                )
-                db.add(st_skill)
-
             # Ingest append-only SkillEvidence
             try:
                 async with db.begin_nested():
@@ -402,19 +380,27 @@ class EvaluationSkillMapper:
                         observed_at=now,
                         metadata_payload={
                             "evaluation_id": str(evaluation.id),
+                            "session_id": str(evaluation.session_id),
                             "criteria": crit_names,
                             "modality": "speaking",
-                            "evaluator": "teacher" if is_teacher else (evaluation.evaluator_model or "ai"),
+                            "evaluator": "teacher"
+                            if is_teacher
+                            else (evaluation.evaluator_model or "ai"),
                         },
                     )
             except Exception as e_ev:  # noqa: BLE001
                 logger.warning("speaking_evidence_ingest_failed", skill=skill.code, error=str(e_ev))
 
-        if skill_evidence_map:
-            try:
-                await ReadinessEngine.recalculate_student_readiness(db, student_id)
-            except Exception as e_readiness:  # noqa: BLE001
-                logger.warning("speaking_readiness_recalc_failed", error=str(e_readiness))
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.complete(
+            db,
+            student_id,
+            "feedback",
+            evaluation.id,
+            evaluation.session_id or evaluation.id,
+            "speaking",
+        )
 
         await db.flush()
         return created_eval_skills
@@ -428,8 +414,11 @@ class EvaluationSkillMapper:
         task_type: str | None = None,
         is_teacher: bool = False,
         custom_skills: list[Any] | None = None,
+        source_revision_id: uuid.UUID | None = None,
     ) -> list[WritingCorrectionSkill]:
         """Attach canonical competencies to a writing correction and ingest criterion-level SkillEvidence."""
+        if getattr(correction.provider, "value", correction.provider) == "mock":
+            return []
         now = datetime.datetime.now(datetime.UTC)
         source_type = (
             SkillEvidenceSourceType.TEACHER_EVALUATION.value
@@ -466,7 +455,7 @@ class EvaluationSkillMapper:
                         user_id=student_id,
                         skill_id=skill_data.skill_id,
                         source_type="writing_correction",
-                        source_id=correction.id,
+                        source_id=source_revision_id or correction.id,
                         score=skill_data.score,
                         points_earned=skill_data.score,
                         points_possible=100.0,
@@ -476,36 +465,6 @@ class EvaluationSkillMapper:
                     )
                     db.add(sa)
 
-                # Update rolling StudentSkill
-                st_skill = await db.scalar(
-                    select(StudentSkill).where(
-                        StudentSkill.user_id == student_id,
-                        StudentSkill.skill_id == skill_data.skill_id,
-                    )
-                )
-                if st_skill:
-                    new_mastery, new_conf = SkillEngine.update_mastery(
-                        current_mastery=st_skill.mastery_score,
-                        attempts_count=st_skill.attempts_count,
-                        new_score=skill_data.score,
-                    )
-                    st_skill.mastery_score = new_mastery
-                    st_skill.confidence = new_conf
-                    st_skill.attempts_count += 1
-                    st_skill.last_assessed_at = now
-                    st_skill.estimated_level = LevelEstimationService.estimate_cefr(new_mastery)
-                else:
-                    st_skill = StudentSkill(
-                        user_id=student_id,
-                        skill_id=skill_data.skill_id,
-                        mastery_score=skill_data.score,
-                        confidence=0.5,
-                        attempts_count=1,
-                        last_assessed_at=now,
-                        estimated_level=skill_data.level,
-                    )
-                    db.add(st_skill)
-
                 # Ingest SkillEvidence
                 try:
                     async with db.begin_nested():
@@ -514,7 +473,7 @@ class EvaluationSkillMapper:
                             student_id=student_id,
                             skill_id=skill_data.skill_id,
                             source_type=source_type,
-                            source_id=correction.id,
+                            source_id=source_revision_id or correction.id,
                             raw_score=skill_data.score,
                             normalized_score=skill_data.score,
                             confidence=confidence,
@@ -522,6 +481,7 @@ class EvaluationSkillMapper:
                             observed_at=now,
                             metadata_payload={
                                 "correction_id": str(correction.id),
+                                "submission_id": str(correction.submission_id),
                                 "modality": "writing",
                                 "is_custom": True,
                             },
@@ -580,7 +540,7 @@ class EvaluationSkillMapper:
                     user_id=student_id,
                     skill_id=skill.id,
                     source_type="writing_correction",
-                    source_id=correction.id,
+                    source_id=source_revision_id or correction.id,
                     score=mean_score,
                     points_earned=mean_score,
                     points_possible=100.0,
@@ -590,36 +550,6 @@ class EvaluationSkillMapper:
                 )
                 db.add(sa)
 
-                # StudentSkill
-                st_skill = await db.scalar(
-                    select(StudentSkill).where(
-                        StudentSkill.user_id == student_id,
-                        StudentSkill.skill_id == skill.id,
-                    )
-                )
-                if st_skill:
-                    new_mastery, new_conf = SkillEngine.update_mastery(
-                        current_mastery=st_skill.mastery_score,
-                        attempts_count=st_skill.attempts_count,
-                        new_score=mean_score,
-                    )
-                    st_skill.mastery_score = new_mastery
-                    st_skill.confidence = new_conf
-                    st_skill.attempts_count += 1
-                    st_skill.last_assessed_at = now
-                    st_skill.estimated_level = LevelEstimationService.estimate_cefr(new_mastery)
-                else:
-                    st_skill = StudentSkill(
-                        user_id=student_id,
-                        skill_id=skill.id,
-                        mastery_score=mean_score,
-                        confidence=0.5,
-                        attempts_count=1,
-                        last_assessed_at=now,
-                        estimated_level=cefr_lvl,
-                    )
-                    db.add(st_skill)
-
                 # SkillEvidence
                 try:
                     async with db.begin_nested():
@@ -628,7 +558,7 @@ class EvaluationSkillMapper:
                             student_id=student_id,
                             skill_id=skill.id,
                             source_type=source_type,
-                            source_id=correction.id,
+                            source_id=source_revision_id or correction.id,
                             raw_score=mean_score,
                             normalized_score=mean_score,
                             confidence=confidence,
@@ -636,18 +566,26 @@ class EvaluationSkillMapper:
                             observed_at=now,
                             metadata_payload={
                                 "correction_id": str(correction.id),
+                                "submission_id": str(correction.submission_id),
                                 "criteria": crit_names,
                                 "modality": "writing",
                             },
                         )
                 except Exception as e_ev:  # noqa: BLE001
-                    logger.warning("writing_evidence_ingest_failed", skill=skill.code, error=str(e_ev))
+                    logger.warning(
+                        "writing_evidence_ingest_failed", skill=skill.code, error=str(e_ev)
+                    )
 
-        # Recalculate readiness
-        try:
-            await ReadinessEngine.recalculate_student_readiness(db, student_id)
-        except Exception as e_readiness:  # noqa: BLE001
-            logger.warning("writing_readiness_recalc_failed", error=str(e_readiness))
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.complete(
+            db,
+            student_id,
+            "feedback",
+            source_revision_id or correction.id,
+            correction.submission_id,
+            "writing",
+        )
 
         await db.flush()
         return created_correction_skills

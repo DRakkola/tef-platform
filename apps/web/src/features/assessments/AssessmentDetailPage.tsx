@@ -1,10 +1,10 @@
-import React, { useContext, useMemo } from "react"
-import { useParams, useNavigate, useLocation, Link } from "react-router-dom"
+import React, { useContext, useMemo, useState } from "react";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import {
   QueryClient,
   QueryClientProvider,
   QueryClientContext,
-} from "@tanstack/react-query"
+} from "@tanstack/react-query";
 import {
   ChevronRight,
   Headphones,
@@ -13,43 +13,54 @@ import {
   Sparkles,
   HelpCircle,
   Award,
-} from "lucide-react"
-import { PageShell } from "@/components/layout/PageShell"
-import { StudentLayout } from "@/features/dashboard/StudentLayout"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
-import { ErrorState } from "@/components/common/ErrorState"
-import { AssessmentSummary } from "./AssessmentSummary"
-import { AssessmentOverview } from "./AssessmentOverview"
-import { AssessmentSections } from "./AssessmentSections"
-import { AssessmentSkills } from "./AssessmentSkills"
-import { AssessmentRules } from "./AssessmentRules"
-import { AssessmentHistoryPreview } from "./AssessmentHistoryPreview"
-import { AssessmentPrimaryAction } from "./AssessmentPrimaryAction"
-import { AssessmentDetailsSkeleton } from "./AssessmentDetailsSkeleton"
+} from "lucide-react";
+import { PageShell } from "@/components/layout/PageShell";
+import { StudentLayout } from "@/features/dashboard/StudentLayout";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+  SheetClose,
+} from "@/components/ui/sheet";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { ErrorState } from "@/components/common/ErrorState";
+import { AssessmentSummary } from "./AssessmentSummary";
+import { AssessmentOverview } from "./AssessmentOverview";
+import { AssessmentSections } from "./AssessmentSections";
+
+import { AssessmentRules } from "./AssessmentRules";
+import { AssessmentHistoryPreview } from "./AssessmentHistoryPreview";
+import { AssessmentPrimaryAction } from "./AssessmentPrimaryAction";
+import { AssessmentDetailsSkeleton } from "./AssessmentDetailsSkeleton";
 import {
   useAssessmentDetail,
   AuthRequiredError,
   AssessmentNotFoundError,
-} from "./useAssessmentDetail"
+} from "./useAssessmentDetail";
 
 export interface AssessmentDetailPageProps {
-  assessmentId?: string
+  assessmentId?: string;
 }
 
 const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
   assessmentId: propId,
 }) => {
-  const params = useParams<{ id: string }>()
-  const location = useLocation()
-  const navigate = useNavigate()
+  const [confirmStart, setConfirmStart] = useState(false);
+  const params = useParams<{ id: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const assessmentId = useMemo(() => {
-    if (propId) return propId
-    if (params.id) return params.id
-    const match = location.pathname.match(/\/assessments\/([^/?#]+)/)
-    return match ? match[1] : undefined
-  }, [propId, params.id, location.pathname])
+    if (propId) return propId;
+    if (params.id) return params.id;
+    const match = location.pathname.match(/\/assessments\/([^/?#]+)/);
+    return match ? match[1] : undefined;
+  }, [propId, params.id, location.pathname]);
 
   const {
     assessment,
@@ -59,38 +70,39 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
     totalQuestions,
     isLoading,
     isStarting,
+    startBlocked,
     actionError,
     isNotFoundError,
     isAuthError,
     error,
     refetch,
     startAttempt,
-  } = useAssessmentDetail(assessmentId)
+  } = useAssessmentDetail(assessmentId);
 
   const handleStart = async () => {
     try {
-      const attempt = await startAttempt()
-      navigate(`/attempts/${attempt.id}`)
+      const attempt = await startAttempt();
+      navigate(`/attempts/${attempt.id}`);
     } catch {
       // Error handled inside hook and displayed in actionError
     }
-  }
+  };
 
   const handleResume = (attemptId: string) => {
-    navigate(`/attempts/${attemptId}`)
-  }
+    navigate(`/attempts/${attemptId}`);
+  };
 
   const isAuth =
     isAuthError ||
     error instanceof AuthRequiredError ||
     (error as any)?.name === "AuthRequiredError" ||
-    (error as any)?.message === "AUTH_REQUIRED"
+    (error as any)?.message === "AUTH_REQUIRED";
 
   const isNotFound =
     isNotFoundError ||
     error instanceof AssessmentNotFoundError ||
     (error as any)?.name === "AssessmentNotFoundError" ||
-    (error as any)?.message?.includes("introuvable")
+    (error as any)?.message?.includes("introuvable");
 
   // Handle Authentication Session Expiration
   if (isAuth) {
@@ -103,20 +115,20 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
             actionLabel="Se reconnecter"
             onAction={() => {
               try {
-                localStorage.removeItem("auth_token")
+                localStorage.removeItem("auth_token");
               } catch {
                 // Ignore sandbox error
               }
-              navigate("/login")
+              navigate("/login");
             }}
           />
         </PageShell>
       </StudentLayout>
-    )
+    );
   }
 
   // Handle Not Found Error
-  if (isNotFound || (!isLoading && !assessment && !isAuth)) {
+  if (isNotFound || (!isLoading && !assessment && !isAuth && !error)) {
     return (
       <StudentLayout>
         <PageShell maxWidth="default">
@@ -128,7 +140,7 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
           />
         </PageShell>
       </StudentLayout>
-    )
+    );
   }
 
   // Handle Generic Error
@@ -138,13 +150,16 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
         <PageShell maxWidth="default">
           <ErrorState
             title="Impossible de charger cette évaluation"
-            description={(error as any)?.message || "Une erreur est survenue lors de la récupération des détails de l'épreuve."}
+            description={
+              (error as any)?.message ||
+              "Une erreur est survenue lors de la récupération des détails de l'épreuve."
+            }
             actionLabel="Réessayer"
             onRetry={refetch}
           />
         </PageShell>
       </StudentLayout>
-    )
+    );
   }
 
   if (isLoading || !assessment) {
@@ -154,17 +169,17 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
           <AssessmentDetailsSkeleton />
         </PageShell>
       </StudentLayout>
-    )
+    );
   }
 
-  const isListening = assessment.assessment_type === "listening"
-  const isReading = assessment.assessment_type === "reading"
-  const TypeIcon = isListening ? Headphones : isReading ? BookOpen : Layers
+  const isListening = assessment.assessment_type === "listening";
+  const isReading = assessment.assessment_type === "reading";
+  const TypeIcon = isListening ? Headphones : isReading ? BookOpen : Layers;
   const typeLabel = isListening
     ? "Compréhension orale"
     : isReading
-    ? "Compréhension écrite"
-    : "Simulation complète"
+      ? "Compréhension écrite"
+      : "Simulation complète";
 
   return (
     <StudentLayout>
@@ -172,12 +187,21 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
         <div className="space-y-8">
           {/* Header & Breadcrumb Trail */}
           <div className="space-y-4 pb-6 border-b border-border/60">
-            <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Link to="/dashboard" className="hover:text-foreground transition-colors">
+            <nav
+              aria-label="Fil d'Ariane"
+              className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              <Link
+                to="/dashboard"
+                className="hover:text-foreground transition-colors"
+              >
                 Accueil
               </Link>
               <ChevronRight className="size-3.5 text-muted-foreground/60 shrink-0" />
-              <Link to="/assessments" className="hover:text-foreground transition-colors">
+              <Link
+                to="/assessments"
+                className="hover:text-foreground transition-colors"
+              >
                 Simulations TEF
               </Link>
               <ChevronRight className="size-3.5 text-muted-foreground/60 shrink-0" />
@@ -189,7 +213,13 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge
-                  variant={isListening ? "default" : isReading ? "secondary" : "outline"}
+                  variant={
+                    isListening
+                      ? "default"
+                      : isReading
+                        ? "secondary"
+                        : "outline"
+                  }
                   size="sm"
                   className="gap-1.5 text-xs font-semibold"
                 >
@@ -197,14 +227,23 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                   <span>{typeLabel}</span>
                 </Badge>
 
-                <Badge variant="outline" size="sm" className="font-mono text-xs font-semibold">
+                <Badge
+                  variant="outline"
+                  size="sm"
+                  className="font-mono text-xs font-semibold"
+                >
                   <Award className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Niveau {assessment.level || "B2"}</span>
+                  <span>Niveau {assessment.level || "Non précisé"}</span>
                 </Badge>
 
                 {assessment.pass_percentage && (
-                  <Badge variant="outline" size="sm" className="font-mono text-[11px] text-muted-foreground">
-                    Seuil de validation : {Math.round(assessment.pass_percentage * 100)}%
+                  <Badge
+                    variant="outline"
+                    size="sm"
+                    className="font-mono text-[11px] text-muted-foreground"
+                  >
+                    Seuil de validation :{" "}
+                    {Math.round(assessment.pass_percentage)}%
                   </Badge>
                 )}
               </div>
@@ -215,7 +254,7 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
 
               <p className="text-sm text-muted-foreground max-w-3xl leading-relaxed">
                 {assessment.description ||
-                  "Simulation officielle TEF sous conditions réelles et chronométrage strict."}
+                  "Entraînement chronométré à la compréhension écrite et orale."}
               </p>
             </div>
           </div>
@@ -230,7 +269,9 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                 <div className="space-y-1">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
                     <HelpCircle className="size-3.5" />
-                    <span>Pourquoi cette évaluation vous est recommandée ?</span>
+                    <span>
+                      Pourquoi cette évaluation vous est recommandée ?
+                    </span>
                   </h4>
                   <p className="text-xs text-foreground/80 leading-relaxed">
                     {recommendation.reason}
@@ -257,10 +298,6 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                 assessmentType={assessment.assessment_type}
               />
 
-              <AssessmentSkills
-                assessmentType={assessment.assessment_type}
-              />
-
               <AssessmentRules assessment={assessment} />
             </div>
 
@@ -270,9 +307,14 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                 assessment={assessment}
                 activeAttempt={activeAttempt}
                 lastAttempt={lastAttempt}
-                isStarting={isStarting}
-                actionError={actionError}
-                onStart={handleStart}
+                isStarting={isStarting || startBlocked}
+                actionError={
+                  actionError ||
+                  (startBlocked
+                    ? "Impossible de vérifier votre session en cours. Réessayez."
+                    : null)
+                }
+                onStart={() => setConfirmStart(true)}
                 onResume={handleResume}
               />
 
@@ -280,13 +322,73 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
             </div>
           </div>
         </div>
+        <Sheet
+          open={confirmStart}
+          onOpenChange={(value) => {
+            if (!isStarting) setConfirmStart(value);
+          }}
+        >
+          <SheetContent
+            side="bottom"
+            className="mx-auto max-w-xl rounded-t-2xl"
+          >
+            <SheetHeader>
+              <SheetTitle>Prêt à commencer ?</SheetTitle>
+              <SheetDescription>
+                Vous disposerez de {Math.ceil(assessment.duration_seconds / 60)}{" "}
+                minutes pour répondre à {totalQuestions} questions. Le temps
+                continue si vous quittez la page.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="px-4 space-y-3 text-sm text-muted-foreground">
+              <p>
+                {assessment.navigation_policy === "linear"
+                  ? "Avancez dans l’ordre : vous ne pourrez pas revenir aux questions précédentes."
+                  : "Vous pourrez naviguer librement et modifier vos réponses avant de soumettre."}
+              </p>
+              {(assessment.assessment_type === "listening" ||
+                assessment.assessment_type === "mixed") && (
+                <p>Vérifiez votre son et préparez votre casque.</p>
+              )}
+              <p>
+                Vos réponses sont enregistrées au fil du test. Les résultats
+                restent des estimations d’entraînement.
+              </p>
+              {actionError && (
+                <p role="alert" className="text-destructive">
+                  {actionError}
+                </p>
+              )}
+            </div>
+            <SheetFooter>
+              <Button
+                className="min-h-11"
+                disabled={isStarting}
+                onClick={handleStart}
+              >
+                {isStarting ? "Démarrage…" : "Démarrer le chronomètre"}
+              </Button>
+              <SheetClose asChild>
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={isStarting}
+                >
+                  Pas maintenant
+                </Button>
+              </SheetClose>
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
       </PageShell>
     </StudentLayout>
-  )
-}
+  );
+};
 
-export const AssessmentDetailPage: React.FC<AssessmentDetailPageProps> = (props) => {
-  const existingClient = useContext(QueryClientContext)
+export const AssessmentDetailPage: React.FC<AssessmentDetailPageProps> = (
+  props,
+) => {
+  const existingClient = useContext(QueryClientContext);
 
   const fallbackClient = useMemo(
     () =>
@@ -298,16 +400,16 @@ export const AssessmentDetailPage: React.FC<AssessmentDetailPageProps> = (props)
           },
         },
       }),
-    []
-  )
+    [],
+  );
 
   if (!existingClient) {
     return (
       <QueryClientProvider client={fallbackClient}>
         <AssessmentDetailPageInner {...props} />
       </QueryClientProvider>
-    )
+    );
   }
 
-  return <AssessmentDetailPageInner {...props} />
-}
+  return <AssessmentDetailPageInner {...props} />;
+};

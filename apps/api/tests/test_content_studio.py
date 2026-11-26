@@ -2,25 +2,10 @@
 
 import io
 import uuid
+
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.modules.admin.models import (
-    AssessmentVersion,
-    AuditEvent,
-    ContentReview,
-    ExerciseVersion,
-    MediaAsset,
-    QuestionVersion,
-    SubSkill,
-    WritingTaskVersion,
-)
-from app.modules.assessments.models import Assessment, Question, Skill
-from app.modules.learning.models import Exercise
-from app.modules.users.models import User
-from app.modules.writing.models import WritingTask
 
 
 @pytest.mark.asyncio
@@ -36,11 +21,15 @@ async def test_admin_content_studio_rbac(
     assert resp_unauth.status_code == 401
 
     # 2. Student request -> 403
-    resp_student = await client.get("/api/v1/admin/content/assessments", headers=student_auth_headers)
+    resp_student = await client.get(
+        "/api/v1/admin/content/assessments", headers=student_auth_headers
+    )
     assert resp_student.status_code == 403
 
     # 3. Teacher request -> 403
-    resp_teacher = await client.get("/api/v1/admin/content/assessments", headers=teacher_auth_headers)
+    resp_teacher = await client.get(
+        "/api/v1/admin/content/assessments", headers=teacher_auth_headers
+    )
     assert resp_teacher.status_code == 403
 
     # 4. Admin request -> 200
@@ -106,7 +95,9 @@ async def test_skills_and_subskills_taxonomy(
     assert update_resp.json()["name"] == "Identifier l'idée générale et le ton"
 
     # 5. Delete subskill
-    del_resp = await client.delete(f"/api/v1/admin/content/subskills/{sub_id}", headers=admin_auth_headers)
+    del_resp = await client.delete(
+        f"/api/v1/admin/content/subskills/{sub_id}", headers=admin_auth_headers
+    )
     assert del_resp.status_code == 204
 
 
@@ -398,11 +389,15 @@ async def test_content_review_editorial_workflow(
     assert review_data["status"] == "pending"
 
     # 3. Verify exercise status is in_review
-    ex_check = await client.get(f"/api/v1/admin/content/exercises/{ex_id}", headers=admin_auth_headers)
+    ex_check = await client.get(
+        f"/api/v1/admin/content/exercises/{ex_id}", headers=admin_auth_headers
+    )
     assert ex_check.json()["status"] == "in_review"
 
     # 4. Check review queue
-    q_resp = await client.get("/api/v1/admin/content/reviews?status=pending", headers=admin_auth_headers)
+    q_resp = await client.get(
+        "/api/v1/admin/content/reviews?status=pending", headers=admin_auth_headers
+    )
     assert q_resp.status_code == 200
     assert any(r["id"] == review_id for r in q_resp.json()["items"])
 
@@ -410,13 +405,18 @@ async def test_content_review_editorial_workflow(
     rej_resp = await client.post(
         f"/api/v1/admin/content/reviews/{review_id}/decision",
         headers=admin_auth_headers,
-        json={"status": "rejected", "comments": "Veuillez préciser la consigne pour les étudiants B2."},
+        json={
+            "status": "rejected",
+            "comments": "Veuillez préciser la consigne pour les étudiants B2.",
+        },
     )
     assert rej_resp.status_code == 200
     assert rej_resp.json()["status"] == "rejected"
 
     # 6. Verify exercise transitioned back to draft
-    ex_after_rej = await client.get(f"/api/v1/admin/content/exercises/{ex_id}", headers=admin_auth_headers)
+    ex_after_rej = await client.get(
+        f"/api/v1/admin/content/exercises/{ex_id}", headers=admin_auth_headers
+    )
     assert ex_after_rej.json()["status"] == "draft"
 
 
@@ -454,7 +454,9 @@ async def test_media_asset_management_and_security(
     assert "\\" not in asset_data["filename"]
 
     # 3. Generate presigned URL
-    url_resp = await client.get(f"/api/v1/admin/media/{asset_id}/presigned-url", headers=admin_auth_headers)
+    url_resp = await client.get(
+        f"/api/v1/admin/media/{asset_id}/presigned-url", headers=admin_auth_headers
+    )
     assert url_resp.status_code == 200
     assert "download_url" in url_resp.json()
     assert url_resp.json()["expires_in_seconds"] == 3600
@@ -494,7 +496,9 @@ async def test_skills_metrics_summary(
     admin_auth_headers: dict[str, str],
 ):
     """Verify GET /admin/content/skills/metrics/summary returns accurate aggregate taxonomy stats."""
-    resp = await client.get("/api/v1/admin/content/skills/metrics/summary", headers=admin_auth_headers)
+    resp = await client.get(
+        "/api/v1/admin/content/skills/metrics/summary", headers=admin_auth_headers
+    )
     assert resp.status_code == 200
     data = resp.json()
     assert "total_skills" in data
@@ -533,7 +537,9 @@ async def test_skill_get_update_and_delete_lifecycle(
     assert skill_data["usage_counts"]["total_dependencies"] == 0
 
     # 2. Get skill by ID
-    get_resp = await client.get(f"/api/v1/admin/content/skills/{skill_id}", headers=admin_auth_headers)
+    get_resp = await client.get(
+        f"/api/v1/admin/content/skills/{skill_id}", headers=admin_auth_headers
+    )
     assert get_resp.status_code == 200
     assert get_resp.json()["id"] == skill_id
     assert get_resp.json()["name"] == "Expressions idiomatiques québécoises"
@@ -565,10 +571,13 @@ async def test_skill_get_update_and_delete_lifecycle(
     assert any(s["id"] == skill_id for s in search_items)
 
     # 5. Delete skill (safe because 0 dependencies)
-    del_resp = await client.delete(f"/api/v1/admin/content/skills/{skill_id}", headers=admin_auth_headers)
+    del_resp = await client.delete(
+        f"/api/v1/admin/content/skills/{skill_id}", headers=admin_auth_headers
+    )
     assert del_resp.status_code == 204
 
     # 6. Verify skill is gone
-    get_gone = await client.get(f"/api/v1/admin/content/skills/{skill_id}", headers=admin_auth_headers)
+    get_gone = await client.get(
+        f"/api/v1/admin/content/skills/{skill_id}", headers=admin_auth_headers
+    )
     assert get_gone.status_code == 404
-

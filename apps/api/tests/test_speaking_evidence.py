@@ -232,10 +232,17 @@ async def test_presigned_audio_url_authorization(
 async def test_evaluate_speaking_exam_core_evidence_snapshot(
     db_session: AsyncSession,
     test_student: User,
+    monkeypatch,
 ) -> None:
     """Core evaluation builds chronological evidence snapshot and updates exam state idempotently."""
     from app.modules.speaking.exam_service import SpeakingExamService
+    from app.modules.speaking.providers.gemini_live import GeminiSpeakingEvaluator
+    from app.modules.speaking.providers.mock import MockSpeakingProvider
     from app.modules.speaking.schemas import SpeakingExamCreate, SpeakingTurnCreate
+
+    monkeypatch.setattr(
+        GeminiSpeakingEvaluator, "evaluate_session", MockSpeakingProvider.evaluate_session
+    )
 
     # 1. Create Exam
     exam = await SpeakingExamService.create_exam(
@@ -272,8 +279,12 @@ async def test_evaluate_speaking_exam_core_evidence_snapshot(
     )
 
     # 3. Transition to Section B and record turn
-    await SpeakingExamService.complete_section(db_session, exam.id, ExamSectionType.SECTION_A, test_student.id)
-    await SpeakingExamService.start_section(db_session, exam.id, ExamSectionType.SECTION_B, test_student.id)
+    await SpeakingExamService.complete_section(
+        db_session, exam.id, ExamSectionType.SECTION_A, test_student.id
+    )
+    await SpeakingExamService.start_section(
+        db_session, exam.id, ExamSectionType.SECTION_B, test_student.id
+    )
     await SpeakingExamService.record_turn(
         db=db_session,
         exam_id=exam.id,
@@ -291,7 +302,7 @@ async def test_evaluate_speaking_exam_core_evidence_snapshot(
     exam = await SpeakingExamService.complete_section(
         db_session, exam.id, ExamSectionType.SECTION_B, test_student.id
     )
-    assert exam.status == SpeakingExamState.COMPLETED
+    assert exam.status == SpeakingExamState.EVALUATING
 
     # 4. Run evaluate_speaking_exam_core
     eval_result = await evaluate_speaking_exam_core(db_session, exam.id)
@@ -322,7 +333,9 @@ async def test_evaluate_speaking_exam_core_evidence_snapshot(
     assert len(sec_b_snap["turns"]) == 1
 
     # Check exam state
-    updated_exam = (await db_session.execute(select(SpeakingExam).where(SpeakingExam.id == exam.id))).scalar_one()
+    updated_exam = (
+        await db_session.execute(select(SpeakingExam).where(SpeakingExam.id == exam.id))
+    ).scalar_one()
     assert updated_exam.status == SpeakingExamState.EVALUATED
     assert updated_exam.evaluation_id == evaluation.id
 

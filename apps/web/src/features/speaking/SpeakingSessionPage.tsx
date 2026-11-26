@@ -1,3 +1,4 @@
+import { FeedbackCard } from "@/features/learning/FeedbackCard"
 import React, { useState, useEffect } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import {
@@ -406,11 +407,14 @@ export const SpeakingSessionPage: React.FC = () => {
           </div>
         }
       >
+        <>
         <SpeakingSessionComplete
           evaluation={evaluation}
           isExpired={session.status === "expired"}
           onRestart={() => navigate("/speaking")}
         />
+        {!evaluation&&sessionId&&session.session_type==="ai"&&<FeedbackCard sessionId={sessionId}/>}
+        </>
       </FocusedSpeakingShell>
     )
   }

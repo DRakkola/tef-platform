@@ -45,17 +45,35 @@ def build_examiner_instructions(
         is_section_a = "section_a" in sec_str or "section a" in sec_str or sec_str == "a"
     else:
         top_str = (getattr(scenario, "title", "") if is_scenario else topic) or ""
-        is_section_a = "section a" in top_str.lower() or "renseignement" in top_str.lower() or "information" in top_str.lower()
+        is_section_a = (
+            "section a" in top_str.lower()
+            or "renseignement" in top_str.lower()
+            or "information" in top_str.lower()
+        )
 
     target_level = getattr(scenario, "target_level", level) if is_scenario else level
-    eff_scepticism = getattr(scenario, "scepticism_level", scepticism_level) if is_scenario else scepticism_level
+    eff_scepticism = (
+        getattr(scenario, "scepticism_level", scepticism_level) if is_scenario else scepticism_level
+    )
     scepticism_pct = int(eff_scepticism * 100)
 
     # Persona & Stimulus fields
-    doc_title = getattr(scenario, "document_title", "Annonce officielle") if is_scenario else "Annonce / Document officiel"
+    doc_title = (
+        getattr(scenario, "document_title", "Annonce officielle")
+        if is_scenario
+        else "Annonce / Document officiel"
+    )
     doc_content = getattr(scenario, "document_content", topic) if is_scenario else topic
-    role_title = getattr(scenario, "role_title", "Responsable d'accueil" if is_section_a else "Ami proche") if is_scenario else ("Responsable d'accueil" if is_section_a else "Ami proche")
-    persona_name = getattr(scenario, "persona_name", "L'examinateur" if is_section_a else "Alex") if is_scenario else ("L'interlocuteur" if is_section_a else "Alex")
+    role_title = (
+        getattr(scenario, "role_title", "Responsable d'accueil" if is_section_a else "Ami proche")
+        if is_scenario
+        else ("Responsable d'accueil" if is_section_a else "Ami proche")
+    )
+    persona_name = (
+        getattr(scenario, "persona_name", "L'examinateur" if is_section_a else "Alex")
+        if is_scenario
+        else ("L'interlocuteur" if is_section_a else "Alex")
+    )
     temperament = getattr(scenario, "temperament", None) if is_scenario else None
     scope_desc = getattr(scenario, "scope_description", None) if is_scenario else None
 
@@ -76,11 +94,17 @@ def build_examiner_instructions(
             fact = f.get("fact", str(f)) if isinstance(f, dict) else str(f)
             det = f.get("detail", "") if isinstance(f, dict) else ""
             facts_lines.append(f"   - [{cat.upper()}] {fact}{': ' + det if det else ''}")
-        facts_block = "\nBASE FACTUELLE CONNUE (réponds à ces points UNIQUEMENT si le candidat le demande) :\n" + "\n".join(facts_lines)
+        facts_block = (
+            "\nBASE FACTUELLE CONNUE (réponds à ces points UNIQUEMENT si le candidat le demande) :\n"
+            + "\n".join(facts_lines)
+        )
 
     omitted_block = ""
     if omitted_facts:
-        omitted_block = "\nINFORMATIONS VOLONTAIREMENT NON MENTIONNÉES DANS L'ANNONCE (le candidat doit te les demander) :\n" + "\n".join(f"   - {item}" for item in omitted_facts)
+        omitted_block = (
+            "\nINFORMATIONS VOLONTAIREMENT NON MENTIONNÉES DANS L'ANNONCE (le candidat doit te les demander) :\n"
+            + "\n".join(f"   - {item}" for item in omitted_facts)
+        )
 
     objections_block = ""
     if objection_cards and not is_section_a:
@@ -89,16 +113,24 @@ def build_examiner_instructions(
             trig = o.get("trigger", "général") if isinstance(o, dict) else "général"
             obj = o.get("objection", str(o)) if isinstance(o, dict) else str(o)
             conc = o.get("concession", "") if isinstance(o, dict) else ""
-            obj_lines.append(f"   - Déclencheur [{trig}] : « {obj} » (Concession possible si argument solide : « {conc} »)")
+            obj_lines.append(
+                f"   - Déclencheur [{trig}] : « {obj} » (Concession possible si argument solide : « {conc} »)"
+            )
         objections_block = "\nOBJECTIONS À SOUMETTRE PROGRESSIVEMENT :\n" + "\n".join(obj_lines)
 
     forbidden_block = ""
     if forbidden_topics:
-        forbidden_block = "\nSUJETS STRICTEMENT INTERDITS (recadre immédiatement s'ils sont abordés) :\n" + "\n".join(f"   - {item}" for item in forbidden_topics)
+        forbidden_block = (
+            "\nSUJETS STRICTEMENT INTERDITS (recadre immédiatement s'ils sont abordés) :\n"
+            + "\n".join(f"   - {item}" for item in forbidden_topics)
+        )
 
     redirect_block = ""
     if redirection_phrases:
-        redirect_block = "\nEXEMPLES DE PHRASES DE RECADRAGE NATURELLES EN SITUATION :\n" + "\n".join(f"   - « {item} »" for item in redirection_phrases)
+        redirect_block = (
+            "\nEXEMPLES DE PHRASES DE RECADRAGE NATURELLES EN SITUATION :\n"
+            + "\n".join(f"   - « {item} »" for item in redirection_phrases)
+        )
 
     # Universal Anti-Jailbreak and Guardrail Mandate
     universal_guardrails = """
@@ -223,7 +255,9 @@ class GeminiLiveExaminer:
         self.interruption_count = 0
 
         if system_prompt:
-            self._system_prompt = system_prompt.replace("{scepticism}", f"{int(scepticism_level * 100)}%")
+            self._system_prompt = system_prompt.replace(
+                "{scepticism}", f"{int(scepticism_level * 100)}%"
+            )
         else:
             self._system_prompt = build_examiner_instructions(
                 topic=topic,
@@ -241,7 +275,9 @@ class GeminiLiveExaminer:
 
         api_key = self.api_key_override or settings.GEMINI_API_KEY
         if not api_key:
-            logger.warning("gemini_live_no_api_key_fallback_simulation", session_id=str(self.session_id))
+            logger.warning(
+                "gemini_live_no_api_key_fallback_simulation", session_id=str(self.session_id)
+            )
             self.force_simulation = True
             self._is_connected = True
             return True
@@ -269,16 +305,18 @@ class GeminiLiveExaminer:
                         "temperature": self.temperature,
                         "topP": self.top_p,
                     },
-                    "systemInstruction": {
-                        "parts": [{"text": self._system_prompt}]
-                    },
+                    "systemInstruction": {"parts": [{"text": self._system_prompt}]},
                     "inputAudioTranscription": {},
                     "outputAudioTranscription": {},
                 }
             }
             await self.ws.send(json.dumps(setup_payload))
             init_resp = await asyncio.wait_for(self.ws.recv(), timeout=8.0)
-            init_data = json.loads(init_resp) if isinstance(init_resp, str) else json.loads(init_resp.decode())
+            init_data = (
+                json.loads(init_resp)
+                if isinstance(init_resp, str)
+                else json.loads(init_resp.decode())
+            )
 
             if "setupComplete" in init_data:
                 self._is_connected = True
@@ -296,12 +334,16 @@ class GeminiLiveExaminer:
             return True
 
         except Exception as exc:  # noqa: BLE001
-            logger.error("gemini_live_connection_failed", session_id=str(self.session_id), error=str(exc))
+            logger.error(
+                "gemini_live_connection_failed", session_id=str(self.session_id), error=str(exc)
+            )
             self.force_simulation = True
             self._is_connected = True
             return True
 
-    async def send_audio_chunk(self, pcm_base64: str, mime_type: str = "audio/pcm;rate=16000") -> None:
+    async def send_audio_chunk(
+        self, pcm_base64: str, mime_type: str = "audio/pcm;rate=16000"
+    ) -> None:
         """Send student microphone PCM audio chunk to Gemini."""
         if not self._is_connected:
             return
@@ -348,18 +390,22 @@ class GeminiLiveExaminer:
 
             if stern_reply:
                 self.record_transcript("examiner", stern_reply)
-                await self._sim_queue.put({
-                    "type": "transcript",
-                    "action": "transcript",
-                    "role": "examiner",
-                    "text": stern_reply,
-                })
-                await self._sim_queue.put({
-                    "type": "turn_change",
-                    "action": "turn_change",
-                    "turn": "student",
-                    "ai_state": "listening",
-                })
+                await self._sim_queue.put(
+                    {
+                        "type": "transcript",
+                        "action": "transcript",
+                        "role": "examiner",
+                        "text": stern_reply,
+                    }
+                )
+                await self._sim_queue.put(
+                    {
+                        "type": "turn_change",
+                        "action": "turn_change",
+                        "turn": "student",
+                        "ai_state": "listening",
+                    }
+                )
                 return stern_reply
 
         return None
@@ -373,16 +419,18 @@ class GeminiLiveExaminer:
         while not self._sim_queue.empty():
             try:
                 self._sim_queue.get_nowait()
-            except (asyncio.QueueEmpty, Exception):  # noqa: BLE001
+            except asyncio.QueueEmpty, Exception:  # noqa: BLE001
                 break
         await self.record_interruption_and_modulate_tone()
         if self.force_simulation:
-            await self._sim_queue.put({
-                "type": "interrupted",
-                "data": True,
-                "action": "interrupted",
-                "interruption_count": self.interruption_count,
-            })
+            await self._sim_queue.put(
+                {
+                    "type": "interrupted",
+                    "data": True,
+                    "action": "interrupted",
+                    "interruption_count": self.interruption_count,
+                }
+            )
 
     async def send_text_turn(self, text: str) -> None:
         """Send explicit text message to the virtual examiner."""
@@ -401,18 +449,22 @@ class GeminiLiveExaminer:
 
             self.record_transcript("examiner", reply)
             # Push simulated transcript
-            await self._sim_queue.put({
-                "type": "transcript",
-                "action": "transcript",
-                "role": "examiner",
-                "text": reply,
-            })
-            await self._sim_queue.put({
-                "type": "turn_change",
-                "action": "turn_change",
-                "turn": "student",
-                "ai_state": "listening",
-            })
+            await self._sim_queue.put(
+                {
+                    "type": "transcript",
+                    "action": "transcript",
+                    "role": "examiner",
+                    "text": reply,
+                }
+            )
+            await self._sim_queue.put(
+                {
+                    "type": "turn_change",
+                    "action": "turn_change",
+                    "turn": "student",
+                    "ai_state": "listening",
+                }
+            )
             return
 
         payload = {
@@ -437,11 +489,13 @@ class GeminiLiveExaminer:
         cleaned = text.strip()
         if not cleaned:
             return
-        self.transcript_entries.append({
-            "role": role,
-            "text": cleaned,
-            "timestamp": asyncio.get_event_loop().time(),
-        })
+        self.transcript_entries.append(
+            {
+                "role": role,
+                "text": cleaned,
+                "timestamp": asyncio.get_event_loop().time(),
+            }
+        )
 
     def get_full_transcript(self) -> str:
         """Format complete dialogue transcript for post-session scoring."""
@@ -472,7 +526,11 @@ class GeminiLiveExaminer:
             assert self.ws is not None
             while self._is_connected:
                 raw_msg = await self.ws.recv()
-                msg = json.loads(raw_msg) if isinstance(raw_msg, str) else json.loads(raw_msg.decode())
+                msg = (
+                    json.loads(raw_msg)
+                    if isinstance(raw_msg, str)
+                    else json.loads(raw_msg.decode())
+                )
 
                 # 0. Candidate voice activity detection (VAD events from Gemini)
                 if "voiceActivity" in msg:
@@ -603,18 +661,18 @@ class GeminiSpeakingEvaluator(SpeakingEvaluationProvider):
         """Evaluate spoken session transcript against official TEF CEFR criteria."""
         api_key = settings.GEMINI_API_KEY
         if not api_key or not transcript or len(transcript.strip()) < 40:
-            logger.info("gemini_eval_fallback_used", reason="No key or insufficient transcript")
-            return await self._fallback_provider.evaluate_session(
-                topic=topic,
-                level=level,
-                duration_seconds=duration_seconds,
-                transcript=transcript,
+            from app.core.exceptions import AppException
+
+            raise AppException(
+                "Une transcription exploitable et un fournisseur configuré sont nécessaires.",
+                "SPEAKING_FEEDBACK_UNAVAILABLE",
+                503,
             )
 
         model = settings.GEMINI_EVAL_MODEL.removeprefix("models/")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-        eval_prompt = f"""Tu es un jury expert officiel d'évaluation pour le TEF (Test d'Évaluation de Français).
+        eval_prompt = f"""Tu es un tuteur de français chargé d’un retour d’entraînement, sans valeur officielle de certification.
 Analyse rigoureusement cette transcription complète d'une épreuve orale :
 
 CONTEXTE DE L'ÉPREUVE :
@@ -652,6 +710,7 @@ Renvoie UNIQUEMENT un objet JSON valide et strict respectant scrupuleusement ce 
             async with httpx.AsyncClient(timeout=30.0) as client:
                 resp = await client.post(
                     url,
+                    headers={"x-goog-api-key": api_key},
                     json={
                         "contents": [{"parts": [{"text": eval_prompt}]}],
                         "generationConfig": {
@@ -688,11 +747,9 @@ Renvoie UNIQUEMENT un objet JSON valide et strict respectant scrupuleusement ce 
                     },
                 )
 
-        except Exception as exc:  # noqa: BLE001
-            logger.error("gemini_evaluation_failed", error=str(exc))
-            return await self._fallback_provider.evaluate_session(
-                topic=topic,
-                level=level,
-                duration_seconds=duration_seconds,
-                transcript=transcript,
-            )
+        except Exception as exc:
+            from app.core.exceptions import AppException
+
+            raise AppException(
+                "L’évaluation orale n’a pas pu être produite.", "SPEAKING_FEEDBACK_UNAVAILABLE", 503
+            ) from exc

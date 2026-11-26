@@ -603,13 +603,29 @@ async def test_claimed_completed_diagnostic_creates_learning_records(
     client: AsyncClient, db_session: AsyncSession, test_student: User
 ) -> None:
     await _seed_diagnostic(db_session)
+    from app.modules.admin.bank_service import BankContentService
+    from app.modules.assessments.bank_schemas import GroupQuestionInput
+    from app.modules.assessments.models import AttemptAnswer
+    for item in (await db_session.scalars(select(Question))).all():
+        await BankContentService._question_version(db_session, GroupQuestionInput(question_id=item.id), None)
+    await db_session.commit()
     await _bootstrap(client)
     attempt_id = (await _start(client)).json()["id"]
     await _answer_until_finished(client, attempt_id)
 
     assert await db_session.scalar(select(func.count(SkillAssessment.id))) == 0
 
-    await _claim(client, test_student)
+    # Real HTTP requests use a fresh session: do not rely on the submit request's identity map.
+    for answer in (await db_session.scalars(select(AttemptAnswer))).all():
+        db_session.expire(answer, ["question_version"])
+    claimed = await _claim(client, test_student)
+    assert claimed.status_code == 200, claimed.text
+
+    # Claim appends evidence immediately; the durable projection worker updates mastery.
+    assert await db_session.scalar(select(func.count(StudentSkill.id))) == 0
+    from app.modules.learning.journey_projection import project_student
+
+    await project_student(db_session, test_student.id)
 
     skills = await db_session.scalar(select(func.count(StudentSkill.id)))
     snapshots = await db_session.scalar(select(func.count(SkillAssessment.id)))

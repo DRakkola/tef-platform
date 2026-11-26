@@ -76,7 +76,9 @@ async def test_ai_sandbox_rbac_blocks_student(
             res = await client.get(path, headers=student_headers)
         else:
             res = await client.post(path, headers=student_headers, json={})
-        assert res.status_code == 403, f"{method} {path} should have been 403, got {res.status_code}"
+        assert res.status_code == 403, (
+            f"{method} {path} should have been 403, got {res.status_code}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -107,7 +109,9 @@ async def test_ai_sandbox_templates_seed_and_crud(
         "default_model": "models/gemini-3.5-flash",
         "default_temperature": 0.4,
     }
-    create_res = await client.post("/api/v1/admin/ai-sandbox/templates", headers=admin_headers, json=payload)
+    create_res = await client.post(
+        "/api/v1/admin/ai-sandbox/templates", headers=admin_headers, json=payload
+    )
     assert create_res.status_code == 201
     tpl_data = create_res.json()
     tpl_id = tpl_data["id"]
@@ -134,11 +138,15 @@ async def test_ai_sandbox_templates_seed_and_crud(
     assert bad_edit.status_code == 400
 
     # 5. Delete custom template
-    del_res = await client.delete(f"/api/v1/admin/ai-sandbox/templates/{tpl_id}", headers=admin_headers)
+    del_res = await client.delete(
+        f"/api/v1/admin/ai-sandbox/templates/{tpl_id}", headers=admin_headers
+    )
     assert del_res.status_code == 204
 
     # Confirm deletion
-    get_del = await client.get(f"/api/v1/admin/ai-sandbox/templates/{tpl_id}", headers=admin_headers)
+    get_del = await client.get(
+        f"/api/v1/admin/ai-sandbox/templates/{tpl_id}", headers=admin_headers
+    )
     assert get_del.status_code == 404
 
 
@@ -166,7 +174,9 @@ async def test_ai_sandbox_writing_evaluation(
         "temperature": 0.5,
         "force_simulation": True,
     }
-    res = await client.post("/api/v1/admin/ai-sandbox/run/writing", headers=admin_headers, json=payload)
+    res = await client.post(
+        "/api/v1/admin/ai-sandbox/run/writing", headers=admin_headers, json=payload
+    )
     assert res.status_code == 200
     data = res.json()
 
@@ -217,10 +227,14 @@ async def test_ai_sandbox_speaking_turn_and_evaluation(
         "dialogue_history": [],
         "force_simulation": True,
     }
-    res_a = await client.post("/api/v1/admin/ai-sandbox/run/speaking/turn", headers=admin_headers, json=turn_req_a)
+    res_a = await client.post(
+        "/api/v1/admin/ai-sandbox/run/speaking/turn", headers=admin_headers, json=turn_req_a
+    )
     assert res_a.status_code == 200
     turn_a = res_a.json()["turn"]
-    assert "tarifs" in turn_a["examiner_reply"].lower() or "euros" in turn_a["examiner_reply"].lower()
+    assert (
+        "tarifs" in turn_a["examiner_reply"].lower() or "euros" in turn_a["examiner_reply"].lower()
+    )
     assert turn_a["is_simulation"] is True
 
     # 2. Section B turn (Tutoiement amical)
@@ -232,7 +246,9 @@ async def test_ai_sandbox_speaking_turn_and_evaluation(
         "dialogue_history": [],
         "force_simulation": True,
     }
-    res_b = await client.post("/api/v1/admin/ai-sandbox/run/speaking/turn", headers=admin_headers, json=turn_req_b)
+    res_b = await client.post(
+        "/api/v1/admin/ai-sandbox/run/speaking/turn", headers=admin_headers, json=turn_req_b
+    )
     assert res_b.status_code == 200
     turn_b = res_b.json()["turn"]
     # Check that the simulated response uses tutoiement / friendly phrasing
@@ -250,7 +266,9 @@ async def test_ai_sandbox_speaking_turn_and_evaluation(
         ),
         "force_simulation": True,
     }
-    res_eval = await client.post("/api/v1/admin/ai-sandbox/run/speaking/evaluate", headers=admin_headers, json=eval_req)
+    res_eval = await client.post(
+        "/api/v1/admin/ai-sandbox/run/speaking/evaluate", headers=admin_headers, json=eval_req
+    )
     assert res_eval.status_code == 200
     eval_data = res_eval.json()["result"]
     assert eval_data["tef_points"] > 0
@@ -339,7 +357,9 @@ async def test_ai_sandbox_speaking_examiner_configs(
 ) -> None:
     """Admin can get and deploy active Speaking Examiner configurations to production."""
     # 1. Non-admin gets 403
-    forbidden_res = await client.get("/api/v1/admin/ai-sandbox/speaking/config", headers=student_headers)
+    forbidden_res = await client.get(
+        "/api/v1/admin/ai-sandbox/speaking/config", headers=student_headers
+    )
     assert forbidden_res.status_code == 403
 
     # 2. Admin retrieves production configs (auto-seeded)
@@ -391,6 +411,7 @@ async def test_ai_sandbox_speaking_examiner_configs(
 @pytest.mark.asyncio
 async def test_ai_sandbox_gemini_live_examiner_simulation(
     admin_user: User,
+    monkeypatch,
 ) -> None:
     """Test GeminiLiveExaminer duplex exchange, barge-in interruption, and report card."""
     from app.modules.speaking.providers.gemini_live import (
@@ -414,7 +435,9 @@ async def test_ai_sandbox_gemini_live_examiner_simulation(
     assert examiner.force_simulation is True
 
     # 2. Greeting prompt
-    await examiner.send_text_turn("Bonjour, je vous appelle pour avoir des renseignements sur le cours de français.")
+    await examiner.send_text_turn(
+        "Bonjour, je vous appelle pour avoir des renseignements sur le cours de français."
+    )
 
     # 3. Stream responses
     events = []
@@ -453,8 +476,13 @@ async def test_ai_sandbox_gemini_live_examiner_simulation(
             break
 
     # Event 0 is interrupted flag with count, Event 1 is stern transcript, Event 2 is turn change
-    assert any(e.get("type") == "interrupted" and e.get("interruption_count") == 3 for e in stern_events)
-    assert any(e.get("type") == "transcript" and "laisser terminer" in e.get("text", "") for e in stern_events)
+    assert any(
+        e.get("type") == "interrupted" and e.get("interruption_count") == 3 for e in stern_events
+    )
+    assert any(
+        e.get("type") == "transcript" and "laisser terminer" in e.get("text", "")
+        for e in stern_events
+    )
 
     # 6. Verify accumulated transcript
     full_transcript = examiner.get_full_transcript()
@@ -462,24 +490,28 @@ async def test_ai_sandbox_gemini_live_examiner_simulation(
     assert "Examinateur" in full_transcript
     assert "laisser terminer" in full_transcript
 
-    # 7. Evaluate session to generate official TEF report card
-    evaluator = GeminiSpeakingEvaluator()
-    eval_result = await evaluator.evaluate_session(
-        topic="TEF Section A — Demande de renseignements",
-        level="B2",
-        transcript=full_transcript,
-    )
+    # A provider outage must not fabricate an assessment from simulated dialogue.
+    from unittest.mock import AsyncMock
 
-    assert eval_result.overall_score >= 0
-    assert eval_result.tef_points >= 0
-    assert eval_result.estimated_level in ("A1", "A2", "B1", "B2", "C1", "C2")
-    assert eval_result.fluency >= 0
-    assert eval_result.vocabulary >= 0
-    assert eval_result.grammar >= 0
-    assert eval_result.coherence >= 0
-    assert len(eval_result.strengths) > 0
-    assert len(eval_result.weaknesses) > 0
-    assert len(eval_result.recommendations) > 0
+    import httpx
+
+    from app.core.config import settings
+    from app.core.exceptions import AppException
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-configured-provider")
+    monkeypatch.setattr(
+        httpx.AsyncClient,
+        "post",
+        AsyncMock(
+            return_value=httpx.Response(
+                503, request=httpx.Request("POST", "https://example.test/evaluate")
+            )
+        ),
+    )
+    with pytest.raises(AppException) as failure:
+        await GeminiSpeakingEvaluator().evaluate_session(
+            topic="Section A", transcript=full_transcript
+        )
+    assert failure.value.code == "SPEAKING_FEEDBACK_UNAVAILABLE"
 
     await examiner.close()
-

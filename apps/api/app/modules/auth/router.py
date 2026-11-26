@@ -17,6 +17,7 @@ from app.modules.auth.schemas import (
     RefreshTokenRequest,
     RegisterRequest,
     TokenResponse,
+    VerificationRequiredResponse,
 )
 from app.modules.auth.service import AuthService
 from app.modules.users.models import User
@@ -76,7 +77,7 @@ def _clear_auth_cookies(response: Response) -> None:
 
 @router.post(
     "/register",
-    response_model=TokenResponse,
+    response_model=TokenResponse | VerificationRequiredResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a new user account",
 )
@@ -85,7 +86,7 @@ async def register(
     request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
-) -> TokenResponse:
+) -> TokenResponse | VerificationRequiredResponse:
     await check_rate_limit(
         request, key_prefix="auth_register", limit=settings.RATE_LIMIT_AUTH_PER_MINUTE
     )
@@ -93,13 +94,17 @@ async def register(
     ip_address = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
 
-    user, access_token, refresh_token = await AuthService.register(
+    result = await AuthService.register(
         db=db,
         req=req,
         ip_address=ip_address,
         user_agent=user_agent,
     )
 
+    await db.commit()
+    if isinstance(result, VerificationRequiredResponse):
+        return result
+    user, access_token, refresh_token = result
     _set_auth_cookies(response, access_token, refresh_token)
 
     return TokenResponse(
@@ -157,6 +162,15 @@ async def refresh(
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
     # Read token from cookie or request body
+    if (body is None or body.refresh_token is None) and request.cookies.get("refresh_token"):
+        import hmac
+
+        cookie = request.cookies.get("csrf_token")
+        header = request.headers.get("X-CSRF-Token")
+        if not cookie or not header or not hmac.compare_digest(cookie, header):
+            raise AppException(
+                "Jeton de protection de session manquant ou invalide.", "CSRF_TOKEN_INVALID", 403
+            )
     token = (body.refresh_token if body else None) or request.cookies.get("refresh_token")
     if not token:
         raise AppException(
@@ -248,3 +262,22 @@ async def change_password(
     )
     _clear_auth_cookies(response)
     return MessageResponse(message="Password changed successfully. Please log in again.")
+
+
+@router.post("/session", response_model=UserResponse)
+async def exchange_cookie_session(
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Exchange a verified provider access token for an application HttpOnly cookie session."""
+    await check_rate_limit(
+        request, key_prefix="auth_session", limit=settings.RATE_LIMIT_AUTH_PER_MINUTE
+    )
+    access, refresh = await AuthService._create_session(
+        db, user, request.client.host if request.client else None, request.headers.get("User-Agent")
+    )
+    await db.commit()
+    _set_auth_cookies(response, access, refresh)
+    return UserResponse.model_validate(user)

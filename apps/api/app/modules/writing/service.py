@@ -15,7 +15,6 @@ from app.modules.learning.models import (
     Mistake,
     StudentActivityEvent,
 )
-from app.modules.learning.recommendations_v2 import RecommendationEngineV2
 from app.modules.notifications.service import NotificationService
 from app.modules.writing.enums import (
     CorrectionProviderType,
@@ -103,6 +102,9 @@ class WritingService:
         user_id: uuid.UUID,
     ) -> WritingAttempt:
         """Start or resume a student's timed writing attempt."""
+        from app.modules.users.models import User
+
+        await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
         task = await WritingService.get_task(db, task_id)
         now = datetime.datetime.now(datetime.UTC)
 
@@ -126,17 +128,53 @@ class WritingService:
                     attempt_id=str(existing.id),
                     user_id=str(user_id),
                 )
+                from app.modules.learning.journey_service import JourneyService
+
+                await JourneyService.started(db, user_id, "writing", task_id)
                 return existing
             else:
                 existing.status = WritingAttemptStatus.EXPIRED
                 await db.flush()
 
+        from sqlalchemy.exc import IntegrityError
+
+        version = await db.scalar(
+            select(WritingTaskVersion).where(
+                WritingTaskVersion.writing_task_id == task.id,
+                WritingTaskVersion.version == task.version,
+            )
+        )
+        if version is None:
+            try:
+                async with db.begin_nested():
+                    version = WritingTaskVersion(
+                        writing_task_id=task.id,
+                        version=task.version,
+                        title=task.title,
+                        prompt=task.prompt,
+                        stimulus_text=task.stimulus_text,
+                        task_type=task.task_type.value,
+                        level=task.target_level,
+                        min_words=task.min_words,
+                        max_words=task.max_words,
+                        duration_minutes=task.duration_minutes,
+                    )
+                    db.add(version)
+                    await db.flush()
+            except IntegrityError:
+                version = await db.scalar(
+                    select(WritingTaskVersion).where(
+                        WritingTaskVersion.writing_task_id == task.id,
+                        WritingTaskVersion.version == task.version,
+                    )
+                )
         # Initialize fresh attempt with server-controlled timer
         started_at = now
         expires_at = started_at + datetime.timedelta(minutes=task.duration_minutes)
 
         new_attempt = WritingAttempt(
             task_id=task_id,
+            writing_task_version_id=version.id,
             user_id=user_id,
             status=WritingAttemptStatus.DRAFT,
             content="",
@@ -147,6 +185,9 @@ class WritingService:
         db.add(new_attempt)
         await db.flush()
 
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.started(db, user_id, "writing", task_id)
         logger.info(
             "writing_attempt_started",
             attempt_id=str(new_attempt.id),
@@ -155,6 +196,41 @@ class WritingService:
             expires_at=expires_at.isoformat(),
         )
         return new_attempt
+
+    @staticmethod
+    async def task_snapshot(db, attempt):
+        version = (
+            await db.get(WritingTaskVersion, attempt.writing_task_version_id)
+            if attempt.writing_task_version_id
+            else None
+        )
+        if version:
+            return {
+                "id": attempt.task_id,
+                "title": version.title,
+                "task_type": version.task_type,
+                "prompt": version.prompt,
+                "stimulus_text": version.stimulus_text,
+                "min_words": version.min_words,
+                "max_words": version.max_words,
+                "duration_minutes": version.duration_minutes,
+                "target_level": version.level,
+            }
+        task = await db.get(WritingTask, attempt.task_id)
+        return {
+            field: getattr(task, field)
+            for field in (
+                "id",
+                "title",
+                "task_type",
+                "prompt",
+                "stimulus_text",
+                "min_words",
+                "max_words",
+                "duration_minutes",
+                "target_level",
+            )
+        }
 
     @staticmethod
     async def get_attempt(
@@ -340,7 +416,9 @@ class WritingService:
                 "student_id": str(attempt.user_id),
                 "attempt_id": str(attempt.id),
                 "task_id": str(attempt.task_id),
-                "task_version_id": str(attempt.writing_task_version_id) if attempt.writing_task_version_id else None,
+                "task_version_id": str(attempt.writing_task_version_id)
+                if attempt.writing_task_version_id
+                else None,
                 "content": attempt.content,
                 "word_count": word_count,
                 "submitted_at": now.isoformat(),
@@ -373,6 +451,11 @@ class WritingService:
             db.add(submission)
             await db.flush()
 
+            from app.modules.learning.journey_service import JourneyService
+
+            await JourneyService.complete(
+                db, user_id, "writing_submission", submission.id, attempt.task_id, "writing"
+            )
             logger.info(
                 "writing_attempt_submitted",
                 attempt_id=str(attempt.id),
@@ -513,7 +596,9 @@ class WritingService:
         stmt = (
             select(WritingSubmission)
             .where(WritingSubmission.assigned_teacher_id == teacher_id)
-            .options(selectinload(WritingSubmission.task), selectinload(WritingSubmission.correction))
+            .options(
+                selectinload(WritingSubmission.task), selectinload(WritingSubmission.correction)
+            )
             .order_by(WritingSubmission.submitted_at.desc())
         )
         if status_filter:
@@ -556,9 +641,7 @@ class WritingService:
     ) -> WritingSubmission:
         """Pessimistically lock and claim an unassigned submission for correction."""
         stmt = (
-            select(WritingSubmission)
-            .where(WritingSubmission.id == submission_id)
-            .with_for_update()
+            select(WritingSubmission).where(WritingSubmission.id == submission_id).with_for_update()
         )
         submission = await db.scalar(stmt)
         if not submission:
@@ -654,9 +737,7 @@ class WritingService:
     ) -> WritingCorrection:
         """Record structured teacher correction, update student skill profile & mistakes, and return submission."""
         stmt = (
-            select(WritingSubmission)
-            .where(WritingSubmission.id == submission_id)
-            .with_for_update()
+            select(WritingSubmission).where(WritingSubmission.id == submission_id).with_for_update()
         )
         submission = await db.scalar(stmt)
         if not submission:
@@ -673,6 +754,27 @@ class WritingService:
                 status_code=403,
             )
 
+        import hashlib
+
+        from app.modules.admin.models import AuditEvent
+        from app.modules.admin.service import AuditService
+
+        request_hash = hashlib.sha256(req.model_dump_json().encode()).hexdigest()
+        previous_audit = await db.scalar(
+            select(AuditEvent)
+            .where(
+                AuditEvent.entity_type == "writing_submission",
+                AuditEvent.entity_id == submission.id,
+                AuditEvent.action == "teacher_feedback_returned",
+            )
+            .order_by(AuditEvent.created_at.desc())
+            .limit(1)
+        )
+        if previous_audit and (previous_audit.payload or {}).get("request_hash") == request_hash:
+            return await db.scalar(
+                select(WritingCorrection).where(WritingCorrection.submission_id == submission.id)
+            )
+        revision_id = uuid.uuid4()
         now = datetime.datetime.now(datetime.UTC)
         result = HumanTeacherCorrectionProvider.create_result(req)
 
@@ -681,6 +783,25 @@ class WritingService:
             select(WritingCorrection).where(WritingCorrection.submission_id == submission_id)
         )
         if existing_correction:
+            await AuditService.log_event(
+                db,
+                teacher_id,
+                "writing_correction_superseded",
+                "writing_submission",
+                submission.id,
+                {
+                    "provider": existing_correction.provider.value,
+                    "score": existing_correction.score,
+                    "estimated_level": existing_correction.estimated_level,
+                    "comments": existing_correction.comments,
+                    "corrected_content": existing_correction.corrected_content,
+                    "reviewer_id": str(existing_correction.corrected_by_user_id)
+                    if existing_correction.corrected_by_user_id
+                    else None,
+                },
+            )
+            existing_correction.provider = CorrectionProviderType.TEACHER
+            existing_correction.corrected_by_user_id = teacher_id
             existing_correction.score = result.score
             existing_correction.estimated_level = result.estimated_level
             existing_correction.task_completion = req.task_completion
@@ -725,10 +846,14 @@ class WritingService:
 
         # Delete existing items and skills to avoid duplicates on re-submission
         await db.execute(
-            delete(WritingCorrectionItem).where(WritingCorrectionItem.correction_id == correction.id)
+            delete(WritingCorrectionItem).where(
+                WritingCorrectionItem.correction_id == correction.id
+            )
         )
         await db.execute(
-            delete(WritingCorrectionSkill).where(WritingCorrectionSkill.correction_id == correction.id)
+            delete(WritingCorrectionSkill).where(
+                WritingCorrectionSkill.correction_id == correction.id
+            )
         )
 
         # Add fine-grained correction items (mistakes / inline suggestions)
@@ -745,6 +870,7 @@ class WritingService:
 
         # Attach skill evaluations & update learning intelligence via EvaluationSkillMapper
         from app.modules.learning.evaluation_mapper import EvaluationSkillMapper
+
         task_type_str = (
             submission.task.task_type.value
             if submission.task and hasattr(submission.task.task_type, "value")
@@ -753,6 +879,7 @@ class WritingService:
         await EvaluationSkillMapper.apply_writing_evaluation_evidence(
             db=db,
             correction=correction,
+            source_revision_id=revision_id,
             student_id=submission.user_id,
             task_type=task_type_str,
             is_teacher=True,
@@ -762,6 +889,21 @@ class WritingService:
         # Transition submission to returned
         submission.status = WritingSubmissionStatus.RETURNED
 
+        await AuditService.log_event(
+            db,
+            teacher_id,
+            "teacher_feedback_returned",
+            "writing_submission",
+            submission.id,
+            {
+                "provider": "teacher",
+                "score": correction.score,
+                "estimated_level": correction.estimated_level,
+                "reviewer_id": str(teacher_id),
+                "request_hash": request_hash,
+                "revision_id": str(revision_id),
+            },
+        )
         # Update assignment audit
         assignment = await db.scalar(
             select(WritingAssignment).where(
@@ -806,14 +948,7 @@ class WritingService:
         db.add(activity)
 
         # Trigger deterministic recommendations update
-        try:
-            await RecommendationEngineV2.generate_recommendations(db, submission.user_id)
-        except Exception as e_rec:  # noqa: BLE001
-            logger.warning("failed_generating_recommendations_after_writing_correction", error=str(e_rec))
 
-        await db.flush()
-
-        # Emit student notification
         try:
             await NotificationService.notify_writing_correction_ready(
                 db=db,
@@ -855,8 +990,12 @@ class WritingService:
             .where(WritingAttempt.id == attempt_id)
             .options(
                 selectinload(WritingAttempt.task),
-                selectinload(WritingAttempt.submission).selectinload(WritingSubmission.correction).selectinload(WritingCorrection.items),
-                selectinload(WritingAttempt.submission).selectinload(WritingSubmission.correction).selectinload(WritingCorrection.skills),
+                selectinload(WritingAttempt.submission)
+                .selectinload(WritingSubmission.correction)
+                .selectinload(WritingCorrection.items),
+                selectinload(WritingAttempt.submission)
+                .selectinload(WritingSubmission.correction)
+                .selectinload(WritingCorrection.skills),
             )
         )
         attempt = await db.scalar(stmt)
@@ -964,12 +1103,15 @@ class WritingService:
         db: AsyncSession,
         submission_id: uuid.UUID,
         storage: StorageService,
+        provider_override: Any | None = None,
     ) -> WritingCorrection:
         """Run MockCorrectionProvider to produce an instant correction for development/testing."""
         stmt = (
             select(WritingSubmission)
             .where(WritingSubmission.id == submission_id)
-            .options(selectinload(WritingSubmission.task))
+            .options(
+                selectinload(WritingSubmission.task), selectinload(WritingSubmission.task_version)
+            )
         )
         submission = await db.scalar(stmt)
         if not submission:
@@ -979,8 +1121,16 @@ class WritingService:
                 status_code=404,
             )
 
+        existing = await db.scalar(
+            select(WritingCorrection).where(WritingCorrection.submission_id == submission.id)
+        )
+        if existing:
+            submission.status = WritingSubmissionStatus.RETURNED
+            return existing
+
         # Enforce beta quota limits
         from app.core.beta_limits import BetaLimitsService
+
         await BetaLimitsService.check_and_increment(submission.user_id, "ai_writing")
 
         # Transition status to processing
@@ -990,17 +1140,17 @@ class WritingService:
         # Download text from MinIO
         text_content = WritingStorage.get_submission_text(storage, submission.storage_object_key)
 
-        provider = MockCorrectionProvider()
+        provider = provider_override or MockCorrectionProvider()
         result = await provider.evaluate(
             submission=submission,
             text_content=text_content,
-            task=submission.task,
+            task=submission.task_version or submission.task,
         )
 
         now = datetime.datetime.now(datetime.UTC)
         correction = WritingCorrection(
             submission_id=submission.id,
-            provider=CorrectionProviderType.MOCK,
+            provider=result.provider,
             corrected_by_user_id=None,
             score=result.score,
             estimated_level=result.estimated_level,
@@ -1025,8 +1175,28 @@ class WritingService:
         submission.status = WritingSubmissionStatus.RETURNED
         await db.flush()
 
+        from app.core.config import settings
+        from app.modules.admin.service import AuditService
+
+        await AuditService.log_event(
+            db,
+            None,
+            "automated_feedback_returned",
+            "writing_submission",
+            submission.id,
+            {
+                "provider": result.provider.value,
+                "model": settings.GEMINI_EVAL_MODEL
+                if result.provider == CorrectionProviderType.AI
+                else "mock-rules",
+                "rubric_version": "writing-journey-v1",
+                "score": correction.score,
+                "estimated_level": correction.estimated_level,
+            },
+        )
         # Ingest AI evaluation evidence and attach canonical skills via EvaluationSkillMapper
         from app.modules.learning.evaluation_mapper import EvaluationSkillMapper
+
         task_type_str = (
             submission.task.task_type.value
             if submission.task and hasattr(submission.task.task_type, "value")

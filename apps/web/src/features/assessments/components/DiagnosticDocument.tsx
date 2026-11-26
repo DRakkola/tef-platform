@@ -32,7 +32,12 @@ import type { DiagnosticStimulus } from "../diagnosticContracts";
 
 const assetsSchema = z.object({
   items: z.array(
-    z.object({ path: z.string(), url: z.string(), media_type: z.string() }),
+    z.object({
+      path: z.string(),
+      url: z.string(),
+      media_type: z.string(),
+      asset: z.object({ id: z.string(), revision: z.number() }).nullish(),
+    }),
   ),
   total: z.number().int().nonnegative(),
 });
@@ -41,15 +46,27 @@ export function DiagnosticDocument({
   attemptId,
   questionId,
   onReady,
+  assetEndpoint,
+  includeAudio = false,
 }: {
   stimulus: DiagnosticStimulus;
   attemptId: string;
   questionId: string;
   onReady: (ready: boolean) => void;
+  assetEndpoint?: string;
+  includeAudio?: boolean;
 }) {
   const presentation = stimulus.student_presentation;
-  const needsAssets = Boolean(presentation?.asset_refs.length);
-  const legacyImage = !presentation && stimulus.media_url;
+  const references = [
+    ...(presentation?.asset_refs ?? []),
+    ...(stimulus.images ?? []).map((image) => image.asset),
+  ];
+  const referenceKeys = new Set(
+    references.map((ref) => `${ref.id}:${ref.revision}`),
+  );
+  const needsAssets = references.length > 0;
+  const legacyImage = !presentation && !includeAudio && stimulus.media_url;
+  const legacyAudio = !presentation && includeAudio && stimulus.media_url;
   const [loadedImages, setLoadedImages] = useState<string[]>([]);
   const [imageFailed, setImageFailed] = useState(false);
   const [imageAttempt, setImageAttempt] = useState(0);
@@ -58,15 +75,24 @@ export function DiagnosticDocument({
       previous.includes(url) ? previous : [...previous, url],
     );
   const assets = useQuery({
-    queryKey: ["diagnostic", attemptId, questionId, "assets"],
+    queryKey: [
+      "candidate-document",
+      attemptId,
+      questionId,
+      stimulus.id,
+      assetEndpoint,
+      "assets",
+    ],
     queryFn: async () => {
-      const endpoint = `/guest/diagnostic/attempts/${attemptId}/questions/${questionId}/assets`;
+      const endpoint =
+        assetEndpoint ||
+        `/guest/diagnostic/attempts/${attemptId}/questions/${questionId}/assets`;
       const first = assetsSchema.parse(
         await apiClient(`${endpoint}?page=1&page_size=100`, {
           credentials: "include",
         }),
       );
-      const count = Math.min(first.total, presentation?.asset_refs.length ?? 0);
+      const count = first.total;
       const rest = await Promise.all(
         Array.from(
           { length: Math.max(0, Math.ceil(count / 100) - 1) },
@@ -78,7 +104,12 @@ export function DiagnosticDocument({
             ),
         ),
       );
-      return [...first.items, ...rest.flatMap((page) => page.items)];
+      return [...first.items, ...rest.flatMap((page) => page.items)].filter(
+        (asset) =>
+          asset.asset
+            ? referenceKeys.has(`${asset.asset.id}:${asset.asset.revision}`)
+            : Boolean(presentation?.markdown.includes(asset.path)),
+      );
     },
     enabled: needsAssets,
     retry: false,
@@ -87,49 +118,63 @@ export function DiagnosticDocument({
   });
   const ready =
     !imageFailed &&
-    ((!needsAssets && !legacyImage) ||
-      (needsAssets &&
-        Boolean(
-          assets.data &&
-          assets.data.length === presentation?.asset_refs.length &&
-          assets.data.every(
-            (asset) =>
-              safeMediaUrl(asset.url) && loadedImages.includes(asset.url),
-          ),
-        )) ||
+    (!needsAssets ||
       Boolean(
-        legacyImage &&
-        safeMediaUrl(legacyImage) &&
-        loadedImages.includes(legacyImage),
-      ));
+        assets.data &&
+        assets.data.length === referenceKeys.size &&
+        assets.data.every(
+          (asset) =>
+            safeMediaUrl(asset.url) && loadedImages.includes(asset.url),
+        ),
+      )) &&
+    (!legacyImage ||
+      Boolean(
+        safeMediaUrl(legacyImage) && loadedImages.includes(legacyImage),
+      )) &&
+    (!legacyAudio ||
+      Boolean(safeMediaUrl(legacyAudio) && loadedImages.includes(legacyAudio)));
   const unavailable =
     imageFailed ||
     (needsAssets && assets.isError) ||
     Boolean(legacyImage && !safeMediaUrl(legacyImage)) ||
+    Boolean(legacyAudio && !safeMediaUrl(legacyAudio)) ||
     Boolean(
       needsAssets &&
       assets.data &&
-      assets.data.length !== presentation?.asset_refs.length,
+      (assets.data.length !== referenceKeys.size ||
+        assets.data.some((asset) => !safeMediaUrl(asset.url))),
     );
   useEffect(() => onReady(ready), [onReady, ready]);
   const byPath = new Map(
     assets.data?.map((asset) => [asset.path, asset.url]) ?? [],
   );
   const markdown = presentation?.markdown ?? stimulus.content_text;
+  const standaloneImages = (stimulus.images ?? []).map((image) => ({
+    ...image,
+    url: assets.data?.find(
+      (asset) =>
+        asset.asset?.id === image.asset.id &&
+        asset.asset?.revision === image.asset.revision,
+    )?.url,
+  }));
   return (
     <Card className="rounded-2xl border-0 shadow-sm">
       <CardHeader>
         <CardTitle className="text-base font-medium">
-          {stimulus.title || "Document de lecture"}
+          {stimulus.display_label ||
+            stimulus.title ||
+            (includeAudio ? "Document d’écoute" : "Document de lecture")}
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {(needsAssets || legacyImage) && !ready && !unavailable && (
-          <Skeleton
-            className="mb-4 h-48 rounded-xl"
-            aria-label="Chargement de l’illustration"
-          />
-        )}
+        {(needsAssets || legacyImage || legacyAudio) &&
+          !ready &&
+          !unavailable && (
+            <Skeleton
+              className="mb-4 h-48 rounded-xl"
+              aria-label="Chargement de l’illustration"
+            />
+          )}
         {unavailable && (
           <Alert className="mb-4">
             <AlertTitle>Illustration indisponible</AlertTitle>
@@ -151,7 +196,9 @@ export function DiagnosticDocument({
           </Alert>
         )}
         <article
-          aria-label="Document de lecture"
+          aria-label={
+            includeAudio ? "Document d’écoute" : "Document de lecture"
+          }
           className="space-y-4 text-sm leading-7 [&_p]:my-4 [&_li]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:font-semibold"
         >
           {markdown && (
@@ -226,11 +273,53 @@ export function DiagnosticDocument({
               {markdown}
             </ReactMarkdown>
           )}
-          {!presentation &&
+          {standaloneImages.map(
+            (image) =>
+              image.url &&
+              safeMediaUrl(image.url) && (
+                <figure key={`${image.asset.id}:${image.asset.revision}`}>
+                  <img
+                    key={imageAttempt}
+                    src={image.url}
+                    alt={image.alt}
+                    className="h-auto max-w-full rounded-xl"
+                    referrerPolicy="no-referrer"
+                    onLoad={() => imageLoaded(image.url!)}
+                    onError={() => setImageFailed(true)}
+                  />
+                  {image.caption && (
+                    <figcaption className="text-sm text-muted-foreground">
+                      {image.caption}
+                    </figcaption>
+                  )}
+                </figure>
+              ),
+          )}
+          {presentation &&
+            assets.data
+              ?.filter(
+                (asset) =>
+                  asset.media_type.startsWith("image/") &&
+                  !markdown?.includes(asset.path) &&
+                  safeMediaUrl(asset.url),
+              )
+              .map((asset) => (
+                <img
+                  key={`${asset.path}:${imageAttempt}`}
+                  src={asset.url}
+                  alt="Illustration du document"
+                  className="h-auto max-w-full rounded-xl"
+                  referrerPolicy="no-referrer"
+                  onLoad={() => imageLoaded(asset.url)}
+                  onError={() => setImageFailed(true)}
+                />
+              ))}
+          {!includeAudio &&
+            !presentation &&
             stimulus.media_url &&
             safeMediaUrl(stimulus.media_url) && (
               <img
-                key={imageAttempt}
+                key={`image-${imageAttempt}`}
                 src={stimulus.media_url}
                 onLoad={() => imageLoaded(stimulus.media_url!)}
                 onError={() => setImageFailed(true)}
@@ -239,6 +328,37 @@ export function DiagnosticDocument({
                 referrerPolicy="no-referrer"
               />
             )}
+          {includeAudio &&
+            (assets.data || [])
+              .filter(
+                (asset) =>
+                  asset.media_type.startsWith("audio/") &&
+                  safeMediaUrl(asset.url),
+              )
+              .map((asset) => (
+                <audio
+                  key={`${asset.path}:${imageAttempt}`}
+                  controls
+                  preload="metadata"
+                  src={asset.url}
+                  aria-label="Document sonore"
+                  className="w-full"
+                  onLoadedMetadata={() => imageLoaded(asset.url)}
+                  onError={() => setImageFailed(true)}
+                />
+              ))}
+          {legacyAudio && safeMediaUrl(legacyAudio) && (
+            <audio
+              key={imageAttempt}
+              controls
+              preload="metadata"
+              src={legacyAudio}
+              aria-label="Document sonore"
+              className="w-full"
+              onLoadedMetadata={() => imageLoaded(legacyAudio)}
+              onError={() => setImageFailed(true)}
+            />
+          )}
         </article>
       </CardContent>
     </Card>

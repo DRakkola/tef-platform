@@ -111,7 +111,7 @@ class ExerciseResponse(BaseModel):
                 data.setdefault("category", dom)
         elif hasattr(data, "category") and not getattr(data, "domain", None):
             try:
-                setattr(data, "domain", getattr(data, "category", None))
+                data.domain = getattr(data, "category", None)
             except Exception:
                 pass
         return data
@@ -173,9 +173,13 @@ class RecommendationStatusUpdateRequest(BaseModel):
 
 
 class RecommendationFeedbackRequest(BaseModel):
-    relevance_rating: int = Field(..., ge=1, le=5, description="1 to 5 rating on recommendation relevance")
+    relevance_rating: int = Field(
+        ..., ge=1, le=5, description="1 to 5 rating on recommendation relevance"
+    )
     reason: str | None = Field(None, max_length=500, description="Optional text feedback or reason")
-    dismiss_recommendation: bool = Field(False, description="Whether to also dismiss this recommendation")
+    dismiss_recommendation: bool = Field(
+        False, description="Whether to also dismiss this recommendation"
+    )
 
 
 class RecommendationFeedbackResponse(BaseModel):
@@ -241,6 +245,11 @@ class TargetUpdateRequest(BaseModel):
 
 
 class DailyTaskItem(BaseModel):
+    path: str | None = None
+    status: str = "pending"
+    modality: str | None = None
+    completed_source_id: uuid.UUID | None = None
+    replacement_reason: str | None = None
     id: str
     title: str
     description: str
@@ -252,6 +261,10 @@ class DailyTaskItem(BaseModel):
 
 
 class DailyPlanResponse(BaseModel):
+    id: uuid.UUID | None = None
+    timezone: str = "UTC"
+    revision: int = 1
+    unavailable_reason: str | None = None
     date: str
     daily_minutes_available: int = 30
     total_tasks: int
@@ -284,4 +297,3 @@ class StrengthsWeaknessesResponse(BaseModel):
     declining_skills: list[SkillTrajectoryItem] = []
     calibrating_skills: list[SkillTrajectoryItem] = []
     total_tracked: int = 0
-

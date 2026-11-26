@@ -1,0 +1,252 @@
+"""Public contracts for the complete student learning journey."""
+
+import datetime as dt
+import uuid
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.modules.learning.schemas import ExerciseAttemptRequest, ExerciseAttemptResponse
+
+Modality = Literal["reading", "listening", "writing", "speaking"]
+
+
+class AccessDecision(BaseModel):
+    feature: str
+    allowed: bool
+    unlimited: bool
+    remaining: int | None
+    reset_at: dt.datetime | None
+    timezone: str
+    credit_cost: int
+    credit_balance: int
+    requires_confirmation: bool
+    enabled: bool
+    upgrade_path: str
+    alternative_path: str
+
+
+class Action(BaseModel):
+    kind: str
+    title: str
+    reason: str
+    path: str
+    entity_id: uuid.UUID | None = None
+    estimated_minutes: int = 0
+
+
+class PlanTask(BaseModel):
+    id: str
+    title: str
+    description: str
+    task_type: str
+    target_entity_id: uuid.UUID
+    skill_name: str = ""
+    modality: str
+    estimated_minutes: int
+    priority: str = "normal"
+    status: str
+    is_completed: bool
+    path: str
+    completed_source_id: uuid.UUID | None = None
+    replacement_reason: str | None = None
+
+
+class PlanResponse(BaseModel):
+    id: uuid.UUID
+    date: str
+    timezone: str
+    revision: int
+    daily_minutes_available: int
+    estimated_minutes_total: int
+    total_estimated_minutes: int
+    total_tasks: int
+    completed_tasks: int
+    completion_percentage: float
+    tasks: list[PlanTask]
+    unavailable_reason: str | None = None
+
+
+class Coverage(BaseModel):
+    trend: str = "insufficient_data"
+    recent_accuracy: float | None = None
+    previous_accuracy: float | None = None
+    fresh_observations: int = 0
+    modality: Modality
+    state: str
+    estimate: float | None
+    estimated_level: str | None
+    confidence: float
+    independent_observations: int
+    last_observed_at: dt.datetime | None = None
+
+
+class GoalGap(BaseModel):
+    skill_id: uuid.UUID
+    skill_name: str
+    modality: Modality
+    estimate: float
+    target_threshold: float
+    gap: float
+    confidence: float
+
+
+class GoalProgress(BaseModel):
+    target_level: str
+    target_date: dt.date | None = None
+    assessed_modalities: int
+    confirmed_gaps: list[GoalGap]
+
+
+class JourneyResponse(BaseModel):
+    goal: GoalProgress | None = None
+    feedback_pending: bool = False
+    feedback_path: str | None = None
+    state: str
+    next_action: Action | None
+    plan: PlanResponse
+    coverage: list[Coverage]
+    access: list[AccessDecision]
+    projection_status: str
+    last_calculated_at: dt.datetime | None
+    calculation_version: str
+    weekly_summary: dict[str, Any]
+    exam_date_passed: bool
+    inactivity_days: int
+    disclaimer: str
+
+
+class SessionStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_key: str = Field(min_length=1, max_length=100)
+    modality: Literal["reading", "listening"] = "reading"
+    skill_id: uuid.UUID | None = None
+    task_id: uuid.UUID | None = None
+    review_id: uuid.UUID | None = None
+    exercise_id: uuid.UUID | None = None
+    count: int = Field(default=5, ge=1, le=10)
+
+
+class SessionAnswer(ExerciseAttemptRequest):
+    model_config = ConfigDict(extra="forbid")
+    item_id: uuid.UUID
+
+
+class PracticeItem(BaseModel):
+    id: uuid.UUID
+    exercise_id: uuid.UUID
+    position: int
+    answered: bool
+    question: dict[str, Any]
+    result: ExerciseAttemptResponse | None = None
+
+
+class SessionResponse(BaseModel):
+    skill_id: uuid.UUID | None = None
+    review_id: uuid.UUID | None = None
+    id: uuid.UUID
+    modality: str
+    status: str
+    answered_count: int
+    total_questions: int
+    items: list[PracticeItem]
+
+
+class ReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_key: str = Field(min_length=1, max_length=100)
+    outcome: Literal["viewed", "retrieved", "failed"]
+    attempt_id: uuid.UUID | None = None
+
+
+class ReviewItem(BaseModel):
+    id: uuid.UUID
+    skill_id: uuid.UUID
+    entity_id: uuid.UUID
+    entity_type: str
+    next_review_at: dt.datetime | None
+    interval_days: int
+    explanation: str | None = None
+    user_answer: str | None = None
+    correct_answer: str | None = None
+    practice_path: str | None = None
+
+
+class ReviewPage(BaseModel):
+    items: list[ReviewItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class EvidencePage(BaseModel):
+    items: list[dict[str, Any]]
+    total: int
+    page: int
+    page_size: int
+
+
+class CreditConfirmation(BaseModel):
+    confirmed: bool = False
+
+
+class ReferralCapture(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=8, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class ReferralStatus(BaseModel):
+    id: uuid.UUID
+    status: str
+    email_verified: bool
+    diagnostic_completed: bool
+    practice_days: int
+    reward_credits: int
+    rewarded_at: dt.datetime | None
+
+
+class ReferralPage(BaseModel):
+    enabled: bool
+    code: str | None
+    share_path: str | None
+    monthly_cap: int = 20
+    reward_per_referral: int = 5
+    credits_earned_this_month: int
+    items: list[ReferralStatus]
+    total: int
+    page: int
+    page_size: int
+
+
+class FeedbackJobResponse(BaseModel):
+    id: uuid.UUID
+    feature: str
+    entity_id: uuid.UUID
+    status: str
+    error_code: str | None
+    result_id: uuid.UUID | None
+    updated_at: dt.datetime
+
+
+class AccessOverview(BaseModel):
+    decisions: list[AccessDecision]
+    packages_available: bool
+    referrals_available: bool
+
+
+class SpeakingScenarioView(BaseModel):
+    id: uuid.UUID
+    title: str
+    target_level: str
+    document_title: str
+    document_content: str
+
+
+class LearningPackages(BaseModel):
+    starter_daily_questions: int = 10
+    starter_monthly_simulations: int = 1
+    prep_ai_credits: int = 20
+    writing_credit_cost: int = 1
+    speaking_credit_cost: int = 2
+    paid_packages_available: bool
+    referrals_available: bool

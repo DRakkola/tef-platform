@@ -16,6 +16,7 @@ import {
   fireEvent,
   waitFor,
   cleanup,
+  within,
 } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -588,4 +589,112 @@ describe("Public Adaptive Diagnostic Journey", () => {
       expect(screen.getByText("Diagnostic Results Screen")).toBeInTheDocument();
     });
   });
+});
+
+it("keeps the blanks of one explicit cloze exercise together after validating one answer", async () => {
+  const saved: Record<string, string> = {};
+  const documents = [
+    {
+      id: "cloze-document",
+      title: "Texte commun",
+      content_text: "Un texte avec les blancs [1] et [2].",
+    },
+  ];
+  const questions = [0, 1].map((index) => ({
+    ...nextQuestion(index).question,
+    documents,
+    document_group_id: "transport",
+    question_set_id: "gaps:exercise",
+  }));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/next"))
+      return jsonResponse({
+        ...nextQuestion(0),
+        question: questions.find((q) => !saved[q.id]) || questions[0],
+        questions,
+        saved_answers: saved,
+      });
+    if (url.includes("/answers/")) {
+      const id = url.split("/").at(-1)!;
+      saved[id] = JSON.parse(init?.body as string).selected_option_id;
+      return jsonResponse({});
+    }
+    return errorResponse(404, "NOT_FOUND", "not found");
+  });
+  render(takingScreen());
+  await screen.findByText("Question 0");
+  expect(screen.getByText("Question 1")).toBeInTheDocument();
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  const second = screen
+    .getByText("Question 1")
+    .closest('[data-slot="card"]') as HTMLElement;
+  await waitFor(() =>
+    expect(
+      within(second).getByRole("radio", { name: /Choix B 1/ }),
+    ).toBeEnabled(),
+  );
+  fireEvent.click(within(second).getByText("Choix B 1"));
+  fireEvent.click(
+    within(second).getByRole("button", { name: "Valider et continuer" }),
+  );
+  await waitFor(() =>
+    expect(
+      within(second).getByRole("button", { name: /ponse valid/ }),
+    ).toBeDisabled(),
+  );
+  expect(screen.getByText("Question 0")).toBeInTheDocument();
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(
+    within(second).getByRole("radio", { name: /Choix B 1/ }),
+  ).toBeChecked();
+  expect(screen.getByRole("radio", { name: /Choix A 0/ })).toBeEnabled();
+  expect(saved).toEqual({ "q-1": "no-1" });
+});
+
+it("shows only the current independent question with all four comparison documents", async () => {
+  const saved: Record<string, string> = {};
+  const documents = "ABCD"
+    .split("")
+    .map((letter) => ({
+      id: `doc-${letter}`,
+      title: `Graph ${letter}`,
+      content_text: `Graph description ${letter}`,
+    }));
+  const questions = [0, 1].map((index) => ({
+    ...nextQuestion(index).question,
+    documents,
+    document_group_id: "shared-document-group",
+  }));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/next"))
+      return jsonResponse({
+        ...nextQuestion(Object.keys(saved).length),
+        question: questions.find((q) => !saved[q.id]),
+        questions,
+        saved_answers: saved,
+      });
+    if (url.includes("/answers/")) {
+      saved[url.split("/").at(-1)!] = JSON.parse(
+        init?.body as string,
+      ).selected_option_id;
+      return jsonResponse({});
+    }
+    return errorResponse(404, "NOT_FOUND", "not found");
+  });
+  render(takingScreen());
+  await screen.findByText("Question 0");
+  expect(screen.queryByText("Question 1")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("article")).toHaveLength(4);
+  await waitFor(() =>
+    expect(screen.getByRole("radio", { name: /Choix B 0/ })).toBeEnabled(),
+  );
+  fireEvent.click(screen.getByRole("radio", { name: /Choix B 0/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Valider et continuer" }));
+  await screen.findByText("Question 1");
+  expect(screen.queryByText("Question 0")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
+  expect(screen.getAllByRole("article")).toHaveLength(4);
+  expect(screen.getByRole("radio", { name: /Choix B 1/ })).not.toBeChecked();
 });

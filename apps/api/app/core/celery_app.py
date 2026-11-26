@@ -26,6 +26,16 @@ celery_app.conf.update(
     task_default_retry_delay=30,  # Default retry delay in seconds
     task_max_retries=3,  # Cap default retries
     beat_schedule={
+        "qualify-learning-referrals": {
+            "task": "tasks.qualify_learning_referrals",
+            "schedule": 300.0,
+        },
+        "weekly-learning-summaries": {
+            "task": "tasks.weekly_learning_summaries",
+            "schedule": 300.0,
+        },
+        "process-learning-feedback": {"task": "tasks.process_learning_feedback", "schedule": 15.0},
+        "project-student-learning": {"task": "tasks.project_student_learning", "schedule": 30.0},
         "cleanup-expired-practice-requests-every-minute": {
             "task": "tasks.cleanup_expired_practice_requests",
             "schedule": 60.0,

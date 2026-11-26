@@ -6,7 +6,12 @@ import { MemoryRouter } from "react-router-dom";
 import { ThemeProvider, useTheme } from "../src/providers/ThemeProvider";
 import { ThemeSwitcher } from "../src/components/common/ThemeSwitcher";
 import { Button } from "../src/components/ui/button";
-import { Card, CardHeader, CardTitle, CardContent } from "../src/components/ui/card";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+} from "../src/components/ui/card";
 import { Badge } from "../src/components/ui/badge";
 import { Input } from "../src/components/ui/input";
 import { DesignSystemPage } from "../src/features/admin/design-system/DesignSystemPage";
@@ -53,7 +58,7 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
       render(
         <ThemeProvider defaultTheme="system">
           <TestThemeConsumer />
-        </ThemeProvider>
+        </ThemeProvider>,
       );
 
       expect(screen.getByTestId("theme-val").textContent).toBe("system");
@@ -68,7 +73,7 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
       render(
         <ThemeProvider defaultTheme="light">
           <TestThemeConsumer />
-        </ThemeProvider>
+        </ThemeProvider>,
       );
 
       const darkBtn = screen.getByRole("button", { name: "Set Dark" });
@@ -87,7 +92,7 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
       render(
         <ThemeProvider>
           <TestThemeConsumer />
-        </ThemeProvider>
+        </ThemeProvider>,
       );
 
       expect(screen.getByTestId("theme-val").textContent).toBe("dark");
@@ -106,10 +111,12 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
       render(
         <ThemeProvider defaultTheme="light">
           <ThemeSwitcher variant="segmented" />
-        </ThemeProvider>
+        </ThemeProvider>,
       );
 
-      const radiogroup = screen.getByRole("radiogroup", { name: /thème d'affichage/i });
+      const radiogroup = screen.getByRole("radiogroup", {
+        name: /thème d'affichage/i,
+      });
       expect(radiogroup).toBeInTheDocument();
 
       const clairRadio = screen.getByRole("radio", { name: /clair/i });
@@ -135,7 +142,7 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
       render(
         <ThemeProvider defaultTheme="light">
           <ThemeSwitcher variant="cycle" />
-        </ThemeProvider>
+        </ThemeProvider>,
       );
 
       const cycleBtn = screen.getByRole("button", { name: /thème actuel/i });
@@ -152,7 +159,9 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
   describe("Button Design Tokens & Variants", () => {
     it("renders primary button with lime accent styling and high contrast text", () => {
       render(<Button variant="default">Commencer l'évaluation</Button>);
-      const btn = screen.getByRole("button", { name: /commencer l'évaluation/i });
+      const btn = screen.getByRole("button", {
+        name: /commencer l'évaluation/i,
+      });
       expect(btn).toBeInTheDocument();
       expect(btn).toHaveAttribute("data-variant", "default");
       // Check that it contains bg-primary and text-primary-foreground classes
@@ -182,19 +191,21 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
   // 4. Card Component System Tests
   // =========================================================================
   describe("Card Design Tokens & Variants", () => {
-    it("renders default card with rounded-2xl and subtle border", () => {
+    it("renders default card with the design.md 12px radius and subtle border", () => {
       render(
         <Card variant="default">
           <CardHeader>
             <CardTitle>Compréhension Écrite</CardTitle>
           </CardHeader>
           <CardContent>40 questions</CardContent>
-        </Card>
+        </Card>,
       );
 
-      const card = screen.getByText("Compréhension Écrite").closest('[data-slot="card"]');
+      const card = screen
+        .getByText("Compréhension Écrite")
+        .closest('[data-slot="card"]');
       expect(card).toBeInTheDocument();
-      expect(card?.className).toContain("rounded-2xl");
+      expect(card?.className).toContain("rounded-lg");
       expect(card?.className).toContain("bg-card");
       expect(card?.className).toContain("border-border/70");
     });
@@ -203,7 +214,7 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
       render(
         <Card variant="accent">
           <CardTitle>Score 4.8</CardTitle>
-        </Card>
+        </Card>,
       );
 
       const card = screen.getByText("Score 4.8").closest('[data-slot="card"]');
@@ -215,7 +226,7 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
       render(
         <Card variant="teal">
           <CardTitle>Niveau B2</CardTitle>
-        </Card>
+        </Card>,
       );
 
       const card = screen.getByText("Niveau B2").closest('[data-slot="card"]');
@@ -245,13 +256,19 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
 
     it("renders semantic badges for success, warning, destructive", () => {
       const { rerender } = render(<Badge variant="success">Réussi</Badge>);
-      expect(screen.getByText("Réussi").className).toContain("bg-emerald-500/15");
+      expect(screen.getByText("Réussi").className).toContain(
+        "bg-emerald-500/15",
+      );
 
       rerender(<Badge variant="warning">À consolider</Badge>);
-      expect(screen.getByText("À consolider").className).toContain("bg-amber-500/15");
+      expect(screen.getByText("À consolider").className).toContain(
+        "bg-amber-500/15",
+      );
 
       rerender(<Badge variant="destructive">Expiré</Badge>);
-      expect(screen.getByText("Expiré").className).toContain("bg-destructive/15");
+      expect(screen.getByText("Expiré").className).toContain(
+        "bg-destructive/15",
+      );
     });
   });
 
@@ -259,10 +276,10 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
   // 6. Input Component System Tests
   // =========================================================================
   describe("Input Design Tokens", () => {
-    it("renders input with rounded-xl, crisp card background, and subtle border", () => {
+    it("renders input with the design.md 8px radius, crisp card background, and subtle border", () => {
       render(<Input placeholder="Rechercher..." />);
       const input = screen.getByPlaceholderText("Rechercher...");
-      expect(input.className).toContain("rounded-xl");
+      expect(input.className).toContain("rounded-md");
       expect(input.className).toContain("bg-card");
       expect(input.className).toContain("border-input");
     });
@@ -278,15 +295,25 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
           <MemoryRouter>
             <DesignSystemPage />
           </MemoryRouter>
-        </ThemeProvider>
+        </ThemeProvider>,
       );
 
-      expect(screen.getByText("Système de Design & Fondations Visuelles")).toBeInTheDocument();
-      expect(screen.getByText("Palette de Couleurs & Surfaces")).toBeInTheDocument();
-      expect(screen.getByText("Échelle Typographique Éditoriale")).toBeInTheDocument();
+      expect(
+        screen.getByText("Système de Design & Fondations Visuelles"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Palette de Couleurs & Surfaces"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Échelle Typographique Éditoriale"),
+      ).toBeInTheDocument();
       expect(screen.getByText("Boutons & Actions")).toBeInTheDocument();
-      expect(screen.getByText("Cartes & Surfaces (Card Variants)")).toBeInTheDocument();
-      expect(screen.getByText("Badges & Indicateurs de Statut")).toBeInTheDocument();
+      expect(
+        screen.getByText("Cartes & Surfaces (Card Variants)"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Badges & Indicateurs de Statut"),
+      ).toBeInTheDocument();
     });
   });
 });

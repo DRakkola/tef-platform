@@ -18,15 +18,30 @@ export const diagnosticOverviewSchema = z.object({
 export const diagnosticStimulusSchema = z.object({
   id,
   title: z.string(),
+  modality: z.string().optional(),
   content_text: z.string().nullish(),
   media_url: z.string().nullish(),
   student_presentation: presentationSchema.nullish(),
+  display_label: z.string().nullish(),
+  images: z
+    .array(
+      z.object({
+        asset: z.object({ id, revision: z.number().int().positive() }),
+        alt: z.string(),
+        caption: z.string().nullish(),
+      }),
+    )
+    .optional(),
 });
 export const diagnosticQuestionSchema = z.object({
   id,
   prompt: z.string(),
   instructions: z.string().nullish(),
   stimulus: diagnosticStimulusSchema.nullish(),
+  documents: z.array(diagnosticStimulusSchema).optional(),
+  document_group_id: z.string().nullish(),
+  question_set_id: z.string().nullish(),
+  group_instruction: z.string().nullish(),
   options: z
     .array(z.object({ id, content: z.string(), order_index: z.number().int() }))
     .min(1),
@@ -34,6 +49,8 @@ export const diagnosticQuestionSchema = z.object({
 export const diagnosticNextSchema = z.object({
   finished: z.boolean(),
   question: diagnosticQuestionSchema.nullish(),
+  questions: z.array(diagnosticQuestionSchema).default([]),
+  saved_answers: z.record(z.string(), z.string()).default({}),
   order_index: z.number().int().nullish(),
   expires_at: z.string().nullish(),
   progress: z.object({

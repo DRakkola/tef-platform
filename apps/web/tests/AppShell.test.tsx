@@ -37,7 +37,7 @@ describe("AppShell & Layout Architecture", () => {
     expect(screen.getByText("Portail TEF")).toBeInTheDocument()
 
     // 5 Primary Navigation Pillars in Sidebar
-    expect(screen.getAllByText("Tableau de bord")[0]).toBeInTheDocument()
+    expect(screen.getAllByText("Aujourd’hui")[0]).toBeInTheDocument()
     expect(screen.getAllByText("Pratique")[0]).toBeInTheDocument()
     expect(screen.getAllByText("Progression")[0]).toBeInTheDocument()
     expect(screen.getByText("Professeurs")).toBeInTheDocument()

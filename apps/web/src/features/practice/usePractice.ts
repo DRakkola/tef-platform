@@ -224,7 +224,7 @@ async function fetchRecommendations(): Promise<PracticeRecommendationItem[]> {
 
   if (!response.ok) {
     handleAuthError(response)
-    return FALLBACK_RECOMMENDATIONS
+    throw new Error("Les recommandations sont indisponibles.")
   }
 
   const data = await response.json()
@@ -259,7 +259,7 @@ async function fetchDailyPlan(): Promise<DailyPracticePlanData> {
 
   if (!response.ok) {
     handleAuthError(response)
-    return FALLBACK_DAILY_PLAN
+    throw new Error("Le plan est indisponible.")
   }
 
   const data = await response.json()
@@ -293,13 +293,13 @@ async function fetchExercises(): Promise<PracticeExerciseItem[]> {
 
   if (!response.ok) {
     handleAuthError(response)
-    return FALLBACK_EXERCISES
+    return []
   }
 
   const data = await response.json()
   const items = Array.isArray(data) ? data : data?.items || []
   if (items.length === 0) {
-    return FALLBACK_EXERCISES
+    return []
   }
 
   return items.map((ex: any) => ({
@@ -377,11 +377,11 @@ export function usePractice() {
   const error = recsQuery.error || exercisesQuery.error
 
   return {
-    recommendations: recsQuery.data ?? FALLBACK_RECOMMENDATIONS,
+    recommendations: recsQuery.data ?? [],
     hasLiveRecommendations: Boolean(recsQuery.data && recsQuery.data.length > 0),
     rawRecommendations: recsQuery.data,
-    dailyPlan: dailyPlanQuery.data ?? FALLBACK_DAILY_PLAN,
-    exercises: exercisesQuery.data ?? FALLBACK_EXERCISES,
+    dailyPlan: dailyPlanQuery.data ?? { date: "", daily_minutes_available: 30, total_tasks: 0, completed_tasks: 0, completion_percentage: 0, estimated_minutes_total: 0, tasks: [] },
+    exercises: exercisesQuery.data ?? [],
     recentAttempts: recentQuery.data ?? [],
     isLoading,
     isError,

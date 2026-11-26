@@ -109,6 +109,7 @@ class RecentSpeakingSummary(BaseModel):
 
 
 class StudentDashboardResponse(BaseModel):
+    journey: dict[str, Any] | None = None
     """Aggregated dashboard payload optimized for single-call loading."""
 
     target_exam: str | None = None
@@ -152,4 +153,3 @@ class StudentProgressResponse(BaseModel):
     estimated_cefr_level: str | None = None
     estimated_nclc_level: str | None = None
     disclaimer: str = ""
-

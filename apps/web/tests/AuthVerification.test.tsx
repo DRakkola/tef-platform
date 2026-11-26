@@ -86,6 +86,47 @@ afterEach(() => {
 });
 
 describe("Account confirmation after the diagnostic", () => {
+  it("keeps backend-fallback signup at verification and preserves the result destination", async () => {
+    provider.signUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "Provider temporarily unavailable" },
+    });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(
+        async (input) =>
+          new Response(
+            JSON.stringify(
+              String(input).endsWith("/auth/register")
+                ? {
+                    status: "verification_required",
+                    email: "student@example.test",
+                  }
+                : { error: { code: "UNAUTHORIZED" } },
+            ),
+            {
+              status: String(input).endsWith("/auth/register") ? 201 : 401,
+              headers: { "Content-Type": "application/json" },
+            },
+          ),
+      );
+    renderAuth();
+    await submitRegistration();
+    expect(
+      await screen.findByRole("heading", { name: "Vérifiez votre courriel." }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Saved result")).not.toBeInTheDocument();
+    expect(localStorage.getItem("auth_token")).toBeNull();
+    const registration = fetch.mock.calls.find(([input]) =>
+      String(input).endsWith("/auth/register"),
+    );
+    expect(
+      new URL(
+        JSON.parse(registration?.[1]?.body as string).email_redirect_to,
+      ).searchParams.get("next"),
+    ).toBe("/diagnostic/attempt-1/results");
+  });
+
   it("lets an unconfirmed returning member request a new confirmation link", async () => {
     provider.signIn.mockResolvedValue({
       data: { session: null },
@@ -106,7 +147,9 @@ describe("Account confirmation after the diagnostic", () => {
     expect(
       screen.getByRole("button", { name: "Renvoyer le lien" }),
     ).toBeInTheDocument();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(
+      fetch.mock.calls.filter(([input]) => !String(input).endsWith("/auth/me")),
+    ).toHaveLength(0);
   });
   it("keeps an unconfirmed account on the verification step with the diagnostic return URL", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
@@ -117,7 +160,9 @@ describe("Account confirmation after the diagnostic", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Saved result")).not.toBeInTheDocument();
     expect(localStorage.getItem("auth_token")).toBeNull();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(
+      fetch.mock.calls.filter(([input]) => !String(input).endsWith("/auth/me")),
+    ).toHaveLength(0);
     const request = provider.signUp.mock.calls[0][0];
     const callback = new URL(request.options.emailRedirectTo);
     expect(callback.origin).toBe(window.location.origin);

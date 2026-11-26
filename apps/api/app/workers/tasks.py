@@ -853,6 +853,257 @@ def evaluate_speaking_exam_task(self, exam_id: str) -> dict[str, Any]:
 
     async def _run() -> dict[str, Any]:
         async with async_session_factory() as db:
-            return await evaluate_speaking_exam_core(db, exam_id)
+            from app.modules.billing.learning_access import LearningAccess
+            from app.modules.billing.learning_access_models import LearningUsage
+            from app.modules.speaking.enums import SpeakingExamState
+            from app.modules.speaking.models import SpeakingExam
+
+            try:
+                result = await evaluate_speaking_exam_core(db, exam_id)
+                exam = await db.get(SpeakingExam, uuid.UUID(exam_id))
+                usage = (
+                    await db.scalar(
+                        select(LearningUsage).where(
+                            LearningUsage.feature == "ai_speaking",
+                            LearningUsage.target_id == exam.session_id,
+                        )
+                    )
+                    if exam
+                    else None
+                )
+                if usage:
+                    usage.status = "consumed"
+                await db.commit()
+                return result
+            except Exception:
+                await db.rollback()
+                exam = await db.get(SpeakingExam, uuid.UUID(exam_id))
+                if exam:
+                    exam.status = SpeakingExamState.FAILED
+                    usage = await db.scalar(
+                        select(LearningUsage).where(
+                            LearningUsage.feature == "ai_speaking",
+                            LearningUsage.target_id == exam.session_id,
+                        )
+                    )
+                    if usage:
+                        await LearningAccess.release(
+                            db, usage.user_id, "ai_speaking", usage.reference
+                        )
+                    await db.commit()
+                logger.exception("speaking_feedback_failed", exam_id=exam_id)
+                return {"status": "failed", "exam_id": exam_id}
 
     return run_async(_run())
+
+
+@celery_app.task(name="tasks.project_student_learning")
+def project_student_learning_task():
+    """Drain PostgreSQL completion outbox; failed transactions remain pending for retry."""
+
+    async def drain():
+        from sqlalchemy import or_
+
+        from app.modules.billing.learning_referrals import ReferralService
+        from app.modules.learning.journey_models import LearningCompletion
+        from app.modules.learning.journey_projection import project_student
+
+        async with async_session_factory() as db:
+            user_ids = list(
+                (
+                    await db.scalars(
+                        select(LearningCompletion.user_id)
+                        .where(
+                            LearningCompletion.projected_at.is_(None),
+                            or_(
+                                LearningCompletion.next_retry_at.is_(None),
+                                LearningCompletion.next_retry_at
+                                <= datetime.datetime.now(datetime.UTC),
+                            ),
+                        )
+                        .distinct()
+                        .limit(50)
+                    )
+                ).all()
+            )
+        for user_id in user_ids:
+            try:
+                async with async_session_factory() as db:
+                    await project_student(db, user_id)
+                    await db.commit()
+                async with async_session_factory() as db:
+                    await ReferralService.qualify(db, user_id)
+                    await db.commit()
+            except Exception:
+                async with async_session_factory() as db:
+                    failed = (
+                        await db.scalars(
+                            select(LearningCompletion)
+                            .where(
+                                LearningCompletion.user_id == user_id,
+                                LearningCompletion.projected_at.is_(None),
+                            )
+                            .limit(500)
+                        )
+                    ).all()
+                    for event in failed:
+                        event.retry_count += 1
+                        event.next_retry_at = datetime.datetime.now(
+                            datetime.UTC
+                        ) + datetime.timedelta(
+                            seconds=min(3600, 30 * 2 ** min(event.retry_count, 7))
+                        )
+                    await db.commit()
+                logger.exception("learning_projection_failed", user_id=str(user_id))
+        return {"students": len(user_ids)}
+
+    return run_async(drain())
+
+
+@celery_app.task(name="tasks.process_learning_feedback")
+def process_learning_feedback_task():
+    async def drain():
+        from sqlalchemy import or_
+
+        from app.core.storage import storage_service
+        from app.modules.learning.journey_models import ProductionFeedbackJob
+        from app.modules.learning.production_feedback import FeedbackService
+
+        async with async_session_factory() as db:
+            jobs = list(
+                (
+                    await db.scalars(
+                        select(ProductionFeedbackJob.id)
+                        .where(
+                            or_(
+                                ProductionFeedbackJob.status == "queued",
+                                (ProductionFeedbackJob.status == "processing")
+                                & (
+                                    ProductionFeedbackJob.updated_at
+                                    < datetime.datetime.now(datetime.UTC)
+                                    - datetime.timedelta(minutes=10)
+                                ),
+                            )
+                        )
+                        .limit(2)
+                    )
+                ).all()
+            )
+        for job_id in jobs:
+            async with async_session_factory() as db:
+                job = await db.scalar(
+                    select(ProductionFeedbackJob)
+                    .where(ProductionFeedbackJob.id == job_id)
+                    .with_for_update(skip_locked=True)
+                )
+                if (
+                    not job
+                    or job.status == "completed"
+                    or (
+                        job.status == "processing"
+                        and (
+                            job.updated_at
+                            if job.updated_at.tzinfo
+                            else job.updated_at.replace(tzinfo=datetime.UTC)
+                        )
+                        > datetime.datetime.now(datetime.UTC) - datetime.timedelta(minutes=10)
+                    )
+                ):
+                    continue
+                try:
+                    job.status = "processing"
+                    await db.commit()
+                    await FeedbackService.process(db, job, storage_service)
+                    await db.commit()
+                except Exception:
+                    await db.rollback()
+                    job = await db.get(ProductionFeedbackJob, job_id)
+                    await FeedbackService.fail(db, job)
+                    await db.commit()
+                    logger.exception("learning_feedback_failed", job_id=str(job_id))
+        return {"jobs": len(jobs)}
+
+    return run_async(drain())
+
+
+@celery_app.task(name="tasks.weekly_learning_summaries")
+def weekly_learning_summaries_task():
+    from app.core.config import settings
+
+    if not (settings.LEARNING_REMINDERS_ENABLED and settings.SMTP_HOST and settings.SMTP_FROM):
+        return {"sent": 0}
+
+    async def send():
+        from app.modules.learning.journey_models import WeeklyReminderDelivery
+        from app.modules.learning.reminders import SMTPReminderProvider, send_weekly_summary
+
+        now = datetime.datetime.now(datetime.UTC).date()
+        week = now - datetime.timedelta(days=now.weekday())
+        from app.modules.users.models import StudentProfile, User
+
+        async with async_session_factory() as db:
+            ids = list(
+                (
+                    await db.scalars(
+                        select(User.id)
+                        .join(StudentProfile)
+                        .where(
+                            User.is_verified.is_(True),
+                            User.is_active.is_(True),
+                            ~select(WeeklyReminderDelivery.id)
+                            .where(
+                                WeeklyReminderDelivery.user_id == User.id,
+                                WeeklyReminderDelivery.week_start == week,
+                                WeeklyReminderDelivery.status == "sent",
+                            )
+                            .exists(),
+                            StudentProfile.learning_preferences["email_reminders"]
+                            .as_boolean()
+                            .is_(True),
+                        )
+                        .order_by(User.id)
+                        .limit(5)
+                    )
+                ).all()
+            )
+        sent = 0
+        for user_id in ids:
+            async with async_session_factory() as db:
+                try:
+                    user = await db.get(User, user_id)
+                    sent += int(await send_weekly_summary(db, user, SMTPReminderProvider()))
+                    await db.commit()
+                except Exception:
+                    await db.rollback()
+                    logger.exception("weekly_learning_summary_failed", user_id=str(user_id))
+        return {"sent": sent}
+
+    return run_async(send())
+
+
+@celery_app.task(name="tasks.qualify_learning_referrals")
+def qualify_learning_referrals_task():
+    async def qualify():
+        from app.modules.billing.learning_access_models import LearningReferral
+        from app.modules.billing.learning_referrals import ReferralService
+
+        if not ReferralService.enabled():
+            return {"checked": 0}
+        async with async_session_factory() as db:
+            users = list(
+                (
+                    await db.scalars(
+                        select(LearningReferral.invitee_id)
+                        .where(LearningReferral.status == "qualifying")
+                        .order_by(LearningReferral.updated_at, LearningReferral.id)
+                        .limit(200)
+                    )
+                ).all()
+            )
+        for user_id in users:
+            async with async_session_factory() as db:
+                await ReferralService.qualify(db, user_id)
+                await db.commit()
+        return {"checked": len(users)}
+
+    return run_async(qualify())

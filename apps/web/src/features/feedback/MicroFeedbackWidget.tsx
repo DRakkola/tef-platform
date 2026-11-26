@@ -1,179 +1,235 @@
-import React, { useState } from "react";
-import { MessageSquare, Star, X, Check, Send } from "lucide-react";
+import { useId, useState } from "react";
+import { useForm, useWatch, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation } from "@tanstack/react-query";
+import { z } from "zod";
+import { MessageSquare, Star, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetTrigger,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+  SheetClose,
+} from "@/components/ui/sheet";
+import { apiClient } from "@/core/api";
 import { telemetry } from "@/features/analytics/telemetry";
 
-export const MicroFeedbackWidget: React.FC = () => {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
-  const [rating, setRating] = useState<number | null>(null);
-  const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const [category, setCategory] = useState<string>("general");
-  const [message, setMessage] = useState<string>("");
-  const [submitting, setSubmitting] = useState<boolean>(false);
-  const [submitted, setSubmitted] = useState<boolean>(false);
+const categories = [
+  ["general", "Général"],
+  ["content", "Contenu et questions"],
+  ["technical", "Problème technique"],
+  ["ai", "Retours IA"],
+  ["teacher", "Professeurs"],
+  ["billing", "Facturation"],
+] as const;
+const feedbackSchema = z.object({
+  category: z.enum([
+    "general",
+    "content",
+    "technical",
+    "ai",
+    "teacher",
+    "billing",
+  ]),
+  rating: z.number().int().min(1).max(5).nullable(),
+  message: z
+    .string()
+    .trim()
+    .min(1, "Ajoutez votre message.")
+    .max(5000, "Utilisez au maximum 5 000 caractères."),
+});
+type Feedback = z.infer<typeof feedbackSchema>;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!message.trim()) return;
-
-    setSubmitting(true);
-    try {
-      const token = localStorage.getItem("auth_token");
-      await fetch("/api/v1/analytics/feedback", {
+export function MicroFeedbackWidget() {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const form = useForm<Feedback>({
+    resolver: zodResolver(feedbackSchema),
+    defaultValues: { category: "general", rating: null, message: "" },
+  });
+  const rating = useWatch({ control: form.control, name: "rating" });
+  const mutation = useMutation({
+    mutationFn: (values: Feedback) =>
+      apiClient("/analytics/feedback", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        credentials: "include",
         body: JSON.stringify({
-          category,
-          rating: rating || undefined,
-          message: message.trim(),
-          context_url: typeof window !== "undefined" ? window.location.pathname : undefined,
+          ...values,
+          rating: values.rating ?? undefined,
+          context_url: window.location.pathname,
         }),
+      }),
+    onSuccess: (_, values) => {
+      telemetry.track("feedback_widget_submitted", {
+        category: values.category,
+        rating: values.rating,
       });
-      telemetry.track("feedback_widget_submitted", { category, rating });
-      setSubmitted(true);
-      setTimeout(() => {
-        setIsOpen(false);
-        setSubmitted(false);
-        setMessage("");
-        setRating(null);
-      }, 2500);
-    } catch {
-      // fail safe
-      setSubmitted(true);
-      setTimeout(() => {
-        setIsOpen(false);
-        setSubmitted(false);
-      }, 2000);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
+      form.reset();
+    },
+  });
   return (
-    <div className="fixed bottom-4 right-4 z-40 font-sans">
-      {!isOpen && (
-        <button
-          type="button"
-          onClick={() => {
-            setIsOpen(true);
-            telemetry.track("feedback_widget_opened");
-          }}
-          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-full shadow-lg shadow-indigo-600/30 font-medium text-xs transition-all cursor-pointer"
+    <Sheet
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        if (value) {
+          mutation.reset();
+          telemetry.track("feedback_widget_opened");
+        }
+      }}
+    >
+      <SheetTrigger asChild>
+        <Button
+          variant="outline"
+          className="fixed right-4 bottom-4 z-40 min-h-11 gap-2 rounded-lg bg-card px-4 text-sm shadow-sm"
         >
-          <MessageSquare className="h-4 w-4" />
-          <span>Donner votre avis</span>
-        </button>
-      )}
-
-      {isOpen && (
-        <div className="w-80 sm:w-96 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-5 text-slate-100 animate-in fade-in slide-in-from-bottom-2 duration-200">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-indigo-400" />
-              <span className="font-bold text-sm text-white">Votre avis compte</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="text-slate-400 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+          <MessageSquare className="size-4" aria-hidden="true" />
+          Donner votre avis
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        side="right"
+        className="student-feedback-sheet w-full overflow-y-auto sm:max-w-md"
+      >
+        <SheetHeader>
+          <SheetTitle>Votre avis compte</SheetTitle>
+          <SheetDescription>
+            Une remarque sur votre expérience ? Aidez-nous à améliorer votre
+            préparation.
+          </SheetDescription>
+        </SheetHeader>
+        {mutation.isSuccess ? (
+          <div role="status" className="space-y-4 p-6">
+            <Check className="size-8 text-success" aria-hidden="true" />
+            <p className="text-lg font-semibold">Merci pour votre retour !</p>
+            <p className="text-sm text-muted-foreground">
+              Votre message a bien été enregistré.
+            </p>
+            <SheetClose asChild>
+              <Button variant="outline">Fermer</Button>
+            </SheetClose>
           </div>
-
-          {submitted ? (
-            <div className="py-8 text-center space-y-2">
-              <div className="mx-auto w-10 h-10 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center border border-emerald-500/30">
-                <Check className="h-5 w-5" />
-              </div>
-              <div className="font-bold text-sm text-white">Merci pour votre retour !</div>
-              <p className="text-xs text-slate-400">Vos remarques nous aident à perfectionner la plateforme.</p>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4 pt-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Note globale (optionnel)
-                </label>
+        ) : (
+          <form
+            onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+            className="space-y-6 p-6"
+          >
+            <fieldset
+              aria-label="Votre retour"
+              disabled={mutation.isPending}
+              className="space-y-6"
+            >
+              <div role="group" aria-labelledby={`${id}-rating`}>
+                <p id={`${id}-rating`} className="mb-3 text-sm font-medium">
+                  Note globale (facultatif)
+                </p>
                 <div className="flex gap-1">
                   {[1, 2, 3, 4, 5].map((star) => (
-                    <button
+                    <Button
                       key={star}
                       type="button"
-                      onMouseEnter={() => setHoverRating(star)}
-                      onMouseLeave={() => setHoverRating(null)}
-                      onClick={() => setRating(star)}
-                      className="p-1 text-slate-600 hover:text-amber-400 transition-colors"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`${star} sur 5`}
+                      aria-pressed={rating === star}
+                      onClick={() =>
+                        form.setValue("rating", rating === star ? null : star)
+                      }
+                      className="size-11"
                     >
                       <Star
-                        className={`h-5 w-5 ${
-                          (hoverRating !== null ? hoverRating >= star : (rating || 0) >= star)
-                            ? "text-amber-400 fill-amber-400"
-                            : "text-slate-600"
-                        }`}
+                        className={`size-5 ${rating !== null && rating >= star ? "fill-primary text-primary" : "text-muted-foreground"}`}
+                        aria-hidden="true"
                       />
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Catégorie</label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="general">Général</option>
-                  <option value="content">Contenu & Questions</option>
-                  <option value="technical">Technique & Bug</option>
-                  <option value="ai">Corrections IA</option>
-                  <option value="teacher">Professeurs</option>
-                  <option value="billing">Facturation</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Votre message ou suggestion *
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Qu'avez-vous pensé de cet exercice ou de votre session ?"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none"
+              <div className="space-y-2">
+                <Label htmlFor={`${id}-category`}>Catégorie</Label>
+                <Controller
+                  name="category"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger
+                        id={`${id}-category`}
+                        className="min-h-11 w-full"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categories.map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 />
               </div>
-
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsOpen(false)}
-                  className="border-slate-800 hover:bg-slate-800 text-xs text-slate-400"
-                >
+              <div className="space-y-2">
+                <Label htmlFor={`${id}-message`}>
+                  Votre message ou suggestion
+                </Label>
+                <Textarea
+                  id={`${id}-message`}
+                  rows={5}
+                  maxLength={5000}
+                  aria-invalid={Boolean(form.formState.errors.message)}
+                  aria-describedby={
+                    form.formState.errors.message ? `${id}-error` : undefined
+                  }
+                  placeholder="Ce qui vous a aidé, ce qui pourrait être plus clair…"
+                  {...form.register("message")}
+                />
+                {form.formState.errors.message && (
+                  <p
+                    id={`${id}-error`}
+                    role="alert"
+                    className="text-sm text-destructive"
+                  >
+                    {form.formState.errors.message.message}
+                  </p>
+                )}
+              </div>
+            </fieldset>
+            {mutation.isError && (
+              <Alert variant="destructive">
+                <AlertTitle>Message non envoyé</AlertTitle>
+                <AlertDescription>
+                  Votre texte est conservé. Réessayez dans un instant.
+                </AlertDescription>
+              </Alert>
+            )}
+            <SheetFooter className="flex-row justify-end gap-2 p-0">
+              <SheetClose asChild>
+                <Button type="button" variant="outline">
                   Annuler
                 </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={submitting || !message.trim()}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs flex items-center gap-1.5"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  <span>Envoyer</span>
-                </Button>
-              </div>
-            </form>
-          )}
-        </div>
-      )}
-    </div>
+              </SheetClose>
+              <Button type="submit" disabled={mutation.isPending}>
+                {mutation.isPending ? "Envoi…" : "Envoyer"}
+              </Button>
+            </SheetFooter>
+          </form>
+        )}
+      </SheetContent>
+    </Sheet>
   );
-};
+}

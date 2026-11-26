@@ -4,7 +4,7 @@ import datetime
 import uuid
 from typing import Any
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assessments.enums import AttemptStatus
@@ -35,7 +35,9 @@ class ReassessmentEngine:
     """Evaluates readiness indicators and generates timely, non-spammy reassessment recommendations."""
 
     COOLDOWN_DAYS = 7  # Do not recommend full reassessment more frequently than once every 7 days
-    MIN_NEW_EXERCISES = 5  # At least 5 distinct successful exercises completed since last formal attempt
+    MIN_NEW_EXERCISES = (
+        5  # At least 5 distinct successful exercises completed since last formal attempt
+    )
 
     @classmethod
     async def evaluate_reassessment_need(
@@ -43,6 +45,7 @@ class ReassessmentEngine:
         db: AsyncSession,
         student_id: uuid.UUID,
         skill_id: uuid.UUID | None = None,
+        modality: str | None = None,
     ) -> dict[str, Any]:
         """Check whether the student has accumulated enough evidence or milestone progress to justify reassessment.
 
@@ -82,11 +85,17 @@ class ReassessmentEngine:
         else:
             skill_name = "Évaluation globale"
 
+        attempt_scope = (
+            Attempt.assessment.has(Assessment.assessment_type == modality) if modality else true()
+        )
+        assessment_scope = Assessment.assessment_type == modality if modality else true()
+
         # 2. Check for active (in-progress) assessment attempts
         in_progress_attempt = await db.scalar(
             select(Attempt)
             .where(
                 Attempt.user_id == student_id,
+                attempt_scope,
                 Attempt.status.in_([AttemptStatus.STARTED, AttemptStatus.CREATED]),
                 Attempt.submitted_at.is_(None),
                 (Attempt.expires_at.is_(None) | (Attempt.expires_at > now)),
@@ -109,7 +118,9 @@ class ReassessmentEngine:
                 "practice_count": 0,
                 "required_practice_count": cls.MIN_NEW_EXERCISES,
                 "suggested_assessment_id": in_progress_attempt.assessment_id,
-                "suggested_assessment_title": active_assessment.title if active_assessment else "Épreuve en cours",
+                "suggested_assessment_title": active_assessment.title
+                if active_assessment
+                else "Épreuve en cours",
                 "active_attempt_id": in_progress_attempt.id,
                 "cooldown_days_remaining": None,
                 "last_attempt_date": in_progress_attempt.started_at,
@@ -121,6 +132,7 @@ class ReassessmentEngine:
             select(Attempt)
             .where(
                 Attempt.user_id == student_id,
+                attempt_scope,
                 Attempt.submitted_at.is_not(None),
             )
             .order_by(desc(Attempt.submitted_at))
@@ -141,6 +153,7 @@ class ReassessmentEngine:
                 .join(QuestionSkillTag, QuestionSkillTag.question_id == Question.id)
                 .where(
                     Attempt.user_id == student_id,
+                    attempt_scope,
                     Attempt.submitted_at.is_not(None),
                     QuestionSkillTag.skill_id.in_(relevant_skill_ids),
                 )
@@ -172,15 +185,18 @@ class ReassessmentEngine:
                 )
             )
         else:
-            practice_stmt = (
-                select(func.count(func.distinct(ExerciseAttempt.exercise_id)))
-                .where(
-                    ExerciseAttempt.user_id == student_id,
-                    ExerciseAttempt.attempted_at > anchor_date,
-                    ExerciseAttempt.is_correct.is_(True),
-                )
+            practice_stmt = select(func.count(func.distinct(ExerciseAttempt.exercise_id))).where(
+                ExerciseAttempt.user_id == student_id,
+                ExerciseAttempt.attempted_at > anchor_date,
+                ExerciseAttempt.is_correct.is_(True),
             )
 
+        if modality:
+            if not (skill_id and relevant_skill_ids):
+                practice_stmt = practice_stmt.join(
+                    Exercise, Exercise.id == ExerciseAttempt.exercise_id
+                )
+            practice_stmt = practice_stmt.where(Exercise.domain == modality)
         distinct_practice_count = (await db.scalar(practice_stmt)) or 0
 
         # 5. Check cooldown & recently completed states
@@ -231,7 +247,9 @@ class ReassessmentEngine:
                 }
 
         # 6. Check target date proximity (exam deadline)
-        profile = await db.scalar(select(StudentProfile).where(StudentProfile.user_id == student_id))
+        profile = await db.scalar(
+            select(StudentProfile).where(StudentProfile.user_id == student_id)
+        )
         target_date = profile.target_date if profile else None
         days_to_exam = (target_date - now.date()).days if target_date else None
 
@@ -291,6 +309,16 @@ class ReassessmentEngine:
                 "generated_at": now,
             }
 
+        attempts_used = (
+            select(func.count(Attempt.id))
+            .where(Attempt.assessment_id == Assessment.id, Attempt.user_id == student_id)
+            .correlate(Assessment)
+            .scalar_subquery()
+        )
+        attempt_limit_scope = or_(
+            Assessment.max_attempts.is_(None), attempts_used < Assessment.max_attempts
+        )
+
         # 8. Query suitable published validation assessment
         suggested: Assessment | None = None
         if skill_id and relevant_skill_ids:
@@ -306,7 +334,10 @@ class ReassessmentEngine:
                 .join(QuestionSkillTag, QuestionSkillTag.question_id == Question.id)
                 .where(
                     Assessment.is_published.is_(True),
+                    Assessment.is_diagnostic.is_(False),
                     Assessment.status == "published",
+                    attempt_limit_scope,
+                    assessment_scope,
                     QuestionSkillTag.skill_id.in_(relevant_skill_ids),
                 )
                 .order_by(Assessment.created_at.asc())
@@ -319,7 +350,10 @@ class ReassessmentEngine:
                 select(Assessment)
                 .where(
                     Assessment.is_published.is_(True),
+                    Assessment.is_diagnostic.is_(False),
                     Assessment.status == "published",
+                    attempt_limit_scope,
+                    assessment_scope,
                 )
                 .order_by(Assessment.created_at.asc())
                 .limit(1)

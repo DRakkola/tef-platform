@@ -48,13 +48,18 @@ class Product(TimeStampedUUIDModel):
         index=True,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, default=dict, nullable=False)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSON, default=dict, nullable=False
+    )
 
     prices: Mapped[list[ProductPrice]] = relationship(
         "ProductPrice", back_populates="product", cascade="all, delete-orphan", lazy="selectin"
     )
     entitlements: Mapped[list[ProductEntitlement]] = relationship(
-        "ProductEntitlement", back_populates="product", cascade="all, delete-orphan", lazy="selectin"
+        "ProductEntitlement",
+        back_populates="product",
+        cascade="all, delete-orphan",
+        lazy="selectin",
     )
 
 
@@ -64,7 +69,10 @@ class ProductPrice(TimeStampedUUIDModel):
     __tablename__ = "product_prices"
 
     product_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("products.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     currency: Mapped[str] = mapped_column(String(3), default="EUR", nullable=False)
     amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -85,7 +93,10 @@ class ProductEntitlement(TimeStampedUUIDModel):
     __tablename__ = "product_entitlements"
 
     product_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("products.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     feature_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     entitlement_type: Mapped[str] = mapped_column(String(32), default="boolean", nullable=False)
@@ -159,9 +170,15 @@ class Order(TimeStampedUUIDModel):
     provider_order_reference: Mapped[str | None] = mapped_column(
         String(128), nullable=True, index=True
     )
-    paid_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    refunded_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, default=dict, nullable=False)
+    paid_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    refunded_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSON, default=dict, nullable=False
+    )
 
     items: Mapped[list[OrderItem]] = relationship(
         "OrderItem", back_populates="order", cascade="all, delete-orphan", lazy="selectin"
@@ -185,7 +202,9 @@ class OrderItem(TimeStampedUUIDModel):
     quantity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     unit_price_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     total_price_cents: Mapped[int] = mapped_column(Integer, nullable=False)
-    metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, default=dict, nullable=False)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSON, default=dict, nullable=False
+    )
 
     order: Mapped[Order] = relationship("Order", back_populates="items")
     product: Mapped[Product] = relationship("Product", lazy="selectin")
@@ -198,7 +217,11 @@ class CreditAccount(TimeStampedUUIDModel):
     __tablename__ = "credit_accounts"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True, nullable=False
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+        nullable=False,
     )
     balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
@@ -228,6 +251,8 @@ class CreditGrant(TimeStampedUUIDModel):
     expires_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
     )
+
+    allowed_features: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (
         Index("ix_credit_grants_user_remaining_exp", "user_id", "remaining_credits", "expires_at"),
@@ -310,7 +335,10 @@ class BookingReservation(TimeStampedUUIDModel):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     teacher_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("teacher_profiles.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("teacher_profiles.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     start_time: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
@@ -337,10 +365,17 @@ class TeacherEarning(TimeStampedUUIDModel):
     __tablename__ = "teacher_earnings"
 
     teacher_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("teacher_profiles.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("teacher_profiles.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     booking_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("teacher_bookings.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("teacher_bookings.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
     )
     order_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("orders.id", ondelete="SET NULL"), nullable=True

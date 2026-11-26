@@ -369,32 +369,17 @@ async def test_complete_ai_speaking_session_auto_evaluates(
     assert complete_res.status_code == 200
     assert complete_res.json()["status"] == "completed"
 
-    # Fetch evaluation
+    # Completion queues a durable job; no fabricated evaluation appears synchronously.
     eval_res = await client.get(
-        f"/api/v1/speaking/sessions/{session_id}/evaluation",
-        headers=student_auth_headers,
+        f"/api/v1/speaking/sessions/{session_id}/evaluation", headers=student_auth_headers
     )
-    assert eval_res.status_code == 200
-    eval_data = eval_res.json()
-
-    # Verify structured criteria
-    assert eval_data["session_id"] == session_id
-    assert eval_data["student_id"] == str(test_student.id)
-    assert eval_data["evaluator_type"] in ("ai", "mock")
-    assert eval_data["estimated_level"] == "B2"
-    assert 0.0 <= eval_data["fluency"] <= 100.0
-    assert 0.0 <= eval_data["vocabulary"] <= 100.0
-    assert 0.0 <= eval_data["grammar"] <= 100.0
-    assert 0.0 <= eval_data["coherence"] <= 100.0
-    assert 0.0 <= eval_data["pronunciation"] <= 100.0
-    assert 0.0 <= eval_data["overall_score"] <= 100.0
-    assert len(eval_data["strengths"]) > 0
-    assert len(eval_data["weaknesses"]) > 0
-    assert len(eval_data["recommendations"]) > 0
-    assert eval_data["detailed_feedback"] is not None
-
-    # Regulatory compliance: Must be False
-    assert eval_data["is_official_tef"] is False
+    assert eval_res.status_code == 404
+    job = await client.get(
+        f"/api/v1/speaking/sessions/{session_id}/automated-feedback", headers=student_auth_headers
+    )
+    assert job.status_code == 200
+    assert job.json()["status"] == "queued"
+    assert job.json()["result_id"] is None
 
 
 # --- 4. Teacher Evaluation Submission Tests ---

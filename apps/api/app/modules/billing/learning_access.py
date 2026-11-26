@@ -1,0 +1,376 @@
+"""Shared, PostgreSQL-authoritative learning allowances and explicit AI credit spending."""
+
+import datetime as dt
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.config import settings
+from app.core.exceptions import AppException
+from app.core.metrics import metrics
+from app.modules.billing.credits_service import CreditsService
+from app.modules.billing.enums import CreditGrantType, SubscriptionStatus
+from app.modules.billing.learning_access_models import LearningUsage
+from app.modules.billing.models import (
+    CreditConsumption,
+    CreditGrant,
+    Product,
+    ProductEntitlement,
+    Subscription,
+    UserEntitlementGrant,
+)
+from app.modules.users.models import StudentProfile, User, UserRole
+
+AI_COSTS = {"ai_writing": 1, "ai_speaking": 2}
+ALIASES = {"mock_test": "mock_tests", "practice": "exercises"}
+
+
+def utc(value):
+    return value.replace(tzinfo=dt.UTC) if value and value.tzinfo is None else value
+
+
+def zone(value):
+    try:
+        return ZoneInfo(value or "UTC")
+    except ZoneInfoNotFoundError, ValueError:
+        return ZoneInfo("UTC")
+
+
+class LearningAccess:
+    @staticmethod
+    async def profile(db, user_id):
+        return await db.scalar(select(StudentProfile).where(StudentProfile.user_id == user_id))
+
+    @staticmethod
+    async def membership(db, user_id, feature=None):
+        from sqlalchemy import case
+
+        prep_skus = ("prep", "tef-prep", "prep_monthly", "prep-monthly")
+        query = (
+            select(Subscription)
+            .join(Product, Product.id == Subscription.product_id)
+            .where(
+                Subscription.user_id == user_id,
+                Subscription.status == SubscriptionStatus.ACTIVE,
+                Subscription.current_period_start <= dt.datetime.now(dt.UTC),
+                Subscription.current_period_end > dt.datetime.now(dt.UTC),
+                Product.sku.not_in(["tef-free", "free", "starter"]),
+            )
+        )
+        if feature:
+            query = query.where(
+                or_(
+                    Product.sku.in_(prep_skus),
+                    Product.entitlements.any(
+                        ProductEntitlement.feature_key.in_([feature, f"unlimited_{feature}"])
+                    ),
+                )
+            )
+        return await db.scalar(
+            query.options(selectinload(Subscription.product).selectinload(Product.entitlements))
+            .order_by(
+                case((Product.sku.in_(prep_skus), 0), else_=1),
+                Subscription.current_period_end.desc(),
+            )
+            .limit(1)
+        )
+
+    @classmethod
+    async def allowance(cls, db, user):
+        subscription = await cls.membership(db, user.id)
+        if subscription is None or subscription.product.sku.lower() not in (
+            "prep",
+            "tef-prep",
+            "prep_monthly",
+            "prep-monthly",
+        ):
+            return
+        await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+        reference = f"{subscription.id}:{utc(subscription.current_period_start).isoformat()}"
+        if await db.scalar(
+            select(LearningUsage.id).where(
+                LearningUsage.user_id == user.id,
+                LearningUsage.feature == "included_ai",
+                LearningUsage.reference == reference,
+            )
+        ):
+            return
+        await CreditsService.grant_credits(
+            db,
+            user.id,
+            20,
+            CreditGrantType.SUBSCRIPTION_ALLOWANCE,
+            reason="Allocation IA Prep",
+            expires_at=subscription.current_period_end,
+            allowed_features=list(AI_COSTS),
+        )
+        db.add(
+            LearningUsage(
+                user_id=user.id,
+                feature="included_ai",
+                reference=reference,
+                period=utc(subscription.current_period_start).date().isoformat(),
+                units=20,
+            )
+        )
+        await db.flush()
+
+    @classmethod
+    async def decision(cls, db: AsyncSession, user: User, feature: str):
+        feature = ALIASES.get(feature, feature)
+        if feature not in ("exercises", "mock_tests", *AI_COSTS):
+            raise AppException("Fonctionnalité inconnue.", "INVALID_FEATURE", 422)
+        now = dt.datetime.now(dt.UTC)
+        profile = await cls.profile(db, user.id)
+        timezone = (
+            (profile.learning_preferences or {}).get("quota_timezone", profile.timezone)
+            if profile
+            else "UTC"
+        )
+        tz = zone(timezone)
+        local = now.astimezone(tz)
+        if feature == "exercises":
+            period, limit = local.date().isoformat(), 10
+            reset = dt.datetime.combine(local.date() + dt.timedelta(days=1), dt.time(), tzinfo=tz)
+        elif feature == "mock_tests":
+            period, limit = local.strftime("%Y-%m"), 1
+            reset = dt.datetime(
+                local.year + (local.month == 12), local.month % 12 + 1, 1, tzinfo=tz
+            )
+        else:
+            period, limit, reset = "trial", 1, None
+        subscription = await cls.membership(db, user.id, feature)
+        grant = await db.scalar(
+            select(UserEntitlementGrant.id)
+            .where(
+                UserEntitlementGrant.user_id == user.id,
+                UserEntitlementGrant.is_active.is_(True),
+                UserEntitlementGrant.feature_key.in_([feature, f"unlimited_{feature}"]),
+                or_(
+                    UserEntitlementGrant.expires_at.is_(None), UserEntitlementGrant.expires_at > now
+                ),
+            )
+            .limit(1)
+        )
+        prep = subscription and subscription.product.sku.lower() in (
+            "prep",
+            "tef-prep",
+            "prep_monthly",
+            "prep-monthly",
+        )
+        legacy = bool(
+            subscription
+            and any(
+                ent.feature_key in (feature, f"unlimited_{feature}") and ent.is_unlimited
+                for ent in subscription.product.entitlements
+            )
+        )
+        unlimited = (
+            user.role == UserRole.ADMIN
+            or bool(grant)
+            or legacy
+            or bool(prep and feature not in AI_COSTS)
+        )
+        used = (
+            await db.scalar(
+                select(func.coalesce(func.sum(LearningUsage.units), 0)).where(
+                    LearningUsage.user_id == user.id,
+                    LearningUsage.feature == feature,
+                    LearningUsage.period == period,
+                    LearningUsage.status.in_(["reserved", "consumed"]),
+                )
+            )
+            or 0
+        )
+        remaining = max(0, limit - used)
+        if subscription and not prep and not unlimited:
+            finite = max(
+                (
+                    ent.limit_units
+                    for ent in subscription.product.entitlements
+                    if ent.feature_key in (feature, f"unlimited_{feature}") and not ent.is_unlimited
+                ),
+                default=0,
+            )
+            if finite:
+                from app.modules.billing.models import AIUsageRecord
+
+                period = f"s:{subscription.id.hex}:{utc(subscription.current_period_start).strftime('%Y%m%d')}"
+                used = (
+                    await db.scalar(
+                        select(func.coalesce(func.sum(LearningUsage.units), 0)).where(
+                            LearningUsage.user_id == user.id,
+                            LearningUsage.feature == feature,
+                            LearningUsage.period == period,
+                            LearningUsage.status.in_(["reserved", "consumed"]),
+                        )
+                    )
+                    or 0
+                )
+                old = (
+                    await db.scalar(
+                        select(func.coalesce(func.sum(AIUsageRecord.units), 0)).where(
+                            AIUsageRecord.user_id == user.id,
+                            AIUsageRecord.feature.in_(
+                                [feature, "mock_test"] if feature == "mock_tests" else [feature]
+                            ),
+                            AIUsageRecord.provider != "learning_access",
+                            AIUsageRecord.created_at >= subscription.current_period_start,
+                            AIUsageRecord.created_at < subscription.current_period_end,
+                        )
+                    )
+                    or 0
+                )
+                remaining = max(0, finite - used - old)
+                reset = utc(subscription.current_period_end)
+            elif feature in AI_COSTS:
+                remaining = 0
+        elif prep and feature in AI_COSTS:
+            remaining = 0
+        if prep and feature in AI_COSTS:
+            await cls.allowance(db, user)
+        balance = await CreditsService.get_balance(db, user.id, feature_key=feature)
+        cost = AI_COSTS.get(feature, 0) if not unlimited and not remaining else 0
+        enabled = feature not in AI_COSTS or bool(
+            settings.GEMINI_API_KEY
+            and getattr(
+                settings,
+                "AI_WRITING_ENABLED" if feature == "ai_writing" else "AI_SPEAKING_ENABLED",
+                False,
+            )
+        )
+        return {
+            "feature": feature,
+            "allowed": enabled and (unlimited or remaining > 0 or (cost > 0 and balance >= cost)),
+            "unlimited": unlimited,
+            "remaining": None if unlimited else remaining,
+            "reset_at": reset,
+            "timezone": str(tz),
+            "credit_cost": cost,
+            "credit_balance": balance,
+            "requires_confirmation": cost > 0,
+            "period": period,
+            "enabled": enabled,
+            "upgrade_path": "/billing",
+            "alternative_path": "/progress",
+        }
+
+    @classmethod
+    async def consume(cls, db, user, feature, reference, *, confirmed=False, reserve=False):
+        await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+        feature = ALIASES.get(feature, feature)
+        existing = await db.scalar(
+            select(LearningUsage).where(
+                LearningUsage.user_id == user.id,
+                LearningUsage.feature == feature,
+                LearningUsage.reference == str(reference),
+            )
+        )
+        if existing and existing.status != "released":
+            return existing
+        await cls.allowance(db, user)
+        decision = await cls.decision(db, user, feature)
+        if not decision["allowed"]:
+            metrics.inc("learning_quota_denied_total", labels={"feature": feature})
+            raise AppException(
+                "Votre allocation est épuisée. Consultez la prochaine remise à zéro ou les options disponibles.",
+                "LEARNING_LIMIT_REACHED",
+                402,
+            )
+        if decision["requires_confirmation"] and not confirmed:
+            raise AppException(
+                "Confirmez le coût en crédits avant de continuer.",
+                "CREDIT_CONFIRMATION_REQUIRED",
+                409,
+            )
+        profile = await cls.profile(db, user.id)
+        if profile and "quota_timezone" not in (profile.learning_preferences or {}):
+            profile.learning_preferences = {
+                **(profile.learning_preferences or {}),
+                "quota_timezone": profile.timezone,
+            }
+        generation = existing.generation + 1 if existing else 1
+        if decision["credit_cost"]:
+            await CreditsService.consume_credits(
+                db,
+                user.id,
+                decision["credit_cost"],
+                feature,
+                reference_id=f"{reference}:{generation}",
+                reference_type="learning_usage",
+            )
+        record = existing or LearningUsage(
+            user_id=user.id, feature=feature, reference=str(reference)
+        )
+        record.generation = generation
+        record.period = decision["period"]
+        record.units = 0 if decision["unlimited"] or decision["credit_cost"] else 1
+        record.credits = decision["credit_cost"]
+        record.status = "reserved" if reserve else "consumed"
+        db.add(record)
+        await db.flush()
+        return record
+
+    @classmethod
+    async def release(cls, db, user_id, feature, reference):
+        await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+        record = await db.scalar(
+            select(LearningUsage)
+            .where(
+                LearningUsage.user_id == user_id,
+                LearningUsage.feature == feature,
+                LearningUsage.reference == str(reference),
+            )
+            .with_for_update()
+        )
+        if not record or record.status == "released":
+            return
+        if record.credits:
+            consumptions = (
+                await db.scalars(
+                    select(CreditConsumption).where(
+                        CreditConsumption.user_id == user_id,
+                        CreditConsumption.reference_type == "learning_usage",
+                        CreditConsumption.reference_id == f"{reference}:{record.generation}",
+                        CreditConsumption.feature_key == feature,
+                    )
+                )
+            ).all()
+            # Restore the original restricted tranches; never turn promotional credits into unrestricted purchases.
+            account = await CreditsService.get_or_create_account(db, user_id, for_update=True)
+            for consumption in consumptions:
+                grant = await db.get(CreditGrant, consumption.grant_id)
+                if grant:
+                    if grant.expires_at and utc(grant.expires_at) <= dt.datetime.now(dt.UTC):
+                        await CreditsService.grant_credits(
+                            db,
+                            user_id,
+                            consumption.credits_consumed,
+                            grant.grant_type,
+                            reason="Restauration après traitement interrompu",
+                            expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(days=1),
+                            allowed_features=grant.allowed_features,
+                        )
+                    else:
+                        grant.remaining_credits += consumption.credits_consumed
+                        account.balance += consumption.credits_consumed
+        if record.credits:
+            from app.modules.billing.enums import LedgerEntryType
+            from app.modules.billing.models import BillingLedgerEntry
+
+            db.add(
+                BillingLedgerEntry(
+                    user_id=user_id,
+                    entry_type=LedgerEntryType.ADJUSTMENT,
+                    amount_cents=record.credits,
+                    currency="EUR",
+                    reference_type="learning_credit_release",
+                    reference_id=f"{record.id}:{record.generation}",
+                    provider="internal",
+                    description="Restauration des crédits après interruption de traitement",
+                )
+            )
+        record.status = "released"
+        await db.flush()

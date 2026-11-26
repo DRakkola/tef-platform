@@ -20,7 +20,7 @@ from app.core.exceptions import AppException
 from app.core.rate_limit import check_rate_limit
 from app.core.security import generate_secure_token
 from app.core.storage import StorageService, get_storage
-from app.modules.admin.bank_asset_service import resolve_stimulus_assets
+from app.modules.admin.bank_asset_service import resolve_document_assets, resolve_stimulus_assets
 from app.modules.assessments.bank_schemas import ResolvedBankAssetList
 from app.modules.assessments.dependencies import (
     GUEST_SESSION_COOKIE,
@@ -327,6 +327,9 @@ async def get_diagnostic_document_assets(
             "Document indisponible pour cette question.", "DOCUMENT_NOT_DELIVERED", 404
         )
     stimulus_id, meta = delivered
+    frozen_question = (meta or {}).get("question")
+    if frozen_question and frozen_question.get("documents"):
+        return await resolve_document_assets(db, storage, frozen_question, page, page_size)
     frozen_stimulus = (meta or {}).get("question", {}).get("stimulus")
     if frozen_stimulus:
         stimulus_id = uuid.UUID(frozen_stimulus["id"])

@@ -57,16 +57,20 @@ describe("Landing and account journey", () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     renderJourney();
     expect(
-      screen.getByRole("heading", { name: "Commencez là où vous en êtes." }),
+      screen.getByRole("heading", {
+        name: /Un objectif TEF\.\s*Un plan clair pour avancer\./,
+      }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/System Foundation|FastAPI|Production-grade/),
     ).not.toBeInTheDocument();
     await userEvent.click(
-      screen.getAllByRole("link", { name: "Découvrir mon niveau" })[0],
+      screen.getAllByRole("link", { name: "Commencer mon diagnostic" })[0],
     );
     expect(screen.getByText("Diagnostic introduction")).toBeInTheDocument();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(
+      fetch.mock.calls.filter(([input]) => !String(input).endsWith("/auth/me")),
+    ).toHaveLength(0);
   });
   it("explains the account gate and the reading-only estimate before starting", async () => {
     renderJourney();
@@ -88,6 +92,28 @@ describe("Landing and account journey", () => {
         /Il donne un repère préliminaire en compréhension écrite/,
       ),
     ).toBeInTheDocument();
+  });
+  it("lets visitors explore daily budgets without starting an attempt or making API requests", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    renderJourney();
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "Comprendre les implicites",
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "15 min" }));
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "Repérer les informations clés",
+    );
+    expect(screen.getByRole("tabpanel")).not.toHaveTextContent(
+      "Compréhension orale",
+    );
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "30 min" })).toHaveFocus();
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "Retrouver le détail décisif",
+    );
+    expect(
+      fetch.mock.calls.filter(([input]) => !String(input).endsWith("/auth/me")),
+    ).toHaveLength(0);
   });
   it("keeps the saved diagnostic destination when changing between sign-in and registration", async () => {
     renderJourney("/register?next=/diagnostic/attempt-1/results");
@@ -194,6 +220,8 @@ describe("Landing and account journey", () => {
     expect(
       screen.getByText("Saisissez une adresse courriel valide."),
     ).toBeInTheDocument();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(
+      fetch.mock.calls.filter(([input]) => !String(input).endsWith("/auth/me")),
+    ).toHaveLength(0);
   });
 });

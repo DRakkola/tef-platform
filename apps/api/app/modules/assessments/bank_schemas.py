@@ -433,6 +433,7 @@ class PublicGroupOption(StrictModel):
 
 
 class ResolvedBankAsset(StrictModel):
+    asset: AssetReference | None = None
     path: str
     url: str
     media_type: str

@@ -5,6 +5,7 @@ Revises: 0049_bank_import_registry
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0050_assessment_fork_lineage"

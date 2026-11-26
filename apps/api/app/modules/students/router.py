@@ -11,6 +11,13 @@ from sqlalchemy.orm import selectinload
 from app.core.database import get_db
 from app.core.exceptions import AppException
 from app.core.rate_limit import get_client_ip
+from app.modules.analytics.enums import EventType
+from app.modules.analytics.schemas import (
+    OnboardingCompleteRequest,
+    OnboardingStateResponse,
+    OnboardingUpdateRequest,
+)
+from app.modules.analytics.service import AnalyticsService
 from app.modules.auth.dependencies import require_role
 from app.modules.learning.activity import ActivityTracker
 from app.modules.learning.daily_plan import DailyPlanService
@@ -42,13 +49,6 @@ from app.modules.students.privacy_schemas import (
     StudentDeleteResponse,
 )
 from app.modules.students.privacy_service import PrivacyService
-from app.modules.analytics.enums import EventType
-from app.modules.analytics.schemas import (
-    OnboardingCompleteRequest,
-    OnboardingStateResponse,
-    OnboardingUpdateRequest,
-)
-from app.modules.analytics.service import AnalyticsService
 from app.modules.users.models import StudentProfile, User, UserRole
 from app.modules.users.schemas import StudentProfileResponse
 
@@ -88,7 +88,11 @@ async def get_my_dashboard(
     db: AsyncSession = Depends(get_db),
 ) -> StudentDashboardResponse:
     """Retrieve complete learning loop summary for student dashboard."""
-    return await StudentDashboardService.get_dashboard(db, current_user)
+    result = await StudentDashboardService.get_dashboard(db, current_user)
+    from app.modules.learning.journey_service import JourneyService
+
+    result.journey = await JourneyService.journey(db, current_user)
+    return result
 
 
 @router.get(
@@ -153,7 +157,8 @@ async def get_my_skill_detail(
         "confidence": round(student_skill.confidence, 2),
         "attempts_count": student_skill.attempts_count,
         "successful_attempts": student_skill.successful_attempts,
-        "estimated_level": student_skill.estimated_level or LevelEstimationService.estimate_cefr(student_skill.mastery_score),
+        "estimated_level": student_skill.estimated_level
+        or LevelEstimationService.estimate_cefr(student_skill.mastery_score),
         "last_assessed_at": student_skill.last_assessed_at,
         "history": [SkillAssessmentResponse.model_validate(h) for h in history],
         "disclaimer": LevelEstimationService.DISCLAIMER,
@@ -360,7 +365,9 @@ async def get_my_onboarding_state(
         select(StudentProfile).where(StudentProfile.user_id == current_user.id)
     )
     if not profile:
-        raise AppException(message="Student profile not found", code="PROFILE_NOT_FOUND", status_code=404)
+        raise AppException(
+            message="Student profile not found", code="PROFILE_NOT_FOUND", status_code=404
+        )
 
     return OnboardingStateResponse(
         onboarding_status=profile.onboarding_status or "incomplete",
@@ -390,7 +397,9 @@ async def update_my_onboarding_state(
         select(StudentProfile).where(StudentProfile.user_id == current_user.id)
     )
     if not profile:
-        raise AppException(message="Student profile not found", code="PROFILE_NOT_FOUND", status_code=404)
+        raise AppException(
+            message="Student profile not found", code="PROFILE_NOT_FOUND", status_code=404
+        )
 
     if req.step is not None:
         profile.onboarding_step = req.step
@@ -398,7 +407,9 @@ async def update_my_onboarding_state(
         profile.target_exam = req.target_exam
     if req.target_level is not None:
         profile.target_level = req.target_level
-    if req.target_date is not None:
+        profile.target_cefr_level = req.target_level
+        profile.target_nclc_level = None
+    if "target_date" in req.model_fields_set:
         profile.target_date = req.target_date
     if req.daily_minutes_available is not None:
         profile.daily_minutes_available = req.daily_minutes_available
@@ -451,7 +462,9 @@ async def complete_my_onboarding(
         select(StudentProfile).where(StudentProfile.user_id == current_user.id)
     )
     if not profile:
-        raise AppException(message="Student profile not found", code="PROFILE_NOT_FOUND", status_code=404)
+        raise AppException(
+            message="Student profile not found", code="PROFILE_NOT_FOUND", status_code=404
+        )
 
     profile.onboarding_status = req.action
     if req.action == "completed":
@@ -485,5 +498,3 @@ async def complete_my_onboarding(
         native_language=profile.native_language,
         learning_preferences=profile.learning_preferences or {},
     )
-
-

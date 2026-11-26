@@ -199,7 +199,10 @@ class RecommendationEngineV2:
         )
         if taxonomy_version_id is not None:
             weak_skills_stmt = weak_skills_stmt.where(
-                Skill.taxonomy_version_id == taxonomy_version_id
+                or_(
+                    Skill.taxonomy_version_id == taxonomy_version_id,
+                    Skill.taxonomy_version_id.is_(None),
+                )
             )
 
         student_skills = list((await db.execute(weak_skills_stmt)).scalars().all())
@@ -777,6 +780,13 @@ class RecommendationEngineV2:
                 message="Recommendation not found",
                 code="RECOMMENDATION_NOT_FOUND",
                 status_code=404,
+            )
+
+        if new_status == RecommendationStatus.COMPLETED:
+            raise AppException(
+                "La réalisation d’une activité vérifiée termine la recommandation.",
+                "VERIFIED_COMPLETION_REQUIRED",
+                409,
             )
 
         rec.status = new_status

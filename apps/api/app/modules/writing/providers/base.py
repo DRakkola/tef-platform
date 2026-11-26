@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
+from app.modules.admin.models import WritingTaskVersion
 from app.modules.writing.enums import CorrectionProviderType
 from app.modules.writing.models import WritingSubmission, WritingTask
 
@@ -36,6 +37,6 @@ class CorrectionProvider(ABC):
         self,
         submission: WritingSubmission,
         text_content: str,
-        task: WritingTask,
+        task: WritingTask | WritingTaskVersion,
     ) -> CorrectionResult:
         """Evaluate submission and generate feedback."""

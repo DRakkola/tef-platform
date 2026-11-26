@@ -2,13 +2,19 @@
 
 import datetime
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.exceptions import AppException
+from app.core.storage import StorageService, get_storage
+from app.modules.admin.bank_asset_service import resolve_document_assets
+from app.modules.assessments.bank_schemas import ResolvedBankAssetList
 from app.modules.assessments.enums import AssessmentType
+from app.modules.assessments.models import AssessmentSection, AssessmentSectionQuestion
 from app.modules.assessments.schemas import (
     ActiveAttemptResponse,
     AnswerSubmitRequest,
@@ -18,6 +24,7 @@ from app.modules.assessments.schemas import (
     AttemptAnswerStudentResponse,
     AttemptDetailResponse,
     AttemptHistoryItemResponse,
+    AttemptNavigationRequest,
     AttemptResultsResponse,
     AttemptStateResponse,
     DiagnosticNextResponse,
@@ -32,6 +39,42 @@ router = APIRouter(prefix="", tags=["assessments"])
 
 
 @router.get(
+    "/attempts/{attempt_id}/questions/{question_id}/assets", response_model=ResolvedBankAssetList
+)
+async def question_assets(
+    attempt_id: uuid.UUID,
+    question_id: uuid.UUID,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 100,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    storage: StorageService = Depends(get_storage),
+):
+    attempt = await AssessmentService.get_attempt(db, attempt_id, current_user_id=current_user.id)
+    record = await db.scalar(
+        select(AssessmentSectionQuestion.question_id)
+        .join(
+            AssessmentSection,
+            AssessmentSection.id == AssessmentSectionQuestion.assessment_section_id,
+        )
+        .where(
+            AssessmentSection.assessment_id == attempt.assessment_id,
+            AssessmentSectionQuestion.question_id == question_id,
+        )
+        .limit(1)
+    )
+    if record is None:
+        raise AppException("Question absente de cette tentative.", "QUESTION_NOT_DELIVERED", 404)
+    detail = await AssessmentService.get_assessment_for_taking(
+        db, attempt.assessment_id, current_user.id
+    )
+    question = next(
+        q for section in detail.sections for q in section.questions if q.id == question_id
+    )
+    return await resolve_document_assets(db, storage, question, page, page_size)
+
+
+@router.get(
     "/assessments",
     response_model=PaginatedAssessmentsResponse,
     summary="List published assessments",
@@ -39,6 +82,9 @@ router = APIRouter(prefix="", tags=["assessments"])
 async def list_assessments(
     assessment_type: AssessmentType | None = None,
     diagnostic: bool | None = None,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+    level: Literal["A1", "A2", "B1", "B2", "C1", "C2"] | None = None,
+    duration: Literal["short", "medium", "long"] | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     db: AsyncSession = Depends(get_db),
@@ -49,6 +95,9 @@ async def list_assessments(
         db=db,
         assessment_type=assessment_type,
         diagnostic=diagnostic,
+        search=search,
+        level=level,
+        duration=duration,
         page=page,
         page_size=page_size,
     )
@@ -83,6 +132,8 @@ async def get_my_active_attempt(
 )
 async def get_my_assessment_history(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
+    assessment_id: uuid.UUID | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[AttemptHistoryItemResponse]:
@@ -91,6 +142,8 @@ async def get_my_assessment_history(
         db=db,
         user_id=current_user.id,
         limit=limit,
+        offset=offset,
+        assessment_id=assessment_id,
     )
     return [AttemptHistoryItemResponse(**h) for h in history]
 
@@ -125,6 +178,7 @@ async def get_assessment(
     assessment = await AssessmentService.get_assessment_for_taking(
         db=db,
         assessment_id=assessment_id,
+        current_user_id=_current_user.id,
     )
     return AssessmentDetailResponse.model_validate(assessment)
 
@@ -164,7 +218,7 @@ async def start_attempt(
         student_id=attempt.user_id,
         status=attempt.status,
         started_at=attempt.started_at,
-        expires_at=attempt.expires_at,
+        expires_at=exp,
         submitted_at=attempt.submitted_at,
         remaining_seconds=remaining,
         answers=[AttemptAnswerStudentResponse.model_validate(a) for a in attempt.answers],
@@ -207,7 +261,7 @@ async def get_attempt(
         student_id=attempt.user_id,
         status=attempt.status,
         started_at=attempt.started_at,
-        expires_at=attempt.expires_at,
+        expires_at=exp,
         submitted_at=attempt.submitted_at,
         remaining_seconds=remaining,
         answers=[AttemptAnswerStudentResponse.model_validate(a) for a in attempt.answers],
@@ -233,6 +287,16 @@ async def get_attempt_state(
         is_admin=is_admin,
     )
     return AttemptStateResponse(**state)
+
+
+@router.post("/attempts/{attempt_id}/navigation", status_code=204)
+async def navigate_attempt(
+    attempt_id: uuid.UUID,
+    body: AttemptNavigationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    await AssessmentService.navigate_attempt(db, attempt_id, current_user.id, body.question_index)
 
 
 @router.post(

@@ -126,9 +126,7 @@ class SkillLevelDescriptor(TimeStampedUUIDModel):
     """Pedagogical can-do benchmark statement contextualizing a skill at a specific CEFR band."""
 
     __tablename__ = "skill_level_descriptors"
-    __table_args__ = (
-        UniqueConstraint("skill_id", "level", name="uq_skill_cefr_level"),
-    )
+    __table_args__ = (UniqueConstraint("skill_id", "level", name="uq_skill_cefr_level"),)
 
     skill_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -160,9 +158,7 @@ class SkillModality(UUIDModel):
     """Explicit mapping between a competency and the exam modalities it applies to."""
 
     __tablename__ = "skill_modalities"
-    __table_args__ = (
-        UniqueConstraint("skill_id", "modality", name="uq_skill_modality"),
-    )
+    __table_args__ = (UniqueConstraint("skill_id", "modality", name="uq_skill_modality"),)
 
     skill_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -196,9 +192,7 @@ class TaskTypeSkill(UUIDModel):
     """Explicit relational mapping defining which skills/competencies are supported by a task type."""
 
     __tablename__ = "task_type_skills"
-    __table_args__ = (
-        UniqueConstraint("task_type_id", "skill_id", name="uq_task_type_skill"),
-    )
+    __table_args__ = (UniqueConstraint("task_type_id", "skill_id", name="uq_task_type_skill"),)
 
     task_type_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -265,9 +259,7 @@ class TaxonomyMigrationRecord(TimeStampedUUIDModel):
     """Immutable audit tracking legacy skill reconciliation and migration paths."""
 
     __tablename__ = "taxonomy_migration_records"
-    __table_args__ = (
-        UniqueConstraint("source_table", "source_id", name="uq_tax_mig_source"),
-    )
+    __table_args__ = (UniqueConstraint("source_table", "source_id", name="uq_tax_mig_source"),)
 
     source_table: Mapped[str] = mapped_column(
         String(50),
@@ -665,12 +657,13 @@ class ExerciseVersion(UUIDModel):
         super().__init__(**kwargs)
 
 
-
 class WritingTaskVersion(UUIDModel):
     """Immutable historical snapshot of a writing task."""
 
     __tablename__ = "writing_task_versions"
-    __table_args__ = (UniqueConstraint("writing_task_id", "version", name="uq_writing_task_version"),)
+    __table_args__ = (
+        UniqueConstraint("writing_task_id", "version", name="uq_writing_task_version"),
+    )
 
     writing_task_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -690,6 +683,7 @@ class WritingTaskVersion(UUIDModel):
         Text,
         nullable=True,
     )
+    stimulus_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     prompt: Mapped[str] = mapped_column(
         Text,
         nullable=False,
@@ -848,9 +842,7 @@ class AIGenerationJob(TimeStampedUUIDModel):
 
     created_by: Mapped[User | None] = relationship("User", foreign_keys=[created_by_user_id])
 
-    __table_args__ = (
-        Index("ix_ai_generation_jobs_status_created", "status", "created_at"),
-    )
+    __table_args__ = (Index("ix_ai_generation_jobs_status_created", "status", "created_at"),)
 
 
 # Ensure Beta Models, AI Sandbox Models, and Speaking Examiner Config Models are registered in Admin domain
@@ -866,4 +858,3 @@ from app.modules.admin.exercise_import_models import (  # noqa: F401
 )
 from app.modules.admin.speaking_config_models import SpeakingExaminerConfig  # noqa: F401
 from app.modules.admin.speaking_scenario_models import SpeakingScenario  # noqa: F401
-

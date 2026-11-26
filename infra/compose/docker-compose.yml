@@ -126,6 +126,7 @@ services:
       - ../../apps/api/.env
     environment:
       ENVIRONMENT: development
+      EMBEDDED_CELERY_ENABLED: "false"
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_URL: redis://:${REDIS_PASSWORD:-tef_redis_password}@redis:6379/0
@@ -155,7 +156,7 @@ services:
       dockerfile: Dockerfile
     container_name: tef-celery-worker
     restart: unless-stopped
-    command: ["celery", "-A", "app.core.celery_app", "worker", "-l", "INFO", "-c", "2"]
+    command: ["celery", "-A", "app.core.celery_app", "worker", "-B", "-l", "INFO", "-c", "2"]
     env_file:
       - ../../apps/api/.env
     environment:

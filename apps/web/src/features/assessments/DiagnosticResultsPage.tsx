@@ -151,7 +151,8 @@ export function DiagnosticResultsPage() {
                         <p className="font-medium">{exercise.title}</p>
                       )}
                     </CardContent>
-                    <CardFooter>
+                    <CardFooter className="flex flex-wrap gap-3">
+                      <Button asChild variant="outline" className="min-h-11"><Link to="/onboarding">Personnaliser mon objectif</Link></Button>
                       <Button asChild className="min-h-11">
                         <Link
                           to={

@@ -38,7 +38,7 @@ class ReadinessEngine:
     blocking competencies, progression velocity, and overall readiness.
     """
 
-    CALCULATION_VERSION = "v2.1.0-diagnostic"
+    CALCULATION_VERSION = "v3.0.0-learning-journey"
 
     # Exponential time-decay half-life: 45 days
     HALF_LIFE_DAYS = 45.0
@@ -162,6 +162,36 @@ class ReadinessEngine:
         """Aggregate skill estimate from immutable append-only SkillEvidence records."""
         now = now or datetime.datetime.now(datetime.UTC)
 
+        # A teacher review revises an existing production; it does not add a new performance.
+        production: dict[tuple[str | None, str], SkillEvidence] = {}
+        independent = []
+        for evidence in evidences:
+            meta = evidence.metadata_payload or {}
+            root = meta.get("submission_id") or meta.get("session_id")
+            if root:
+                key = (meta.get("modality"), root)
+                current = production.get(key)
+                rank = (
+                    evidence.source_type == "teacher_evaluation",
+                    evidence.observed_at.replace(tzinfo=datetime.UTC)
+                    if evidence.observed_at.tzinfo is None
+                    else evidence.observed_at,
+                )
+                current_rank = (
+                    (
+                        current.source_type == "teacher_evaluation",
+                        current.observed_at.replace(tzinfo=datetime.UTC)
+                        if current.observed_at.tzinfo is None
+                        else current.observed_at,
+                    )
+                    if current
+                    else None
+                )
+                if current_rank is None or rank > current_rank:
+                    production[key] = evidence
+            else:
+                independent.append(evidence)
+        evidences = [*independent, *production.values()]
         if not evidences:
             return {
                 "estimate": None,
@@ -208,10 +238,9 @@ class ReadinessEngine:
             diagnostic = metadata.get("weighting_model") == "question_diagnostic_v1"
             item_weight = max(0.0, ev.weight) if diagnostic else max(0.1, ev.weight)
             eff_weight = src_weight * rec_weight * max(0.1, ev.confidence) * item_weight
-            cluster = (
-                str(metadata.get("document_cluster") or "unlinked")
-                if diagnostic
-                else f"legacy:{len(evidence_clusters)}"
+            cluster = str(
+                metadata.get("document_cluster")
+                or f"{metadata.get('modality', metadata.get('skill_domain', 'unknown'))}:{metadata.get('exercise_id', metadata.get('question_id', metadata.get('submission_id', metadata.get('session_id', ev.source_id))))}"
             )
             if diagnostic:
                 diagnostic_clusters.add(cluster)

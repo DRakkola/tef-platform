@@ -22,6 +22,9 @@ from app.modules.speaking.enums import (
 
 
 class SpeakingSessionCreate(BaseModel):
+    scenario_id: uuid.UUID | None = None
+    confirm_credit_spend: bool = False
+    request_key: str | None = Field(default=None, min_length=1, max_length=80)
     """Payload to schedule or start a speaking session."""
 
     session_type: SpeakingSessionType = SpeakingSessionType.AI
@@ -243,6 +246,9 @@ class SpeakingSectionResponse(BaseModel):
 
 
 class SpeakingExamCreate(BaseModel):
+    scenario_id: uuid.UUID | None = None
+    confirm_credit_spend: bool = False
+    request_key: str | None = Field(default=None, min_length=1, max_length=80)
     """Payload to create a structured TEF Speaking Exam."""
 
     topic: str | None = Field(
@@ -268,7 +274,10 @@ class SpeakingExamCreate(BaseModel):
     @classmethod
     def normalize_aliases(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            if data.get("title") and (not data.get("topic") or data.get("topic") == "TEF Expression Orale — Épreuve Officielle Simulée"):
+            if data.get("title") and (
+                not data.get("topic")
+                or data.get("topic") == "TEF Expression Orale — Épreuve Officielle Simulée"
+            ):
                 data["topic"] = data["title"]
             if data.get("level") and not data.get("target_level"):
                 data["target_level"] = data["level"]
@@ -349,4 +358,3 @@ class SpeakingExamListResponse(BaseModel):
 
     items: list[SpeakingExamResponse]
     total: int
-

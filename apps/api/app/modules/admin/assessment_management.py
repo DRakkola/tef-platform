@@ -3,7 +3,7 @@
 import datetime
 import uuid
 
-from sqlalchemy import String, and_, case, cast, delete, func, literal, select
+from sqlalchemy import ColumnElement, String, and_, case, cast, delete, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
@@ -24,7 +24,7 @@ from app.modules.admin.assessment_schemas import (
 from app.modules.admin.enums import ContentStatus
 from app.modules.admin.models import AssessmentVersion, QuestionVersion
 from app.modules.admin.schemas import AdminAssessmentCreate
-from app.modules.admin.service import AdminContentService, AuditService
+from app.modules.admin.service import AdminContentService, AuditService, PublishingValidationEngine
 from app.modules.assessments.diagnostic_policy import as_utc
 from app.modules.assessments.enums import AssessmentType, AttemptStatus
 from app.modules.assessments.models import (
@@ -64,6 +64,15 @@ async def definition(db: AsyncSession, assessment_id: uuid.UUID, *, edit=False) 
 
 
 async def require_editable(db: AsyncSession, row: Assessment) -> None:
+    fresh = await db.scalar(
+        select(Assessment)
+        .where(Assessment.id == row.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if fresh is None:
+        raise AppException("Évaluation introuvable.", "ASSESSMENT_NOT_FOUND", 404)
+    row = fresh
     attempts = await db.scalar(select(Attempt.id).where(Attempt.assessment_id == row.id).limit(1))
     if row.is_published or row.status not in ("draft", "rejected") or attempts:
         raise AppException(
@@ -184,7 +193,7 @@ async def detail(db, assessment_id) -> AssessmentRow:
 async def list_assessments(
     db, *, q=None, status=None, assessment_type=None, page=1, page_size=20
 ) -> AssessmentPage:
-    filters = [Assessment.is_diagnostic.is_(False)]
+    filters: list[ColumnElement[bool]] = [Assessment.is_diagnostic.is_(False)]
     if q:
         filters.append(Assessment.title.icontains(q, autoescape=True))
     if assessment_type:
@@ -251,7 +260,23 @@ async def update(db, assessment_id, payload: AssessmentSettings, actor_id):
 async def clone_definition(db, assessment_id, actor_id=None):
     source = await definition(db, assessment_id)
     # Lock the source while making a reproducible copy; never unpublish it here.
-    await db.execute(select(Assessment.id).where(Assessment.id == source.id).with_for_update())
+    source = await db.scalar(
+        select(Assessment)
+        .where(Assessment.id == source.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    # Legacy seed definitions may be public without a publication snapshot.
+    # Freeze valid sources before copying so their v1 history is not lost.
+    if source.is_published and not await db.scalar(
+        select(AssessmentVersion.id).where(
+            AssessmentVersion.assessment_id == source.id,
+            AssessmentVersion.version == source.version,
+        )
+    ):
+        valid, _, _ = await PublishingValidationEngine.validate_assessment(db, source.id)
+        if valid:
+            await AdminContentService.publish_assessment(db, source.id, actor_id)
     fields = {key: getattr(source, key) for key in AssessmentSettings.model_fields}
     clone = Assessment(
         **fields,
@@ -639,7 +664,7 @@ async def move_item(db, assessment_id, item_id, direction, actor_id, section_id=
 async def tracking(db, assessment_id, *, q=None, status=None, page=1, page_size=20):
     assessment = await definition(db, assessment_id)
     effective = effective_status()
-    filters = [Attempt.assessment_id == assessment_id]
+    filters: list[ColumnElement[bool]] = [Attempt.assessment_id == assessment_id]
     if q:
         filters.append(User.email.icontains(q, autoescape=True))
     base = (

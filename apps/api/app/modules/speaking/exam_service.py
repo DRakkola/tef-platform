@@ -75,6 +75,33 @@ class SpeakingExamService:
         payload: SpeakingExamCreate,
     ) -> SpeakingExam:
         """Create a new structured TEF Speaking Exam with Section A and Section B tasks."""
+        from app.modules.billing.learning_access import LearningAccess
+        from app.modules.billing.learning_access_models import LearningUsage
+        from app.modules.users.models import User
+
+        await db.scalar(select(User.id).where(User.id == student_id).with_for_update())
+        reference = "speaking:" + (payload.request_key or uuid.uuid4().hex)
+        prior = await db.scalar(
+            select(LearningUsage).where(
+                LearningUsage.user_id == student_id,
+                LearningUsage.feature == "ai_speaking",
+                LearningUsage.reference == reference,
+            )
+        )
+        if prior and prior.target_id:
+            existing = await db.scalar(
+                select(SpeakingExam.id).where(SpeakingExam.session_id == prior.target_id)
+            )
+            if existing:
+                return await SpeakingExamService.get_exam(db, existing, student_id)
+        usage = await LearningAccess.consume(
+            db,
+            await db.get(User, student_id),
+            "ai_speaking",
+            reference,
+            confirmed=payload.confirm_credit_spend,
+            reserve=True,
+        )
         topic = payload.topic or "TEF Expression Orale — Épreuve Officielle Simulée"
         target_level = payload.target_level or "B2"
         room_id = f"room-exam-{uuid.uuid4().hex[:12]}"
@@ -92,6 +119,7 @@ class SpeakingExamService:
         db.add(session)
         await db.flush()
 
+        usage.target_id = session.id
         # Add participants
         student_part = SpeakingParticipant(
             session_id=session.id,
@@ -145,7 +173,9 @@ class SpeakingExamService:
                 f"Échange avec {scenario_a.persona_name} ({scenario_a.role_title}). "
                 "Posez une dizaine de questions formelles pour obtenir des renseignements détaillés sur l'annonce."
             )
-            sec_a_context = f"ANNONCE : {scenario_a.document_title}\n\n{scenario_a.document_content}"
+            sec_a_context = (
+                f"ANNONCE : {scenario_a.document_title}\n\n{scenario_a.document_content}"
+            )
             sec_a_persona = scenario_a.voice_persona
             sec_a_scepticism = scenario_a.scepticism_level
         else:
@@ -202,7 +232,9 @@ class SpeakingExamService:
             sec_b_persona = scenario_b.voice_persona
             sec_b_scepticism = scenario_b.scepticism_level
         else:
-            sec_b_topic = payload.section_b_topic or "Partir vivre en colocation écologique en périphérie"
+            sec_b_topic = (
+                payload.section_b_topic or "Partir vivre en colocation écologique en périphérie"
+            )
             sec_b_desc = "Convainquez votre ami(e) d'adhérer à votre projet en surmontant ses objections avec tact."
             sec_b_context = (
                 "Vous essayez de convaincre votre ami(e) d'emménager dans une colocation écologique. "
@@ -321,7 +353,9 @@ class SpeakingExamService:
             exam.started_at = now
 
         # Activate Section A
-        sec_a = next((s for s in exam.sections if s.section_type == ExamSectionType.SECTION_A), None)
+        sec_a = next(
+            (s for s in exam.sections if s.section_type == ExamSectionType.SECTION_A), None
+        )
         if sec_a:
             sec_a.status = SpeakingSectionState.ACTIVE
             if not sec_a.started_at:
@@ -375,7 +409,9 @@ class SpeakingExamService:
             if exam.status != SpeakingExamState.SECTION_A_ACTIVE:
                 raise _bad_request(f"Cannot complete Section A from status {exam.status.value}")
 
-            sec_a = next((s for s in exam.sections if s.section_type == ExamSectionType.SECTION_A), None)
+            sec_a = next(
+                (s for s in exam.sections if s.section_type == ExamSectionType.SECTION_A), None
+            )
             if sec_a:
                 sec_a.status = SpeakingSectionState.COMPLETED
                 sec_a.completed_at = sec_a.completed_at or now
@@ -398,7 +434,9 @@ class SpeakingExamService:
             if exam.status != SpeakingExamState.SECTION_B_ACTIVE:
                 raise _bad_request(f"Cannot complete Section B from status {exam.status.value}")
 
-            sec_b = next((s for s in exam.sections if s.section_type == ExamSectionType.SECTION_B), None)
+            sec_b = next(
+                (s for s in exam.sections if s.section_type == ExamSectionType.SECTION_B), None
+            )
             if sec_b:
                 sec_b.status = SpeakingSectionState.COMPLETED
                 sec_b.completed_at = sec_b.completed_at or now
@@ -441,7 +479,9 @@ class SpeakingExamService:
                 )
 
             now = datetime.datetime.now(datetime.UTC)
-            sec_b = next((s for s in exam.sections if s.section_type == ExamSectionType.SECTION_B), None)
+            sec_b = next(
+                (s for s in exam.sections if s.section_type == ExamSectionType.SECTION_B), None
+            )
             if sec_b:
                 sec_b.status = SpeakingSectionState.ACTIVE
                 sec_b.started_at = sec_b.started_at or now
@@ -502,7 +542,10 @@ class SpeakingExamService:
 
         # Total remaining duration across remaining sections
         total_rem = rem_sec
-        if exam.current_section_type == ExamSectionType.SECTION_A and exam.status == SpeakingExamState.SECTION_A_ACTIVE:
+        if (
+            exam.current_section_type == ExamSectionType.SECTION_A
+            and exam.status == SpeakingExamState.SECTION_A_ACTIVE
+        ):
             total_rem += SECTION_B_DURATION_SECONDS
 
         conv_state = ConversationState.IDLE
@@ -510,9 +553,17 @@ class SpeakingExamService:
             conv_state = ConversationState.WAITING_FOR_CANDIDATE
         elif exam.status == SpeakingExamState.SECTION_B_PREPARING:
             conv_state = ConversationState.PREPARING
-        elif exam.status in (SpeakingExamState.COMPLETED, SpeakingExamState.EVALUATING, SpeakingExamState.EVALUATED):
+        elif exam.status in (
+            SpeakingExamState.COMPLETED,
+            SpeakingExamState.EVALUATING,
+            SpeakingExamState.EVALUATED,
+        ):
             conv_state = ConversationState.COMPLETED
-        elif exam.status in (SpeakingExamState.EXPIRED, SpeakingExamState.CANCELLED, SpeakingExamState.FAILED):
+        elif exam.status in (
+            SpeakingExamState.EXPIRED,
+            SpeakingExamState.CANCELLED,
+            SpeakingExamState.FAILED,
+        ):
             conv_state = ConversationState.ERROR
 
         current_sec_resp = (
@@ -552,9 +603,7 @@ class SpeakingExamService:
 
         # Row-level lock on SpeakingSection to serialize concurrent turn generation
         sec_lock_stmt = (
-            select(SpeakingSection)
-            .where(SpeakingSection.id == section.id)
-            .with_for_update()
+            select(SpeakingSection).where(SpeakingSection.id == section.id).with_for_update()
         )
         await db.execute(sec_lock_stmt)
 
@@ -579,7 +628,10 @@ class SpeakingExamService:
                 if duration is not None and existing_turn.audio_duration_seconds != duration:
                     existing_turn.audio_duration_seconds = duration
                     dirty = True
-                if turn_data.transcript_status and existing_turn.transcript_status != turn_data.transcript_status:
+                if (
+                    turn_data.transcript_status
+                    and existing_turn.transcript_status != turn_data.transcript_status
+                ):
                     existing_turn.transcript_status = turn_data.transcript_status
                     dirty = True
                 if turn_data.interrupted and not existing_turn.interrupted:
@@ -607,9 +659,7 @@ class SpeakingExamService:
             transcript_status = TranscriptStatus.EMPTY
 
         turn_state = (
-            SpeakingTurnState.INTERRUPTED
-            if turn_data.interrupted
-            else SpeakingTurnState.COMPLETED
+            SpeakingTurnState.INTERRUPTED if turn_data.interrupted else SpeakingTurnState.COMPLETED
         )
 
         now = datetime.datetime.now(datetime.UTC)
@@ -665,7 +715,9 @@ class SpeakingExamService:
         offset: int = 0,
     ) -> tuple[list[SpeakingExam], int]:
         """List historical and active exams for a student."""
-        count_stmt = select(func.count(SpeakingExam.id)).where(SpeakingExam.student_id == student_id)
+        count_stmt = select(func.count(SpeakingExam.id)).where(
+            SpeakingExam.student_id == student_id
+        )
         total_res = await db.execute(count_stmt)
         total = total_res.scalar() or 0
 
@@ -716,22 +768,40 @@ class SpeakingExamService:
     @staticmethod
     async def _trigger_auto_evaluation(db: AsyncSession, exam: SpeakingExam) -> None:
         """Trigger evaluation for the completed exam asynchronously via Celery."""
-        from app.core.config import settings
+        from app.modules.billing.learning_access_models import LearningUsage
+        from app.modules.learning.journey_models import ProductionFeedbackJob
+        from app.modules.learning.journey_service import JourneyService
 
-        if settings.ENVIRONMENT in ("testing", "test"):
-            # In testing environment, avoid attempting Celery broker connections during HTTP requests
-            return
-
-        try:
-            from app.workers.tasks import evaluate_speaking_exam_task
-
-            evaluate_speaking_exam_task.delay(str(exam.id))
-            exam.status = SpeakingExamState.EVALUATING
-            await db.commit()
-            logger.info("speaking_exam_evaluation_task_queued", exam_id=str(exam.id))
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "celery_broker_unavailable_evaluation_not_queued",
-                exam_id=str(exam.id),
-                error=str(exc),
+        existing = await db.scalar(
+            select(ProductionFeedbackJob.id).where(
+                ProductionFeedbackJob.user_id == exam.student_id,
+                ProductionFeedbackJob.feature == "ai_speaking",
+                ProductionFeedbackJob.entity_id == exam.session_id,
             )
+        )
+        if not existing:
+            db.add(
+                ProductionFeedbackJob(
+                    user_id=exam.student_id,
+                    feature="ai_speaking",
+                    entity_id=exam.session_id,
+                    status="queued",
+                )
+            )
+        usage = await db.scalar(
+            select(LearningUsage).where(
+                LearningUsage.user_id == exam.student_id,
+                LearningUsage.feature == "ai_speaking",
+                LearningUsage.target_id == exam.session_id,
+            )
+        )
+        await JourneyService.complete(
+            db,
+            exam.student_id,
+            "speaking_session",
+            exam.session_id,
+            usage.source_entity_id if usage and usage.source_entity_id else exam.session_id,
+            "speaking",
+        )
+        exam.status = SpeakingExamState.EVALUATING
+        await db.commit()

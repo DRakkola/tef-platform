@@ -69,6 +69,8 @@ export function useDiagnosticAttempt(attemptId?: string) {
     ].includes(failure.code);
   return {
     question: next.data?.question,
+    questions: next.data?.questions.length ? next.data.questions : next.data?.question ? [next.data.question] : [],
+    savedAnswers: next.data?.saved_answers ?? {},
     orderIndex: next.data?.order_index,
     progress: next.data?.progress,
     expiresAt: next.data?.expires_at,
@@ -80,6 +82,7 @@ export function useDiagnosticAttempt(attemptId?: string) {
     answerSaved: Boolean(
       next.data?.question && answer.data === next.data.question.id,
     ),
+    savedQuestionId: answer.data,
     error: failure?.message,
     terminal,
     retry: () => {

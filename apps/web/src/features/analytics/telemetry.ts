@@ -28,7 +28,11 @@ class TelemetryClient {
     try {
       let sid = sessionStorage.getItem("tef_telemetry_session_id");
       if (!sid) {
-        sid = "sess_" + Math.random().toString(36).substring(2, 11) + "_" + Date.now();
+        sid =
+          "sess_" +
+          Math.random().toString(36).substring(2, 11) +
+          "_" +
+          Date.now();
         sessionStorage.setItem("tef_telemetry_session_id", sid);
       }
       return sid;
@@ -44,7 +48,7 @@ class TelemetryClient {
     eventType: string,
     metadata: Record<string, any> = {},
     entityType?: string,
-    entityId?: string
+    entityId?: string,
   ): void {
     if (typeof window === "undefined") return;
 
@@ -56,6 +60,8 @@ class TelemetryClient {
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
+      const csrf = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
+      if (csrf) headers["X-CSRF-Token"] = decodeURIComponent(csrf[1]);
 
       const payload = {
         event_id: crypto.randomUUID ? crypto.randomUUID() : undefined,
@@ -69,19 +75,26 @@ class TelemetryClient {
       };
 
       const url =
-        typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null"
+        typeof window !== "undefined" &&
+        window.location?.origin &&
+        window.location.origin !== "null"
           ? `${window.location.origin}${this.apiEndpoint}`
           : this.apiEndpoint;
 
       // Fire and forget via fetch
       fetch(url, {
         method: "POST",
+        credentials: "include",
         headers,
         body: JSON.stringify(payload),
         keepalive: true,
       }).catch((err) => {
         if (import.meta.env?.DEV) {
-          console.debug("[Telemetry] Failed to dispatch event:", eventType, err);
+          console.debug(
+            "[Telemetry] Failed to dispatch event:",
+            eventType,
+            err,
+          );
         }
       });
     } catch {

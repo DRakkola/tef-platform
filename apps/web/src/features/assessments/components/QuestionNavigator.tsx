@@ -1,20 +1,29 @@
-import React from "react"
-import { X } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { cn } from "@/lib/utils"
-import type { ActiveQuestionItem } from "../types"
+import React from "react";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import type { ActiveQuestionItem } from "../types";
 
 export interface QuestionNavigatorProps {
-  allQuestions: ActiveQuestionItem[]
-  activeQuestionIndex: number
-  answersMap: Record<string, any>
-  flaggedQuestions?: Set<string>
-  onSelectQuestion: (index: number) => void
-  isOpen?: boolean
-  onClose?: () => void
-  mode?: "inline" | "drawer"
-  className?: string
+  allQuestions: ActiveQuestionItem[];
+  activeQuestionIndex: number;
+  answersMap: Record<string, any>;
+  flaggedQuestions?: Set<string>;
+  onSelectQuestion: (index: number) => void;
+  isOpen?: boolean;
+  onClose?: () => void;
+  mode?: "inline" | "drawer";
+  linearNavigation?: boolean;
+  className?: string;
 }
 
 export const QuestionNavigator: React.FC<QuestionNavigatorProps> = ({
@@ -26,11 +35,13 @@ export const QuestionNavigator: React.FC<QuestionNavigatorProps> = ({
   isOpen = false,
   onClose,
   mode = "inline",
+  linearNavigation = false,
   className,
 }) => {
-  const answeredCount = Object.keys(answersMap).length
-  const total = allQuestions.length
-  const progressPercent = total > 0 ? Math.round((answeredCount / total) * 100) : 0
+  const answeredCount = Object.keys(answersMap).length;
+  const total = allQuestions.length;
+  const progressPercent =
+    total > 0 ? Math.round((answeredCount / total) * 100) : 0;
 
   const content = (
     <Card className="border-border/80 bg-card shadow-xs h-full flex flex-col">
@@ -63,18 +74,10 @@ export const QuestionNavigator: React.FC<QuestionNavigatorProps> = ({
               {answeredCount} / {total} ({progressPercent}%)
             </span>
           </div>
-          <div
-            role="progressbar"
-            aria-valuenow={progressPercent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="w-full h-2 rounded-full bg-muted overflow-hidden"
-          >
-            <div
-              className="h-full bg-primary transition-all duration-300"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
+          <Progress
+            value={progressPercent}
+            aria-label="Progression des réponses"
+          />
         </div>
 
         {/* Legend */}
@@ -104,61 +107,72 @@ export const QuestionNavigator: React.FC<QuestionNavigatorProps> = ({
           className="grid grid-cols-5 gap-2 pr-1"
         >
           {allQuestions.map((item, idx) => {
-            const isAnswered = answersMap[item.question.id] !== undefined
-            const isCurrent = idx === activeQuestionIndex
-            const isFlagged = flaggedQuestions?.has(item.question.id)
+            const isAnswered = answersMap[item.question.id] !== undefined;
+            const isCurrent = idx === activeQuestionIndex;
+            const isFlagged = flaggedQuestions?.has(item.question.id);
 
             const accessibleLabel = `Question ${idx + 1}, ${
               isAnswered ? "répondue" : "non répondue"
-            }${isFlagged ? ", marquée pour relecture" : ""}${isCurrent ? ", active" : ""}`
+            }${isFlagged ? ", marquée pour relecture" : ""}${isCurrent ? ", active" : ""}`;
 
             return (
-              <button
+              <Button
+                variant="outline"
+                disabled={linearNavigation && idx !== activeQuestionIndex}
                 key={item.question.id}
                 type="button"
                 onClick={() => {
-                  onSelectQuestion(idx)
-                  if (onClose) onClose()
+                  onSelectQuestion(idx);
+                  if (onClose) onClose();
                 }}
                 aria-label={accessibleLabel}
                 aria-current={isCurrent ? "true" : undefined}
                 className={cn(
-                  "relative h-9 rounded-lg border text-xs font-semibold flex items-center justify-center transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
+                  "relative min-h-11 rounded-lg border text-xs font-semibold flex items-center justify-center transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
                   isAnswered
                     ? "border-primary bg-primary text-primary-foreground shadow-2xs font-bold"
                     : "border-border/80 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
-                  isCurrent && "ring-2 ring-primary ring-offset-2 ring-offset-background font-black",
-                  isFlagged && "border-amber-500 font-bold"
+                  isCurrent &&
+                    "ring-2 ring-primary ring-offset-2 ring-offset-background font-black",
+                  isFlagged && "border-amber-500 font-bold",
                 )}
               >
                 {idx + 1}
                 {isFlagged && (
                   <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-amber-500 border border-card" />
                 )}
-              </button>
-            )
+              </Button>
+            );
           })}
         </div>
       </CardContent>
     </Card>
-  )
+  );
 
   if (mode === "drawer") {
     return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Grille des questions"
-        className={cn(
-          "fixed inset-y-0 right-0 z-50 w-80 p-4 transition-transform bg-background/95 backdrop-blur-md shadow-2xl",
-          isOpen ? "translate-x-0" : "translate-x-full pointer-events-none",
-          className
-        )}
+      <Sheet
+        open={isOpen}
+        onOpenChange={(value) => {
+          if (!value) onClose?.();
+        }}
       >
-        {content}
-      </div>
-    )
+        <SheetContent
+          side="bottom"
+          className="max-h-[85dvh] overflow-y-auto rounded-t-2xl"
+        >
+          <SheetHeader>
+            <SheetTitle>Grille des questions</SheetTitle>
+            <SheetDescription>
+              {linearNavigation
+                ? "Avancez dans l’ordre depuis la question en cours."
+                : "Choisissez une question à consulter."}
+            </SheetDescription>
+          </SheetHeader>
+          {content}
+        </SheetContent>
+      </Sheet>
+    );
   }
-
-  return <div className={cn("w-full h-full", className)}>{content}</div>
-}
+  return <div className={cn("w-full h-full", className)}>{content}</div>;
+};

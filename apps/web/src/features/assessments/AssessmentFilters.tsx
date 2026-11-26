@@ -1,7 +1,14 @@
-import React, { useState } from "react"
-import { Search, SlidersHorizontal, X, RotateCcw } from "lucide-react"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import React, { useState } from "react";
+import { Search, SlidersHorizontal, X, RotateCcw } from "lucide-react";
+import {
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetTrigger,
@@ -11,30 +18,30 @@ import {
   SheetDescription,
   SheetFooter,
   SheetClose,
-} from "@/components/ui/sheet"
-import type { AssessmentFiltersState } from "./types"
+} from "@/components/ui/sheet";
+import type { AssessmentFiltersState } from "./types";
 
 const TYPES = [
   { id: "all", label: "Tous types" },
   { id: "mixed", label: "Simulation complète" },
   { id: "reading", label: "Compréhension écrite" },
   { id: "listening", label: "Compréhension orale" },
-]
+];
 
-const LEVELS = ["all", "A2", "B1", "B2", "C1"]
+const LEVELS = ["all", "A2", "B1", "B2", "C1"];
 
 const DURATIONS = [
   { id: "all", label: "Toutes durées" },
   { id: "short", label: "< 45 min" },
   { id: "medium", label: "45–60 min" },
   { id: "long", label: "> 60 min" },
-]
+];
 
 export interface AssessmentFiltersProps {
-  filters: AssessmentFiltersState
-  onChange: (filters: AssessmentFiltersState) => void
-  onReset: () => void
-  totalMatches: number
+  filters: AssessmentFiltersState;
+  onChange: (filters: AssessmentFiltersState) => void;
+  onReset: () => void;
+  totalMatches: number;
 }
 
 export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
@@ -43,21 +50,21 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
   onReset,
   totalMatches,
 }) => {
-  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false)
+  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
 
   const activeFiltersCount =
     (filters.type !== "all" ? 1 : 0) +
     (filters.level !== "all" ? 1 : 0) +
     (filters.duration !== "all" ? 1 : 0) +
-    (filters.search.trim() !== "" ? 1 : 0)
+    (filters.search.trim() !== "" ? 1 : 0);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onChange({ ...filters, search: e.target.value })
-  }
+    onChange({ ...filters, search: e.target.value });
+  };
 
   const clearSearch = () => {
-    onChange({ ...filters, search: "" })
-  }
+    onChange({ ...filters, search: "" });
+  };
 
   return (
     <div className="space-y-3.5" data-testid="assessment-filters">
@@ -66,20 +73,22 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
           <Input
+            aria-label="Rechercher une simulation"
+            maxLength={200}
             value={filters.search}
             onChange={handleSearchChange}
             placeholder="Rechercher une simulation..."
-            className="pl-9 pr-8 h-10 text-sm bg-card"
+            className="pl-9 pr-8 min-h-11 text-sm bg-card"
           />
           {filters.search && (
-            <button
+            <Button
               type="button"
               onClick={clearSearch}
               aria-label="Effacer la recherche"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 size-5 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <X className="size-3.5" />
-            </button>
+            </Button>
           )}
         </div>
 
@@ -90,7 +99,7 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
               <Button
                 variant="outline"
                 size="default"
-                className="h-10 px-3.5 gap-2 cursor-pointer relative"
+                className="min-h-11 px-3.5 gap-2 cursor-pointer relative"
                 aria-label="Ouvrir les filtres d'évaluation"
               >
                 <SlidersHorizontal className="size-4" />
@@ -102,9 +111,14 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
                 )}
               </Button>
             </SheetTrigger>
-            <SheetContent side="bottom" className="max-h-[85vh] rounded-t-2xl p-6 space-y-6">
+            <SheetContent
+              side="bottom"
+              className="max-h-[85vh] rounded-t-2xl p-6 space-y-6"
+            >
               <SheetHeader className="p-0 text-left">
-                <SheetTitle className="text-base font-bold">Filtres des épreuves</SheetTitle>
+                <SheetTitle className="text-base font-bold">
+                  Filtres des épreuves
+                </SheetTitle>
                 <SheetDescription className="text-xs">
                   Ciblez vos simulations par format, niveau ou temps disponible.
                 </SheetDescription>
@@ -117,18 +131,20 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {TYPES.map((t) => (
-                    <button
+                    <Button
                       key={t.id}
                       type="button"
+                      aria-pressed={filters.type === t.id}
                       onClick={() => onChange({ ...filters, type: t.id })}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+                      variant="ghost"
+                      className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                         filters.type === t.id
                           ? "bg-primary text-primary-foreground border-primary shadow-2xs"
                           : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
                       }`}
                     >
                       {t.label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -140,18 +156,20 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {LEVELS.map((lvl) => (
-                    <button
+                    <Button
                       key={lvl}
                       type="button"
+                      variant="ghost"
+                      aria-pressed={filters.level === lvl}
                       onClick={() => onChange({ ...filters, level: lvl })}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+                      className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                         filters.level === lvl
                           ? "bg-primary text-primary-foreground border-primary shadow-2xs"
                           : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
                       }`}
                     >
                       {lvl === "all" ? "Tous les niveaux" : lvl}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -163,18 +181,20 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {DURATIONS.map((d) => (
-                    <button
+                    <Button
                       key={d.id}
                       type="button"
+                      variant="ghost"
+                      aria-pressed={filters.duration === d.id}
                       onClick={() => onChange({ ...filters, duration: d.id })}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+                      className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                         filters.duration === d.id
                           ? "bg-primary text-primary-foreground border-primary shadow-2xs"
                           : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
                       }`}
                     >
                       {d.label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -184,8 +204,8 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    onReset()
-                    setIsMobileSheetOpen(false)
+                    onReset();
+                    setIsMobileSheetOpen(false);
                   }}
                   className="cursor-pointer text-xs"
                 >
@@ -194,7 +214,10 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
                 </Button>
 
                 <SheetClose asChild>
-                  <Button size="sm" className="cursor-pointer font-semibold text-xs px-5">
+                  <Button
+                    size="sm"
+                    className="cursor-pointer font-semibold text-xs px-5"
+                  >
                     Voir les {totalMatches} épreuve{totalMatches > 1 ? "s" : ""}
                   </Button>
                 </SheetClose>
@@ -209,18 +232,19 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
         {/* Types Horizontal Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
           {TYPES.map((t) => (
-            <button
+            <Button
               key={t.id}
               type="button"
+              aria-pressed={filters.type === t.id}
               onClick={() => onChange({ ...filters, type: t.id })}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer border whitespace-nowrap ${
+              className={`min-h-11 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer border whitespace-nowrap ${
                 filters.type === t.id
                   ? "bg-primary text-primary-foreground border-primary shadow-2xs font-semibold"
                   : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-muted/40"
               }`}
             >
               {t.label}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -229,27 +253,47 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
           {/* Level Pills */}
           <div className="flex items-center gap-1 bg-muted/40 p-0.5 rounded-lg border border-border/60">
             {LEVELS.map((lvl) => (
-              <button
+              <Button
                 key={lvl}
                 type="button"
+                variant="ghost"
+                aria-pressed={filters.level === lvl}
                 onClick={() => onChange({ ...filters, level: lvl })}
-                className={`px-2.5 py-0.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-11 px-2.5 py-0.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                   filters.level === lvl
                     ? "bg-background text-foreground shadow-2xs"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {lvl === "all" ? "Tous" : lvl}
-              </button>
+              </Button>
             ))}
           </div>
 
+          <Select
+            value={filters.duration}
+            onValueChange={(duration) => onChange({ ...filters, duration })}
+          >
+            <SelectTrigger
+              aria-label="Durée de la simulation"
+              className="min-h-11"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DURATIONS.map((duration) => (
+                <SelectItem key={duration.id} value={duration.id}>
+                  {duration.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {activeFiltersCount > 0 && (
             <Button
               variant="ghost"
               size="sm"
               onClick={onReset}
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer gap-1"
+              className="min-h-11 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer gap-1"
             >
               <RotateCcw className="size-3" />
               <span>Réinitialiser</span>
@@ -258,5 +302,5 @@ export const AssessmentFilters: React.FC<AssessmentFiltersProps> = ({
         </div>
       </div>
     </div>
-  )
-}
+  );
+};

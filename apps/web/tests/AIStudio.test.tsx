@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import React from "react";
 import { BrowserRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   OverviewPage,
   AssessmentWritingPage,
@@ -28,7 +29,8 @@ describe("TEF AI Studio Suite", () => {
         section: "section_b",
         cefr_level: "B2",
         task_prompt: "La mairie veut interdire les voitures.",
-        sample_content: "Monsieur le Rédacteur, Je vous écris pour soutenir ce projet écologique indispensable.",
+        sample_content:
+          "Monsieur le Rédacteur, Je vous écris pour soutenir ce projet écologique indispensable.",
         description: "Bonne production B2.",
         expected_score_range: "480-520 pts",
       },
@@ -137,106 +139,108 @@ describe("TEF AI Studio Suite", () => {
   };
 
   const setupFetchMock = () => {
-    vi.spyOn(global, "fetch").mockImplementation(async (url: any, opts: any) => {
-      const urlStr = String(url);
-      if (urlStr.includes("/admin/ai-sandbox/benchmarks")) {
-        return {
-          ok: true,
-          json: async () => mockBenchmarks,
-        } as Response;
-      }
-      if (urlStr.includes("/admin/ai-sandbox/templates")) {
-        return {
-          ok: true,
-          json: async () => mockTemplates,
-        } as Response;
-      }
-      if (urlStr.includes("/admin/ai-sandbox/speaking/config")) {
-        return {
-          ok: true,
-          json: async () => mockConfigs,
-        } as Response;
-      }
-      if (urlStr.includes("/admin/ai-sandbox/runs")) {
-        return {
-          ok: true,
-          json: async () => mockRuns,
-        } as Response;
-      }
-      if (urlStr.includes("/admin/ai-sandbox/run/writing")) {
-        return {
-          ok: true,
-          json: async () => ({
-            result: {
-              score: 88,
-              tef_points: 540,
-              cefr_level: "B2",
-              criteria: {
-                task_completion: 22,
-                coherence_cohesion: 23,
-                vocabulary_range_accuracy: 21,
-                grammatical_range_accuracy: 22,
-              },
-              strengths: ["Bonne cohérence globale"],
-              weaknesses: ["Quelques répétitions"],
-              errors: [
-                {
-                  error_text: "des nuisances sonores",
-                  start_index: 0,
-                  end_index: 20,
-                  error_type: "lexique",
-                  suggestion: "nuisances acoustiques",
-                  explanation: "Précision du registre.",
+    vi.spyOn(global, "fetch").mockImplementation(
+      async (url: any, opts: any) => {
+        const urlStr = String(url);
+        if (urlStr.includes("/admin/ai-sandbox/benchmarks")) {
+          return {
+            ok: true,
+            json: async () => mockBenchmarks,
+          } as Response;
+        }
+        if (urlStr.includes("/admin/ai-sandbox/templates")) {
+          return {
+            ok: true,
+            json: async () => mockTemplates,
+          } as Response;
+        }
+        if (urlStr.includes("/admin/ai-sandbox/speaking/config")) {
+          return {
+            ok: true,
+            json: async () => mockConfigs,
+          } as Response;
+        }
+        if (urlStr.includes("/admin/ai-sandbox/runs")) {
+          return {
+            ok: true,
+            json: async () => mockRuns,
+          } as Response;
+        }
+        if (urlStr.includes("/admin/ai-sandbox/run/writing")) {
+          return {
+            ok: true,
+            json: async () => ({
+              result: {
+                score: 88,
+                tef_points: 540,
+                cefr_level: "B2",
+                criteria: {
+                  task_completion: 22,
+                  coherence_cohesion: 23,
+                  vocabulary_range_accuracy: 21,
+                  grammatical_range_accuracy: 22,
                 },
-              ],
-              corrected_text: "Texte corrigé",
-              recommendations: ["Varier les connecteurs"],
-              overall_feedback: "Très bonne copie de niveau B2.",
-            },
-            run: mockRuns.items[0],
-          }),
-        } as Response;
-      }
-      if (urlStr.includes("/admin/ai-sandbox/run/speaking/evaluate")) {
+                strengths: ["Bonne cohérence globale"],
+                weaknesses: ["Quelques répétitions"],
+                errors: [
+                  {
+                    error_text: "des nuisances sonores",
+                    start_index: 0,
+                    end_index: 20,
+                    error_type: "lexique",
+                    suggestion: "nuisances acoustiques",
+                    explanation: "Précision du registre.",
+                  },
+                ],
+                corrected_text: "Texte corrigé",
+                recommendations: ["Varier les connecteurs"],
+                overall_feedback: "Très bonne copie de niveau B2.",
+              },
+              run: mockRuns.items[0],
+            }),
+          } as Response;
+        }
+        if (urlStr.includes("/admin/ai-sandbox/run/speaking/evaluate")) {
+          return {
+            ok: true,
+            json: async () => ({
+              result: {
+                tef_points: 490,
+                cefr_level: "B2",
+                score: 80,
+                pronunciation_fluency: 20,
+                lexical_resource: 20,
+                grammatical_accuracy: 20,
+                interaction_coherence: 20,
+                strengths: ["Bon débit"],
+                weaknesses: ["Hésitations mineures"],
+                recommendations: ["Travailler l'intonation"],
+                examiner_feedback: "Échange fluide et dynamique.",
+              },
+              run: mockRuns.items[0],
+            }),
+          } as Response;
+        }
+        if (urlStr.includes("/admin/ai-sandbox/compare")) {
+          return {
+            ok: true,
+            json: async () => ({
+              run_a: mockRuns.items[0],
+              run_b: mockRuns.items[1],
+              score_difference: 5,
+              latency_difference_ms: -400,
+              token_difference: -430,
+              prompt_diff_summary: "Température passée de 0.3 à 0.7",
+              evaluation_diff_summary: "Variation de score minime (+5 pts)",
+            }),
+          } as Response;
+        }
         return {
           ok: true,
-          json: async () => ({
-            result: {
-              tef_points: 490,
-              cefr_level: "B2",
-              score: 80,
-              pronunciation_fluency: 20,
-              lexical_resource: 20,
-              grammatical_accuracy: 20,
-              interaction_coherence: 20,
-              strengths: ["Bon débit"],
-              weaknesses: ["Hésitations mineures"],
-              recommendations: ["Travailler l'intonation"],
-              examiner_feedback: "Échange fluide et dynamique.",
-            },
-            run: mockRuns.items[0],
-          }),
+          json: async () => ({}),
         } as Response;
-      }
-      if (urlStr.includes("/admin/ai-sandbox/compare")) {
-        return {
-          ok: true,
-          json: async () => ({
-            run_a: mockRuns.items[0],
-            run_b: mockRuns.items[1],
-            score_difference: 5,
-            latency_difference_ms: -400,
-            token_difference: -430,
-            prompt_diff_summary: "Température passée de 0.3 à 0.7",
-            evaluation_diff_summary: "Variation de score minime (+5 pts)",
-          }),
-        } as Response;
-      }
-      return {
-        ok: true,
-        json: async () => ({}),
-      } as Response;
-    });
+      },
+    );
   };
 
   it("renders the OverviewPage with active production examiner configurations and quick action cards", async () => {
@@ -244,14 +248,18 @@ describe("TEF AI Studio Suite", () => {
     render(
       <BrowserRouter>
         <OverviewPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
-    expect(screen.getByText("Vue d'ensemble — TEF AI Studio")).toBeInTheDocument();
+    expect(
+      screen.getByText("Vue d'ensemble — TEF AI Studio"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Tester l'Écrit")).toBeInTheDocument();
     expect(screen.getByText("Examinateur Vocal Live")).toBeInTheDocument();
     expect(screen.getAllByText("Prompt Lab").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Runs & Comparateur").length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText("Runs & Comparateur").length,
+    ).toBeGreaterThanOrEqual(1);
 
     await waitFor(() => {
       expect(screen.getByText("Section A (5 min)")).toBeInTheDocument();
@@ -264,10 +272,12 @@ describe("TEF AI Studio Suite", () => {
     render(
       <BrowserRouter>
         <AssessmentWritingPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
-    expect(screen.getByText("Atelier Écrit — Calibration & Grille TEF")).toBeInTheDocument();
+    expect(
+      screen.getByText("Atelier Écrit — Calibration & Grille TEF"),
+    ).toBeInTheDocument();
 
     // Click benchmark
     await waitFor(() => {
@@ -293,12 +303,18 @@ describe("TEF AI Studio Suite", () => {
     render(
       <BrowserRouter>
         <ExaminerStudioPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
-    expect(screen.getByText("Examinateur Studio — Simulation & Calibration Live")).toBeInTheDocument();
-    expect(screen.getByText("Miroir Candidat (Student POV)")).toBeInTheDocument();
-    expect(screen.getByText("Cockpit & Réglages Examinateur")).toBeInTheDocument();
+    expect(
+      screen.getByText("Examinateur Studio — Simulation & Calibration Live"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Miroir Candidat (Student POV)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Cockpit & Réglages Examinateur"),
+    ).toBeInTheDocument();
 
     // Open deployment modal
     const deployBtn = screen.getByTestId("deploy-speaking-config-btn");
@@ -313,11 +329,13 @@ describe("TEF AI Studio Suite", () => {
     render(
       <BrowserRouter>
         <RunsPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Runs & Benchmarks — Historique & Comparateur")).toBeInTheDocument();
+      expect(
+        screen.getByText("Runs & Benchmarks — Historique & Comparateur"),
+      ).toBeInTheDocument();
     });
 
     const checkboxes = screen.getAllByRole("checkbox");
@@ -331,7 +349,9 @@ describe("TEF AI Studio Suite", () => {
     fireEvent.click(compareBtn);
 
     await waitFor(() => {
-      expect(screen.getByText("Rapport Comparatif Différentiel A / B")).toBeInTheDocument();
+      expect(
+        screen.getByText("Rapport Comparatif Différentiel A / B"),
+      ).toBeInTheDocument();
       expect(screen.getByText("Écart de Score")).toBeInTheDocument();
     });
   });
@@ -341,11 +361,15 @@ describe("TEF AI Studio Suite", () => {
     render(
       <BrowserRouter>
         <AIStudioAdminPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
-    expect(screen.getByText("Administration & Clés — Gouvernance IA")).toBeInTheDocument();
-    expect(screen.getByText("Clé d'API Personnelle (BYOK)")).toBeInTheDocument();
+    expect(
+      screen.getByText("Administration & Clés — Gouvernance IA"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Clé d'API Personnelle (BYOK)"),
+    ).toBeInTheDocument();
 
     const simBtn = screen.getByTestId("toggle-simulation-btn");
     fireEvent.click(simBtn);
@@ -354,11 +378,17 @@ describe("TEF AI Studio Suite", () => {
   it("redirects legacy /admin/ai-sandbox to /admin/ai-studio", async () => {
     setupFetchMock();
     window.history.pushState({}, "Legacy Sandbox", "/admin/ai-sandbox");
-    render(<AppRoutes />);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AppRoutes />
+      </QueryClientProvider>,
+    );
 
     await waitFor(() => {
       expect(window.location.pathname).toBe("/admin/ai-studio");
-      expect(screen.getByText("Vue d'ensemble — TEF AI Studio")).toBeInTheDocument();
+      expect(
+        screen.getByText("Vue d'ensemble — TEF AI Studio"),
+      ).toBeInTheDocument();
     });
   });
 });

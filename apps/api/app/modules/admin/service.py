@@ -305,7 +305,9 @@ class MediaAssetService:
             .where(QuestionBankAsset.media_asset_id == asset_id)
             .limit(1)
         ):
-            raise AppException("Media asset is pinned by a question-bank revision", "ASSET_IN_USE", 409)
+            raise AppException(
+                "Media asset is pinned by a question-bank revision", "ASSET_IN_USE", 409
+            )
 
         try:
             storage.delete_file(asset.storage_object_key)
@@ -413,7 +415,9 @@ class PublishingValidationEngine:
             )
 
         total_questions = 0
-        for s_idx, sec in enumerate(asmt.sections):
+        from app.modules.assessments.publication_views import section_views
+
+        for s_idx, sec in enumerate(await section_views(db, asmt)):
             if not sec.questions:
                 errors.append(
                     ValidationIssue(
@@ -508,9 +512,11 @@ class AdminContentService:
             scoring_policy=payload.scoring_policy,
             max_attempts=payload.max_attempts,
             pass_percentage=payload.pass_percentage,
-            status=payload.status.value,
+            status=ContentStatus.DRAFT.value
+            if payload.status == ContentStatus.PUBLISHED
+            else payload.status.value,
             version=1,
-            is_published=(payload.status == ContentStatus.PUBLISHED),
+            is_published=False,
             is_diagnostic=payload.is_diagnostic,
             adaptive_config=(
                 payload.adaptive_config.model_dump(mode="json")
@@ -537,6 +543,8 @@ class AdminContentService:
                 "status": asmt.status,
             },
         )
+        if payload.status == ContentStatus.PUBLISHED:
+            return await AdminContentService.publish_assessment(db, asmt.id, actor_id)
         return await AdminContentService.get_assessment_with_tree(db, asmt.id)
 
     @staticmethod
@@ -556,7 +564,7 @@ class AdminContentService:
                 select(func.count(Attempt.id)).where(Attempt.assessment_id == assessment_id)
             )
         ).scalar() or 0
-        if asmt.status == ContentStatus.PUBLISHED.value and attempt_count > 0:
+        if asmt.is_published and (attempt_count > 0 or not asmt.is_diagnostic):
             content_fields_changed = any(
                 value is not None
                 for value in (
@@ -593,8 +601,9 @@ class AdminContentService:
         if payload.pass_percentage is not None:
             asmt.pass_percentage = payload.pass_percentage
         if payload.status is not None:
-            asmt.status = payload.status.value
-            asmt.is_published = payload.status == ContentStatus.PUBLISHED
+            if payload.status != ContentStatus.PUBLISHED:
+                asmt.status = payload.status.value
+                asmt.is_published = False
         if payload.is_diagnostic is not None:
             asmt.is_diagnostic = payload.is_diagnostic
         if payload.adaptive_config is not None:
@@ -612,6 +621,8 @@ class AdminContentService:
             entity_id=asmt.id,
             payload={"title": asmt.title, "version": asmt.version, "status": asmt.status},
         )
+        if payload.status == ContentStatus.PUBLISHED:
+            return await AdminContentService.publish_assessment(db, asmt.id, actor_id)
         return asmt
 
     @staticmethod
@@ -621,6 +632,9 @@ class AdminContentService:
         actor_id: uuid.UUID | None = None,
     ) -> Assessment:
         """Validate and publish an assessment, freezing an immutable AssessmentVersion snapshot."""
+        await db.execute(
+            select(Assessment.id).where(Assessment.id == assessment_id).with_for_update()
+        )
         # 1. Run fail-closed publishing validation
         is_valid, errors, warnings = await PublishingValidationEngine.validate_assessment(
             db, assessment_id
@@ -640,9 +654,21 @@ class AdminContentService:
 
         asmt = await AdminContentService.get_assessment_with_tree(db, assessment_id)
 
+        from app.modules.assessments.publication_views import freeze_sections, section_views
+
+        # Freeze once; republishing a published version must not replace its snapshot.
+        if asmt.is_published and await db.scalar(
+            select(AssessmentVersion.id).where(
+                AssessmentVersion.assessment_id == asmt.id,
+                AssessmentVersion.version == asmt.version,
+            )
+        ):
+            return asmt
+        await freeze_sections(db, asmt, actor_id)
+
         # 2. Build sections snapshot
         sections_snapshot = []
-        for sec in asmt.sections:
+        for sec in await section_views(db, asmt):
             questions_data = []
             for q in sec.questions:
                 options_data = [
@@ -659,7 +685,7 @@ class AdminContentService:
                     {
                         "id": str(q.id),
                         "prompt": q.prompt,
-                        "question_type": q.question_type.value,
+                        "question_type": getattr(q.question_type, "value", q.question_type),
                         "difficulty": q.difficulty,
                         "level": q.level,
                         "points": q.points,
@@ -730,6 +756,12 @@ class AdminContentService:
             entity_id=asmt.id,
             payload={"version": asmt.version, "title": asmt.title},
         )
+        if asmt.forked_from_id:
+            parent = await db.get(Assessment, asmt.forked_from_id)
+            if parent is not None and parent.is_published:
+                await AdminContentService.transition_assessment_lifecycle(
+                    db, parent.id, ContentStatus.ARCHIVED, actor_id
+                )
         return asmt
 
     @staticmethod
@@ -739,23 +771,10 @@ class AdminContentService:
         actor_id: uuid.UUID | None = None,
     ) -> Assessment:
         """Fork a new draft version from an existing assessment."""
-        asmt = await AdminContentService.get_assessment_with_tree(db, assessment_id)
-        asmt.version += 1
-        asmt.status = ContentStatus.DRAFT.value
-        asmt.is_published = False
-        asmt.updated_by_user_id = actor_id
-        asmt.updated_at = datetime.datetime.now(datetime.UTC)
-        await db.flush()
+        from app.modules.admin.assessment_management import clone_definition
 
-        await AuditService.log_event(
-            db=db,
-            actor_user_id=actor_id,
-            action="content.fork_version",
-            entity_type="assessment",
-            entity_id=asmt.id,
-            payload={"new_version": asmt.version},
-        )
-        return asmt
+        clone = await clone_definition(db, assessment_id, actor_id)
+        return await AdminContentService.get_assessment_with_tree(db, clone.id)
 
     @staticmethod
     async def list_assessment_versions(
@@ -887,7 +906,10 @@ class AdminContentService:
         actor_id: uuid.UUID | None = None,
     ) -> AssessmentSection:
         """Add section to an assessment."""
-        _ = await AdminContentService.get_assessment_with_tree(db, assessment_id)
+        from app.modules.admin.assessment_management import require_editable
+
+        assessment = await AdminContentService.get_assessment_with_tree(db, assessment_id)
+        await require_editable(db, assessment)
         now = datetime.datetime.now(datetime.UTC)
         sec = AssessmentSection(
             assessment_id=assessment_id,
@@ -920,6 +942,15 @@ class AdminContentService:
         payload: AdminQuestionCreate,
         actor_id: uuid.UUID | None = None,
     ) -> Question:
+        if section_id is not None:
+            from app.modules.admin.assessment_management import require_editable
+
+            section = await db.get(AssessmentSection, section_id)
+            if section is None:
+                raise AppException("Section introuvable.", "NOT_FOUND", 404)
+            assessment = await db.get(Assessment, section.assessment_id)
+            if assessment is not None:
+                await require_editable(db, assessment)
         now = datetime.datetime.now(datetime.UTC)
         stim_id = getattr(payload, "stimulus_id", None)
         stim_text = getattr(payload, "stimulus_text", None)
@@ -1849,7 +1880,13 @@ class AdminContentService:
         """List skills with subskills and usage metrics, filtering root competencies by default."""
         from app.modules.admin.enums import TaxonomyLifecycleStatus
         from app.modules.admin.models import TaxonomyVersion
-        active_version_id = await db.scalar(select(TaxonomyVersion.id).where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE).order_by(TaxonomyVersion.created_at.desc(),TaxonomyVersion.id).limit(1))
+
+        active_version_id = await db.scalar(
+            select(TaxonomyVersion.id)
+            .where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+            .order_by(TaxonomyVersion.created_at.desc(), TaxonomyVersion.id)
+            .limit(1)
+        )
         stmt = select(Skill).options(selectinload(Skill.subskills))
         if active_version_id is not None:
             stmt = stmt.where(Skill.taxonomy_version_id == active_version_id)
@@ -2440,6 +2477,7 @@ class AdminContentService:
             title=task.title,
             instructions="",
             prompt=task.prompt,
+            stimulus_text=task.stimulus_text,
             task_type=task.task_type.value,
             level=task.target_level,
             min_words=task.min_words,

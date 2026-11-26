@@ -1,0 +1,266 @@
+import { z } from "zod";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient } from "@/core/api";
+const id = z.string().min(1);
+export const accessSchema = z.object({
+  feature: z.string(),
+  allowed: z.boolean(),
+  unlimited: z.boolean(),
+  remaining: z.number().nullable(),
+  reset_at: z.string().nullable(),
+  timezone: z.string(),
+  credit_cost: z.number(),
+  credit_balance: z.number(),
+  requires_confirmation: z.boolean(),
+  enabled: z.boolean(),
+  upgrade_path: z.string(),
+  alternative_path: z.string(),
+});
+export const taskSchema = z.object({
+  id,
+  title: z.string(),
+  description: z.string(),
+  task_type: z.string(),
+  target_entity_id: id,
+  modality: z.string(),
+  estimated_minutes: z.number(),
+  status: z.string(),
+  is_completed: z.boolean(),
+  path: z.string(),
+  completed_source_id: id.nullable().optional(),
+});
+export const planSchema = z.object({
+  id,
+  date: z.string(),
+  timezone: z.string(),
+  revision: z.number(),
+  daily_minutes_available: z.number(),
+  estimated_minutes_total: z.number(),
+  total_tasks: z.number(),
+  completed_tasks: z.number(),
+  completion_percentage: z.number(),
+  tasks: z.array(taskSchema),
+  unavailable_reason: z.string().nullable(),
+});
+export const coverageSchema = z.object({
+  modality: z.enum(["reading", "listening", "writing", "speaking"]),
+  state: z.string(),
+  trend: z.string().default("insufficient_data"),
+  recent_accuracy: z.number().nullable().default(null),
+  previous_accuracy: z.number().nullable().default(null),
+  fresh_observations: z.number().default(0),
+  estimate: z.number().nullable(),
+  estimated_level: z.string().nullable(),
+  confidence: z.number(),
+  independent_observations: z.number(),
+  last_observed_at: z.string().nullable(),
+});
+export const journeySchema = z.object({
+  goal: z
+    .object({
+      target_level: z.string(),
+      target_date: z.string().nullable(),
+      assessed_modalities: z.number(),
+      confirmed_gaps: z.array(
+        z.object({
+          skill_id: id,
+          skill_name: z.string(),
+          modality: z.string(),
+          estimate: z.number(),
+          target_threshold: z.number(),
+          gap: z.number(),
+          confidence: z.number(),
+        }),
+      ),
+    })
+    .nullable()
+    .default(null),
+  feedback_pending: z.boolean().default(false),
+  feedback_path: z.string().nullable().default(null),
+  state: z.string(),
+  next_action: z
+    .object({
+      kind: z.string(),
+      title: z.string(),
+      reason: z.string(),
+      path: z.string(),
+      entity_id: id.nullable().optional(),
+      estimated_minutes: z.number(),
+    })
+    .nullable(),
+  plan: planSchema,
+  coverage: z.array(coverageSchema),
+  access: z.array(accessSchema),
+  projection_status: z.string(),
+  last_calculated_at: z.string().nullable(),
+  calculation_version: z.string(),
+  weekly_summary: z.object({
+    completed_activities: z.number(),
+    practice_days: z.number(),
+    reviewed_items: z.number(),
+  }),
+  exam_date_passed: z.boolean(),
+  inactivity_days: z.number(),
+  disclaimer: z.string(),
+});
+const resultSchema = z.object({
+  id,
+  exercise_id: id,
+  is_correct: z.boolean(),
+  points_awarded: z.number(),
+  correct_answer: z.string().nullable(),
+  explanation: z.string().nullable(),
+  distractor_rationale: z.string().nullable().optional(),
+  user_response: z.string().nullable(),
+});
+export const sessionSchema = z.object({
+  id,
+  skill_id: id.nullable(),
+  review_id: id.nullable(),
+  modality: z.string(),
+  status: z.string(),
+  answered_count: z.number(),
+  total_questions: z.number(),
+  items: z.array(
+    z.object({
+      id,
+      exercise_id: id,
+      position: z.number(),
+      answered: z.boolean(),
+      question: z.object({
+        title: z.string(),
+        prompt: z.string(),
+        instructions: z.string().nullable(),
+        passage_text: z.string().nullable(),
+        media_url: z.string().nullable(),
+        modality: z.string(),
+        level: z.string(),
+        points: z.number(),
+        skills: z.array(z.string()),
+        options: z.array(
+          z.object({ content: z.string(), order_index: z.number() }),
+        ),
+      }),
+      result: resultSchema.nullable(),
+    }),
+  ),
+});
+export const reviewsSchema = z.object({
+  items: z.array(
+    z.object({
+      id,
+      entity_id: id,
+      entity_type: z.string(),
+      next_review_at: z.string().nullable(),
+      interval_days: z.number(),
+      explanation: z.string().nullable(),
+      user_answer: z.string().nullable(),
+      correct_answer: z.string().nullable(),
+      practice_path: z.string().nullable(),
+    }),
+  ),
+  total: z.number(),
+  page: z.number(),
+  page_size: z.number(),
+});
+export const referralsSchema = z.object({
+  enabled: z.boolean(),
+  code: id.nullable(),
+  share_path: z.string().nullable(),
+  monthly_cap: z.number(),
+  reward_per_referral: z.number(),
+  credits_earned_this_month: z.number(),
+  items: z.array(
+    z.object({
+      id,
+      status: z.string(),
+      email_verified: z.boolean(),
+      diagnostic_completed: z.boolean(),
+      practice_days: z.number(),
+      reward_credits: z.number(),
+      rewarded_at: z.string().nullable(),
+    }),
+  ),
+  total: z.number(),
+  page: z.number(),
+  page_size: z.number(),
+});
+export const evidenceSchema = z.object({
+  items: z.array(
+    z.object({
+      id,
+      skill_id: id,
+      skill_name: z.string(),
+      modality: z.string().nullable(),
+      source_type: z.string(),
+      activity_path: z.string().nullable().optional(),
+      normalized_score: z.number(),
+      confidence: z.number(),
+      observed_at: z.string(),
+      calculation_version: z.string(),
+      taxonomy_version_id: id.nullable(),
+    }),
+  ),
+  total: z.number(),
+  page: z.number(),
+  page_size: z.number(),
+});
+export type Journey = z.infer<typeof journeySchema>;
+export type Session = z.infer<typeof sessionSchema>;
+export type Plan = z.infer<typeof planSchema>;
+export const modalityLabels: Record<string, string> = {
+  reading: "Compréhension écrite",
+  listening: "Compréhension orale",
+  writing: "Expression écrite",
+  speaking: "Expression orale",
+};
+export async function request<T>(
+  schema: z.ZodType<T>,
+  path: string,
+  options: RequestInit = {},
+) {
+  return schema.parse(
+    await apiClient(path, { ...options, credentials: "include" }),
+  );
+}
+export const mutate = (path: string, body?: unknown) =>
+  apiClient(path, {
+    method: "POST",
+    credentials: "include",
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+export function useJourney() {
+  return useQuery({
+    queryKey: ["learning", "journey"],
+    queryFn: () => request(journeySchema, "/students/me/journey"),
+    staleTime: 10000,
+    refetchInterval: 30000,
+    retry: false,
+  });
+}
+export function useRefreshLearning() {
+  const client = useQueryClient();
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ["learning"] }),
+      client.invalidateQueries({ queryKey: ["student"] }),
+      client.invalidateQueries({ queryKey: ["practice"] }),
+      client.invalidateQueries({ queryKey: ["assessments"] }),
+    ]);
+}
+export function mediaUrl(url: string) {
+  try {
+    const parsed = new URL(url, window.location.origin);
+    return ["http:", "https:"].includes(parsed.protocol)
+      ? parsed.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function dateLabel(value: string) {
+  return new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}

@@ -1,7 +1,5 @@
 """Tests for Platform Health, Onboarding Journey, and Beta Operations Celery tasks."""
 
-import datetime
-
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,7 +46,7 @@ async def test_student_onboarding_lifecycle(
         "target_level": "B2",
         "daily_minutes_available": 45,
         "native_language": "English",
-        "learning_preferences": {"focus_areas": ["comprehension_ecrite", "expression_orale"]},
+        "learning_preferences": {"focus_areas": ["reading", "speaking"]},
     }
     res_update = await client.put(
         "/api/v1/students/me/onboarding",

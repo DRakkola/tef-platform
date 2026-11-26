@@ -2,6 +2,7 @@
 
 import re
 
+from app.modules.admin.models import WritingTaskVersion
 from app.modules.writing.enums import CorrectionProviderType
 from app.modules.writing.models import WritingSubmission, WritingTask
 from app.modules.writing.providers.base import CorrectionProvider, CorrectionResult
@@ -15,7 +16,7 @@ class MockCorrectionProvider(CorrectionProvider):
         self,
         submission: WritingSubmission,
         text_content: str,
-        task: WritingTask,
+        task: WritingTask | WritingTaskVersion,
     ) -> CorrectionResult:
         word_count = count_words_french(text_content)
         strengths: list[str] = []
@@ -111,8 +112,20 @@ class MockCorrectionProvider(CorrectionProvider):
         )
 
         # Compute criterion breakdown
-        tc_score = round(max(30.0, min(100.0, 85.0 if task.min_words <= word_count <= task.max_words + 20 else 60.0)), 1)
-        coh_score = round(max(30.0, min(100.0, 80.0 if len(paragraphs) >= 3 and len(found_connectors) >= 2 else 65.0)), 1)
+        tc_score = round(
+            max(
+                30.0,
+                min(100.0, 85.0 if task.min_words <= word_count <= task.max_words + 20 else 60.0),
+            ),
+            1,
+        )
+        coh_score = round(
+            max(
+                30.0,
+                min(100.0, 80.0 if len(paragraphs) >= 3 and len(found_connectors) >= 2 else 65.0),
+            ),
+            1,
+        )
 
         return CorrectionResult(
             provider=CorrectionProviderType.MOCK,

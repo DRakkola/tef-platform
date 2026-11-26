@@ -7,7 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.config import settings
 from app.core.exceptions import AppException
 from app.core.security import decode_access_token, is_token_revoked
 from app.modules.speaking.enums import (
@@ -50,6 +49,56 @@ class SpeakingService:
         payload: SpeakingSessionCreate,
     ) -> SpeakingSession:
         """Create a new speaking session with participants and server room allocation."""
+        from app.modules.billing.learning_access import LearningAccess
+        from app.modules.billing.learning_access_models import LearningUsage
+
+        await LearningAccess.profile(db, user.id)
+        await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+        reference = "speaking:" + (payload.request_key or uuid.uuid4().hex)
+        if payload.session_type == SpeakingSessionType.AI:
+            used = await db.scalar(
+                select(LearningUsage).where(
+                    LearningUsage.user_id == user.id,
+                    LearningUsage.feature == "ai_speaking",
+                    LearningUsage.reference == reference,
+                )
+            )
+            if used and used.target_id:
+                previous = await SpeakingService.get_session_by_id(db, used.target_id, user)
+                if (
+                    used.source_entity_id != payload.scenario_id
+                    or previous.duration_minutes != payload.duration_minutes
+                    or (
+                        not payload.scenario_id
+                        and (previous.topic != payload.topic or previous.level != payload.level)
+                    )
+                ):
+                    raise AppException(
+                        "La clé de session a déjà été utilisée.",
+                        "IDEMPOTENCY_PAYLOAD_MISMATCH",
+                        409,
+                    )
+                return previous
+            usage = await LearningAccess.consume(
+                db,
+                user,
+                "ai_speaking",
+                reference,
+                confirmed=payload.confirm_credit_spend,
+                reserve=True,
+            )
+        if payload.scenario_id:
+            from app.modules.admin.speaking_scenario_models import SpeakingScenario
+
+            scenario = await db.scalar(
+                select(SpeakingScenario).where(
+                    SpeakingScenario.id == payload.scenario_id, SpeakingScenario.is_active.is_(True)
+                )
+            )
+            if not scenario:
+                raise AppException("Scénario indisponible.", "SCENARIO_NOT_FOUND", 404)
+            payload.topic = scenario.title
+            payload.level = scenario.target_level
         room_id = f"room_{uuid.uuid4().hex[:16]}"
         session = SpeakingSession(
             session_type=payload.session_type,
@@ -64,6 +113,9 @@ class SpeakingService:
         db.add(session)
         await db.flush()
 
+        if payload.session_type == SpeakingSessionType.AI:
+            usage.target_id = session.id
+            usage.source_entity_id = payload.scenario_id
         # 1. Primary student participant
         student_participant = SpeakingParticipant(
             session_id=session.id,
@@ -76,6 +128,7 @@ class SpeakingService:
         # 2. Add counter-participant depending on session type
         if payload.session_type == SpeakingSessionType.AI:
             from app.core.beta_limits import BetaLimitsService
+
             await BetaLimitsService.check_and_increment(user.id, "ai_oral")
 
             ai_participant = SpeakingParticipant(
@@ -102,6 +155,10 @@ class SpeakingService:
                 )
                 db.add(teacher_participant)
 
+        if payload.scenario_id:
+            from app.modules.learning.journey_service import JourneyService
+
+            await JourneyService.started(db, user.id, "speaking", payload.scenario_id)
         await db.commit()
 
         # Initialize media room abstraction
@@ -234,71 +291,42 @@ class SpeakingService:
         session.ended_at = datetime.datetime.now(datetime.UTC)
         media_room_provider.close_room(session.room_id)
 
-        # If AI session without evaluation, generate evaluation via MockSpeakingProvider
+        from app.modules.billing.learning_access_models import LearningUsage
+        from app.modules.learning.journey_models import ProductionFeedbackJob
+        from app.modules.learning.journey_service import JourneyService
+
+        usage = await db.scalar(
+            select(LearningUsage).where(
+                LearningUsage.user_id == user.id,
+                LearningUsage.feature == "ai_speaking",
+                LearningUsage.target_id == session.id,
+            )
+        )
+        await JourneyService.complete(
+            db,
+            user.id,
+            "speaking_session",
+            session.id,
+            usage.source_entity_id if usage and usage.source_entity_id else session.id,
+            "speaking",
+        )
         if session.session_type == SpeakingSessionType.AI and not session.evaluation:
-            # Find primary student
-            student_participant = next(
-                (
-                    p
-                    for p in session.participants
-                    if p.role == SpeakingParticipantRole.STUDENT and p.user_id
-                ),
-                None,
+            existing = await db.scalar(
+                select(ProductionFeedbackJob.id).where(
+                    ProductionFeedbackJob.user_id == user.id,
+                    ProductionFeedbackJob.feature == "ai_speaking",
+                    ProductionFeedbackJob.entity_id == session.id,
+                )
             )
-            student_id = student_participant.user_id if student_participant else user.id
-
-            # Retrieve conversation transcript accumulated during live session
-            transcript = None
-            try:
-                from app.core.redis import RedisService
-                redis_svc = RedisService(settings.REDIS_URL)
-                transcript = await redis_svc.get(f"speaking_transcript:{session.id}")
-            except Exception:  # noqa: BLE001, S110
-                pass
-
-            eval_result = await speaking_evaluator.evaluate_session(
-                topic=session.topic,
-                level=session.level,
-                duration_seconds=session.duration_minutes * 60,
-                transcript=transcript,
-            )
-
-            evaluator_type = (
-                SpeakingEvaluatorType.AI
-                if settings.GEMINI_API_KEY
-                else SpeakingEvaluatorType.MOCK
-            )
-
-            evaluation = SpeakingEvaluation(
-                session_id=session.id,
-                student_id=student_id,
-                evaluator_user_id=None,
-                evaluator_type=evaluator_type,
-                estimated_level=eval_result.estimated_level,
-                fluency=eval_result.fluency,
-                vocabulary=eval_result.vocabulary,
-                grammar=eval_result.grammar,
-                coherence=eval_result.coherence,
-                pronunciation=eval_result.pronunciation,
-                overall_score=eval_result.overall_score,
-                strengths=eval_result.strengths,
-                weaknesses=eval_result.weaknesses,
-                recommendations=eval_result.recommendations,
-                detailed_feedback=eval_result.detailed_feedback,
-                is_official_tef=False,
-            )
-            db.add(evaluation)
-            session.evaluation = evaluation
-            await db.flush()
-
-            # Attach canonical competencies and ingest SkillEvidence via EvaluationSkillMapper
-            from app.modules.learning.evaluation_mapper import EvaluationSkillMapper
-            await EvaluationSkillMapper.apply_speaking_evaluation_evidence(
-                db=db,
-                evaluation=evaluation,
-                student_id=student_id,
-            )
-
+            if not existing:
+                db.add(
+                    ProductionFeedbackJob(
+                        user_id=user.id,
+                        feature="ai_speaking",
+                        entity_id=session.id,
+                        status="queued",
+                    )
+                )
         await db.commit()
         return await SpeakingService.get_session_by_id(db, session_id, user)
 
@@ -317,6 +345,18 @@ class SpeakingService:
                 status_code=400,
             )
 
+        from app.modules.billing.learning_access import LearningAccess
+        from app.modules.billing.learning_access_models import LearningUsage
+
+        usage = await db.scalar(
+            select(LearningUsage).where(
+                LearningUsage.user_id == user.id,
+                LearningUsage.feature == "ai_speaking",
+                LearningUsage.target_id == session.id,
+            )
+        )
+        if usage and usage.status == "reserved":
+            await LearningAccess.release(db, user.id, "ai_speaking", usage.reference)
         session.status = SpeakingSessionState.CANCELLED
         media_room_provider.close_room(session.room_id)
         await db.commit()
@@ -392,6 +432,7 @@ class SpeakingService:
 
         # Ingest teacher speaking evidence and attach canonical skills via EvaluationSkillMapper
         from app.modules.learning.evaluation_mapper import EvaluationSkillMapper
+
         if student_participant.user_id:
             await EvaluationSkillMapper.apply_speaking_evaluation_evidence(
                 db=db,

@@ -13,7 +13,6 @@ from app.modules.users.models import User, UserRole
 from app.modules.writing.enums import WritingSubmissionStatus
 from app.modules.writing.schemas import (
     TeacherCorrectionRequest,
-    WritingAssignmentResponse,
     WritingAttemptDraftUpdate,
     WritingAttemptResponse,
     WritingCorrectionResponse,
@@ -93,6 +92,9 @@ async def start_writing_attempt(
     )
     return WritingAttemptResponse(
         id=attempt_obj.id,
+        current_revision=attempt_obj.current_revision,
+        writing_task_version_id=attempt_obj.writing_task_version_id,
+        task=await WritingService.task_snapshot(db, attempt_obj),
         task_id=attempt_obj.task_id,
         user_id=attempt_obj.user_id,
         status=attempt_obj.status,
@@ -125,6 +127,9 @@ async def get_writing_attempt(
     )
     return WritingAttemptResponse(
         id=attempt.id,
+        current_revision=attempt.current_revision,
+        writing_task_version_id=attempt.writing_task_version_id,
+        task=await WritingService.task_snapshot(db, attempt),
         task_id=attempt.task_id,
         user_id=attempt.user_id,
         status=attempt.status,
@@ -163,6 +168,7 @@ async def save_writing_draft(
     )
     return WritingAttemptResponse(
         id=attempt.id,
+        task=await WritingService.task_snapshot(db, attempt),
         task_id=attempt.task_id,
         writing_task_version_id=attempt.writing_task_version_id,
         user_id=attempt.user_id,

@@ -677,7 +677,7 @@ async def test_small_diagnostic_weights_are_preserved_when_evidence_is_written(d
         },
     )
     assert row.weight == 0.03
-    assert row.calculation_version == "v2.1.0-diagnostic"
+    assert row.calculation_version == ReadinessEngine.CALCULATION_VERSION
 
 
 @pytest.mark.asyncio

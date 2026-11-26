@@ -117,7 +117,9 @@ async def test_start_speaking_exam_initializes_section_a(
     assert exam_data["state"] == SpeakingExamState.SECTION_A_ACTIVE.value
     assert exam_data["started_at"] is not None
 
-    sec_a = next(s for s in exam_data["sections"] if s["section_type"] == ExamSectionType.SECTION_A.value)
+    sec_a = next(
+        s for s in exam_data["sections"] if s["section_type"] == ExamSectionType.SECTION_A.value
+    )
     assert sec_a["state"] == SpeakingSectionState.ACTIVE.value
     assert sec_a["started_at"] is not None
     assert sec_a["expires_at"] is not None
@@ -169,7 +171,9 @@ async def test_full_exam_section_transitions(
     exam_data = comp_a_res.json()
     assert exam_data["state"] == SpeakingExamState.SECTION_B_PREPARING.value
 
-    sec_a = next(s for s in exam_data["sections"] if s["section_type"] == ExamSectionType.SECTION_A.value)
+    sec_a = next(
+        s for s in exam_data["sections"] if s["section_type"] == ExamSectionType.SECTION_A.value
+    )
     assert sec_a["state"] == SpeakingSectionState.COMPLETED.value
 
     # Check state endpoint reflects preparation window
@@ -190,7 +194,9 @@ async def test_full_exam_section_transitions(
     exam_data = start_b_res.json()
     assert exam_data["state"] == SpeakingExamState.SECTION_B_ACTIVE.value
 
-    sec_b = next(s for s in exam_data["sections"] if s["section_type"] == ExamSectionType.SECTION_B.value)
+    sec_b = next(
+        s for s in exam_data["sections"] if s["section_type"] == ExamSectionType.SECTION_B.value
+    )
     assert sec_b["state"] == SpeakingSectionState.ACTIVE.value
     assert sec_b["started_at"] is not None
     assert sec_b["expires_at"] is not None
@@ -211,10 +217,12 @@ async def test_full_exam_section_transitions(
     )
     assert comp_b_res.status_code == 200
     exam_data = comp_b_res.json()
-    assert exam_data["state"] == SpeakingExamState.COMPLETED.value
+    assert exam_data["state"] == SpeakingExamState.EVALUATING.value
     assert exam_data["completed_at"] is not None
 
-    sec_b_final = next(s for s in exam_data["sections"] if s["section_type"] == ExamSectionType.SECTION_B.value)
+    sec_b_final = next(
+        s for s in exam_data["sections"] if s["section_type"] == ExamSectionType.SECTION_B.value
+    )
     assert sec_b_final["state"] == SpeakingSectionState.COMPLETED.value
 
 

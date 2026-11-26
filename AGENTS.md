@@ -80,10 +80,11 @@ These override defaults and convenience:
 
 - Feature-based structure under `src/features/` — no monolithic `App.tsx`.
 - Server state: TanStack Query. Forms: React Hook Form + Zod.
-- **UI work must follow `.agents/rules/ui.md`**: compose shadcn components from all applicable sub-primitives (never raw `<button>`/`<input>`/div-as-header stand-ins), Apple-style design language. Load the `apple-ui-designer` skill for UI tasks.
+- **UI work must follow `.agents/rules/ui.md`**: compose shadcn components from all applicable sub-primitives (never raw `<button>`/`<input>`/div-as-header stand-ins), **`design.md` is the visual source of truth** for all UI work. Read it before designing or changing a screen; do not apply the `apple-ui-designer` skill or substitute Apple/iOS styling.
 
 ## Reference docs
 
+- `design.md` — binding visual design system (colors, typography, geometry, layout)
 - `.agents/rules/ui.md` — binding UI/component rules
 - `docs/DEPLOYMENT.md`, `docs/RENDER_DEPLOYMENT.md`, `docs/VERCEL_DEPLOYMENT.md` — deploy flows
 - `docs/LEARNING_ENGINE.md`, `TEF_SKILL_SYSTEM_REFERENCE.md` — skill/assessment domain model

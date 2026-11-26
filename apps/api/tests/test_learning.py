@@ -38,10 +38,20 @@ from app.modules.users.models import User, UserRole
 
 
 @pytest_asyncio.fixture
-async def seeded_learning_env(db_session: AsyncSession) -> tuple[Assessment, Exercise]:
+async def seeded_learning_env(
+    db_session: AsyncSession, test_student: User
+) -> tuple[Assessment, Exercise]:
     """Seed both assessments and learning hierarchy/exercises."""
     await seed_demo_assessments(db_session)
     await seed_learning_data(db_session)
+    from app.modules.billing.models import UserEntitlementGrant
+
+    db_session.add(
+        UserEntitlementGrant(
+            user_id=test_student.id, feature_key="mock_tests", reason="Learning regression fixture"
+        )
+    )
+    await db_session.flush()
 
     assessment = await db_session.scalar(
         select(Assessment)
@@ -138,13 +148,30 @@ async def test_assessment_submission_logs_mistakes_skills_and_recommendations(
     assert found_mistake["source_type"] == "assessment"
     assert found_mistake["explanation"] is not None
 
+    # Current mastery and recommendations are projected asynchronously.
+    from app.modules.assessments.models import Attempt
+    from app.modules.learning.journey_projection import project_student
+
+    attempt = await db_session.get(Attempt, uuid.UUID(attempt_id))
+    await project_student(db_session, attempt.user_id)
+
     # 5. Verify StudentSkill was updated
     skills_resp = await client.get("/api/v1/students/skills", headers=student_auth_headers)
     assert skills_resp.status_code == 200
     student_skills = skills_resp.json()
     assert len(student_skills) > 0
     reading_skill = next(
-        (s for s in student_skills if s["skill_code"] in ["reading_comprehension", "reasoning_global_comprehension", "reasoning_identify_specific_detail"]), None
+        (
+            s
+            for s in student_skills
+            if s["skill_code"]
+            in [
+                "reading_comprehension",
+                "reasoning_global_comprehension",
+                "reasoning_identify_specific_detail",
+            ]
+        ),
+        None,
     )
     assert reading_skill is not None
     assert reading_skill["attempts_count"] == 1
@@ -155,7 +182,19 @@ async def test_assessment_submission_logs_mistakes_skills_and_recommendations(
     assert history_resp.status_code == 200
     history = history_resp.json()
     assert len(history) > 0
-    snap = next((h for h in history if h["skill_code"] in ["reading_comprehension", "reasoning_global_comprehension", "reasoning_identify_specific_detail"]), None)
+    snap = next(
+        (
+            h
+            for h in history
+            if h["skill_code"]
+            in [
+                "reading_comprehension",
+                "reasoning_global_comprehension",
+                "reasoning_identify_specific_detail",
+            ]
+        ),
+        None,
+    )
     assert snap is not None
     assert snap["source_type"] == "assessment_attempt"
     assert snap["source_id"] == attempt_id
@@ -167,7 +206,15 @@ async def test_assessment_submission_logs_mistakes_skills_and_recommendations(
     if reading_skill["mastery_score"] < 70.0:
         assert len(recs) > 0
         assert recs[0]["priority"] >= 1
-        assert recs[0]["skill_code"] in ["reading_detail", "reading_gist", "reading_comprehension", "reasoning_identify_specific_detail", "reasoning_global_comprehension", "lang_vocab_in_context", "reasoning_locate_information"]
+        assert recs[0]["skill_code"] in [
+            "reading_detail",
+            "reading_gist",
+            "reading_comprehension",
+            "reasoning_identify_specific_detail",
+            "reasoning_global_comprehension",
+            "lang_vocab_in_context",
+            "reasoning_locate_information",
+        ]
 
 
 @pytest.mark.asyncio
@@ -283,6 +330,12 @@ async def test_student_data_isolation(
         json={"question_id": str(first_q.id), "selected_option_id": str(wrong_opt.id)},
     )
     await client.post(f"/api/v1/attempts/{a1_id}/submit", headers=student_auth_headers)
+
+    from app.modules.assessments.models import Attempt
+    from app.modules.learning.journey_projection import project_student
+
+    attempt = await db_session.get(Attempt, uuid.UUID(a1_id))
+    await project_student(db_session, attempt.user_id)
 
     # Student 1 recommendations
     s1_recs = (

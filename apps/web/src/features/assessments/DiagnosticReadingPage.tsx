@@ -14,36 +14,31 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AnswerGroup } from "./components/AnswerGroup";
-import { DiagnosticDocument } from "./components/DiagnosticDocument";
+import { QuestionDocuments } from "./components/QuestionDocuments";
 import { diagnosticDate } from "./diagnosticContracts";
 import { useDiagnosticAttempt } from "./useDiagnosticAttempt";
+import { unitDocuments, visibleDiagnosticQuestions } from "./documentUnits";
 
 export function DiagnosticReadingPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const state = useDiagnosticAttempt(attemptId);
-  const [selection, setSelection] = useState<{
-    questionId: string;
-    optionId: string;
-  } | null>(null);
+  const [selections, setSelections] = useState<Record<string, string>>({});
   const [readyQuestionId, setReadyQuestionId] = useState<string | null>(null);
-  const question = state.question;
-  const onDocumentReady = useCallback(
-    (ready: boolean) =>
-      setReadyQuestionId(ready ? (question?.id ?? null) : null),
-    [question?.id],
+  const visibleQuestions = visibleDiagnosticQuestions(
+    state.question,
+    state.questions,
   );
-  const selected =
-    selection?.questionId === question?.id ? selection?.optionId : null;
+  const question = visibleQuestions[0] ?? state.question;
+  const visibleQuestionId = question ? String(question.id) : null;
+  const onDocumentReady = useCallback(
+    (ready: boolean) => setReadyQuestionId(ready ? visibleQuestionId : null),
+    [visibleQuestionId],
+  );
   const busy =
     state.isLoading || state.isSubmittingAnswer || state.isSubmitting;
-  const needsAssets = Boolean(
-    question?.stimulus?.student_presentation?.asset_refs.length ||
-    question?.stimulus?.media_url,
-  );
+  const { documents, owners } = unitDocuments(visibleQuestions);
   const disabled =
-    busy ||
-    state.answerSaved ||
-    (needsAssets && readyQuestionId !== question?.id);
+    busy || Boolean(documents.length && readyQuestionId !== question?.id);
   const resultsPath = `/diagnostic/${attemptId}/results`;
 
   return (
@@ -144,9 +139,11 @@ export function DiagnosticReadingPage() {
                     Diagnostic de lecture
                   </h1>
                   <p className="text-sm text-muted-foreground">
-                    Question {(state.orderIndex ?? 0) + 1} · Entre{" "}
-                    {state.progress?.min_items} et {state.progress?.max_items}{" "}
-                    questions au total
+                    {visibleQuestions.length > 1
+                      ? `Questions ${(state.orderIndex ?? 0) + 1} à ${(state.orderIndex ?? 0) + visibleQuestions.length}`
+                      : `Question ${(state.orderIndex ?? 0) + 1}`}{" "}
+                    · Entre {state.progress?.min_items} et{" "}
+                    {state.progress?.max_items} questions au total
                   </p>
                   <Progress
                     value={
@@ -167,77 +164,103 @@ export function DiagnosticReadingPage() {
                 </header>
                 <div
                   className={
-                    question.stimulus
+                    documents.length
                       ? "grid items-start gap-6 lg:grid-cols-2"
                       : ""
                   }
                 >
-                  {question.stimulus && attemptId && (
-                    <DiagnosticDocument
+                  {documents.length > 0 && attemptId && (
+                    <QuestionDocuments
                       key={question.id}
-                      stimulus={question.stimulus}
+                      documents={documents}
+                      documentOwners={owners}
                       attemptId={attemptId}
                       questionId={question.id}
                       onReady={onDocumentReady}
                     />
                   )}
-                  <Card className="rounded-2xl border-0 shadow-sm">
-                    <CardHeader>
-                      <CardTitle className="whitespace-pre-wrap text-lg font-medium leading-relaxed">
-                        {question.prompt}
-                      </CardTitle>
-                      {question.instructions && (
-                        <CardDescription className="whitespace-pre-wrap">
-                          {question.instructions}
-                        </CardDescription>
-                      )}
-                    </CardHeader>
-                    <CardContent>
-                      <AnswerGroup
-                        questionId={question.id}
-                        prompt={question.prompt}
-                        options={question.options}
-                        selectedOptionId={selected}
-                        onSelect={(optionId) =>
-                          setSelection({ questionId: question.id, optionId })
-                        }
-                        disabled={disabled}
-                      />
-                    </CardContent>
-                    <CardFooter className="flex flex-col items-stretch gap-3">
-                      <p
-                        role="status"
-                        aria-live="polite"
-                        className="flex items-center gap-2 text-xs text-muted-foreground"
-                      >
-                        {state.answerSaved ? (
-                          <>
-                            <Check className="size-4" />
-                            Réponse sauvegardée.
-                          </>
-                        ) : state.isSubmittingAnswer ? (
-                          "Enregistrement…"
-                        ) : (
-                          "Une fois validée, votre réponse devient définitive."
-                        )}
+                  <div className="space-y-6">
+                    {question.group_instruction && (
+                      <p className="text-sm leading-relaxed">
+                        {question.group_instruction}
                       </p>
-                      <Button
-                        className="min-h-11 gap-2"
-                        disabled={!selected || disabled}
-                        onClick={() =>
-                          selected &&
-                          state.answerQuestion(question.id, selected)
-                        }
-                      >
-                        {state.isSubmittingAnswer
-                          ? "Enregistrement…"
-                          : state.answerSaved
-                            ? "Chargement…"
-                            : "Valider et continuer"}
-                        <ArrowRight className="size-4" />
-                      </Button>
-                    </CardFooter>
-                  </Card>
+                    )}
+                    {visibleQuestions.map((item) => {
+                      const saved = Boolean(
+                        state.savedAnswers[item.id] ||
+                        state.savedQuestionId === item.id,
+                      );
+                      const selected =
+                        state.savedAnswers[item.id] ||
+                        selections[item.id] ||
+                        null;
+                      return (
+                        <Card
+                          key={item.id}
+                          className="rounded-2xl border-0 shadow-sm"
+                        >
+                          <CardHeader>
+                            <CardTitle className="whitespace-pre-wrap text-lg font-medium leading-relaxed">
+                              {item.prompt}
+                            </CardTitle>
+                            {item.instructions && (
+                              <CardDescription className="whitespace-pre-wrap">
+                                {item.instructions}
+                              </CardDescription>
+                            )}
+                          </CardHeader>
+                          <CardContent>
+                            <AnswerGroup
+                              questionId={item.id}
+                              prompt={item.prompt}
+                              options={item.options}
+                              selectedOptionId={selected}
+                              onSelect={(optionId) =>
+                                setSelections((previous) => ({
+                                  ...previous,
+                                  [item.id]: optionId,
+                                }))
+                              }
+                              disabled={disabled || saved}
+                            />
+                          </CardContent>
+                          <CardFooter className="flex flex-col items-stretch gap-3">
+                            <p
+                              role="status"
+                              aria-live="polite"
+                              className="flex items-center gap-2 text-xs text-muted-foreground"
+                            >
+                              {saved ? (
+                                <>
+                                  <Check className="size-4" />
+                                  Réponse sauvegardée.
+                                </>
+                              ) : state.isSubmittingAnswer ? (
+                                "Enregistrement…"
+                              ) : (
+                                "Une fois validée, votre réponse devient définitive."
+                              )}
+                            </p>
+                            <Button
+                              className="min-h-11 gap-2"
+                              disabled={!selected || disabled || saved}
+                              onClick={() =>
+                                selected &&
+                                state.answerQuestion(item.id, selected)
+                              }
+                            >
+                              {state.isSubmittingAnswer
+                                ? "Enregistrement…"
+                                : saved
+                                  ? "Réponse validée"
+                                  : "Valider et continuer"}
+                              <ArrowRight className="size-4" />
+                            </Button>
+                          </CardFooter>
+                        </Card>
+                      );
+                    })}
+                  </div>
                 </div>
               </>
             )}

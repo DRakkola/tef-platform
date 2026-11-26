@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.modules.assessments.bank_schemas import StudentPresentation
+from app.modules.assessments.bank_schemas import AssetReference, StudentPresentation
 from app.modules.assessments.enums import (
     AssessmentType,
     AttemptStatus,
@@ -85,6 +85,12 @@ class QuestionOptionStudentResponse(BaseModel):
     order_index: int
 
 
+class CandidateImage(BaseModel):
+    asset: AssetReference
+    alt: str
+    caption: str | None = None
+
+
 class StimulusStudentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -98,6 +104,8 @@ class StimulusStudentResponse(BaseModel):
     media_type: str | None = None
     source_citation: str | None = None
     student_presentation: StudentPresentation | None = None
+    display_label: str | None = None
+    images: list[CandidateImage] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
@@ -110,7 +118,10 @@ class StimulusStudentResponse(BaseModel):
         if presentation:
             from app.modules.admin.bank_service import student_stimulus
 
-            return student_stimulus(data)
+            public = student_stimulus(data)
+            if isinstance(data, dict):
+                public["display_label"] = data.get("display_label")
+            return public
         return data
 
 
@@ -130,6 +141,10 @@ class QuestionStudentResponse(BaseModel):
     section_id: uuid.UUID | None = None
     stimulus_id: uuid.UUID | None = None
     stimulus: StimulusStudentResponse | None = None
+    documents: list[StimulusStudentResponse] = Field(default_factory=list)
+    document_group_id: str | None = None
+    question_set_id: str | None = None
+    group_instruction: str | None = None
     prompt: str
     instructions: str | None = None
     question_type: QuestionType
@@ -250,6 +265,12 @@ class PutAnswerRequest(BaseModel):
     client_timestamp: datetime.datetime | None = None
 
 
+class AttemptNavigationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_index: int = Field(ge=0, le=10000)
+
+
 class AttemptAnswerStudentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -283,6 +304,7 @@ class AttemptDetailResponse(BaseModel):
 class AttemptStateResponse(BaseModel):
     """Server-authoritative state for active attempt sync and reconnection."""
 
+    current_question_index: int = 0
     attempt_id: uuid.UUID
     assessment_id: uuid.UUID
     assessment_version_id: uuid.UUID | None = None
@@ -316,6 +338,8 @@ class DiagnosticNextResponse(BaseModel):
 
     finished: bool = False
     question: QuestionStudentResponse | None = None
+    questions: list[QuestionStudentResponse] = Field(default_factory=list)
+    saved_answers: dict[str, str] = Field(default_factory=dict)
     order_index: int | None = None
     progress: DiagnosticProgressResponse
     expires_at: datetime.datetime | None = None

@@ -111,7 +111,7 @@ describe("Authentication Flow & Session Management", () => {
     ).toBeInTheDocument();
   });
 
-  it("authenticates successfully and saves auth_token to localStorage", async () => {
+  it("authenticates using cookies without persisting credentials in localStorage", async () => {
     const mockTokenResponse = {
       access_token: "jwt_token_student_12345",
       refresh_token: "refresh_token_abcde",
@@ -163,9 +163,7 @@ describe("Authentication Flow & Session Management", () => {
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(localStorage.getItem("auth_token")).toBe(
-        "jwt_token_student_12345",
-      );
+      expect(localStorage.getItem("auth_token")).toBeNull();
     });
 
     expect(
@@ -210,7 +208,7 @@ describe("Authentication Flow & Session Management", () => {
     expect(localStorage.getItem("auth_token")).toBeNull();
   });
 
-  it("redirects unauthenticated users to /login via ProtectedRoute", () => {
+  it("redirects unauthenticated users to /login via ProtectedRoute", async () => {
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={["/protected"]}>
@@ -229,7 +227,7 @@ describe("Authentication Flow & Session Management", () => {
       </AuthProvider>,
     );
 
-    expect(screen.getByText("Login Page Redirected")).toBeInTheDocument();
+    expect(await screen.findByText("Login Page Redirected")).toBeInTheDocument();
     expect(
       screen.queryByText("Secret Protected Content"),
     ).not.toBeInTheDocument();
@@ -262,6 +260,7 @@ describe("Authentication Flow & Session Management", () => {
           }),
         } as Response;
       }
+      if (url.includes("/api/v1/auth/session")) return { ok: true, json: async () => ({}) } as Response;
       if (url.includes("/api/v1/auth/logout")) {
         return {
           ok: true,
@@ -288,6 +287,6 @@ describe("Authentication Flow & Session Management", () => {
       expect(localStorage.getItem("auth_token")).toBeNull();
     });
 
-    expect(screen.getByText("User Logged Out")).toBeInTheDocument();
+    expect(await screen.findByText("User Logged Out")).toBeInTheDocument();
   });
 });

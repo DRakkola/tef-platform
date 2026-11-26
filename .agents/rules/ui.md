@@ -92,88 +92,60 @@ Customize appearance via `className`, not by replacing the primitive.
 
 ---
 
-## Design Language — Apple-Style (iOS-Forward)
+## Design Language — design.md
 
-Apply the **apple-ui-designer** skill for all UI work.
-Every screen must feel like it belongs in a first-party Apple app —
-calm, confident, native, and inevitable.
+**Read the repository-root `design.md` before every UI task. It is the sole
+visual reference for landing pages, student pages, shared layouts, and future
+UI changes.** It replaces the previous Apple/iOS direction. Do not load or
+apply `apple-ui-designer`, Apple Human Interface Guidelines, or an unrelated
+visual design skill as the design source.
 
-### Philosophy
-- Native over custom.
-- Subtle over expressive.
-- Calm, confident, and human.
-- "Feels obvious" rather than "looks fancy".
-- When in doubt, remove rather than add.
+The shadcn composition requirements above remain binding. `design.md` controls
+visual choices; it does not replace accessibility, authentication, exam timing,
+or other engineering requirements in AGENTS.md.
 
-### Color & Surfaces
-- Use **neutral, system-like palettes**: white/off-white backgrounds, system
-  grays, with accent colors used sparingly and purposefully.
-- No harsh borders — rely on whitespace and subtle grouping (translucency or
-  a very light shadow) to separate surfaces.
-- No heavy gradients or neon colors.
-- Glassmorphism (backdrop-blur + semi-transparent surface) is acceptable
-  only for overlays and sheets, not for body content.
+### Apply the documented system
 
-### Typography
-- Use a **system-first font stack**: `Inter`, `SF Pro` fallback, then
-  `system-ui, -apple-system, sans-serif`.
-- Establish hierarchy through **size and weight**, not color.
-- No decorative or novelty typefaces.
+- Use the documented purple primary action (#5645d4), navy (#0a1530) for
+  feature emphasis, white workspace surfaces, and pastel sky/peach/mint/rose/
+  lavender panels. Reserve purple backgrounds for actions and small accents.
+- Use 8px rectangular buttons and inputs, 12px cards, thin hairline borders,
+  and restrained shadows. Pill shapes are for tabs and badges.
+- Follow the typography scale, editorial headings, spacing, and responsive
+  behavior in `design.md`. Use Notion Sans when legally available; otherwise
+  use the installed OFL-licensed Inter Variable package as the approved
+  substitute. Self-host it through Fontsource; do not fetch an unlicensed font.
+- Marketing uses the centered navy hero and workspace demonstration. Student
+  workspaces use a light navigation sidebar, a clear contextual header, and
+  readable task-focused content. Keep active exams free of marketing chrome.
+- Reuse shared design tokens and components. Scope student overrides so teacher
+  and admin workflows are not inadvertently restyled. Apply the same tokens to
+  dialogs, menus, and sheets rendered in portals.
+- The reference has no complete dark theme. Where a dark mode already exists,
+  retain an accessible counterpart using its documented navy surfaces and
+  preserve the user's theme choice.
 
-### Spacing & Layout
-- Generous whitespace — avoid dense, cluttered layouts.
-- Comfortable touch targets (min 44 × 44 px / `min-h-11`).
-- Vertical scroll is the primary navigation axis.
-- Cards must feel light and system-like: no thick borders, use `rounded-xl`
-  or `rounded-2xl`, minimal shadow.
+### Content and interaction
 
-### Components
-- **Buttons**: clear primary vs. secondary hierarchy; no over-styled gradients.
-- **Lists**: iOS-style rhythm — clear separators OR spacing, never both.
-- **Navigation**: standard nav bars; large titles (`text-2xl font-semibold`)
-  where appropriate.
-- **Modals/Dialogs**: prefer `Sheet` (bottom-sheet pattern) over centered
-  `Dialog` on mobile viewports.
-- **Alerts/Toasts**: calm, non-intrusive; use shadcn `Alert` / `sonner`.
+- Use real server data for student progress, goals, allowances, and activity.
+  Never fill an empty account with invented results or sample submissions.
+- Keep estimated levels explicitly labeled as estimates. Show availability
+  and credit costs before starting paid or automated activities.
+- Keep primary actions clear, and use descriptive empty, loading, error, and
+  disabled states. Do not add decorative controls that appear functional.
+- Maintain keyboard access, visible focus, at least 44px primary touch targets,
+  sufficient contrast, and reduced-motion support. Use responsive menus or
+  sheets when appropriate to the task, not a mandatory iOS pattern.
+- Do not change server-authoritative timers, saved work, ownership checks,
+  booking transactions, or billing confirmation behavior for visual changes.
 
-### Motion & Interaction
-- Smooth, natural easing (`ease-out`, `ease-in-out`) — no aggressive bounce.
-- Use fade, slide, and subtle scale transitions.
-- Motion must explain hierarchy, not decorate.
-- All transitions should feel calm and intentional.
+### Review checklist
 
----
-
-## Absolute Avoid List
-
-- Raw HTML elements (`<button>`, `<input>`, `<textarea>`, `<select>`, `<hr>`,
-  `<progress>`) when a shadcn primitive exists.
-- Raw `<div>`, `<h*>`, `<p>`, `<span>` to recreate a shadcn sub-primitive
-  (header, footer, title, description, content, trigger, separator, label, item).
-- Over-designed custom components when shadcn already covers the use case.
-- Trendy UI gimmicks (neumorphism, glassmorphism outside overlays, 3-D cards).
-- Heavy gradients or neon/electric accent colors.
-- Harsh visible borders where spacing can do the job.
-- Dense, information-cluttered layouts.
-- Non-standard navigation patterns that iOS users would find unfamiliar.
-- Arbitrary Tailwind magic numbers — use the design-token scale consistently.
-
----
-
-## Decision Checklist
-
-Before shipping any UI change, verify:
-
-1. Every interactive element uses the appropriate shadcn component.
-2. No custom primitive duplicates an existing shadcn component.
-3. Every shadcn component is composed using **all applicable sub-primitives**
-   — zero raw HTML stand-ins for headers, titles, descriptions, footers,
-   triggers, content areas, separators, or labels.
-4. The HTML → shadcn mapping table has no violations.
-5. Color palette remains neutral; accent used at most once per surface.
-6. Typography hierarchy uses size/weight, not color alone.
-7. Touch targets are >= 44 px.
-8. Spacing feels generous — nothing looks dense or cluttered.
-9. Motion is calm and purposeful — no gratuitous animations.
-10. Modals on mobile use Sheet (bottom-up), not centered Dialog.
-11. Screen would feel at home in a first-party Apple app.
+1. Visual choices can be traced to `design.md`.
+2. Components use every applicable shadcn sub-primitive.
+3. Navigation, page headers, cards, forms, and overlays use consistent tokens.
+4. Mobile layouts have no horizontal overflow; primary controls are reachable.
+5. Focus, keyboard interaction, contrast, and reduced motion are verified.
+6. Loading, empty, error, and unavailable states remain honest and actionable.
+7. Student actions, saved answers, timers, access decisions, and payment costs
+   retain their existing behavior.

@@ -15,7 +15,10 @@ import app.modules.admin.speaking_scenario_models
 import app.modules.analytics.models
 import app.modules.assessments.bank_models
 import app.modules.assessments.models
+import app.modules.auth.models
+import app.modules.billing.learning_access_models
 import app.modules.billing.models
+import app.modules.learning.journey_models
 import app.modules.learning.models
 import app.modules.practice_pool.models
 import app.modules.speaking.models
@@ -75,7 +78,9 @@ def do_run_migrations(connection: Connection) -> None:
     if connection.dialect.name == "postgresql":
         try:
             connection.execute(
-                text("ALTER TABLE IF EXISTS alembic_version ALTER COLUMN version_num TYPE VARCHAR(255)")
+                text(
+                    "ALTER TABLE IF EXISTS alembic_version ALTER COLUMN version_num TYPE VARCHAR(255)"
+                )
             )
             connection.commit()
         except Exception:  # noqa: BLE001, S110

@@ -36,6 +36,7 @@ from app.modules.writing.models import WritingCorrection
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 async def canonical_taxonomy(db_session: AsyncSession) -> TaxonomyVersion:
     """Create active taxonomy version with canonical speaking, writing, language, and reading skills."""
@@ -215,6 +216,7 @@ async def evaluation_student(db_session: AsyncSession) -> User:
 # Test Cases
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_modality_compatibility_rules() -> None:
     """Unit test for is_skill_compatible_with_modality ensuring zero cross-modality leaks."""
@@ -226,7 +228,9 @@ async def test_modality_compatibility_rules() -> None:
         category=SkillCategory.READING,
     )
     # Must be strictly rejected for oral and written evaluations
-    assert not EvaluationSkillMapper.is_skill_compatible_with_modality(reading_reasoning, "speaking")
+    assert not EvaluationSkillMapper.is_skill_compatible_with_modality(
+        reading_reasoning, "speaking"
+    )
     assert not EvaluationSkillMapper.is_skill_compatible_with_modality(reading_reasoning, "writing")
     assert EvaluationSkillMapper.is_skill_compatible_with_modality(reading_reasoning, "reading")
 
@@ -237,8 +241,12 @@ async def test_modality_compatibility_rules() -> None:
         domain="listening",
         category=SkillCategory.LISTENING,
     )
-    assert not EvaluationSkillMapper.is_skill_compatible_with_modality(listening_reasoning, "speaking")
-    assert not EvaluationSkillMapper.is_skill_compatible_with_modality(listening_reasoning, "writing")
+    assert not EvaluationSkillMapper.is_skill_compatible_with_modality(
+        listening_reasoning, "speaking"
+    )
+    assert not EvaluationSkillMapper.is_skill_compatible_with_modality(
+        listening_reasoning, "writing"
+    )
 
     # Speaking Skill
     speaking_skill = Skill(
@@ -349,15 +357,21 @@ async def test_speaking_evaluation_maps_criteria_and_excludes_reading_skills(
     reading_skill_ids = [s.id for s in reading_skills]
 
     leak_evidence = (
-        await db_session.execute(
-            select(SkillEvidence).where(
-                SkillEvidence.student_id == evaluation_student.id,
-                SkillEvidence.skill_id.in_(reading_skill_ids),
+        (
+            await db_session.execute(
+                select(SkillEvidence).where(
+                    SkillEvidence.student_id == evaluation_student.id,
+                    SkillEvidence.skill_id.in_(reading_skill_ids),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
-    assert len(leak_evidence) == 0, "FATAL: Speaking evaluation contaminated Reading Reasoning skills!"
+    assert len(leak_evidence) == 0, (
+        "FATAL: Speaking evaluation contaminated Reading Reasoning skills!"
+    )
 
 
 @pytest.mark.asyncio
@@ -373,7 +387,7 @@ async def test_writing_evaluation_task_context_and_criterion_breakdown(
     # 1. Section A correction (Fait divers)
     corr_a = WritingCorrection(
         submission_id=fake_sub_id,
-        provider=CorrectionProviderType.MOCK,
+        provider=CorrectionProviderType.AI,
         score=84.0,
         estimated_level="B2",
         task_completion=90.0,
@@ -447,10 +461,14 @@ async def test_writing_evaluation_task_context_and_criterion_breakdown(
 
     # Verify teacher evidence confidence is 0.95
     b_evidences = (
-        await db_session.execute(
-            select(SkillEvidence).where(SkillEvidence.source_id == corr_b.id)
+        (
+            await db_session.execute(
+                select(SkillEvidence).where(SkillEvidence.source_id == corr_b.id)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(b_evidences) > 0
     for ev in b_evidences:
         assert ev.source_type == SkillEvidenceSourceType.TEACHER_EVALUATION.value
@@ -468,9 +486,7 @@ async def test_criterion_separation_of_concerns_mastery_calculation(
 
     # Pre-seed a StudentSkill with low initial mastery
     vocab_skill = (
-        await db_session.execute(
-            select(Skill).where(Skill.code == "lang_vocab_in_context")
-        )
+        await db_session.execute(select(Skill).where(Skill.code == "lang_vocab_in_context"))
     ).scalar_one()
 
     initial_student_skill = StudentSkill(
@@ -487,7 +503,7 @@ async def test_criterion_separation_of_concerns_mastery_calculation(
     # Evaluation provides a high criterion score of 95.0
     corr = WritingCorrection(
         submission_id=fake_sub_id,
-        provider=CorrectionProviderType.MOCK,
+        provider=CorrectionProviderType.AI,
         score=90.0,
         estimated_level="C1",
         vocabulary=95.0,
@@ -521,7 +537,11 @@ async def test_criterion_separation_of_concerns_mastery_calculation(
     ).scalar_one()
     assert evidence.raw_score == 95.0
 
-    # 3. Student Mastery is smoothed rolling projection, NOT 95.0 directly (due to prior attempts)
-    assert initial_student_skill.mastery_score != 95.0
-    assert 40.0 < initial_student_skill.mastery_score < 95.0
-    assert initial_student_skill.attempts_count == 3
+    # Appending evidence leaves the previous projection intact until the worker runs.
+    assert initial_student_skill.mastery_score == 40.0
+    from app.modules.learning.journey_projection import project_student
+
+    await project_student(db_session, evaluation_student.id)
+    await db_session.refresh(initial_student_skill)
+    assert initial_student_skill.mastery_score == 95.0
+    assert initial_student_skill.attempts_count == 1

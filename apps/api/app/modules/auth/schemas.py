@@ -1,5 +1,7 @@
 """Pydantic schemas for authentication requests and responses."""
 
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr, Field
 
 from app.modules.users.models import UserRole
@@ -26,6 +28,7 @@ class RegisterRequest(BaseModel):
 
     # Controlled Beta Access Token
     invitation_code: str | None = None
+    email_redirect_to: str | None = Field(default=None, max_length=2048)
 
 
 class LoginRequest(BaseModel):
@@ -62,3 +65,10 @@ class MessageResponse(BaseModel):
     """Standard message response."""
 
     message: str
+
+
+class VerificationRequiredResponse(BaseModel):
+    """Registration accepted without issuing a session before verification."""
+
+    status: Literal["verification_required"] = "verification_required"
+    email: EmailStr

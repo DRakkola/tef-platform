@@ -10,10 +10,12 @@ describe("Frontend Foundation Components", () => {
   it("renders the root application without crashing", () => {
     render(<App />);
     expect(
-      screen.getByRole("heading", { name: "Commencez là où vous en êtes." }),
+      screen.getByRole("heading", {
+        name: /Un objectif TEF\.\s*Un plan clair pour avancer\./,
+      }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("link", { name: "Découvrir mon niveau" })[0],
+      screen.getAllByRole("link", { name: "Commencer mon diagnostic" })[0],
     ).toHaveAttribute("href", "/diagnostic");
   });
 

@@ -1,0 +1,575 @@
+"""Authenticated student journey, practice, review and referral contracts."""
+
+import datetime as dt
+import uuid
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.database import get_db
+from app.core.exceptions import AppException
+from app.modules.auth.dependencies import require_role
+from app.modules.billing.learning_access import LearningAccess
+from app.modules.billing.learning_access_models import LearningReferralCode
+from app.modules.billing.learning_referrals import COOKIE, ReferralService
+from app.modules.learning.journey_schemas import (
+    AccessDecision,
+    CreditConfirmation,
+    EvidencePage,
+    FeedbackJobResponse,
+    JourneyResponse,
+    LearningPackages,
+    PlanResponse,
+    PracticeItem,
+    ReferralCapture,
+    ReferralPage,
+    ReviewPage,
+    ReviewRequest,
+    SessionAnswer,
+    SessionResponse,
+    SessionStart,
+    SpeakingScenarioView,
+)
+from app.modules.learning.journey_service import JourneyService
+from app.modules.learning.models import Mistake, SkillEvidence, SpacedReviewItem
+from app.modules.users.models import User, UserRole
+
+router = APIRouter(tags=["Student learning journey"])
+student = require_role(UserRole.STUDENT, UserRole.ADMIN)
+Page = Annotated[int, Query(ge=1, le=100000)]
+Size = Annotated[int, Query(ge=1, le=100)]
+
+
+@router.get("/students/me/journey", response_model=JourneyResponse)
+async def journey(
+    request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    await ReferralService.claim(db, user, request.cookies.get(COOKIE))
+    result = await JourneyService.journey(db, user)
+    await db.commit()
+    return result
+
+
+@router.post("/students/me/daily-plan/adapt", response_model=PlanResponse)
+async def adapt_plan(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
+    result = await JourneyService.plan(db, user, adapt=True)
+    await db.commit()
+    return result
+
+
+@router.post("/practice-sessions", response_model=SessionResponse, status_code=201)
+async def start_session(
+    body: SessionStart, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    result = await JourneyService.start_session(db, user, body)
+    await db.commit()
+    return result
+
+
+@router.get("/practice-sessions/{session_id}", response_model=SessionResponse)
+async def get_session(
+    session_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    return await JourneyService.session(db, user.id, session_id)
+
+
+@router.post("/practice-sessions/{session_id}/answers", response_model=SessionResponse)
+async def answer_session(
+    session_id: uuid.UUID,
+    body: SessionAnswer,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    result = await JourneyService.answer(db, user, session_id, body)
+    await db.commit()
+    return result
+
+
+@router.get("/students/me/reviews", response_model=ReviewPage)
+async def reviews(
+    page: Page = 1,
+    page_size: Size = 20,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    base = select(SpacedReviewItem).where(SpacedReviewItem.user_id == user.id)
+    total = await db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = (
+        await db.scalars(
+            base.order_by(SpacedReviewItem.next_review_at)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    items = []
+    for row in rows:
+        mistake = await db.scalar(
+            select(Mistake)
+            .where(
+                Mistake.user_id == user.id,
+                (Mistake.exercise_id == row.entity_id)
+                if row.entity_type == "exercise"
+                else (Mistake.question_id == row.entity_id),
+            )
+            .order_by(Mistake.last_occurred_at.desc())
+            .limit(1)
+        )
+        _, practice_path = await JourneyService.review_context(db, row)
+        items.append(
+            {
+                "id": row.id,
+                "skill_id": row.skill_id,
+                "entity_id": row.entity_id,
+                "entity_type": row.entity_type,
+                "next_review_at": row.next_review_at,
+                "interval_days": row.review_interval_days,
+                "explanation": mistake.explanation if mistake else None,
+                "user_answer": mistake.user_answer if mistake else None,
+                "correct_answer": mistake.correct_answer if mistake else None,
+                "practice_path": practice_path,
+            }
+        )
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+
+@router.post("/students/me/reviews/{review_id}/outcomes", status_code=204)
+async def review_outcome(
+    review_id: uuid.UUID,
+    body: ReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    await JourneyService.review(db, user, review_id, body)
+    await db.commit()
+
+
+@router.get("/students/me/evidence", response_model=EvidencePage)
+async def evidence(
+    page: Page = 1,
+    page_size: Size = 20,
+    modality: Literal["reading", "listening", "writing", "speaking"] | None = None,
+    skill_id: uuid.UUID | None = None,
+    range: Literal["7d", "30d", "90d", "all"] = "all",
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    base = select(SkillEvidence).where(SkillEvidence.student_id == user.id)
+    if range != "all":
+        base = base.where(
+            SkillEvidence.observed_at
+            >= dt.datetime.now(dt.UTC) - dt.timedelta(days=int(range[:-1]))
+        )
+    if skill_id:
+        base = base.where(SkillEvidence.skill_id == skill_id)
+    if modality:
+        base = base.where(SkillEvidence.metadata_payload["modality"].as_string() == modality)
+    total = await db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = (
+        await db.scalars(
+            base.order_by(SkillEvidence.observed_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    return {
+        "items": [
+            {
+                "id": str(row.id),
+                "skill_id": str(row.skill_id),
+                "skill_name": (row.metadata_payload or {}).get("skill_name", ""),
+                "modality": (row.metadata_payload or {}).get("modality"),
+                "source_type": row.source_type,
+                "activity_path": (
+                    f"/practice/attempts/{row.source_id}"
+                    if row.source_type == "exercise"
+                    else f"/attempts/{row.metadata_payload['attempt_id']}/results"
+                    if (row.metadata_payload or {}).get("attempt_id")
+                    else f"/writing/{row.metadata_payload['submission_id']}/result"
+                    if (row.metadata_payload or {}).get("submission_id")
+                    else f"/speaking/sessions/{row.metadata_payload['session_id']}"
+                    if (row.metadata_payload or {}).get("session_id")
+                    else None
+                ),
+                "normalized_score": row.normalized_score,
+                "confidence": row.confidence,
+                "observed_at": row.observed_at.isoformat(),
+                "calculation_version": row.calculation_version,
+                "taxonomy_version_id": str(row.taxonomy_version_id)
+                if row.taxonomy_version_id
+                else None,
+            }
+            for row in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@router.get("/students/me/access/{feature}", response_model=AccessDecision)
+async def access(
+    feature: Literal["exercises", "mock_tests", "ai_writing", "ai_speaking"],
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    result = await LearningAccess.decision(db, user, feature)
+    await db.commit()
+    return result
+
+
+@router.post("/referrals/capture", status_code=204)
+async def capture_referral(
+    body: ReferralCapture, request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
+    if not ReferralService.enabled():
+        return
+    code = await db.scalar(
+        select(LearningReferralCode).where(LearningReferralCode.code == body.code)
+    )
+    if not code:
+        return
+    if not ReferralService.decode(request.cookies.get(COOKIE, "")):
+        response.set_cookie(
+            COOKIE,
+            ReferralService.token(code.code),
+            max_age=30 * 86400,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="lax",
+            path="/",
+        )
+
+
+@router.get("/students/me/referrals", response_model=ReferralPage)
+async def referral_status(
+    page: Page = 1,
+    page_size: Size = 20,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    result = await ReferralService.status(db, user, page, page_size)
+    await db.commit()
+    return result
+
+
+@router.post(
+    "/writing/submissions/{submission_id}/automated-feedback",
+    response_model=FeedbackJobResponse,
+    status_code=202,
+)
+async def request_writing_feedback(
+    submission_id: uuid.UUID,
+    body: CreditConfirmation,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    from app.modules.learning.production_feedback import FeedbackService
+
+    result = await FeedbackService.request_writing(db, user, submission_id, body.confirmed)
+    await db.commit()
+    return result
+
+
+@router.get("/students/me/feedback-jobs/{job_id}", response_model=FeedbackJobResponse)
+async def feedback_job(
+    job_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    from app.modules.learning.journey_models import ProductionFeedbackJob
+    from app.modules.learning.production_feedback import FeedbackService
+
+    job = await db.scalar(
+        select(ProductionFeedbackJob).where(
+            ProductionFeedbackJob.id == job_id, ProductionFeedbackJob.user_id == user.id
+        )
+    )
+    if not job:
+        raise AppException("Correction introuvable.", "FEEDBACK_JOB_NOT_FOUND", 404)
+    return FeedbackService.response(job)
+
+
+@router.get(
+    "/writing/submissions/{submission_id}/automated-feedback",
+    response_model=FeedbackJobResponse | None,
+)
+async def submission_feedback_job(
+    submission_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    from app.modules.learning.journey_models import ProductionFeedbackJob
+    from app.modules.learning.production_feedback import FeedbackService
+    from app.modules.writing.models import WritingSubmission
+
+    submission = await db.scalar(
+        select(WritingSubmission.id).where(
+            WritingSubmission.id == submission_id, WritingSubmission.user_id == user.id
+        )
+    )
+    if not submission:
+        raise AppException("Copie introuvable.", "SUBMISSION_NOT_FOUND", 404)
+    job = await db.scalar(
+        select(ProductionFeedbackJob).where(
+            ProductionFeedbackJob.user_id == user.id,
+            ProductionFeedbackJob.feature == "ai_writing",
+            ProductionFeedbackJob.entity_id == submission_id,
+        )
+    )
+    return FeedbackService.response(job) if job else None
+
+
+@router.post("/students/me/daily-plan/tasks/{task_id}/{action}", response_model=PlanResponse)
+async def adjust_task(
+    task_id: uuid.UUID,
+    action: Literal["dismiss", "replace"],
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    from app.modules.learning.journey_models import StudyPlan, StudyTask
+    from app.modules.learning.models import Exercise
+
+    await JourneyService.lock_user(db, user.id)
+    task = await db.scalar(
+        select(StudyTask)
+        .join(StudyPlan)
+        .where(StudyTask.id == task_id, StudyPlan.user_id == user.id)
+    )
+    if not task:
+        raise AppException("Activité introuvable.", "TASK_NOT_FOUND", 404)
+    if task.status != "pending":
+        raise AppException(
+            "Cette activité a déjà commencé ou a été ajustée.", "TASK_ALREADY_STARTED", 409
+        )
+    replacement = None
+    if action == "replace":
+        if task.entity_type != "exercise":
+            raise AppException(
+                "Cette activité ne peut pas être remplacée par un exercice.",
+                "NO_TASK_ALTERNATIVE",
+                409,
+            )
+        used = select(StudyTask.entity_id).where(StudyTask.plan_id == task.plan_id)
+        replacement = await db.scalar(
+            select(Exercise)
+            .where(
+                Exercise.is_published.is_(True),
+                Exercise.domain == task.modality,
+                Exercise.response_type == "single_choice",
+                Exercise.id.not_in(used),
+            )
+            .order_by(Exercise.difficulty, Exercise.id)
+            .limit(1)
+        )
+        if replacement is None:
+            raise AppException(
+                "Aucune autre activité publiée n’est disponible pour le moment.",
+                "NO_TASK_ALTERNATIVE",
+                404,
+            )
+    task.status = "dismissed" if action == "dismiss" else "replaced"
+    task.replacement_reason = "Choix de l’étudiant."
+    if replacement:
+        db.add(
+            StudyTask(
+                plan_id=task.plan_id,
+                entity_type="exercise",
+                entity_id=replacement.id,
+                title=replacement.title,
+                reason="Une autre activité sur la même modalité.",
+                modality=task.modality,
+                minutes=task.minutes,
+                position=task.position,
+            )
+        )
+    await db.flush()
+    result = await JourneyService.plan(db, user)
+    await db.commit()
+    return result
+
+
+@router.get("/students/me/speaking-scenarios/{scenario_id}", response_model=SpeakingScenarioView)
+async def speaking_scenario(
+    scenario_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    from app.modules.admin.speaking_scenario_models import SpeakingScenario
+
+    row = await db.scalar(
+        select(SpeakingScenario).where(
+            SpeakingScenario.id == scenario_id, SpeakingScenario.is_active.is_(True)
+        )
+    )
+    if not row:
+        raise AppException("Scénario indisponible.", "SCENARIO_NOT_FOUND", 404)
+    return {
+        "id": row.id,
+        "title": row.title,
+        "target_level": row.target_level,
+        "document_title": row.document_title,
+        "document_content": row.document_content,
+    }
+
+
+@router.get("/writing/submissions/{submission_id}/feedback-history", response_model=EvidencePage)
+async def writing_feedback_history(
+    submission_id: uuid.UUID,
+    page: Page = 1,
+    page_size: Size = 20,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    from app.modules.admin.models import AuditEvent
+    from app.modules.writing.models import WritingSubmission
+
+    if not await db.scalar(
+        select(WritingSubmission.id).where(
+            WritingSubmission.id == submission_id, WritingSubmission.user_id == user.id
+        )
+    ):
+        raise AppException("Copie introuvable.", "SUBMISSION_NOT_FOUND", 404)
+    base = select(AuditEvent).where(
+        AuditEvent.entity_type == "writing_submission",
+        AuditEvent.entity_id == submission_id,
+        AuditEvent.action.in_(
+            [
+                "writing_correction_superseded",
+                "teacher_feedback_returned",
+                "automated_feedback_returned",
+            ]
+        ),
+    )
+    total = await db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = (
+        await db.scalars(
+            base.order_by(AuditEvent.created_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    return {
+        "items": [
+            {
+                "id": str(row.id),
+                "action": row.action,
+                "created_at": row.created_at.isoformat(),
+                **{
+                    key: (row.payload or {}).get(key)
+                    for key in (
+                        "provider",
+                        "score",
+                        "estimated_level",
+                        "reviewer_id",
+                        "model",
+                        "rubric_version",
+                    )
+                },
+            }
+            for row in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@router.post(
+    "/speaking/sessions/{session_id}/automated-feedback",
+    response_model=FeedbackJobResponse,
+    status_code=202,
+)
+async def request_oral_feedback(
+    session_id: uuid.UUID,
+    body: CreditConfirmation,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    from app.modules.learning.production_feedback import FeedbackService
+
+    result = await FeedbackService.request_speaking(db, user, session_id, body.confirmed)
+    await db.commit()
+    return result
+
+
+@router.get(
+    "/speaking/sessions/{session_id}/automated-feedback", response_model=FeedbackJobResponse | None
+)
+async def oral_feedback(
+    session_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    from app.modules.learning.journey_models import ProductionFeedbackJob
+    from app.modules.learning.production_feedback import FeedbackService
+    from app.modules.speaking.service import SpeakingService
+
+    await SpeakingService.get_session_by_id(db, session_id, user)
+    job = await db.scalar(
+        select(ProductionFeedbackJob).where(
+            ProductionFeedbackJob.user_id == user.id,
+            ProductionFeedbackJob.feature == "ai_speaking",
+            ProductionFeedbackJob.entity_id == session_id,
+        )
+    )
+    return FeedbackService.response(job) if job else None
+
+
+@router.get("/learning/packages", response_model=LearningPackages)
+async def learning_packages(db: AsyncSession = Depends(get_db)):
+    from app.modules.billing.models import Product, ProductPrice
+
+    configured = await db.scalar(
+        select(ProductPrice.id)
+        .join(Product)
+        .where(
+            Product.sku.in_(["prep", "tef-prep", "prep_monthly", "prep-monthly"]),
+            Product.is_active.is_(True),
+            ProductPrice.is_active.is_(True),
+        )
+        .limit(1)
+    )
+    return {
+        "paid_packages_available": bool(
+            configured
+            and settings.LEARNING_PAID_PACKAGES_ENABLED
+            and settings.GEMINI_API_KEY
+            and settings.AI_WRITING_ENABLED
+            and settings.AI_SPEAKING_ENABLED
+        ),
+        "referrals_available": ReferralService.enabled(),
+    }
+
+
+@router.get("/practice-attempts/{attempt_id}", response_model=PracticeItem)
+async def saved_practice(
+    attempt_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    from sqlalchemy.orm import selectinload
+
+    from app.modules.learning.models import ExerciseAttempt
+    from app.modules.learning.service import LearningService
+
+    attempt = await db.scalar(
+        select(ExerciseAttempt)
+        .where(ExerciseAttempt.id == attempt_id, ExerciseAttempt.user_id == user.id)
+        .options(selectinload(ExerciseAttempt.exercise_version))
+    )
+    if not attempt:
+        raise AppException("Résultat introuvable.", "EXERCISE_ATTEMPT_NOT_FOUND", 404)
+    version = attempt.exercise_version
+    question: dict[str, Any] = {
+        "title": version.title if version else "Exercice historique",
+        "prompt": version.prompt if version else "Le document d’origine n’est plus disponible.",
+        "instructions": version.instructions if version else None,
+        "passage_text": version.passage_text if version else None,
+        "media_url": version.media_url if version else None,
+        "modality": version.domain if version else "reading",
+        "level": version.level if version else "Non précisé",
+        "points": version.points if version else attempt.points_awarded,
+        "skills": [],
+        "options": [],
+    }
+    return {
+        "id": attempt.id,
+        "exercise_id": attempt.exercise_id,
+        "position": 0,
+        "answered": True,
+        "question": question,
+        "result": LearningService._format_exercise_attempt_result(attempt),
+    }

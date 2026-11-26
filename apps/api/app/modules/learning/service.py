@@ -50,8 +50,8 @@ from app.modules.learning.models import (
     StudentSkill,
 )
 from app.modules.learning.readiness_engine import ReadinessEngine
-from app.modules.learning.recommendations_v2 import RecommendationEngineV2
 from app.modules.learning.schemas import ExerciseAttemptRequest
+from app.modules.users.models import User
 
 logger = structlog.get_logger("tef-api.learning")
 
@@ -69,8 +69,8 @@ class LearningService:
         """Hook executed when an assessment is submitted:
         1. Logs Mistakes for incorrect answers.
         2. Logs immutable SkillAssessment historical snapshots.
-        3. Updates StudentSkill rolling mastery estimates and confidence.
-        4. Triggers deterministic RecommendationEngine.
+        3. Appends durable completion events for canonical projections.
+        4. Leaves current estimates and recommendations to the background worker.
         """
         now = datetime.datetime.now(datetime.UTC)
 
@@ -110,6 +110,9 @@ class LearningService:
                 if not question:
                     continue
 
+                from app.modules.assessments.diagnostic_report import frozen_result_question
+
+                question = frozen_result_question(question, ans, {})
                 # Determine student response and correct response text
                 user_ans_text = ans.text_response
                 correct_ans_text = ""
@@ -156,6 +159,26 @@ class LearningService:
                         )
                         db.add(mistake)
 
+        await db.flush()
+        from app.modules.learning.journey_service import JourneyService
+
+        wrong_ids = [
+            answer.question_id
+            for answer in score_result.evaluated_answers
+            if answer.is_correct is False
+        ]
+        if wrong_ids:
+            mistakes = (
+                await db.scalars(
+                    select(Mistake)
+                    .where(Mistake.user_id == user_id, Mistake.question_id.in_(wrong_ids))
+                    .limit(1000)
+                )
+            ).all()
+            for mistake in mistakes:
+                await JourneyService.schedule_mistake(
+                    db, user_id, mistake.question_id, mistake.skill_id, kind="question"
+                )
         # 1b. Per-tag granular SkillEvidence from all evaluated answers
         for ans in score_result.evaluated_answers:
             if (
@@ -166,6 +189,25 @@ class LearningService:
             question = question_map.get(ans.question_id)
             if not question or not delivered_tags(question, ans):
                 continue
+            from app.modules.assessments.diagnostic_report import frozen_result_question
+            from app.modules.assessments.models import Stimulus
+
+            question = frozen_result_question(question, ans, {})
+            stimulus = vars(question).get("stimulus")
+            modality = (
+                stimulus.get("modality")
+                if isinstance(stimulus, dict)
+                else getattr(stimulus, "modality", None)
+            )
+            if modality is None and getattr(question, "stimulus_id", None):
+                modality = await db.scalar(
+                    select(Stimulus.modality).where(Stimulus.id == question.stimulus_id)
+                )
+            modality = modality or getattr(
+                getattr(assessment, "assessment_type", "reading"),
+                "value",
+                getattr(assessment, "assessment_type", "reading"),
+            )
             item_source_id = getattr(ans, "id", None) or uuid.uuid5(attempt.id, str(question.id))
             pts_awarded = float(ans.points_awarded) if ans.points_awarded is not None else 0.0
             q_points = delivered_points(question, ans)
@@ -193,7 +235,10 @@ class LearningService:
                     observed_at=now,
                     metadata_payload={
                         "question_id": str(question.id),
+                        "document_cluster": document_cluster(question, ans),
+                        "level": question.level,
                         "attempt_id": str(attempt.id),
+                        "modality": modality,
                         "role": tag_value(tag, "role", "primary").value
                         if hasattr(tag_value(tag, "role", "primary"), "value")
                         else str(tag_value(tag, "role", "primary")),
@@ -217,14 +262,6 @@ class LearningService:
                         "points_possible": q_points * tag_weight,
                     },
                 )
-
-        diagnostic_skill_ids = {
-            uuid.UUID(str(tag_value(tag, "skill_id")))
-            for ans in score_result.evaluated_answers
-            if question_map.get(ans.question_id)
-            for tag in delivered_tags(question_map[ans.question_id], ans)
-            if is_diagnostic(tag)
-        }
 
         # 2. Record immutable SkillAssessments and update StudentSkills
         # Collect skills to update: skill_obj and its parent hierarchy
@@ -293,72 +330,9 @@ class LearningService:
             )
             db.add(skill_assessment)
 
-            if target_skill.id not in diagnostic_skill_ids:
-                # Ingest append-only SkillEvidence
-                await ReadinessEngine.ingest_evidence(
-                    db=db,
-                    student_id=user_id,
-                    skill_id=target_skill.id,
-                    source_type="assessment",
-                    source_id=attempt.id,
-                    raw_score=pts_earned,
-                    normalized_score=score_pct,
-                    confidence=0.85,
-                    weight=1.0,
-                    observed_at=now,
-                    metadata_payload={
-                        "assessment_id": str(attempt.assessment_id),
-                        "points_possible": pts_max,
-                    },
-                )
-
-            # 2b. Rolling StudentSkill estimate update
-            student_skill = await db.scalar(
-                select(StudentSkill).where(
-                    StudentSkill.user_id == user_id,
-                    StudentSkill.skill_id == target_skill.id,
-                )
-            )
-            if student_skill:
-                new_mastery, new_conf = SkillEngine.update_mastery(
-                    current_mastery=student_skill.mastery_score,
-                    attempts_count=student_skill.attempts_count,
-                    new_score=score_pct,
-                    source_type="assessment_attempt",
-                )
-                student_skill.mastery_score = new_mastery
-                student_skill.confidence = new_conf
-                student_skill.attempts_count += 1
-                if score_pct >= 60.0:
-                    student_skill.successful_attempts += 1
-                student_skill.estimated_level = LevelEstimationService.estimate_cefr(new_mastery)
-                student_skill.last_assessed_at = now
-            else:
-                new_mastery, new_conf = SkillEngine.update_mastery(
-                    current_mastery=0.0,
-                    attempts_count=0,
-                    new_score=score_pct,
-                    source_type="assessment_attempt",
-                )
-                student_skill = StudentSkill(
-                    user_id=user_id,
-                    skill_id=target_skill.id,
-                    mastery_score=new_mastery,
-                    confidence=new_conf,
-                    attempts_count=1,
-                    successful_attempts=1 if score_pct >= 60.0 else 0,
-                    estimated_level=LevelEstimationService.estimate_cefr(new_mastery),
-                    last_assessed_at=now,
-                )
-                db.add(student_skill)
+            # Current estimates are projected from append-only evidence by the worker.
 
         await db.flush()
-
-        # 3. Deterministic Recommendation Engine V2
-        await RecommendationEngineV2.generate_recommendations(
-            db=db,
-            user_id=user_id,
-        )
 
         # 4. Activity Event Logging
         await ActivityTracker.record_activity(
@@ -376,8 +350,20 @@ class LearningService:
             },
         )
 
-        # 4. Trigger Readiness Engine recalculation & immutable snapshot
-        await ReadinessEngine.recalculate_student_readiness(db, user_id)
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.complete(
+            db,
+            user_id,
+            "diagnostic" if getattr(assessment, "is_diagnostic", False) else "assessment",
+            attempt.id,
+            assessment.id,
+            getattr(
+                getattr(assessment, "assessment_type", "reading"),
+                "value",
+                getattr(assessment, "assessment_type", "reading"),
+            ),
+        )
 
     @staticmethod
     async def _generate_recommendations_for_student(
@@ -710,6 +696,7 @@ class LearningService:
         new_status: RecommendationStatus,
     ) -> dict[str, Any]:
         """Update status of a recommendation (e.g. dismissed or completed)."""
+
         rec = await db.scalar(
             select(Recommendation)
             .where(
@@ -724,6 +711,13 @@ class LearningService:
                 code="RECOMMENDATION_NOT_FOUND",
                 status_code=404,
             )
+        if new_status == RecommendationStatus.COMPLETED:
+            raise AppException(
+                "La réalisation d’une activité vérifiée termine la recommandation.",
+                "VERIFIED_COMPLETION_REQUIRED",
+                409,
+            )
+
         rec.status = new_status
         await db.flush()
         return {
@@ -953,11 +947,17 @@ class LearningService:
         user_id: uuid.UUID,
         req: ExerciseAttemptRequest,
         idempotency_key: str | None = None,
+        pinned_version_id: uuid.UUID | None = None,
+        pinned_tags: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Submit practice answer, evaluate correctness, update skills, and resolve recommendations.
 
         Guarantees submission idempotency, transactional consistency, and immutable version association.
         """
+        from app.modules.billing.learning_access import LearningAccess
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.lock_user(db, user_id)
         # Resolve effective idempotency key (header or request body)
         effective_key = idempotency_key or req.idempotency_key
         payload_hash: str | None = None
@@ -1000,7 +1000,12 @@ class LearningService:
 
         stmt = (
             select(Exercise)
-            .where(Exercise.id == exercise_id, Exercise.is_published.is_(True))
+            .where(
+                Exercise.id == exercise_id,
+                Exercise.is_published.is_(True)
+                if pinned_version_id is None
+                else Exercise.id == exercise_id,
+            )
             .with_for_update(read=True, of=Exercise)
             .options(
                 selectinload(Exercise.skills).selectinload(ExerciseSkill.skill),
@@ -1021,7 +1026,29 @@ class LearningService:
             ExerciseVersion.exercise_id == ex.id,
             ExerciseVersion.version == ex.version,
         )
+        if pinned_version_id:
+            ver_stmt = select(ExerciseVersion).where(
+                ExerciseVersion.id == pinned_version_id, ExerciseVersion.exercise_id == exercise_id
+            )
         active_version = (await db.execute(ver_stmt)).scalar_one_or_none()
+        if pinned_version_id and active_version is None:
+            raise AppException(
+                "Version de l’exercice introuvable.", "EXERCISE_VERSION_NOT_FOUND", 404
+            )
+        tags: list[Any] = list(ex.skills)
+        if pinned_tags is not None:
+            from types import SimpleNamespace
+
+            tags = [
+                SimpleNamespace(
+                    skill_id=uuid.UUID(tag["id"]),
+                    subskill_id=None,
+                    weight=tag["weight"],
+                    role=tag["role"],
+                    context=tag.get("context"),
+                )
+                for tag in pinned_tags
+            ]
 
         options = (
             active_version.options_payload
@@ -1037,7 +1064,7 @@ class LearningService:
         eval_result = ExerciseEvaluator.evaluate(
             response_type=response_type,
             options_payload=options,
-            points=ex.points,
+            points=active_version.points if active_version else ex.points,
             explanation=explanation,
             req=req,
         )
@@ -1082,6 +1109,13 @@ class LearningService:
             user_response=user_response_str,
             attempted_at=now,
         )
+        await LearningAccess.consume(
+            db,
+            await db.get(User, user_id),
+            "exercises",
+            "exercise:"
+            + hashlib.sha256(f"{exercise_id}:{effective_key or uuid.uuid4()}".encode()).hexdigest(),
+        )
         db.add(attempt)
         try:
             await db.flush()
@@ -1111,7 +1145,7 @@ class LearningService:
 
         # Update associated StudentSkills and record immutable SkillAssessments
         score_pct = 100.0 if is_correct else 0.0
-        for es in ex.skills:
+        for es in tags:
             es_weight = float(getattr(es, "weight", 1.0))
             snap_level = LevelEstimationService.estimate_cefr(score_pct)
             # Historical snapshot
@@ -1122,7 +1156,9 @@ class LearningService:
                 source_id=attempt.id,
                 score=score_pct,
                 points_earned=pts_awarded * es_weight if is_diagnostic(es) else pts_awarded,
-                points_possible=float(ex.points) * es_weight if is_diagnostic(es) else float(ex.points),
+                points_possible=float(active_version.points) * es_weight
+                if is_diagnostic(es)
+                else float(active_version.points),
                 estimated_level=snap_level,
                 confidence=0.5,
                 assessed_at=now,
@@ -1143,8 +1179,11 @@ class LearningService:
                 observed_at=now,
                 metadata_payload={
                     "exercise_id": str(ex.id),
+                    "modality": ex.domain,
+                    "document_cluster": exercise_document_cluster(active_version),
                     "exercise_version_id": str(active_version.id),
-                    "exercise_version": ex.version,
+                    "level": active_version.level,
+                    "exercise_version": active_version.version,
                     "is_correct": is_correct,
                     "role": getattr(es, "role", "primary").value
                     if hasattr(getattr(es, "role", "primary"), "value")
@@ -1152,11 +1191,11 @@ class LearningService:
                     **(
                         {
                             "weighting_model": "question_diagnostic_v1",
-                            "document_cluster": exercise_document_cluster(ex),
+                            "document_cluster": exercise_document_cluster(active_version),
                             "tag_context": es.context,
                             "attribution": "ASSOCIATED_ITEM_OUTCOME",
                             "evidence_type": (es.context or {}).get("evidence_type"),
-                            "points_possible": float(ex.points) * es_weight,
+                            "points_possible": float(active_version.points) * es_weight,
                             "weighted_points_earned": pts_awarded * es_weight,
                         }
                         if is_diagnostic(es)
@@ -1165,45 +1204,7 @@ class LearningService:
                 },
             )
 
-            # Rolling student skill
-            student_skill = await db.scalar(
-                select(StudentSkill).where(
-                    StudentSkill.user_id == user_id,
-                    StudentSkill.skill_id == es.skill_id,
-                )
-            )
-            if student_skill:
-                new_mastery, new_conf = SkillEngine.update_mastery(
-                    current_mastery=student_skill.mastery_score,
-                    attempts_count=student_skill.attempts_count,
-                    new_score=score_pct,
-                    source_type="exercise_attempt",
-                )
-                student_skill.mastery_score = new_mastery
-                student_skill.confidence = new_conf
-                student_skill.attempts_count += 1
-                if is_correct:
-                    student_skill.successful_attempts += 1
-                student_skill.estimated_level = LevelEstimationService.estimate_cefr(new_mastery)
-                student_skill.last_assessed_at = now
-            else:
-                new_mastery, new_conf = SkillEngine.update_mastery(
-                    current_mastery=0.0,
-                    attempts_count=0,
-                    new_score=score_pct,
-                    source_type="exercise_attempt",
-                )
-                student_skill = StudentSkill(
-                    user_id=user_id,
-                    skill_id=es.skill_id,
-                    mastery_score=new_mastery,
-                    confidence=new_conf,
-                    attempts_count=1,
-                    successful_attempts=1 if is_correct else 0,
-                    estimated_level=LevelEstimationService.estimate_cefr(new_mastery),
-                    last_assessed_at=now,
-                )
-                db.add(student_skill)
+            # The canonical worker updates current skill estimates.
 
             # If incorrect, record mistake safely using mapped relationships
             if not is_correct:
@@ -1235,22 +1236,21 @@ class LearningService:
                     db.add(mistake)
 
         # If correct, mark linked active recommendation as completed
-        if is_correct:
-            active_rec = await db.scalar(
-                select(Recommendation).where(
-                    Recommendation.user_id == user_id,
-                    Recommendation.entity_id == exercise_id,
-                    Recommendation.status.in_(
-                        [
-                            RecommendationStatus.ACTIVE,
-                            RecommendationStatus.STARTED,
-                            RecommendationStatus.PENDING,
-                        ]
-                    ),
-                )
+        active_rec = await db.scalar(
+            select(Recommendation).where(
+                Recommendation.user_id == user_id,
+                Recommendation.entity_id == exercise_id,
+                Recommendation.status.in_(
+                    [
+                        RecommendationStatus.ACTIVE,
+                        RecommendationStatus.STARTED,
+                        RecommendationStatus.PENDING,
+                    ]
+                ),
             )
-            if active_rec:
-                active_rec.status = RecommendationStatus.COMPLETED
+        )
+        if active_rec:
+            active_rec.status = RecommendationStatus.COMPLETED
 
         # Activity Event Logging
         await ActivityTracker.record_activity(
@@ -1269,8 +1269,9 @@ class LearningService:
 
         await db.flush()
 
-        # Recalculate student readiness
-        await ReadinessEngine.recalculate_student_readiness(db, user_id)
+        await JourneyService.complete(db, user_id, "exercise", attempt.id, ex.id, ex.domain)
+        if not is_correct and tags:
+            await JourneyService.schedule_mistake(db, user_id, ex.id, tags[0].skill_id)
 
         attempt.exercise_version = active_version
         return LearningService._format_exercise_attempt_result(attempt, ex)
@@ -1358,43 +1359,19 @@ class LearningService:
         )
         db.add(snap)
 
-        student_skill = await db.scalar(
-            select(StudentSkill).where(
-                StudentSkill.user_id == user_id,
-                StudentSkill.skill_id == skill_id,
-            )
+        await ReadinessEngine.ingest_evidence(
+            db,
+            user_id,
+            skill_id,
+            source_type,
+            source_id,
+            points_earned,
+            score_pct,
+            0.85,
+            metadata_payload={"points_possible": points_possible},
         )
-        if student_skill:
-            new_m, new_c = SkillEngine.update_mastery(
-                current_mastery=student_skill.mastery_score,
-                attempts_count=student_skill.attempts_count,
-                new_score=score_pct,
-                source_type=source_type,
-            )
-            student_skill.mastery_score = new_m
-            student_skill.confidence = new_c
-            student_skill.attempts_count += 1
-            if score_pct >= 60.0:
-                student_skill.successful_attempts += 1
-            student_skill.estimated_level = LevelEstimationService.estimate_cefr(new_m)
-            student_skill.last_assessed_at = now
-        else:
-            new_m, new_c = SkillEngine.update_mastery(
-                current_mastery=0.0,
-                attempts_count=0,
-                new_score=score_pct,
-                source_type=source_type,
-            )
-            student_skill = StudentSkill(
-                user_id=user_id,
-                skill_id=skill_id,
-                mastery_score=new_m,
-                confidence=new_c,
-                attempts_count=1,
-                successful_attempts=1 if score_pct >= 60.0 else 0,
-                estimated_level=LevelEstimationService.estimate_cefr(new_m),
-                last_assessed_at=now,
-            )
-            db.add(student_skill)
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.complete(db, user_id, "feedback", source_id, source_id, "unknown")
 
         await db.flush()

@@ -17,10 +17,15 @@ from app.core.security import (
     hash_token,
     revoke_token_jti,
     validate_password_policy,
-    verify_password,
     verify_password_timing_safe,
 )
-from app.modules.auth.schemas import ChangePasswordRequest, LoginRequest, RegisterRequest
+from app.modules.auth.models import AuthRefreshSession
+from app.modules.auth.schemas import (
+    ChangePasswordRequest,
+    LoginRequest,
+    RegisterRequest,
+    VerificationRequiredResponse,
+)
 from app.modules.users.models import (
     StudentProfile,
     TeacherProfile,
@@ -57,142 +62,102 @@ class AuthService:
         beta_cohort_id: uuid.UUID | None,
         ip_address: str | None,
         user_agent: str | None,
-    ) -> tuple[User, str, str]:
-        """Create user via Supabase GoTrue Admin API, letting the DB trigger populate public.users."""
+    ) -> tuple[User, str, str] | VerificationRequiredResponse:
+        """Use public signup so the configured email-verification policy is enforced."""
+        import asyncio
+        from urllib.parse import urlsplit
+
         import httpx
 
-        user_metadata = {
+        metadata = {
             "role": role.value,
-            "target_exam": req.target_exam or "TEF Canada",
-            "target_level": req.target_level or "B2",
-            "timezone": req.timezone or "UTC",
-            "native_language": req.native_language or None,
+            "target_exam": req.target_exam,
+            "target_level": req.target_level,
+            "timezone": req.timezone,
+            "native_language": req.native_language,
         }
         if role == UserRole.TEACHER:
-            user_metadata["display_name"] = req.display_name or clean_email.split("@")[0]
-            if req.hourly_price is not None:
-                user_metadata["hourly_price"] = req.hourly_price
-
-        # 1. Create user in auth.users via GoTrue Admin API
-        async with httpx.AsyncClient(timeout=15.0) as http_client:
-            create_resp = await http_client.post(
-                f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/admin/users",
-                headers={
-                    "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                    "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "email": clean_email,
-                    "password": password,
-                    "email_confirm": True,
-                    "user_metadata": user_metadata,
-                },
+            metadata.update(
+                display_name=req.display_name or clean_email.split("@")[0],
+                hourly_price=req.hourly_price,
             )
-
-            if create_resp.status_code not in (200, 201):
-                error_body = create_resp.text
-                logger.error(
-                    "gotrue_admin_create_failed",
-                    status=create_resp.status_code,
-                    body=error_body[:500],
-                )
-                if "already" in error_body.lower() or "duplicate" in error_body.lower():
-                    raise AppException(
-                        message="An account with this email address already exists",
-                        code="EMAIL_ALREADY_EXISTS",
-                        status_code=400,
-                    )
-                raise AppException(
-                    message="Registration failed. Please try again later.",
-                    code="REGISTRATION_FAILED",
-                    status_code=500,
-                )
-
-            gotrue_user = create_resp.json()
-            auth_user_id = uuid.UUID(gotrue_user["id"])
-
-        logger.info(
-            "gotrue_user_created",
-            auth_user_id=str(auth_user_id),
-            email=clean_email,
-        )
-
-        # 2. The trigger handle_new_auth_user() fires synchronously on the INSERT into auth.users.
-        #    Since we called via HTTP (not the same DB connection), we need to query public.users.
-        #    Allow a brief retry window for replication/connection pool delay.
-        new_user: User | None = None
-        for _attempt in range(3):
-            new_user = (
-                await db.execute(
-                    select(User)
-                    .where(User.id == auth_user_id)
-                    .options(
-                        selectinload(User.student_profile),
-                        selectinload(User.teacher_profile),
-                    )
-                )
-            ).scalar_one_or_none()
-            if new_user:
-                break
-            # Small async sleep before retry
-            import asyncio
-            await asyncio.sleep(0.3)
-            # Expire cached session state to re-read from DB
-            db.expire_all()
-
-        if not new_user:
-            logger.error(
-                "trigger_did_not_create_public_user",
-                auth_user_id=str(auth_user_id),
-                email=clean_email,
-            )
-            raise AppException(
-                message="Account created but profile initialization failed. Please try logging in.",
-                code="PROFILE_INIT_FAILED",
-                status_code=500,
-            )
-
-        # 3. Update beta-specific fields that the trigger doesn't handle
-        if is_beta_user or beta_cohort_id:
-            new_user.is_beta_user = is_beta_user
-            new_user.beta_cohort_id = beta_cohort_id
-            await db.flush()
-
-        # 4. Sign in via GoTrue to get Supabase-issued JWT tokens
-        access_token: str
-        refresh_token: str
+        params = {}
+        if req.email_redirect_to:
+            redirect = urlsplit(req.email_redirect_to)
+            origin = f"{redirect.scheme}://{redirect.netloc}"
+            if (
+                redirect.scheme not in ("http", "https")
+                or origin not in settings.CORS_ORIGINS
+                or redirect.username
+                or redirect.password
+            ):
+                raise AppException("Invalid verification return URL", "INVALID_AUTH_REDIRECT", 422)
+            params["redirect_to"] = req.email_redirect_to
         try:
-            async with httpx.AsyncClient(timeout=10.0) as http_client:
-                sign_in_resp = await http_client.post(
-                    f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/token?grant_type=password",
+            async with httpx.AsyncClient(timeout=15.0) as http_client:
+                response = await http_client.post(
+                    f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/signup",
                     headers={
                         "apikey": settings.SUPABASE_ANON_KEY,
                         "Content-Type": "application/json",
                     },
-                    json={"email": clean_email, "password": password},
+                    params=params,
+                    json={"email": clean_email, "password": password, "data": metadata},
                 )
-                if sign_in_resp.status_code == 200:
-                    token_data = sign_in_resp.json()
-                    access_token = token_data["access_token"]
-                    refresh_token = token_data.get("refresh_token", "")
-                else:
-                    logger.warning(
-                        "gotrue_post_register_signin_failed",
-                        status=sign_in_resp.status_code,
-                    )
-                    # Fallback to internal token issuance
-                    access_token, refresh_token = await AuthService._create_session(
-                        db=db, user=new_user,
-                        ip_address=ip_address, user_agent=user_agent,
-                    )
-        except Exception as exc:
-            logger.warning("gotrue_post_register_signin_error", error=str(exc))
-            access_token, refresh_token = await AuthService._create_session(
-                db=db, user=new_user,
-                ip_address=ip_address, user_agent=user_agent,
+        except httpx.HTTPError as exc:
+            logger.warning("signup_provider_unavailable", error=type(exc).__name__)
+            raise AppException(
+                "Registration is temporarily unavailable. Please try again.",
+                "AUTH_PROVIDER_UNAVAILABLE",
+                503,
+            ) from exc
+        if response.status_code not in (200, 201):
+            code = (
+                "REGISTRATION_RATE_LIMITED"
+                if response.status_code == 429
+                else "REGISTRATION_FAILED"
             )
-
+            raise AppException(
+                "Registration could not be completed. Please try again later.",
+                code,
+                429 if response.status_code == 429 else 400,
+            )
+        data = response.json()
+        provider_user = data.get("user") or data
+        # A verification-required signup never receives a native session.
+        if not data.get("access_token"):
+            return VerificationRequiredResponse(email=clean_email)
+        if not provider_user.get("email_confirmed_at"):
+            raise AppException(
+                "Email verification is required before signing in.",
+                "EMAIL_CONFIRMATION_REQUIRED",
+                403,
+            )
+        auth_user_id = uuid.UUID(provider_user["id"])
+        new_user = None
+        for attempt in range(3):
+            new_user = await db.scalar(
+                select(User)
+                .where(User.id == auth_user_id)
+                .options(selectinload(User.student_profile), selectinload(User.teacher_profile))
+            )
+            if new_user:
+                break
+            if attempt < 2:
+                await asyncio.sleep(0.3)
+        if not new_user:
+            raise AppException(
+                "Account created but profile initialization failed. Please try logging in.",
+                "PROFILE_INIT_FAILED",
+                503,
+            )
+        if is_beta_user or beta_cohort_id:
+            new_user.is_beta_user = is_beta_user
+            new_user.beta_cohort_id = beta_cohort_id
+        new_user.is_verified = True
+        access_token, refresh_token = await AuthService._create_session(
+            db, new_user, ip_address, user_agent
+        )
         logger.info(
             "audit_user_registered",
             user_id=str(new_user.id),
@@ -280,7 +245,7 @@ class AuthService:
         req: RegisterRequest,
         ip_address: str | None = None,
         user_agent: str | None = None,
-    ) -> tuple[User, str, str]:
+    ) -> tuple[User, str, str] | VerificationRequiredResponse:
         """Register a new student or teacher account with corresponding profile.
 
         When Supabase is configured, delegates user creation to GoTrue Admin API
@@ -312,7 +277,9 @@ class AuthService:
         is_beta_user = False
         if req.invitation_code:
             import hashlib
+
             from app.modules.admin.beta_models import BetaInvitation
+
             code_hash = hashlib.sha256(req.invitation_code.strip().encode()).hexdigest()
             inv_stmt = select(BetaInvitation).where(
                 BetaInvitation.token_hash == code_hash,
@@ -440,7 +407,11 @@ class AuthService:
             is_password_valid = False
         elif getattr(user, "_password_hash", None):
             is_password_valid = verify_password_timing_safe(req.password, user._password_hash)
-        elif settings.ENVIRONMENT != "testing" and settings.SUPABASE_URL and settings.SUPABASE_ANON_KEY:
+        elif (
+            settings.ENVIRONMENT != "testing"
+            and settings.SUPABASE_URL
+            and settings.SUPABASE_ANON_KEY
+        ):
             try:
                 import httpx
 
@@ -458,8 +429,8 @@ class AuthService:
                         gotrue_tokens = resp.json()
                     else:
                         is_password_valid = False
-            except Exception as exc:
-                logger.error("supabase_auth_login_error", error=str(exc))
+            except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+                logger.error("supabase_auth_login_error", error=type(exc).__name__)
                 is_password_valid = False
         else:
             expected_pw = _test_user_passwords.get(clean_email, "ValidPassword123!")
@@ -515,17 +486,12 @@ class AuthService:
         user.last_login_at = datetime.datetime.now(datetime.UTC)
         await db.flush()
 
-        # Use GoTrue-issued tokens when available, otherwise issue internal tokens
+        # Native cookies always use PostgreSQL-backed refresh credentials.
         if gotrue_tokens:
-            access_token = gotrue_tokens["access_token"]
-            refresh_token = gotrue_tokens.get("refresh_token", "")
-        else:
-            access_token, refresh_token = await AuthService._create_session(
-                db=db,
-                user=user,
-                ip_address=ip_address,
-                user_agent=user_agent,
-            )
+            user.is_verified = True
+        access_token, refresh_token = await AuthService._create_session(
+            db, user, ip_address, user_agent
+        )
 
         logger.info("audit_user_logged_in", user_id=str(user.id), role=user.role.value)
         return user, access_token, refresh_token
@@ -541,26 +507,36 @@ class AuthService:
         token_hash = hash_token(plaintext_refresh_token)
         now = datetime.datetime.now(datetime.UTC)
 
-        user_id_val: uuid.UUID | None = None
+        session = await db.scalar(
+            select(AuthRefreshSession)
+            .where(AuthRefreshSession.token_hash == token_hash)
+            .with_for_update()
+        )
+        user_id_val = None
+        if session and session.revoked_at is None:
+            expiry = (
+                session.expires_at
+                if session.expires_at.tzinfo
+                else session.expires_at.replace(tzinfo=datetime.UTC)
+            )
+            if expiry > now:
+                user_id_val = session.user_id
+                session.revoked_at = now
+        elif session is None:
+            # One-time compatibility bridge for pre-migration sessions. New credentials are always stored in PostgreSQL.
+            try:
+                from app.core.redis import redis_service
 
-        # 1. Check Redis ephemeral session store
-        try:
-            from app.core.redis import redis_service
-
-            cached_uid = await redis_service.get(f"refresh_session:{token_hash}")
-            if cached_uid:
-                import uuid as uuid_mod
-                user_id_val = uuid_mod.UUID(cached_uid)
-                await redis_service.delete(f"refresh_session:{token_hash}")
-        except Exception:  # noqa: BLE001
-            pass
-
-        # 2. Check in-memory fallback store
-        if not user_id_val and token_hash in _active_sessions_in_memory:
-            session_data = _active_sessions_in_memory.pop(token_hash)
-            if session_data["expires_at"] > now:
-                user_id_val = session_data["user_id"]
-
+                cached_uid = await redis_service.get(f"refresh_session:{token_hash}")
+                if cached_uid:
+                    user_id_val = uuid.UUID(cached_uid)
+                    await redis_service.delete(f"refresh_session:{token_hash}")
+            except Exception:  # noqa: BLE001
+                logger.debug("legacy_refresh_cache_unavailable")
+            if not user_id_val:
+                legacy = _active_sessions_in_memory.pop(token_hash, None)
+                if legacy and legacy["expires_at"] > now:
+                    user_id_val = legacy["user_id"]
         if not user_id_val:
             logger.warning("audit_refresh_token_invalid_or_reused")
             raise AppException(
@@ -606,12 +582,20 @@ class AuthService:
 
         if plaintext_refresh_token:
             token_hash = hash_token(plaintext_refresh_token)
+            await db.execute(
+                update(AuthRefreshSession)
+                .where(
+                    AuthRefreshSession.token_hash == token_hash,
+                    AuthRefreshSession.revoked_at.is_(None),
+                )
+                .values(revoked_at=datetime.datetime.now(datetime.UTC))
+            )
             try:
                 from app.core.redis import redis_service
 
                 await redis_service.delete(f"refresh_session:{token_hash}")
             except Exception:  # noqa: BLE001
-                pass
+                logger.debug("legacy_refresh_cache_unavailable")
             _active_sessions_in_memory.pop(token_hash, None)
 
         logger.info("audit_user_logged_out", jti_revoked=bool(access_token_jti))
@@ -655,6 +639,11 @@ class AuthService:
                 access_token_jti, ttl_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
             )
 
+        await db.execute(
+            update(AuthRefreshSession)
+            .where(AuthRefreshSession.user_id == user.id, AuthRefreshSession.revoked_at.is_(None))
+            .values(revoked_at=datetime.datetime.now(datetime.UTC))
+        )
         logger.info("audit_password_changed", user_id=str(user.id))
 
     @staticmethod
@@ -664,7 +653,7 @@ class AuthService:
         ip_address: str | None,
         user_agent: str | None,
     ) -> tuple[str, str]:
-        """Generate JWT access token and store hashed refresh token in Redis / memory."""
+        """Generate access credentials and persist only a refresh-token hash in PostgreSQL."""
         access_token = create_access_token(user.id, user.role.value)
         plaintext_refresh = generate_secure_token(48)
         token_hash = hash_token(plaintext_refresh)
@@ -672,18 +661,7 @@ class AuthService:
         now = datetime.datetime.now(datetime.UTC)
         expires_at = now + datetime.timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
 
-        try:
-            from app.core.redis import redis_service
-
-            await redis_service.set(
-                f"refresh_session:{token_hash}",
-                str(user.id),
-                expire=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
-            )
-        except Exception:  # noqa: BLE001
-            _active_sessions_in_memory[token_hash] = {
-                "user_id": user.id,
-                "expires_at": expires_at,
-            }
+        db.add(AuthRefreshSession(user_id=user.id, token_hash=token_hash, expires_at=expires_at))
+        await db.flush()
 
         return access_token, plaintext_refresh

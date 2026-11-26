@@ -37,6 +37,11 @@ async def resolve_stimulus_assets(db, storage, stimulus_id: uuid.UUID, version, 
             raise AppException("Stimulus revision not found", "NOT_FOUND", 404)
         presentation = row.snapshot_payload.get("student_presentation")
     references = StudentPresentation.model_validate(presentation).asset_refs if presentation else []
+    return await resolve_candidate_assets(db, storage, references, page, page_size)
+
+
+async def resolve_candidate_assets(db, storage, references, page, page_size):
+    references = list({(ref.id, ref.revision): ref for ref in references}.values())
     selected = references[(page - 1) * page_size : page * page_size]
     result = []
     if selected:
@@ -81,8 +86,23 @@ async def resolve_stimulus_assets(db, storage, stimulus_id: uuid.UUID, version, 
                 storage.generate_presigned_url, media.storage_object_key, 300
             )
             result.append(
-                ResolvedBankAsset(path=path, url=url, media_type=media.content_type, expires_in=300)
+                ResolvedBankAsset(
+                    asset=ref, path=path, url=url, media_type=media.content_type, expires_in=300
+                )
             )
     return ResolvedBankAssetList(
         items=result, total=len(references), page=page, page_size=page_size
     )
+
+
+async def resolve_document_assets(db, storage, question, page, page_size):
+    from app.modules.assessments.schemas import QuestionStudentResponse
+
+    public = QuestionStudentResponse.model_validate(question)
+    documents = public.documents or ([public.stimulus] if public.stimulus else [])
+    references = []
+    for document in documents:
+        if document.student_presentation:
+            references.extend(document.student_presentation.asset_refs)
+        references.extend(image.asset for image in document.images)
+    return await resolve_candidate_assets(db, storage, references, page, page_size)

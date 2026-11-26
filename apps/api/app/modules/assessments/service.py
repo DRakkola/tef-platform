@@ -2,10 +2,11 @@ import asyncio
 import datetime
 import hashlib
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import structlog
-from sqlalchemy import ColumnElement, desc, func, select
+from sqlalchemy import ColumnElement, and_, desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -23,8 +24,9 @@ from app.modules.assessments.diagnostic_service import (
     estimate_ability,
     load_delivered_items,
     load_delivered_questions,
-    load_reading_pool,
+    load_reading_candidates,
     question_skill_ids,
+    reading_pool_where,
     select_next_question,
     should_stop,
 )
@@ -57,6 +59,7 @@ from app.modules.assessments.skill_evidence import delivered_tags, tag_value
 from app.modules.learning.enums import RecommendationStatus
 from app.modules.learning.models import Exercise, ExerciseSkill, Recommendation, SkillAssessment
 from app.modules.learning.service import LearningService
+from app.modules.users.models import User
 
 logger = structlog.get_logger("tef-api.assessments")
 
@@ -166,6 +169,9 @@ class AssessmentService:
         diagnostic: bool | None = None,
         page: int = 1,
         page_size: int = 20,
+        search: str | None = None,
+        level: str | None = None,
+        duration: str | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         """List published assessments with section and question counts."""
         stmt = (
@@ -180,13 +186,40 @@ class AssessmentService:
         if diagnostic is not None:
             stmt = stmt.where(Assessment.is_diagnostic.is_(diagnostic))
 
-        # Count total matching assessments
-        count_stmt = select(func.count(Assessment.id)).where(Assessment.is_published.is_(True))
-        if assessment_type:
-            count_stmt = count_stmt.where(Assessment.assessment_type == assessment_type)
-        if diagnostic is not None:
-            count_stmt = count_stmt.where(Assessment.is_diagnostic.is_(diagnostic))
-        total = await db.scalar(count_stmt) or 0
+        if search:
+            stmt = stmt.where(
+                or_(
+                    Assessment.title.icontains(search, autoescape=True),
+                    Assessment.description.icontains(search, autoescape=True),
+                )
+            )
+        if level:
+            stmt = stmt.where(
+                select(AssessmentSectionQuestion.question_id)
+                .join(AssessmentSection)
+                .join(Question, Question.id == AssessmentSectionQuestion.question_id)
+                .outerjoin(
+                    QuestionVersion,
+                    QuestionVersion.id == AssessmentSectionQuestion.question_version_id,
+                )
+                .where(
+                    AssessmentSection.assessment_id == Assessment.id,
+                    func.coalesce(QuestionVersion.level, Question.level) == level,
+                )
+                .exists()
+            )
+        if duration == "short":
+            stmt = stmt.where(Assessment.duration_seconds < 2700)
+        elif duration == "medium":
+            stmt = stmt.where(
+                Assessment.duration_seconds >= 2700, Assessment.duration_seconds <= 3600
+            )
+        elif duration == "long":
+            stmt = stmt.where(Assessment.duration_seconds > 3600)
+
+        total = (
+            await db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+        )
 
         # Apply pagination
         offset = (page - 1) * page_size
@@ -194,10 +227,43 @@ class AssessmentService:
         result = await db.execute(stmt)
         assessments = result.scalars().all()
 
+        revisions = (
+            await db.execute(
+                select(
+                    AssessmentSectionQuestion.assessment_section_id,
+                    AssessmentSectionQuestion.question_id,
+                    QuestionVersion.level,
+                    QuestionVersion.points,
+                )
+                .join(AssessmentSection)
+                .join(
+                    QuestionVersion,
+                    QuestionVersion.id == AssessmentSectionQuestion.question_version_id,
+                )
+                .where(
+                    AssessmentSection.assessment_id.in_(
+                        [assessment.id for assessment in assessments]
+                    )
+                )
+            )
+        ).all()
+        pinned = {
+            (section_id, question_id): (level, points)
+            for section_id, question_id, level, points in revisions
+        }
         items: list[dict[str, Any]] = []
         for a in assessments:
             q_count = sum(len(s.questions) for s in a.sections)
-            t_points = sum(sum(q.points for q in s.questions) for s in a.sections)
+            t_points = sum(
+                pinned.get((section.id, q.id), (q.level, q.points))[1]
+                for section in a.sections
+                for q in section.questions
+            )
+            levels = {
+                pinned.get((section.id, q.id), (q.level, q.points))[0]
+                for section in a.sections
+                for q in section.questions
+            }
             items.append(
                 {
                     "id": a.id,
@@ -205,8 +271,8 @@ class AssessmentService:
                     "description": a.description,
                     "assessment_type": a.assessment_type,
                     "duration_seconds": a.duration_seconds,
-                    "estimated_completion_time_minutes": max(5, round(a.duration_seconds / 60)),
-                    "level": "B1-C1",
+                    "estimated_completion_time_minutes": max(1, round(a.duration_seconds / 60)),
+                    "level": "–".join(sorted(levels)) or "Non précisé",
                     "navigation_policy": a.navigation_policy,
                     "scoring_policy": a.scoring_policy,
                     "max_attempts": a.max_attempts,
@@ -224,11 +290,20 @@ class AssessmentService:
     async def get_assessment_for_taking(
         db: AsyncSession,
         assessment_id: uuid.UUID,
-    ) -> Assessment:
+        current_user_id: uuid.UUID | None = None,
+    ) -> Any:
         """Fetch assessment with sections and questions for student taking (hiding answers)."""
+        can_read: ColumnElement[bool] = Assessment.is_published.is_(True)
+        if current_user_id is not None:
+            can_read = or_(
+                can_read,
+                select(Attempt.id)
+                .where(Attempt.assessment_id == Assessment.id, Attempt.user_id == current_user_id)
+                .exists(),
+            )
         stmt = (
             select(Assessment)
-            .where(Assessment.id == assessment_id, Assessment.is_published.is_(True))
+            .where(Assessment.id == assessment_id, can_read)
             .options(
                 selectinload(Assessment.sections)
                 .selectinload(AssessmentSection.questions)
@@ -236,6 +311,9 @@ class AssessmentService:
                 selectinload(Assessment.sections)
                 .selectinload(AssessmentSection.questions)
                 .selectinload(Question.skill_tags),
+                selectinload(Assessment.sections)
+                .selectinload(AssessmentSection.questions)
+                .selectinload(Question.stimulus),
             )
         )
         result = await db.execute(stmt)
@@ -246,7 +324,21 @@ class AssessmentService:
                 code="ASSESSMENT_NOT_FOUND",
                 status_code=404,
             )
-        return assessment
+        from app.modules.assessments.publication_views import section_views
+
+        values = {
+            column.key: getattr(assessment, column.key) for column in Assessment.__table__.columns
+        }
+        sections = await section_views(db, assessment, student=True)
+        return SimpleNamespace(
+            **values,
+            level="–".join(
+                sorted({question.level for section in sections for question in section.questions})
+            )
+            or "Non précisé",
+            sections=sections,
+            estimated_completion_time_minutes=max(1, round(assessment.duration_seconds / 60)),
+        )
 
     @staticmethod
     async def get_published_diagnostic(db: AsyncSession) -> Assessment:
@@ -569,7 +661,7 @@ class AssessmentService:
         assessment = (await db.execute(assessment_stmt)).scalar_one()
 
         answers = list(
-            (await db.execute(select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt.id)))
+            (await db.execute(select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt.id).options(selectinload(AttemptAnswer.question_version))))
             .scalars()
             .all()
         )
@@ -629,13 +721,28 @@ class AssessmentService:
                 code="ATTEMPT_OWNER_REQUIRED",
                 status_code=401,
             )
+        if user_id:
+            await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
         owner_filter = _attempt_owner_filter(user_id=user_id, guest_session_id=guest_session_id)
         assessment = await db.scalar(
             select(Assessment).where(
                 Assessment.id == assessment_id,
-                Assessment.is_published.is_(True),
             )
         )
+        if assessment is not None and not assessment.is_published:
+            active = await db.scalar(
+                select(Attempt)
+                .where(
+                    Attempt.assessment_id == assessment_id,
+                    owner_filter,
+                    Attempt.status == AttemptStatus.STARTED,
+                    Attempt.expires_at > datetime.datetime.now(datetime.UTC),
+                )
+                .options(selectinload(Attempt.answers))
+            )
+            if active is not None:
+                return active
+            assessment = None
         if not assessment:
             raise AppException(
                 message="Assessment not found or not published",
@@ -706,8 +813,15 @@ class AssessmentService:
                     status_code=409,
                 )
             config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
-            pool = await load_reading_pool(db)
-            if len(pool) < config.min_items:
+            pool_size = (
+                await db.scalar(
+                    select(func.count())
+                    .select_from(Question)
+                    .where(*reading_pool_where(), Question.status == "published")
+                )
+                or 0
+            )
+            if pool_size < config.min_items:
                 raise AppException(
                     message="Le diagnostic est temporairement indisponible : la banque doit être complétée.",
                     code="DIAGNOSTIC_BANK_INSUFFICIENT",
@@ -727,6 +841,13 @@ class AssessmentService:
                     code="MAX_ATTEMPTS_REACHED",
                     status_code=400,
                 )
+
+        if user_id and not assessment.is_diagnostic:
+            from app.modules.billing.learning_access import LearningAccess
+
+            await LearningAccess.consume(
+                db, await db.get(User, user_id), "mock_tests", str(uuid.uuid4())
+            )
 
         # Identify authoritative published AssessmentVersion snapshot
         latest_version = await db.scalar(
@@ -923,13 +1044,14 @@ class AssessmentService:
 
         return {
             "attempt_id": attempt.id,
+            "current_question_index": attempt.current_question_index,
             "assessment_id": attempt.assessment_id,
             "assessment_version_id": attempt.assessment_version_id,
             "user_id": attempt.user_id,
             "student_id": attempt.user_id,
             "status": attempt.status,
-            "started_at": attempt.started_at,
-            "expires_at": attempt.expires_at,
+            "started_at": _ensure_utc(attempt.started_at),
+            "expires_at": exp,
             "server_time": now,
             "remaining_seconds": remaining,
             "is_expired": is_expired
@@ -938,6 +1060,48 @@ class AssessmentService:
             "total_questions": total_q,
             "answers": answers_map,
         }
+
+    @staticmethod
+    async def navigate_attempt(
+        db: AsyncSession, attempt_id: uuid.UUID, user_id: uuid.UUID, question_index: int
+    ) -> None:
+        attempt = await db.scalar(
+            select(Attempt)
+            .where(Attempt.id == attempt_id)
+            .options(selectinload(Attempt.assessment))
+            .with_for_update()
+        )
+        if attempt is None:
+            raise AppException("Tentative introuvable.", "ATTEMPT_NOT_FOUND", 404)
+        if not _owns_attempt(attempt, user_id=user_id, guest_session_id=None):
+            raise AppException("Accès refusé.", "FORBIDDEN_RESOURCE", 403)
+        exp = _ensure_utc(attempt.expires_at)
+        if attempt.status != AttemptStatus.STARTED or (
+            exp and exp <= datetime.datetime.now(datetime.UTC)
+        ):
+            raise AppException("Cette tentative est terminée.", "ATTEMPT_EXPIRED", 409)
+        if attempt.assessment.is_diagnostic:
+            raise AppException("Utilisez le parcours diagnostic.", "DIAGNOSTIC_NAVIGATION", 409)
+        count = (
+            await db.scalar(
+                select(func.count())
+                .select_from(AssessmentSectionQuestion)
+                .join(AssessmentSection)
+                .where(AssessmentSection.assessment_id == attempt.assessment_id)
+            )
+            or 0
+        )
+        if question_index >= count:
+            raise AppException("Question introuvable.", "INVALID_QUESTION", 422)
+        if attempt.assessment.navigation_policy.value == "linear" and question_index not in (
+            attempt.current_question_index,
+            attempt.current_question_index + 1,
+        ):
+            raise AppException(
+                "Avancez une question à la fois, sans retour en arrière.", "QUESTION_LOCKED", 409
+            )
+        attempt.current_question_index = question_index
+        await db.flush()
 
     @staticmethod
     def _diagnostic_progress(
@@ -1028,22 +1192,53 @@ class AssessmentService:
             )
             return finished_payload()
 
-        # Resume: an unanswered delivered question always comes back first.
+        def pending_payload(item):
+            unit_id = (item.selection_meta or {}).get("unit_id")
+            unit = [
+                row
+                for row in delivered
+                if unit_id and (row.selection_meta or {}).get("unit_id") == unit_id
+            ] or [item]
+            current_question = QuestionStudentResponse.model_validate(
+                (item.selection_meta or {}).get("question") or item.question
+            )
+            # A bank group controls delivery order; only explicit gap sets
+            # belong to the same visible interaction.
+            unit = (
+                [
+                    row
+                    for row in unit
+                    if ((row.selection_meta or {}).get("question") or {}).get("question_set_id")
+                    == current_question.question_set_id
+                ]
+                if current_question.question_set_id
+                else [item]
+            )
+            return DiagnosticNextResponse(
+                finished=False,
+                expires_at=attempt.expires_at,
+                question=current_question,
+                questions=[
+                    QuestionStudentResponse.model_validate(
+                        (row.selection_meta or {}).get("question") or row.question
+                    )
+                    for row in unit
+                ],
+                saved_answers={
+                    str(row.question_id): str(answer_map[row.question_id].selected_option_id)
+                    for row in unit
+                    if row.question_id in answer_map
+                },
+                order_index=unit[0].order_index,
+                progress=AssessmentService._diagnostic_progress(
+                    answered_count=answered_count, delivered_count=len(delivered), config=config
+                ),
+            )
+
+        # Resume the current interaction, including already validated blanks.
         for item in delivered:
             if item.question_id not in answer_map:
-                return DiagnosticNextResponse(
-                    finished=False,
-                    expires_at=attempt.expires_at,
-                    question=QuestionStudentResponse.model_validate(
-                        (item.selection_meta or {}).get("question") or item.question
-                    ),
-                    order_index=item.order_index,
-                    progress=AssessmentService._diagnostic_progress(
-                        answered_count=answered_count,
-                        delivered_count=len(delivered),
-                        config=config,
-                    ),
-                )
+                return pending_payload(item)
 
         # Estimate ability from answered delivered items.
         outcomes: list[tuple[float, bool]] = []
@@ -1059,11 +1254,7 @@ class AssessmentService:
             estimate_ability(outcomes, config) if outcomes else (config.initial_theta, float("inf"))
         )
 
-        pool = await load_reading_pool(
-            db,
-            statuses=("published",),
-            exclude_question_ids={item.question_id for item in delivered},
-        )
+        pool = await load_reading_candidates(db, {item.question_id for item in delivered})
 
         if should_stop(
             answered_count=answered_count,
@@ -1079,8 +1270,33 @@ class AssessmentService:
             )
             return finished_payload()
 
+        from app.modules.assessments.candidate_context import (
+            assembly_key,
+            group_contexts,
+            question_context,
+        )
+
+        contexts = await group_contexts(db, pool, selection_only=True)
+        budget = config.max_items - len(delivered)
+        # Select whole eligible document units without exceeding the configured cap.
+        units: dict[tuple[str, str], list[Any]] = {}
+        for question in pool:
+            units.setdefault(assembly_key(question, contexts), []).append(question)
+
+        def complete_unit(question):
+            unit = units[assembly_key(question, contexts)]
+            bundle = contexts.get(str(question.id))
+            if bundle and bundle.get("assembly_policy") == "KEEP_TOGETHER":
+                identities = {(str(q.id), q.version) for q in unit}
+                if any((m["id"], m["version"]) not in identities for m in bundle["questions"]):
+                    return False
+            return len(unit) <= budget
+
+        candidates = [
+            q for q in pool if (not q.requires_group or str(q.id) in contexts) and complete_unit(q)
+        ]
         chosen = select_next_question(
-            pool,
+            candidates,
             delivered_ids={item.question_id for item in delivered},
             covered_skills=covered_skills,
             theta=theta,
@@ -1096,54 +1312,65 @@ class AssessmentService:
             return finished_payload()
 
         stage = 1 if len(delivered) < config.anchor_items else 2
-        delivered_question = QuestionStudentResponse.model_validate(chosen)
-        version_id = await db.scalar(
-            select(QuestionVersion.id).where(
-                QuestionVersion.question_id == chosen.id, QuestionVersion.version == chosen.version
-            )
-        )
-        item = AttemptDeliveredItem(
-            attempt_id=attempt.id,
-            question_id=chosen.id,
-            order_index=len(delivered),
-            stage=stage,
-            ability_before=theta,
-            delivered_at=now,
-            selection_meta={
-                "question": delivered_question.model_dump(mode="json"),
-                "question_version_id": str(version_id) if version_id else None,
-                "stimulus_version": chosen.stimulus.version if chosen.stimulus else None,
-                "difficulty": chosen.difficulty,
-                "correct_option_ids": [
-                    str(option.id) for option in chosen.options if option.is_correct
-                ],
-                "theta_before": round(theta, 4),
-                "se_before": round(se, 4) if se != float("inf") else None,
-                "skill_coverage_bonus": bool(question_skill_ids(chosen) - covered_skills),
-            },
-        )
-        db.add(item)
-        await db.flush()
+        unit = units[assembly_key(chosen, contexts)]
+        bundle = contexts.get(str(chosen.id))
+        if bundle:
+            positions = {m["id"]: i for i, m in enumerate(bundle["questions"])}
+            unit.sort(key=lambda q: positions.get(str(q.id), len(positions)))
+        if bundle and bundle.get("_version_id"):
+            from app.modules.assessments.bank_models import QuestionGroupVersion
 
-        logger.info(
-            "diagnostic_item_delivered",
-            attempt_id=str(attempt.id),
-            question_id=str(chosen.id),
-            order_index=item.order_index,
-            stage=stage,
-            theta=round(theta, 4),
-        )
-        return DiagnosticNextResponse(
-            finished=False,
-            expires_at=attempt.expires_at,
-            question=delivered_question,
-            order_index=item.order_index,
-            progress=AssessmentService._diagnostic_progress(
-                answered_count=answered_count,
-                delivered_count=len(delivered) + 1,
-                config=config,
-            ),
-        )
+            selected_bundle = await db.get(QuestionGroupVersion, bundle["_version_id"])
+            for member in unit:
+                contexts[str(member.id)] = selected_bundle.snapshot_payload
+
+        # Fetch full documents and grading dependencies only for the chosen unit.
+        full_questions = (
+            await db.scalars(
+                select(Question)
+                .where(Question.id.in_([row.id for row in unit]))
+                .options(
+                    selectinload(Question.options),
+                    selectinload(Question.skill_tags),
+                    selectinload(Question.stimulus),
+                )
+            )
+        ).all()
+        selected = {question.id: question for question in full_questions}
+        for candidate in unit:
+            question = selected[candidate.id]
+            delivered_question = question_context(question, contexts.get(str(question.id)))
+            version_id = await db.scalar(
+                select(QuestionVersion.id).where(
+                    QuestionVersion.question_id == question.id,
+                    QuestionVersion.version == question.version,
+                )
+            )
+            item = AttemptDeliveredItem(
+                attempt_id=attempt.id,
+                question_id=question.id,
+                order_index=len(delivered),
+                stage=stage,
+                ability_before=theta,
+                delivered_at=now,
+                selection_meta={
+                    "unit_id": str(chosen.id),
+                    "question": delivered_question.model_dump(mode="json"),
+                    "question_version_id": str(version_id) if version_id else None,
+                    "stimulus_version": question.stimulus.version if question.stimulus else None,
+                    "difficulty": question.difficulty,
+                    "correct_option_ids": [
+                        str(option.id) for option in question.options if option.is_correct
+                    ],
+                    "theta_before": round(theta, 4),
+                    "se_before": round(se, 4) if se != float("inf") else None,
+                    "skill_coverage_bonus": bool(question_skill_ids(question) - covered_skills),
+                },
+            )
+            db.add(item)
+            delivered.append(item)
+        await db.flush()
+        return pending_payload(delivered[-len(unit)])
 
     @staticmethod
     async def submit_answer(
@@ -1264,7 +1491,59 @@ class AssessmentService:
                 status_code=400,
             )
 
+        if (
+            not attempt.assessment.is_diagnostic
+            and attempt.assessment.navigation_policy.value == "linear"
+        ):
+            ordered = [
+                q
+                for section in sorted(
+                    attempt.assessment.sections, key=lambda section: section.order_index
+                )
+                for q in section.questions
+            ]
+            links = (
+                (
+                    await db.execute(
+                        select(AssessmentSectionQuestion)
+                        .join(AssessmentSection)
+                        .where(AssessmentSection.assessment_id == attempt.assessment_id)
+                        .order_by(
+                            AssessmentSection.order_index, AssessmentSectionQuestion.order_index
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            ordered_ids = [link.question_id for link in links] or [q.id for q in ordered]
+            cursor = attempt.current_question_index
+            if cursor >= len(ordered_ids) or ordered_ids[cursor] != target_question_id:
+                raise AppException(
+                    "Cette question est verrouillée. Continuez dans l’ordre de l’épreuve.",
+                    "QUESTION_LOCKED",
+                    409,
+                )
+
         # Validate selected option if applicable
+        standard_version = None
+        if not attempt.assessment.is_diagnostic:
+            standard_version = await db.scalar(
+                select(QuestionVersion)
+                .join(
+                    AssessmentSectionQuestion,
+                    AssessmentSectionQuestion.question_version_id == QuestionVersion.id,
+                )
+                .join(
+                    AssessmentSection,
+                    AssessmentSection.id == AssessmentSectionQuestion.assessment_section_id,
+                )
+                .where(
+                    AssessmentSection.assessment_id == attempt.assessment_id,
+                    AssessmentSectionQuestion.question_id == target_question_id,
+                )
+                .limit(1)
+            )
         if target_selected_option_id:
             delivered_question = (
                 (delivered_row.selection_meta or {}).get("question") if delivered_row else None
@@ -1274,6 +1553,11 @@ class AssessmentService:
                 if delivered_question
                 else {opt.id for opt in target_question.options}
             )
+            if standard_version is not None and standard_version.snapshot_payload:
+                valid_opt_ids = {
+                    uuid.UUID(option["id"])
+                    for option in standard_version.snapshot_payload.get("options", [])
+                }
             if target_selected_option_id not in valid_opt_ids:
                 raise AppException(
                     message="Selected option is not valid for this question",
@@ -1324,7 +1608,7 @@ class AssessmentService:
                 return existing_answer
 
         # Resolve delivered question version for immutable attempt tracking
-        delivered_version_id = None
+        delivered_version_id = standard_version.id if standard_version is not None else None
         if delivered_row is not None:
             pinned_version = (delivered_row.selection_meta or {}).get("question_version_id")
             delivered_version_id = uuid.UUID(pinned_version) if pinned_version else None
@@ -1644,6 +1928,10 @@ class AssessmentService:
         # are never linked to assessment sections).
         sections_source: Any = attempt.assessment.sections
         diagnostic_report = None
+        if not attempt.assessment.is_diagnostic:
+            from app.modules.assessments.publication_views import section_views
+
+            sections_source = await section_views(db, attempt.assessment)
         if attempt.assessment.is_diagnostic:
             delivered_questions = await load_delivered_questions(db, attempt_id)
             historical_skill_ids = {
@@ -1965,9 +2253,12 @@ class AssessmentService:
         now = datetime.datetime.now(datetime.UTC)
         stmt = (
             select(Attempt)
+            .join(Assessment)
             .where(
                 Attempt.user_id == user_id,
                 Attempt.status == AttemptStatus.STARTED,
+                Attempt.expires_at > now,
+                Assessment.is_diagnostic.is_(False),
             )
             .options(
                 selectinload(Attempt.assessment)
@@ -2011,13 +2302,21 @@ class AssessmentService:
         db: AsyncSession,
         user_id: uuid.UUID,
         limit: int = 20,
+        offset: int = 0,
+        assessment_id: uuid.UUID | None = None,
     ) -> list[dict[str, Any]]:
         """Fetch past completed and expired assessment attempts for student history."""
+        now = datetime.datetime.now(datetime.UTC)
         stmt = (
             select(Attempt)
+            .join(Assessment)
             .where(
                 Attempt.user_id == user_id,
-                Attempt.status.in_([AttemptStatus.SUBMITTED, AttemptStatus.EXPIRED]),
+                Assessment.is_diagnostic.is_(False),
+                or_(
+                    Attempt.status.in_([AttemptStatus.SUBMITTED, AttemptStatus.EXPIRED]),
+                    and_(Attempt.status == AttemptStatus.STARTED, Attempt.expires_at <= now),
+                ),
             )
             .options(
                 selectinload(Attempt.assessment),
@@ -2025,7 +2324,10 @@ class AssessmentService:
             )
             .order_by(desc(Attempt.submitted_at), desc(Attempt.started_at))
             .limit(limit)
+            .offset(offset)
         )
+        if assessment_id is not None:
+            stmt = stmt.where(Attempt.assessment_id == assessment_id)
         attempts = (await db.execute(stmt)).scalars().all()
         items: list[dict[str, Any]] = []
         for a in attempts:
@@ -2036,18 +2338,7 @@ class AssessmentService:
                 if (a.submitted_at and a.started_at)
                 else None
             )
-            est_level = None
-            if score_pct is not None:
-                if score_pct >= 85:
-                    est_level = "C1"
-                elif score_pct >= 70:
-                    est_level = "B2"
-                elif score_pct >= 55:
-                    est_level = "B1+"
-                elif score_pct >= 40:
-                    est_level = "B1"
-                else:
-                    est_level = "A2"
+            est_level = a.score.estimated_level if a.score else None
 
             items.append(
                 {
@@ -2061,7 +2352,9 @@ class AssessmentService:
                     "score_percentage": score_pct,
                     "passed": passed,
                     "estimated_level": est_level,
-                    "status": a.status,
+                    "status": AttemptStatus.EXPIRED
+                    if a.status == AttemptStatus.STARTED
+                    else a.status,
                     "started_at": a.started_at,
                     "submitted_at": a.submitted_at,
                     "duration_seconds": dur,

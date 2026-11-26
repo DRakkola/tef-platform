@@ -560,27 +560,30 @@ async def test_diagnostic_asset_access_requires_ownership_and_delivery(
     db_session.add(stimulus)
     await db_session.flush()
     questions = list((await db_session.scalars(select(Question))).all())
-    for question in questions:
-        question.stimulus_id = stimulus.id
+    for index, question in enumerate(questions):
+        question.stimulus_id = stimulus.id if index < 2 else None
+        question.difficulty = 2 if index < 2 else 5
     await db_session.commit()
     calls = []
 
-    async def resolve(db, storage, stimulus_id, version, page, page_size):
-        calls.append(stimulus_id)
+    async def resolve(db, storage, question, page, page_size):
+        calls.append(uuid.UUID(question["documents"][0]["id"]))
         return ResolvedBankAssetList(items=[], total=0, page=page, page_size=page_size)
 
-    monkeypatch.setattr(guest_router, "resolve_stimulus_assets", resolve)
+    monkeypatch.setattr(guest_router, "resolve_document_assets", resolve)
     await _bootstrap(client)
     attempt_id = (await _start(client)).json()["id"]
     step = await client.post(
         f"/api/v1/guest/diagnostic/attempts/{attempt_id}/next", headers=_csrf_headers(client)
     )
     question_id = step.json()["question"]["id"]
+    delivered_ids = {q["id"] for q in step.json()["questions"]}
+    assert len(delivered_ids) == 1
     endpoint = f"/api/v1/guest/diagnostic/attempts/{attempt_id}/questions/{question_id}/assets"
     allowed = await client.get(endpoint)
     assert allowed.status_code == 200, allowed.text
     assert calls == [stimulus.id]
-    other_question = next(q for q in questions if str(q.id) != question_id)
+    other_question = next(q for q in questions if str(q.id) not in delivered_ids)
     missing = await client.get(endpoint.replace(question_id, str(other_question.id)))
     assert missing.status_code == 404
     async with _second_client() as other:

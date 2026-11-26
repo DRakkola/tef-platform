@@ -25,7 +25,9 @@ class CreditsService:
     """PostgreSQL-authoritative credit management service."""
 
     @staticmethod
-    async def get_or_create_account(db: AsyncSession, user_id: uuid.UUID, for_update: bool = False) -> CreditAccount:
+    async def get_or_create_account(
+        db: AsyncSession, user_id: uuid.UUID, for_update: bool = False
+    ) -> CreditAccount:
         """Retrieve or initialize the user's credit account, optionally locking the row."""
         stmt = select(CreditAccount).where(CreditAccount.user_id == user_id)
         if for_update:
@@ -38,7 +40,9 @@ class CreditsService:
             await db.flush()
             if for_update:
                 # Re-select with row lock once created
-                stmt = select(CreditAccount).where(CreditAccount.user_id == user_id).with_for_update()
+                stmt = (
+                    select(CreditAccount).where(CreditAccount.user_id == user_id).with_for_update()
+                )
                 account = (await db.execute(stmt)).scalar_one()
 
         return account
@@ -54,6 +58,7 @@ class CreditsService:
         order_id: uuid.UUID | None = None,
         granted_by_user_id: uuid.UUID | None = None,
         expires_at: datetime.datetime | None = None,
+        allowed_features: list[str] | None = None,
     ) -> CreditGrant:
         """Grant credits to a user, incrementing account balance and recording ledger entries."""
         if amount <= 0:
@@ -68,6 +73,7 @@ class CreditsService:
 
         # 2. Create the grant tranche
         grant = CreditGrant(
+            id=uuid.uuid4(),
             user_id=user_id,
             initial_credits=amount,
             remaining_credits=amount,
@@ -76,6 +82,7 @@ class CreditsService:
             granted_by_user_id=granted_by_user_id,
             reason=reason or f"Credits granted via {grant_type.value}",
             expires_at=expires_at,
+            allowed_features=allowed_features,
         )
         db.add(grant)
 
@@ -104,8 +111,14 @@ class CreditsService:
                 user_id=user_id,
                 title="Crédits ajoutés à votre compte",
                 message=f"Vous avez reçu {amount} crédits d'entraînement. Nouveau solde : {account.balance}.",
-                notification_type=NotificationType.CREDITS_GRANTED if hasattr(NotificationType, "CREDITS_GRANTED") else NotificationType.SYSTEM_ANNOUNCEMENT,
-                data={"credits_added": amount, "new_balance": account.balance, "grant_id": str(grant.id)},
+                notification_type=NotificationType.CREDITS_GRANTED
+                if hasattr(NotificationType, "CREDITS_GRANTED")
+                else NotificationType.SYSTEM_ANNOUNCEMENT,
+                data={
+                    "credits_added": amount,
+                    "new_balance": account.balance,
+                    "grant_id": str(grant.id),
+                },
             )
         except Exception as notify_err:  # noqa: BLE001
             logger.warning("credits_granted_notification_failed", error=str(notify_err))
@@ -159,12 +172,17 @@ class CreditsService:
             )
             .with_for_update()
         )
-        active_grants = list((await db.execute(grants_stmt)).scalars().all())
+        all_grants = list((await db.execute(grants_stmt)).scalars().all())
+        active_grants = [
+            grant
+            for grant in all_grants
+            if grant.allowed_features is None or feature_key in grant.allowed_features
+        ]
 
         total_available = sum(g.remaining_credits for g in active_grants)
         if total_available < amount:
             # Sync balance if expired grants caused mismatch
-            account.balance = total_available
+            account.balance = sum(grant.remaining_credits for grant in all_grants)
             raise AppException(
                 message=f"Crédits valides insuffisants ({total_available} disponibles, {amount} requis).",
                 code="INSUFFICIENT_CREDITS",
@@ -220,7 +238,9 @@ class CreditsService:
                     user_id=user_id,
                     title="Solde de crédits bas",
                     message=f"Il ne vous reste que {account.balance} crédit(s). Rechargez votre compte pour continuer vos entraînements.",
-                    notification_type=NotificationType.CREDITS_LOW if hasattr(NotificationType, "CREDITS_LOW") else NotificationType.SYSTEM_ANNOUNCEMENT,
+                    notification_type=NotificationType.CREDITS_LOW
+                    if hasattr(NotificationType, "CREDITS_LOW")
+                    else NotificationType.SYSTEM_ANNOUNCEMENT,
                     data={"remaining_balance": account.balance},
                 )
             except Exception as notify_err:  # noqa: BLE001
@@ -229,16 +249,30 @@ class CreditsService:
         return consumptions
 
     @classmethod
-    async def get_balance(cls, db: AsyncSession, user_id: uuid.UUID) -> int:
+    async def get_balance(
+        cls, db: AsyncSession, user_id: uuid.UUID, feature_key: str | None = None
+    ) -> int:
         """Get current valid unexpired credit balance."""
         now_utc = datetime.datetime.now(datetime.UTC)
-        stmt = (
-            select(func.coalesce(func.sum(CreditGrant.remaining_credits), 0))
-            .where(
-                CreditGrant.user_id == user_id,
-                CreditGrant.remaining_credits > 0,
-                (CreditGrant.expires_at.is_(None) | (CreditGrant.expires_at > now_utc)),
-            )
+        stmt = select(func.coalesce(func.sum(CreditGrant.remaining_credits), 0)).where(
+            CreditGrant.user_id == user_id,
+            CreditGrant.remaining_credits > 0,
+            (CreditGrant.expires_at.is_(None) | (CreditGrant.expires_at > now_utc)),
         )
+        if feature_key:
+            grants = (
+                await db.scalars(
+                    select(CreditGrant).where(
+                        CreditGrant.user_id == user_id,
+                        CreditGrant.remaining_credits > 0,
+                        (CreditGrant.expires_at.is_(None) | (CreditGrant.expires_at > now_utc)),
+                    )
+                )
+            ).all()
+            return sum(
+                grant.remaining_credits
+                for grant in grants
+                if grant.allowed_features is None or feature_key in grant.allowed_features
+            )
         balance = (await db.execute(stmt)).scalar() or 0
         return int(balance)

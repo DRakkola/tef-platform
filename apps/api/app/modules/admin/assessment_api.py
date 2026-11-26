@@ -34,13 +34,18 @@ router = APIRouter(
 )
 DB = Annotated[AsyncSession, Depends(get_db)]
 Admin = Annotated[User, Depends(require_role(UserRole.ADMIN))]
-Page = Annotated[int, Query(ge=1)]
+Page = Annotated[int, Query(ge=1, le=1000000)]
 Size = Annotated[int, Query(ge=1, le=100)]
 
 
 class MoveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     direction: Literal["up", "down"]
+
+
+class SavedSection(BaseModel):
+    id: uuid.UUID
+    order_index: int
 
 
 @router.get("", response_model=AssessmentPage)
@@ -98,6 +103,26 @@ async def archive(assessment_id: uuid.UUID, db: DB, admin: Admin):
     return await management.detail(db, assessment_id)
 
 
+@router.post("/{assessment_id}/review", response_model=AssessmentRow)
+async def submit_review(assessment_id: uuid.UUID, db: DB, admin: Admin):
+    row = await management.definition(db, assessment_id, edit=True)
+    valid, errors, _ = await PublishingValidationEngine.validate_assessment(db, assessment_id)
+    if not valid:
+        from app.core.exceptions import AppException
+
+        raise AppException(
+            "Corrigez les erreurs de validation avant la révision.",
+            "PUBLISHING_VALIDATION_FAILED",
+            422,
+            details=[{"errors": [e.model_dump() for e in errors]}],
+        )
+    await AdminContentService.submit_for_review(db, "assessment", assessment_id, actor_id=admin.id)
+    row.updated_at = management.utc_now()
+    row.updated_by_user_id = admin.id
+    await db.flush()
+    return await management.detail(db, assessment_id)
+
+
 @router.post("/{assessment_id}/fork", response_model=AssessmentRow, status_code=201)
 async def fork(assessment_id: uuid.UUID, db: DB, admin: Admin):
     clone = await management.clone_definition(db, assessment_id, admin.id)
@@ -111,18 +136,20 @@ async def sections(
     return await management.list_sections(db, assessment_id, page=page, page_size=page_size)
 
 
-@router.post("/{assessment_id}/sections", response_model=SectionPage, status_code=201)
+@router.post("/{assessment_id}/sections", response_model=SavedSection, status_code=201)
 async def add_section(assessment_id: uuid.UUID, payload: SectionSettings, db: DB, admin: Admin):
-    await management.save_section(db, assessment_id, payload, admin.id)
-    return await management.list_sections(db, assessment_id)
+    section_id = await management.save_section(db, assessment_id, payload, admin.id)
+    _, section = await management.section_record(db, assessment_id, section_id)
+    return SavedSection(id=section_id, order_index=section.order_index)
 
 
-@router.put("/{assessment_id}/sections/{section_id}", response_model=SectionPage)
+@router.put("/{assessment_id}/sections/{section_id}", response_model=SavedSection)
 async def edit_section(
     assessment_id: uuid.UUID, section_id: uuid.UUID, payload: SectionSettings, db: DB, admin: Admin
 ):
     await management.save_section(db, assessment_id, payload, admin.id, section_id)
-    return await management.list_sections(db, assessment_id)
+    _, section = await management.section_record(db, assessment_id, section_id)
+    return SavedSection(id=section_id, order_index=section.order_index)
 
 
 @router.delete("/{assessment_id}/sections/{section_id}", status_code=204)

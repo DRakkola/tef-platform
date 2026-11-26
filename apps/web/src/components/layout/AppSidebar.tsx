@@ -68,7 +68,7 @@ import { useAuth } from "@/features/auth"
 
 const primaryNavigation = [
   {
-    title: "Tableau de bord",
+    title: "Aujourd’hui",
     url: "/dashboard",
     icon: LayoutDashboard,
   },
@@ -77,16 +77,17 @@ const primaryNavigation = [
     url: "/practice",
     icon: Dumbbell,
   },
-  {
-    title: "Expression Orale",
-    url: "/speaking",
-    icon: Mic,
-  },
+  { title: "Simulations TEF", url: "/assessments", icon: FileCheck2 },
+  { title: "Atelier d'écriture", url: "/writing", icon: PenTool },
+  { title: "Expression orale", url: "/speaking", icon: Mic },
   {
     title: "Progression",
     url: "/progress",
     icon: TrendingUp,
   },
+]
+
+const secondaryNavigation = [
   {
     title: "Professeurs",
     url: "/teachers",
@@ -97,24 +98,12 @@ const primaryNavigation = [
     url: "/practice-pool",
     icon: Users,
   },
-]
-
-const secondaryNavigation = [
-  {
-    title: "Simulations TEF",
-    url: "/assessments",
-    icon: FileCheck2,
-  },
-  {
-    title: "Atelier d'écriture",
-    url: "/writing",
-    icon: PenTool,
-  },
   {
     title: "Mes Séances",
     url: "/bookings",
     icon: Calendar,
   },
+  { title: "Inviter des amis", url: "/referrals", icon: Users },
   {
     title: "Centre d'aide",
     url: "/help",
@@ -339,8 +328,8 @@ export interface AppSidebarProps extends Omit<React.ComponentProps<typeof Sideba
 
 export function AppSidebar({
   studentName = "Candidat TEF",
-  studentEmail = "candidat@tef-prep.ca",
-  targetLevel = "B2 (NCLC 7)",
+  studentEmail = "",
+  targetLevel,
   targetExam: _targetExam = "TEF Canada",
   variant,
   sidebarVariant: _sidebarVariant,
@@ -409,7 +398,7 @@ export function AppSidebar({
                     {isAdminView ? "Content Studio & Ops" : isTeacherView ? "Portail Enseignant" : "Portail TEF"}
                   </span>
                   <span className="truncate text-sidebar-foreground/70 font-mono">
-                    {isAdminView ? "Console Admin" : isTeacherView ? "Espace Professeur" : `Cible\u00a0: ${targetLevel}`}
+                    {isAdminView ? "Console Admin" : isTeacherView ? "Espace Professeur" : `Objectif : ${user?.target_level || targetLevel || "À définir"}`}
                   </span>
                 </div>
               </Link>
@@ -613,7 +602,7 @@ export function AppSidebar({
             {/* Core Pillars */}
             <SidebarGroup>
               <SidebarGroupLabel className="text-[11px] font-medium tracking-wider uppercase text-sidebar-foreground/50 px-2 mb-1">
-                {isTeacherView ? "Enseignement" : "Préparation"}
+                {isTeacherView ? "Enseignement" : "Ma préparation"}
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
@@ -649,7 +638,7 @@ export function AppSidebar({
             {/* Secondary Modules */}
             <SidebarGroup>
               <SidebarGroupLabel className="text-[11px] font-medium tracking-wider uppercase text-sidebar-foreground/50 px-2 mb-1">
-                {isTeacherView ? "Outils & Support" : "Épreuves & Outils"}
+                {isTeacherView ? "Outils & Support" : "Échanges & accompagnement"}
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>

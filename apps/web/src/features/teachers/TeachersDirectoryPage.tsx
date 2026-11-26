@@ -51,7 +51,7 @@ export function TeachersDirectoryPage() {
   }
 
   const handleViewBookings = () => {
-    navigate("/teachers/bookings")
+    navigate("/bookings")
   }
 
   return (

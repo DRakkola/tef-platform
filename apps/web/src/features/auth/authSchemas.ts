@@ -39,3 +39,8 @@ export function authFormSchema(mode: AuthMode) {
   });
 }
 export type AuthFormValues = z.infer<ReturnType<typeof authFormSchema>>;
+
+export const verificationResponseSchema = z.object({
+  status: z.literal("verification_required"),
+  email: z.email(),
+});

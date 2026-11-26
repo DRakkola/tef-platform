@@ -100,7 +100,7 @@ def _serialize_session(session: SpeakingSession) -> SpeakingSessionResponse:
         expires_at=session.expires_at,
         remaining_seconds=_calculate_remaining_seconds(session),
         room_id=session.room_id,
-        exam_id=session.exam.id if getattr(session, "exam", None) else None,
+        exam_id=session.exam.id if session.exam is not None else None,
         participants=[SpeakingParticipantResponse.model_validate(p) for p in session.participants],
         created_at=session.created_at,
     )
@@ -136,7 +136,9 @@ def _serialize_exam(exam: SpeakingExam) -> SpeakingExamResponse:
         completed_at=exam.completed_at,
         room_id=exam.session.room_id if exam.session else None,
         sections=sections_resp,
-        evaluation=SpeakingEvaluationResponse.model_validate(exam.evaluation) if exam.evaluation else None,
+        evaluation=SpeakingEvaluationResponse.model_validate(exam.evaluation)
+        if exam.evaluation
+        else None,
         created_at=exam.created_at,
     )
 
@@ -155,8 +157,17 @@ async def create_speaking_session(
     """Create a new AI or Teacher speaking session with default 25-minute duration."""
     session = await SpeakingService.create_session(db, current_user, payload)
     if payload.session_type == SpeakingSessionType.AI:
+        prior_exam = await db.scalar(
+            select(SpeakingExam).where(
+                SpeakingExam.session_id == session.id, SpeakingExam.student_id == current_user.id
+            )
+        )
+        if prior_exam:
+            session.exam = prior_exam
+            return SpeakingSessionResponse.model_validate(session)
         try:
             from app.modules.speaking.providers.gemini_live import build_examiner_instructions
+
             exam = SpeakingExam(
                 student_id=current_user.id,
                 session_id=session.id,
@@ -210,9 +221,21 @@ async def create_speaking_session(
                 status=SpeakingSectionState.PENDING,
             )
             db.add_all([sec_a, sec_b])
+            if payload.scenario_id:
+                from app.modules.admin.speaking_scenario_models import SpeakingScenario
+
+                scenario = await db.get(SpeakingScenario, payload.scenario_id)
+                if scenario is None:
+                    raise AppException("Scénario introuvable.", "SCENARIO_NOT_FOUND", 404)
+                target = sec_a if scenario.section == "section_a" else sec_b
+                target.prompt_topic = scenario.title
+                target.prompt_context = scenario.document_title + "\n\n" + scenario.document_content
+                target.examiner_persona = scenario.voice_persona
             await db.commit()
         except Exception as exc:  # noqa: BLE001
-            logger.warning("sync_speaking_exam_for_session_failed", session_id=str(session.id), error=str(exc))
+            logger.warning(
+                "sync_speaking_exam_for_session_failed", session_id=str(session.id), error=str(exc)
+            )
 
     return _serialize_session(session)
 
@@ -411,14 +434,20 @@ async def speaking_webrtc_signaling_ws(
     )
 
     exam = await SpeakingExamService.get_exam_by_session_id(db, session.id, user_id=user.id)
-    current_sec_type = exam.current_section_type if (exam and exam.current_section_type) else ExamSectionType.SECTION_A
+    current_sec_type = (
+        exam.current_section_type
+        if (exam and exam.current_section_type)
+        else ExamSectionType.SECTION_A
+    )
 
     gemini_examiner: GeminiLiveExaminer | None = None
     gemini_pump_task: asyncio.Task | None = None
 
     if session.session_type == SpeakingSessionType.AI and settings.GEMINI_API_KEY:
         sec_key = current_sec_type.value
-        cfg_query = await db.execute(select(SpeakingExaminerConfig).where(SpeakingExaminerConfig.section == sec_key))
+        cfg_query = await db.execute(
+            select(SpeakingExaminerConfig).where(SpeakingExaminerConfig.section == sec_key)
+        )
         active_cfg = cfg_query.scalar_one_or_none()
 
         active_sec = (
@@ -433,9 +462,7 @@ async def speaking_webrtc_signaling_ws(
             else (active_cfg.system_prompt if active_cfg else None)
         )
         resolved_topic = (
-            active_sec.prompt_topic
-            if (active_sec and active_sec.prompt_topic)
-            else session.topic
+            active_sec.prompt_topic if (active_sec and active_sec.prompt_topic) else session.topic
         )
         resolved_voice = (
             active_sec.examiner_persona
@@ -449,7 +476,9 @@ async def speaking_webrtc_signaling_ws(
             level=session.level,
             model=active_cfg.model if active_cfg else None,
             voice_persona=resolved_voice,
-            scepticism_level=active_cfg.scepticism_level if active_cfg else (0.2 if sec_key == "section_a" else 0.65),
+            scepticism_level=active_cfg.scepticism_level
+            if active_cfg
+            else (0.2 if sec_key == "section_a" else 0.65),
             system_prompt=resolved_prompt,
             temperature=active_cfg.temperature if active_cfg else 0.7,
             top_p=active_cfg.top_p if active_cfg else 0.95,
@@ -463,7 +492,9 @@ async def speaking_webrtc_signaling_ws(
     examiner_audio_chunks: list[bytes] = []
     examiner_text_parts: list[str] = []
 
-    async def _flush_candidate_turn(candidate_text: str | None = None, client_turn_id: str | None = None) -> None:
+    async def _flush_candidate_turn(
+        candidate_text: str | None = None, client_turn_id: str | None = None
+    ) -> None:
         nonlocal candidate_audio_chunks, candidate_current_client_turn_id, candidate_text_parts
         pcm_bytes = b"".join(candidate_audio_chunks)
         candidate_audio_chunks.clear()
@@ -480,9 +511,13 @@ async def speaking_webrtc_signaling_ws(
         duration = None
         if pcm_bytes:
             try:
-                max_t_stmt = select(func.max(SpeakingTurn.turn_number)).join(SpeakingSection).where(
-                    SpeakingSection.exam_id == exam.id,
-                    SpeakingSection.section_type == current_sec_type,
+                max_t_stmt = (
+                    select(func.max(SpeakingTurn.turn_number))
+                    .join(SpeakingSection)
+                    .where(
+                        SpeakingSection.exam_id == exam.id,
+                        SpeakingSection.section_type == current_sec_type,
+                    )
                 )
                 max_t = (await db.scalar(max_t_stmt)) or 0
                 next_t = max_t + 1
@@ -498,8 +533,10 @@ async def speaking_webrtc_signaling_ws(
             except Exception as a_err:  # noqa: BLE001
                 logger.warning("save_candidate_audio_failed", error=str(a_err))
 
-        t_status = TranscriptStatus.COMPLETED if (full_candidate_text and full_candidate_text.strip()) else (
-            TranscriptStatus.EMPTY if not full_candidate_text else TranscriptStatus.COMPLETED
+        t_status = (
+            TranscriptStatus.COMPLETED
+            if (full_candidate_text and full_candidate_text.strip())
+            else (TranscriptStatus.EMPTY if not full_candidate_text else TranscriptStatus.COMPLETED)
         )
 
         try:
@@ -535,9 +572,13 @@ async def speaking_webrtc_signaling_ws(
         duration = None
         if pcm_bytes:
             try:
-                max_t_stmt = select(func.max(SpeakingTurn.turn_number)).join(SpeakingSection).where(
-                    SpeakingSection.exam_id == exam.id,
-                    SpeakingSection.section_type == current_sec_type,
+                max_t_stmt = (
+                    select(func.max(SpeakingTurn.turn_number))
+                    .join(SpeakingSection)
+                    .where(
+                        SpeakingSection.exam_id == exam.id,
+                        SpeakingSection.section_type == current_sec_type,
+                    )
                 )
                 max_t = (await db.scalar(max_t_stmt)) or 0
                 next_t = max_t + 1
@@ -574,6 +615,7 @@ async def speaking_webrtc_signaling_ws(
             logger.debug("record_examiner_turn_ignored", error=str(t_err))
 
     if gemini_examiner and is_live_connected:
+
         async def pump_gemini_to_client():
             try:
                 assert gemini_examiner is not None
@@ -686,7 +728,9 @@ async def speaking_webrtc_signaling_ws(
                 user_text = data.get("text", "")
                 if user_text:
                     await gemini_examiner.send_text_turn(user_text)
-                    await _flush_candidate_turn(candidate_text=user_text, client_turn_id=data.get("client_turn_id"))
+                    await _flush_candidate_turn(
+                        candidate_text=user_text, client_turn_id=data.get("client_turn_id")
+                    )
                 continue
 
             envelope = {
@@ -738,7 +782,9 @@ async def speaking_webrtc_signaling_ws(
             if full_transcript:
                 try:
                     redis_svc = RedisService(settings.REDIS_URL)
-                    await redis_svc.set(f"speaking_transcript:{session.id}", full_transcript, expire=86400)
+                    await redis_svc.set(
+                        f"speaking_transcript:{session.id}", full_transcript, expire=86400
+                    )
                 except Exception as r_exc:  # noqa: BLE001
                     logger.warning("failed_saving_transcript_redis", error=str(r_exc))
             await gemini_examiner.close()

@@ -1,32 +1,33 @@
-﻿import React, { useMemo } from "react"
-import { ListeningQuestionContext } from "./ListeningQuestionContext"
-import { ListeningPlayer } from "./ListeningPlayer"
-import { QuestionPanel } from "./QuestionPanel"
-import { ExamNavigation } from "./ExamNavigation"
-import { QuestionNavigator } from "./QuestionNavigator"
-import type { ActiveQuestionItem, AudioPlaybackRules } from "../types"
+﻿import React, { useMemo } from "react";
+import { ListeningQuestionContext } from "./ListeningQuestionContext";
+import { ListeningPlayer } from "./ListeningPlayer";
+import { DocumentQuestions } from "./DocumentQuestions";
+import { ExamNavigation } from "./ExamNavigation";
+import { QuestionNavigator } from "./QuestionNavigator";
+import type { ActiveQuestionItem, AudioPlaybackRules } from "../types";
 
 export interface ListeningLayoutProps {
-  currentQuestionItem: ActiveQuestionItem
-  activeQuestionIndex: number
-  totalQuestions: number
-  allQuestions: ActiveQuestionItem[]
-  answersMap: Record<string, any>
-  flaggedQuestions: Set<string>
-  isExamExpired?: boolean
-  isExamSubmitted?: boolean
-  playbackRules?: AudioPlaybackRules
-  onSelectOption: (questionId: string, optionId: string) => void
-  onSelectQuestion: (index: number) => void
-  onPrevious: () => void
-  onNext: () => void
-  onSubmit: () => void
-  onToggleFlag: (questionId: string) => void
-  isFirstQuestion: boolean
-  isLastQuestion: boolean
-  isPaletteOpen: boolean
-  onClosePalette: () => void
-  disabled?: boolean
+  currentQuestionItem: ActiveQuestionItem;
+  activeQuestionIndex: number;
+  totalQuestions: number;
+  allQuestions: ActiveQuestionItem[];
+  answersMap: Record<string, any>;
+  flaggedQuestions: Set<string>;
+  isExamExpired?: boolean;
+  isExamSubmitted?: boolean;
+  playbackRules?: AudioPlaybackRules;
+  onSelectOption: (questionId: string, optionId: string) => void;
+  onSelectQuestion: (index: number) => void;
+  onPrevious: () => void;
+  onNext: () => void;
+  onSubmit: () => void;
+  onToggleFlag: (questionId: string) => void;
+  isFirstQuestion: boolean;
+  isLastQuestion: boolean;
+  isPaletteOpen: boolean;
+  onClosePalette: () => void;
+  linearNavigation?: boolean;
+  disabled?: boolean;
 }
 
 export const ListeningLayout: React.FC<ListeningLayoutProps> = ({
@@ -49,29 +50,31 @@ export const ListeningLayout: React.FC<ListeningLayoutProps> = ({
   isLastQuestion,
   isPaletteOpen,
   onClosePalette,
+  linearNavigation = false,
   disabled = false,
 }) => {
-  const currentQuestion = currentQuestionItem.question
-  const selectedAnswer = answersMap[currentQuestion.id] || null
-  const isFlagged = flaggedQuestions.has(currentQuestion.id)
+  const currentQuestion = currentQuestionItem.question;
 
   // Compute shared audio range if multiple questions reference this media
   const sharedQuestionRange = useMemo(() => {
-    if (!currentQuestionItem.mediaUrl) return null
+    if (!currentQuestionItem.mediaUrl) return null;
     const shared = allQuestions.filter(
-      (q) => q.mediaUrl && q.mediaUrl === currentQuestionItem.mediaUrl
-    )
-    if (shared.length <= 1) return null
+      (q) => q.mediaUrl && q.mediaUrl === currentQuestionItem.mediaUrl,
+    );
+    if (shared.length <= 1) return null;
 
-    const first = shared[0].globalIndex + 1
-    const last = shared[shared.length - 1].globalIndex + 1
-    return `Enregistrement commun • Questions ${first} à ${last}`
-  }, [allQuestions, currentQuestionItem.mediaUrl])
+    const first = shared[0].globalIndex + 1;
+    const last = shared[shared.length - 1].globalIndex + 1;
+    return `Enregistrement commun • Questions ${first} à ${last}`;
+  }, [allQuestions, currentQuestionItem.mediaUrl]);
 
   return (
     <div className="max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left/Center Main Column: Audio Context + Audio Player + Question + Navigation */}
-      <main id="exam-main-content" className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
+      <main
+        id="exam-main-content"
+        className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0"
+      >
         {/* 1. Listening Context & Header */}
         <ListeningQuestionContext
           sectionTitle={currentQuestionItem.sectionTitle}
@@ -82,29 +85,39 @@ export const ListeningLayout: React.FC<ListeningLayoutProps> = ({
           questionNumber={activeQuestionIndex + 1}
           totalQuestions={totalQuestions}
           sharedQuestionRange={sharedQuestionRange}
-          replayAllowed={playbackRules?.allow_replay ?? false}
+          replayAllowed={
+            currentQuestion.stimulus
+              ? true
+              : (playbackRules?.allow_replay ?? false)
+          }
           maxPlays={playbackRules?.max_replays ?? 1}
         />
 
         {/* 2. Prominent Listening Audio Player */}
-        <ListeningPlayer
-          mediaUrl={currentQuestionItem.mediaUrl}
-          title={currentQuestionItem.sectionTitle || "Document sonore d'évaluation"}
-          playbackRules={playbackRules}
-          isExamExpired={isExamExpired}
-          isExamSubmitted={isExamSubmitted}
-        />
+        {!currentQuestion.stimulus && (
+          <ListeningPlayer
+            mediaUrl={currentQuestionItem.mediaUrl}
+            title={
+              currentQuestionItem.sectionTitle || "Document sonore d'évaluation"
+            }
+            playbackRules={playbackRules}
+            isExamExpired={isExamExpired}
+            isExamSubmitted={isExamSubmitted}
+          />
+        )}
 
         {/* 3. Question & Answers Panel */}
-        <QuestionPanel
-          question={currentQuestion}
-          questionNumber={activeQuestionIndex + 1}
+        <DocumentQuestions
+          currentQuestionItem={currentQuestionItem}
+          activeQuestionIndex={activeQuestionIndex}
+          allQuestions={allQuestions}
           totalQuestions={totalQuestions}
-          selectedAnswer={selectedAnswer}
-          onSelectAnswer={(val) => onSelectOption(currentQuestion.id, val)}
-          isFlagged={isFlagged}
-          onToggleFlag={() => onToggleFlag(currentQuestion.id)}
+          answersMap={answersMap}
+          flaggedQuestions={flaggedQuestions}
+          onSelectOption={onSelectOption}
+          onToggleFlag={onToggleFlag}
           disabled={disabled}
+          linearNavigation={linearNavigation}
         />
 
         {/* 4. Bottom Navigation Controls */}
@@ -121,6 +134,7 @@ export const ListeningLayout: React.FC<ListeningLayoutProps> = ({
       {/* Right Column: Desktop Sticky Question Navigator */}
       <aside className="hidden lg:block lg:col-span-4 xl:col-span-3 sticky top-20">
         <QuestionNavigator
+          linearNavigation={linearNavigation}
           allQuestions={allQuestions}
           activeQuestionIndex={activeQuestionIndex}
           answersMap={answersMap}
@@ -132,6 +146,7 @@ export const ListeningLayout: React.FC<ListeningLayoutProps> = ({
 
       {/* Mobile Drawer Question Navigator */}
       <QuestionNavigator
+        linearNavigation={linearNavigation}
         allQuestions={allQuestions}
         activeQuestionIndex={activeQuestionIndex}
         answersMap={answersMap}
@@ -142,5 +157,5 @@ export const ListeningLayout: React.FC<ListeningLayoutProps> = ({
         mode="drawer"
       />
     </div>
-  )
-}
+  );
+};

@@ -2,7 +2,13 @@
  * Comprehensive frontend tests for the Student Assessment Experience.
  */
 
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AssessmentsListPage } from "@/features/assessments/AssessmentsListPage";
@@ -33,7 +39,8 @@ describe("Student Assessment Journey", () => {
               {
                 id: "asmt-111",
                 title: "TEF Canada - Compréhension Écrite Officielle",
-                description: "Épreuve officielle de simulation sous conditions réelles.",
+                description:
+                  "Épreuve officielle de simulation sous conditions réelles.",
                 assessment_type: "reading",
                 duration_seconds: 3600,
                 estimated_completion_time_minutes: 60,
@@ -47,19 +54,30 @@ describe("Student Assessment Journey", () => {
           }),
         } as Response;
       }
+      if (
+        url.endsWith("/me/active-attempt") ||
+        url.endsWith("/me/recommendation")
+      )
+        return { ok: true, json: async () => null } as Response;
+      if (url.includes("/me/history"))
+        return { ok: true, json: async () => [] } as Response;
       return { ok: false } as Response;
     });
 
     render(
       <MemoryRouter initialEntries={["/assessments"]}>
         <AssessmentsListPage />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
-    expect(screen.getByText("Chargement des épreuves disponibles...")).toBeInTheDocument();
+    expect(
+      screen.getByText("Chargement des épreuves disponibles..."),
+    ).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText("TEF Canada - Compréhension Écrite Officielle")).toBeInTheDocument();
+      expect(
+        screen.getByText("TEF Canada - Compréhension Écrite Officielle"),
+      ).toBeInTheDocument();
     });
 
     expect(screen.getByText("Niveau B2")).toBeInTheDocument();
@@ -100,8 +118,16 @@ describe("Student Assessment Journey", () => {
                     difficulty: 3,
                     points: 1,
                     options: [
-                      { id: "opt-1", content: "Une réunion annulée", order_index: 1 },
-                      { id: "opt-2", content: "Une promotion interne", order_index: 2 },
+                      {
+                        id: "opt-1",
+                        content: "Une réunion annulée",
+                        order_index: 1,
+                      },
+                      {
+                        id: "opt-2",
+                        content: "Une promotion interne",
+                        order_index: 2,
+                      },
                     ],
                   },
                 ],
@@ -111,7 +137,10 @@ describe("Student Assessment Journey", () => {
         } as Response;
       }
 
-      if (url === "/api/v1/assessments/asmt-111/attempts" && init?.method === "POST") {
+      if (
+        url === "/api/v1/assessments/asmt-111/attempts" &&
+        init?.method === "POST"
+      ) {
         attemptInitiated = true;
         return {
           ok: true,
@@ -125,6 +154,13 @@ describe("Student Assessment Journey", () => {
         } as Response;
       }
 
+      if (
+        url.endsWith("/me/active-attempt") ||
+        url.endsWith("/me/recommendation")
+      )
+        return { ok: true, json: async () => null } as Response;
+      if (url.includes("/me/history"))
+        return { ok: true, json: async () => [] } as Response;
       return { ok: false } as Response;
     });
 
@@ -132,21 +168,32 @@ describe("Student Assessment Journey", () => {
       <MemoryRouter initialEntries={["/assessments/asmt-111"]}>
         <Routes>
           <Route path="/assessments/:id" element={<AssessmentDetailPage />} />
-          <Route path="/attempts/:id" element={<div>Taking Screen for att-999</div>} />
+          <Route
+            path="/attempts/:id"
+            element={<div>Taking Screen for att-999</div>}
+          />
         </Routes>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText("TEF Canada - Compréhension Écrite Officielle")).toBeInTheDocument();
+      expect(
+        screen.getByText("TEF Canada - Compréhension Écrite Officielle"),
+      ).toBeInTheDocument();
     });
 
     // Check rules notice
-    expect(screen.getByText(/Chronomètre serveur faisant autorité/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Le temps continue pendant votre absence/),
+    ).toBeInTheDocument();
 
     // Click CTA
     const startBtn = screen.getByText("Démarrer l'épreuve maintenant");
     fireEvent.click(startBtn);
+    expect(attemptInitiated).toBe(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Démarrer le chronomètre" }),
+    );
 
     await waitFor(() => {
       expect(attemptInitiated).toBe(true);
@@ -234,7 +281,10 @@ describe("Student Assessment Journey", () => {
         } as Response;
       }
 
-      if (url.includes("/api/v1/attempts/att-999/answers/q-1") && init?.method === "PUT") {
+      if (
+        url.includes("/api/v1/attempts/att-999/answers/q-1") &&
+        init?.method === "PUT"
+      ) {
         savedQuestionId = "q-1";
         return {
           ok: true,
@@ -247,7 +297,10 @@ describe("Student Assessment Journey", () => {
         } as Response;
       }
 
-      if (url === "/api/v1/attempts/att-999/submit" && init?.method === "POST") {
+      if (
+        url === "/api/v1/attempts/att-999/submit" &&
+        init?.method === "POST"
+      ) {
         submittedAttempt = true;
         return {
           ok: true,
@@ -258,6 +311,13 @@ describe("Student Assessment Journey", () => {
         } as Response;
       }
 
+      if (
+        url.endsWith("/me/active-attempt") ||
+        url.endsWith("/me/recommendation")
+      )
+        return { ok: true, json: async () => null } as Response;
+      if (url.includes("/me/history"))
+        return { ok: true, json: async () => [] } as Response;
       return { ok: false } as Response;
     });
 
@@ -265,13 +325,18 @@ describe("Student Assessment Journey", () => {
       <MemoryRouter initialEntries={["/attempts/att-999"]}>
         <Routes>
           <Route path="/attempts/:id" element={<AssessmentTakingPage />} />
-          <Route path="/attempts/:id/results" element={<div>Results Screen for att-999</div>} />
+          <Route
+            path="/attempts/:id/results"
+            element={<div>Results Screen for att-999</div>}
+          />
         </Routes>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Quel est le sujet du texte ?")).toBeInTheDocument();
+      expect(
+        screen.getByText("Quel est le sujet du texte ?"),
+      ).toBeInTheDocument();
     });
 
     // Check timer formatted from 2400 seconds (40:00)
@@ -291,7 +356,9 @@ describe("Student Assessment Journey", () => {
     fireEvent.click(finishBtn);
 
     await waitFor(() => {
-      expect(screen.getByText("Confirmer la soumission finale ?")).toBeInTheDocument();
+      expect(
+        screen.getByText("Confirmer la soumission finale ?"),
+      ).toBeInTheDocument();
     });
 
     const confirmSubmitBtn = screen.getByText("Confirmer et soumettre");
@@ -299,7 +366,9 @@ describe("Student Assessment Journey", () => {
 
     await waitFor(() => {
       expect(submittedAttempt).toBe(true);
-      expect(screen.getByText("Results Screen for att-999")).toBeInTheDocument();
+      expect(
+        screen.getByText("Results Screen for att-999"),
+      ).toBeInTheDocument();
     });
   });
 
@@ -345,7 +414,10 @@ describe("Student Assessment Journey", () => {
             ],
             disclaimer:
               "Ce résultat constitue une estimation indicative de performance basée sur notre algorithme de simulation. Il ne s'agit en aucun cas d'une attestation ou certification officielle TEF délivrée par la CCI Paris Île-de-France.",
-            strengths: ["Bonne compréhension globale de l'écrit", "Maîtrise du vocabulaire courant"],
+            strengths: [
+              "Bonne compréhension globale de l'écrit",
+              "Maîtrise du vocabulaire courant",
+            ],
             weaknesses: ["Attention aux pièges sur les connecteurs logiques"],
             mistakes: [
               {
@@ -355,7 +427,8 @@ describe("Student Assessment Journey", () => {
                 points: 1,
                 user_answer: "Cependant",
                 correct_answer: "En revanche",
-                explanation: "'En revanche' marque une opposition positive ou contrastée formelle.",
+                explanation:
+                  "'En revanche' marque une opposition positive ou contrastée formelle.",
                 skill_name: "Grammaire et syntaxe",
               },
             ],
@@ -367,27 +440,43 @@ describe("Student Assessment Journey", () => {
                 difficulty: 3,
                 level: "B2",
                 target_skill_name: "Grammaire et syntaxe",
-                reason: "Recommandé suite à une erreur sur la question 'Quel connecteur convenait ?'.",
+                reason:
+                  "Recommandé suite à une erreur sur la question 'Quel connecteur convenait ?'.",
                 priority: "high",
               },
             ],
           }),
         } as Response;
       }
+      if (
+        url.endsWith("/me/active-attempt") ||
+        url.endsWith("/me/recommendation")
+      )
+        return { ok: true, json: async () => null } as Response;
+      if (url.includes("/me/history"))
+        return { ok: true, json: async () => [] } as Response;
       return { ok: false } as Response;
     });
 
     render(
       <MemoryRouter initialEntries={["/attempts/att-999/results"]}>
         <Routes>
-          <Route path="/attempts/:id/results" element={<AssessmentResultsPage />} />
-          <Route path="/exercises/:id" element={<div>Exercise Practice Screen for ex-42</div>} />
+          <Route
+            path="/attempts/:id/results"
+            element={<AssessmentResultsPage />}
+          />
+          <Route
+            path="/exercises/:id"
+            element={<div>Exercise Practice Screen for ex-42</div>}
+          />
         </Routes>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Rapport d'évaluation de l'épreuve")).toBeInTheDocument();
+      expect(
+        screen.getByText("Rapport d'évaluation de l'épreuve"),
+      ).toBeInTheDocument();
     });
 
     // Score & Level
@@ -396,18 +485,22 @@ describe("Student Assessment Journey", () => {
 
     // Disclaimer
     expect(
-      screen.getByText(/Ce résultat constitue une estimation indicative de performance/i)
+      screen.getByText(
+        /Ce résultat constitue une estimation indicative de performance/i,
+      ),
     ).toBeInTheDocument();
 
     // Strengths & Weaknesses
-    expect(screen.getByText("Bonne compréhension globale de l'écrit")).toBeInTheDocument();
     expect(
-      screen.getByText("Attention aux pièges sur les connecteurs logiques")
+      screen.getByText("Bonne compréhension globale de l'écrit"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Attention aux pièges sur les connecteurs logiques"),
     ).toBeInTheDocument();
 
     // Recommended exercise
     expect(
-      screen.getByText("Exercice : Les connecteurs logiques en contexte")
+      screen.getByText("Exercice : Les connecteurs logiques en contexte"),
     ).toBeInTheDocument();
 
     // Mistakes tab
@@ -415,10 +508,14 @@ describe("Student Assessment Journey", () => {
     fireEvent.click(mistakesTabBtn);
 
     await waitFor(() => {
-      expect(screen.getByText("Quel connecteur convenait ?")).toBeInTheDocument();
+      expect(
+        screen.getByText("Quel connecteur convenait ?"),
+      ).toBeInTheDocument();
       expect(screen.getByText("Cependant")).toBeInTheDocument();
       expect(screen.getByText("En revanche")).toBeInTheDocument();
-      expect(screen.getByText(/'En revanche' marque une opposition/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/'En revanche' marque une opposition/i),
+      ).toBeInTheDocument();
     });
 
     // Click recommended exercise CTA
@@ -426,7 +523,9 @@ describe("Student Assessment Journey", () => {
     fireEvent.click(startExerciseBtn);
 
     await waitFor(() => {
-      expect(screen.getByText("Exercise Practice Screen for ex-42")).toBeInTheDocument();
+      expect(
+        screen.getByText("Exercise Practice Screen for ex-42"),
+      ).toBeInTheDocument();
     });
   });
 
@@ -451,18 +550,29 @@ describe("Student Assessment Journey", () => {
           ],
         } as Response;
       }
+      if (
+        url.endsWith("/me/active-attempt") ||
+        url.endsWith("/me/recommendation")
+      )
+        return { ok: true, json: async () => null } as Response;
+      if (url.includes("/me/history"))
+        return { ok: true, json: async () => [] } as Response;
       return { ok: false } as Response;
     });
 
     render(
       <MemoryRouter initialEntries={["/exercises"]}>
         <ExercisesCatalogPage />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Catalogue des exercices d'entraînement")).toBeInTheDocument();
-      expect(screen.getByText("Maîtrise du subjonctif présent")).toBeInTheDocument();
+      expect(
+        screen.getByText("Catalogue des exercices d'entraînement"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Maîtrise du subjonctif présent"),
+      ).toBeInTheDocument();
     });
 
     expect(screen.getByText("S'entraîner")).toBeInTheDocument();

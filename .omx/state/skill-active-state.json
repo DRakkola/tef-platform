@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "active": true,
+  "skill": "plan",
+  "keyword": "plan the",
+  "phase": "planning",
+  "activated_at": "2026-11-25T13:03:30.582Z",
+  "updated_at": "2026-11-25T13:03:30.582Z",
+  "source": "keyword-detector",
+  "session_id": "",
+  "thread_id": "01a1f750-68ea-75c3-9001-c9bd6d2ad682",
+  "turn_id": "01a212c2-aba7-7962-9266-0d0cb05336f9",
+  "iteration": 14,
+  "last_turn_at": "2026-11-26T23:33:43.990Z"
+}

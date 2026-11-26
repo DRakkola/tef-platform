@@ -1,3 +1,4 @@
+import { LearningAccessPanel } from "@/features/learning/AccessPanel";
 /**
  * Student Billing & Subscription Hub (/billing).
  * Integrates AppShell, PageShell, PageHeader, CurrentPlanHero, EntitlementsSection,
@@ -182,6 +183,7 @@ export const BillingHubPage: React.FC = () => {
   return (
     <AppShell>
       <PageShell>
+        <LearningAccessPanel />
         <PageHeader
           title="Abonnement et facturation"
           description="Gérez votre abonnement, vos crédits et vos paiements."

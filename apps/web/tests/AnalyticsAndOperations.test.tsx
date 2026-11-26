@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BrowserRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget";
 import { AdminHealthPage } from "@/features/admin/health/AdminHealthPage";
@@ -36,12 +37,14 @@ describe("Beta Operations & Product Analytics Frontend", () => {
     render(
       <BrowserRouter>
         <OnboardingPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
     // Verify Step 1 header and options
     await waitFor(() => {
-      expect(screen.getByText(/Définissez vos objectifs TEF Canada/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Définissez vos objectifs TEF Canada/i),
+      ).toBeInTheDocument();
     });
     expect(screen.getByText("Étape 1 / 4")).toBeInTheDocument();
     expect(screen.getByText("Passer l'onboarding")).toBeInTheDocument();
@@ -56,13 +59,19 @@ describe("Beta Operations & Product Analytics Frontend", () => {
     fireEvent.click(nextBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(/Votre rythme d'apprentissage quotidien/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Votre rythme d'apprentissage quotidien/i),
+      ).toBeInTheDocument();
     });
     expect(screen.getByText(/30 min \/ jour/i)).toBeInTheDocument();
   });
 
   it("MicroFeedbackWidget: opens feedback modal and renders category and rating options", async () => {
-    render(<MicroFeedbackWidget />);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MicroFeedbackWidget />
+      </QueryClientProvider>,
+    );
 
     const openBtn = screen.getByRole("button", { name: /Donner votre avis/i });
     expect(openBtn).toBeInTheDocument();
@@ -71,7 +80,10 @@ describe("Beta Operations & Product Analytics Frontend", () => {
     // Modal is opened
     expect(screen.getByText("Votre avis compte")).toBeInTheDocument();
     expect(screen.getByText("Catégorie")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Qu'avez-vous pensé de cet exercice/i)).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Votre message ou suggestion"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "5 sur 5" })).toBeInTheDocument();
   });
 
   it("AdminHealthPage: renders operational health probes and status indicators", async () => {
@@ -107,11 +119,13 @@ describe("Beta Operations & Product Analytics Frontend", () => {
     render(
       <BrowserRouter>
         <AdminHealthPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/État Opérationnel de l'Infrastructure/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/État Opérationnel de l'Infrastructure/i),
+      ).toBeInTheDocument();
     });
     expect(screen.getByText(/Statut Général : HEALTHY/i)).toBeInTheDocument();
     expect(screen.getByText(/api core/i)).toBeInTheDocument();
@@ -146,7 +160,7 @@ describe("Beta Operations & Product Analytics Frontend", () => {
     render(
       <BrowserRouter>
         <AdminExperimentsPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
     await waitFor(() => {
@@ -156,7 +170,9 @@ describe("Beta Operations & Product Analytics Frontend", () => {
     expect(screen.getByText(/running/i)).toBeInTheDocument();
 
     // Open create modal
-    const createBtn = screen.getByRole("button", { name: /Créer une Expérimentation/i });
+    const createBtn = screen.getByRole("button", {
+      name: /Créer une Expérimentation/i,
+    });
     fireEvent.click(createBtn);
 
     expect(screen.getByText("Nouvelle Expérimentation")).toBeInTheDocument();
@@ -165,7 +181,9 @@ describe("Beta Operations & Product Analytics Frontend", () => {
     const keyInput = screen.getByPlaceholderText("ex: onboarding_hero_cta_v1");
     fireEvent.change(keyInput, { target: { value: "payment_button_test" } });
 
-    expect(screen.getByText(/Interdit : les domaines de paiement/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Interdit : les domaines de paiement/i),
+    ).toBeInTheDocument();
   });
 
   it("AdminAnalyticsPage: displays executive cockpit with tabs and headline metrics", async () => {
@@ -197,11 +215,13 @@ describe("Beta Operations & Product Analytics Frontend", () => {
     render(
       <BrowserRouter>
         <AdminAnalyticsPage />
-      </BrowserRouter>
+      </BrowserRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Product Analytics & Beta Operations/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Product Analytics & Beta Operations/i),
+      ).toBeInTheDocument();
     });
 
     // Check tabs
@@ -217,10 +237,18 @@ describe("Beta Operations & Product Analytics Frontend", () => {
   });
 
   it("TelemetryClient: dispatches events fail-safe without throwing", () => {
-    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({ ok: true } as Response);
+    document.cookie = "csrf_token=telemetry-csrf; path=/";
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValue({ ok: true } as Response);
     expect(() => {
       telemetry.track("test_event", { foo: "bar" });
     }).not.toThrow();
     expect(fetchSpy).toHaveBeenCalled();
+    expect(fetchSpy.mock.calls.at(-1)?.[1]).toMatchObject({
+      credentials: "include",
+      headers: { "X-CSRF-Token": "telemetry-csrf" },
+    });
+    document.cookie = "csrf_token=; Max-Age=0; path=/";
   });
 });

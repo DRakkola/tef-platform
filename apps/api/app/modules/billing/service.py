@@ -164,6 +164,22 @@ class BillingService:
             )
 
         product = price.product
+        from app.core.config import settings
+
+        if (
+            product.sku.lower() in ("prep", "tef-prep", "prep_monthly", "prep-monthly")
+            or (product.metadata_ or {}).get("learning_package")
+        ) and not (
+            settings.LEARNING_PAID_PACKAGES_ENABLED
+            and settings.AI_WRITING_ENABLED
+            and settings.AI_SPEAKING_ENABLED
+            and settings.GEMINI_API_KEY
+        ):
+            raise AppException(
+                "Cette offre sera disponible lorsque ses fonctionnalités seront activées.",
+                "LEARNING_PACKAGE_UNAVAILABLE",
+                409,
+            )
         subtotal_cents = price.amount_cents
 
         # 2. Server-side discount calculation if coupon provided
@@ -226,7 +242,10 @@ class BillingService:
 
         # 5. Call Payment Provider
         mode = "subscription" if product.product_type == ProductType.SUBSCRIPTION else "payment"
-        success_url = payload.success_url or f"{base_url}/checkout?session_id={{CHECKOUT_SESSION_ID}}&status=success"
+        success_url = (
+            payload.success_url
+            or f"{base_url}/checkout?session_id={{CHECKOUT_SESSION_ID}}&status=success"
+        )
         cancel_url = payload.cancel_url or f"{base_url}/checkout?status=cancelled"
 
         provider = get_payment_provider()
@@ -256,7 +275,9 @@ class BillingService:
 
         # If booking reservation attached, record session
         if payload.reservation_id:
-            res_stmt = select(BookingReservation).where(BookingReservation.id == payload.reservation_id)
+            res_stmt = select(BookingReservation).where(
+                BookingReservation.id == payload.reservation_id
+            )
             reservation = (await db.execute(res_stmt)).scalar_one_or_none()
             if reservation:
                 reservation.checkout_session_id = session_res.session_id
@@ -317,16 +338,25 @@ class BillingService:
         # 3. Process according to event type
         now_utc = datetime.datetime.now(datetime.UTC)
         try:
-            if event_payload.event_type in ("checkout.session.completed", "payment_intent.succeeded"):
+            if event_payload.event_type in (
+                "checkout.session.completed",
+                "payment_intent.succeeded",
+            ):
                 session_obj = event_payload.data
                 session_id = session_obj.get("id")
                 metadata = session_obj.get("metadata", {})
                 order_id_str = metadata.get("order_id")
 
-                order_stmt = select(Order).options(
-                    selectinload(Order.items).selectinload(OrderItem.product).selectinload(Product.entitlements),
-                    selectinload(Order.items).selectinload(OrderItem.price),
-                ).with_for_update()
+                order_stmt = (
+                    select(Order)
+                    .options(
+                        selectinload(Order.items)
+                        .selectinload(OrderItem.product)
+                        .selectinload(Product.entitlements),
+                        selectinload(Order.items).selectinload(OrderItem.price),
+                    )
+                    .with_for_update()
+                )
 
                 if order_id_str:
                     order_stmt = order_stmt.where(Order.id == uuid.UUID(order_id_str))
@@ -373,7 +403,8 @@ class BillingService:
                                 product_id=prod.id,
                                 price_id=item.price_id,
                                 provider=provider_name,
-                                provider_subscription_id=session_obj.get("subscription") or f"sub_{uuid.uuid4().hex[:12]}",
+                                provider_subscription_id=session_obj.get("subscription")
+                                or f"sub_{uuid.uuid4().hex[:12]}",
                                 provider_customer_id=session_obj.get("customer"),
                                 status=SubscriptionStatus.ACTIVE,
                                 current_period_start=now_utc,
@@ -387,11 +418,15 @@ class BillingService:
                                     user_id=order.user_id,
                                     title="Abonnement activé",
                                     message=f"Votre abonnement {prod.name} est désormais actif jusqu'au {sub_period_end.strftime('%d/%m/%Y')}.",
-                                    notification_type=NotificationType.SUBSCRIPTION_ACTIVATED if hasattr(NotificationType, "SUBSCRIPTION_ACTIVATED") else NotificationType.SYSTEM_ANNOUNCEMENT,
+                                    notification_type=NotificationType.SUBSCRIPTION_ACTIVATED
+                                    if hasattr(NotificationType, "SUBSCRIPTION_ACTIVATED")
+                                    else NotificationType.SYSTEM_ANNOUNCEMENT,
                                     data={"product_sku": prod.sku},
                                 )
                             except Exception as notify_err:  # noqa: BLE001
-                                logger.warning("subscription_notification_failed", error=str(notify_err))
+                                logger.warning(
+                                    "subscription_notification_failed", error=str(notify_err)
+                                )
 
                         elif prod.product_type == ProductType.CREDIT_PACK:
                             # Find credits count
@@ -439,17 +474,27 @@ class BillingService:
                             user_id=order.user_id,
                             title="Paiement confirmé",
                             message=f"Votre paiement de {order.total_cents / 100:.2f} {order.currency} pour la commande {order.order_number} a été validé avec succès.",
-                            notification_type=NotificationType.PAYMENT_SUCCEEDED if hasattr(NotificationType, "PAYMENT_SUCCEEDED") else NotificationType.SYSTEM_ANNOUNCEMENT,
-                            data={"order_number": order.order_number, "total_cents": order.total_cents},
+                            notification_type=NotificationType.PAYMENT_SUCCEEDED
+                            if hasattr(NotificationType, "PAYMENT_SUCCEEDED")
+                            else NotificationType.SYSTEM_ANNOUNCEMENT,
+                            data={
+                                "order_number": order.order_number,
+                                "total_cents": order.total_cents,
+                            },
                         )
                     except Exception as notify_err:  # noqa: BLE001
                         logger.warning("payment_notification_failed", error=str(notify_err))
 
-            elif event_payload.event_type in ("customer.subscription.deleted", "customer.subscription.updated"):
+            elif event_payload.event_type in (
+                "customer.subscription.deleted",
+                "customer.subscription.updated",
+            ):
                 sub_data = event_payload.data
                 prov_sub_id = sub_data.get("id")
                 if prov_sub_id:
-                    sub_stmt = select(Subscription).where(Subscription.provider_subscription_id == prov_sub_id)
+                    sub_stmt = select(Subscription).where(
+                        Subscription.provider_subscription_id == prov_sub_id
+                    )
                     sub = (await db.execute(sub_stmt)).scalar_one_or_none()
                     if sub:
                         if event_payload.event_type == "customer.subscription.deleted":
@@ -462,7 +507,9 @@ class BillingService:
             webhook_record.processed_at = now_utc
 
         except Exception as err:  # noqa: BLE001
-            logger.error("webhook_processing_failed", error=str(err), event_id=event_payload.event_id)
+            logger.error(
+                "webhook_processing_failed", error=str(err), event_id=event_payload.event_id
+            )
             webhook_record.status = WebhookEventStatus.FAILED
             webhook_record.processing_error = str(err)
 
@@ -544,7 +591,9 @@ class BillingService:
             )
 
         provider = get_payment_provider()
-        await provider.cancel_subscription(sub.provider_subscription_id, at_period_end=at_period_end)
+        await provider.cancel_subscription(
+            sub.provider_subscription_id, at_period_end=at_period_end
+        )
 
         sub.cancel_at_period_end = at_period_end
         if not at_period_end:
@@ -618,9 +667,7 @@ class BillingService:
         )
 
     @classmethod
-    async def get_invoices(
-        cls, db: AsyncSession, user_id: uuid.UUID
-    ) -> list[InvoiceResponse]:
+    async def get_invoices(cls, db: AsyncSession, user_id: uuid.UUID) -> list[InvoiceResponse]:
         """Fetch past invoices derived from paid user orders."""
         stmt = (
             select(Order)
@@ -642,9 +689,7 @@ class BillingService:
         ]
 
     @classmethod
-    async def get_orders(
-        cls, db: AsyncSession, user_id: uuid.UUID
-    ) -> list[OrderResponse]:
+    async def get_orders(cls, db: AsyncSession, user_id: uuid.UUID) -> list[OrderResponse]:
         """Fetch all user orders with item details."""
         stmt = (
             select(Order)

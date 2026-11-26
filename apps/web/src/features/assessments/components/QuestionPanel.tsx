@@ -1,22 +1,26 @@
-﻿import React from "react"
-import { Bookmark, BookmarkCheck } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { QuestionRenderer } from "./QuestionRenderer"
-import { cn } from "@/lib/utils"
-import type { QuestionStudent } from "../types"
+﻿import React from "react";
+import { Bookmark, BookmarkCheck } from "lucide-react";
+import { useCallback, useState } from "react";
+import { useParams } from "react-router-dom";
+import { QuestionDocuments } from "./QuestionDocuments";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { QuestionRenderer } from "./QuestionRenderer";
+import { cn } from "@/lib/utils";
+import type { QuestionStudent } from "../types";
 
 export interface QuestionPanelProps {
-  question: QuestionStudent
-  questionNumber: number
-  totalQuestions: number
-  selectedAnswer?: string | string[] | null
-  onSelectAnswer: (value: string) => void
-  isFlagged?: boolean
-  onToggleFlag?: () => void
-  disabled?: boolean
-  className?: string
+  question: QuestionStudent;
+  questionNumber: number;
+  totalQuestions: number;
+  selectedAnswer?: string | string[] | null;
+  onSelectAnswer: (value: string) => void;
+  isFlagged?: boolean;
+  onToggleFlag?: () => void;
+  disabled?: boolean;
+  className?: string;
+  hideDocuments?: boolean;
 }
 
 export const QuestionPanel: React.FC<QuestionPanelProps> = ({
@@ -29,7 +33,25 @@ export const QuestionPanel: React.FC<QuestionPanelProps> = ({
   onToggleFlag,
   disabled = false,
   className,
+  hideDocuments = false,
 }) => {
+  const { id: attemptId } = useParams<{ id: string }>();
+  const [readyQuestion, setReadyQuestion] = useState<string | null>(null);
+  const onReady = useCallback(
+    (ready: boolean) => setReadyQuestion(ready ? question.id : null),
+    [question.id],
+  );
+  const documents = question.documents?.length
+    ? question.documents
+    : question.stimulus
+      ? [question.stimulus]
+      : [];
+  const documentPending = Boolean(
+    !hideDocuments &&
+    documents.length &&
+    attemptId &&
+    readyQuestion !== question.id,
+  );
   return (
     <Card className={cn("border-border/80 bg-card shadow-xs", className)}>
       <CardHeader className="pb-4 border-b border-border/50">
@@ -45,7 +67,11 @@ export const QuestionPanel: React.FC<QuestionPanelProps> = ({
               </Badge>
 
               {question.points > 0 && (
-                <Badge variant="secondary" size="sm" className="font-mono text-xs">
+                <Badge
+                  variant="secondary"
+                  size="sm"
+                  className="font-mono text-xs"
+                >
                   {question.points} point{question.points > 1 ? "s" : ""}
                 </Badge>
               )}
@@ -64,10 +90,15 @@ export const QuestionPanel: React.FC<QuestionPanelProps> = ({
               size="sm"
               onClick={onToggleFlag}
               className={cn(
-                "cursor-pointer text-xs gap-1.5 shrink-0 h-8",
-                isFlagged && "text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30"
+                "cursor-pointer text-xs gap-1.5 shrink-0 min-h-11",
+                isFlagged &&
+                  "text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30",
               )}
-              aria-label={isFlagged ? "Question marquée pour relecture" : "Marquer pour relecture"}
+              aria-label={
+                isFlagged
+                  ? "Question marquée pour relecture"
+                  : "Marquer pour relecture"
+              }
             >
               {isFlagged ? (
                 <>
@@ -86,13 +117,23 @@ export const QuestionPanel: React.FC<QuestionPanelProps> = ({
       </CardHeader>
 
       <CardContent className="pt-6 space-y-6">
+        {!hideDocuments && documents.length > 0 && attemptId && (
+          <QuestionDocuments
+            key={question.id}
+            documents={documents}
+            attemptId={attemptId}
+            questionId={question.id}
+            assetEndpoint={`/attempts/${attemptId}/questions/${question.id}/assets`}
+            onReady={onReady}
+          />
+        )}
         <QuestionRenderer
           question={question}
           value={selectedAnswer}
           onChange={onSelectAnswer}
-          disabled={disabled}
+          disabled={disabled || documentPending}
         />
       </CardContent>
     </Card>
-  )
-}
+  );
+};

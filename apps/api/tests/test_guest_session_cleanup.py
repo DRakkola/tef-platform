@@ -23,6 +23,7 @@ from app.modules.assessments.enums import AttemptStatus, QuestionType
 from app.modules.assessments.models import (
     Assessment,
     Attempt,
+    AttemptAnswer,
     AttemptDeliveredItem,
     GuestSession,
     Question,
@@ -75,7 +76,10 @@ async def _deliver_and_submit(
         )
         db.add(question)
         await db.flush()
-        db.add(QuestionOption(question_id=question.id, content="A", order_index=0, is_correct=True))
+        option = QuestionOption(
+            question_id=question.id, content="A", order_index=0, is_correct=True
+        )
+        db.add(option)
         await db.flush()
         db.add(
             AttemptDeliveredItem(
@@ -84,6 +88,15 @@ async def _deliver_and_submit(
                 order_index=len(delivered),
                 stage=1,
                 delivered_at=datetime.datetime.now(datetime.UTC),
+            )
+        )
+        await db.flush()
+        db.add(
+            AttemptAnswer(
+                attempt_id=attempt.id,
+                question_id=question.id,
+                selected_option_id=option.id,
+                answered_at=datetime.datetime.now(datetime.UTC),
             )
         )
         await db.flush()

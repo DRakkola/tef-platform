@@ -4,27 +4,28 @@
  * Turns submitted writing into an actionable, structured, and pedagogical learning experience.
  */
 
-import React, { useState } from "react"
-import { useParams, useNavigate } from "react-router-dom"
-import { AlertTriangle, ArrowLeft } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { StudentLayout } from "@/features/dashboard/StudentLayout"
-import { PageShell } from "@/components/layout/PageShell"
-import { useWritingResult } from "./useWritingResult"
-import { WritingResultHeader } from "./components/WritingResultHeader"
-import { WritingResultSummary } from "./components/WritingResultSummary"
-import { CorrectionPendingState } from "./components/CorrectionPendingState"
-import { WritingStrengthsImprovements } from "./components/WritingStrengthsImprovements"
-import { WritingEvaluatorFeedback } from "./components/WritingEvaluatorFeedback"
-import { WritingResponseViewer } from "./components/WritingResponseViewer"
-import { WritingAnnotatedCorrections } from "./components/WritingAnnotatedCorrections"
-import { WritingRecommendationsList } from "./components/WritingRecommendationsList"
-import { WritingResultSkeleton } from "./components/WritingResultSkeleton"
-import type { WritingRecommendation } from "./types"
+import React, { useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { StudentLayout } from "@/features/dashboard/StudentLayout";
+import { PageShell } from "@/components/layout/PageShell";
+import { FeedbackCard } from "@/features/learning/FeedbackCard";
+import { useWritingResult } from "./useWritingResult";
+import { WritingResultHeader } from "./components/WritingResultHeader";
+import { WritingResultSummary } from "./components/WritingResultSummary";
+import { CorrectionPendingState } from "./components/CorrectionPendingState";
+import { WritingStrengthsImprovements } from "./components/WritingStrengthsImprovements";
+import { WritingEvaluatorFeedback } from "./components/WritingEvaluatorFeedback";
+import { WritingResponseViewer } from "./components/WritingResponseViewer";
+import { WritingAnnotatedCorrections } from "./components/WritingAnnotatedCorrections";
+import { WritingRecommendationsList } from "./components/WritingRecommendationsList";
+import { WritingResultSkeleton } from "./components/WritingResultSkeleton";
+import type { WritingRecommendation } from "./types";
 
 export const WritingResultPage: React.FC = () => {
-  const { id: attemptId } = useParams<{ id: string }>()
-  const navigate = useNavigate()
+  const { id: attemptId } = useParams<{ id: string }>();
+  const navigate = useNavigate();
 
   const {
     result,
@@ -34,9 +35,11 @@ export const WritingResultPage: React.FC = () => {
     error,
     isPending,
     refetch,
-  } = useWritingResult(attemptId)
+  } = useWritingResult(attemptId);
 
-  const [activeTab, setActiveTab] = useState<"overview" | "corrections" | "response" | "recommendations">("overview")
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "corrections" | "response" | "recommendations"
+  >("overview");
 
   // 1. Loading State
   if (isLoading) {
@@ -46,7 +49,7 @@ export const WritingResultPage: React.FC = () => {
           <WritingResultSkeleton />
         </PageShell>
       </StudentLayout>
-    )
+    );
   }
 
   // 2. Error State (Not Found or Unauthorized)
@@ -62,7 +65,9 @@ export const WritingResultPage: React.FC = () => {
               {error || "Résultat introuvable"}
             </h1>
             <p className="text-sm text-muted-foreground mb-6 leading-relaxed">
-              Impossible d'accéder aux résultats de cette rédaction. Veuillez vérifier que vous disposez des droits d'accès ou sélectionner une copie depuis votre atelier d'écriture.
+              Impossible d'accéder aux résultats de cette rédaction. Veuillez
+              vérifier que vous disposez des droits d'accès ou sélectionner une
+              copie depuis votre atelier d'écriture.
             </p>
             <div className="flex items-center gap-3">
               <Button
@@ -83,10 +88,11 @@ export const WritingResultPage: React.FC = () => {
           </div>
         </PageShell>
       </StudentLayout>
-    )
+    );
   }
 
-  const { task, content, word_count, submitted_at, status, correction } = result
+  const { task, content, word_count, submitted_at, status, correction } =
+    result;
 
   // 3. Pending Correction State (Waiting for AI or Teacher Review)
   if (isPending || !correction) {
@@ -101,9 +107,12 @@ export const WritingResultPage: React.FC = () => {
               provider={correction?.provider}
               submittedAt={submitted_at}
               onBack={() => navigate("/writing")}
-              onPracticeClick={() => navigate("/practice?category=writing")}
+              onPracticeClick={() => navigate(`/writing/tasks/${task.id}`)}
             />
 
+            {!["assigned", "in_review"].includes(status) && (
+              <FeedbackCard submissionId={result.submission_id} />
+            )}
             <CorrectionPendingState
               taskTitle={task.title}
               taskPrompt={task.prompt}
@@ -111,24 +120,28 @@ export const WritingResultPage: React.FC = () => {
               wordCount={word_count}
               submittedAt={submitted_at}
               status={status}
-              isTeacherReview={correction?.provider === "teacher" || status === "assigned" || status === "in_review"}
+              isTeacherReview={
+                correction?.provider === "teacher" ||
+                status === "assigned" ||
+                status === "in_review"
+              }
               isRefreshing={isRefreshing}
               onRefresh={refetch}
             />
           </div>
         </PageShell>
       </StudentLayout>
-    )
+    );
   }
 
   // 4. Completed & Corrected Result State
   const handleRecommendationAction = (rec: WritingRecommendation) => {
     if (rec.action_url) {
-      navigate(rec.action_url)
+      navigate(rec.action_url);
     } else {
-      navigate("/practice")
+      navigate("/practice");
     }
-  }
+  };
 
   return (
     <StudentLayout>
@@ -142,7 +155,7 @@ export const WritingResultPage: React.FC = () => {
             provider={correction.provider}
             submittedAt={submitted_at}
             onBack={() => navigate("/writing")}
-            onPracticeClick={() => navigate("/practice?category=writing")}
+            onPracticeClick={() => navigate(`/writing/tasks/${task.id}`)}
           />
 
           {/* Top Result Summary */}
@@ -246,7 +259,9 @@ export const WritingResultPage: React.FC = () => {
           {activeTab === "corrections" && (
             <WritingAnnotatedCorrections
               items={correction.items || []}
-              onSelectSkill={(skillId) => navigate(`/practice?skill=${skillId}`)}
+              onSelectSkill={(skillId) =>
+                navigate(`/practice?skill=${skillId}`)
+              }
             />
           )}
 
@@ -270,6 +285,6 @@ export const WritingResultPage: React.FC = () => {
         </div>
       </PageShell>
     </StudentLayout>
-  )
-}
-export default WritingResultPage
+  );
+};
+export default WritingResultPage;

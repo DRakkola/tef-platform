@@ -1,15 +1,17 @@
-import React from "react"
-import { ShieldAlert, Clock, Save, Lock, Volume2, Compass } from "lucide-react"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import type { AssessmentDetail } from "./types"
+import React from "react";
+import { ShieldAlert, Clock, Save, Lock, Volume2, Compass } from "lucide-react";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import type { AssessmentDetail } from "./types";
 
 export interface AssessmentRulesProps {
-  assessment: AssessmentDetail
+  assessment: AssessmentDetail;
 }
 
-export const AssessmentRules: React.FC<AssessmentRulesProps> = ({ assessment }) => {
-  const isListening = assessment.assessment_type === "listening"
-  const isLinearLocked = assessment.navigation_policy === "linear_locked"
+export const AssessmentRules: React.FC<AssessmentRulesProps> = ({
+  assessment,
+}) => {
+  const isListening = assessment.assessment_type === "listening";
+  const isLinearLocked = assessment.navigation_policy === "linear";
 
   return (
     <Card className="border-border/80 bg-card shadow-2xs">
@@ -28,10 +30,12 @@ export const AssessmentRules: React.FC<AssessmentRulesProps> = ({ assessment }) 
             <Clock className="size-4 text-primary shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <strong className="text-foreground font-semibold">
-                Chronomètre serveur faisant autorité :
+                Le temps continue pendant votre absence :
               </strong>
               <p className="text-muted-foreground leading-relaxed">
-                Dès que vous démarrez l'épreuve, le compte à rebours s'écoule côté serveur. Fermer l'onglet ou actualiser la page ne suspend pas le temps imparti.
+                Dès que vous démarrez l'épreuve, le compte à rebours s'écoule
+                côté serveur. Fermer l'onglet ou actualiser la page ne suspend
+                pas le temps imparti.
               </p>
             </div>
           </div>
@@ -44,7 +48,9 @@ export const AssessmentRules: React.FC<AssessmentRulesProps> = ({ assessment }) 
                 Sauvegarde continue des réponses :
               </strong>
               <p className="text-muted-foreground leading-relaxed">
-                Chaque réponse cochée est enregistrée instantanément. En cas de perte temporaire de connexion, vos réponses déjà saisies restent sauvegardées.
+                Vérifiez l’indicateur de sauvegarde. En cas de coupure, gardez
+                cet onglet ouvert et reconnectez-vous avant la fin du temps
+                imparti.
               </p>
             </div>
           </div>
@@ -57,7 +63,8 @@ export const AssessmentRules: React.FC<AssessmentRulesProps> = ({ assessment }) 
                 Soumission définitive et clôture :
               </strong>
               <p className="text-muted-foreground leading-relaxed">
-                À l'expiration du chronomètre ou sur confirmation manuelle de votre part, la tentative est figée et corrigée instantanément.
+                À l'expiration du chronomètre ou sur confirmation manuelle de
+                votre part, la tentative est figée et corrigée instantanément.
               </p>
             </div>
           </div>
@@ -67,11 +74,13 @@ export const AssessmentRules: React.FC<AssessmentRulesProps> = ({ assessment }) 
             <Compass className="size-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <strong className="text-foreground font-semibold">
-                {isLinearLocked ? "Navigation séquentielle verrouillée :" : "Navigation libre dans l'épreuve :"}
+                {isLinearLocked
+                  ? "Navigation séquentielle verrouillée :"
+                  : "Navigation libre dans l'épreuve :"}
               </strong>
               <p className="text-muted-foreground leading-relaxed">
                 {isLinearLocked
-                  ? "Les questions doivent être traitées dans l'ordre sans possibilité de revenir en arrière, conformément au format officiel."
+                  ? "Les questions doivent être traitées dans l'ordre sans possibilité de revenir en arrière."
                   : "Vous pouvez parcourir les questions de la section, marquer des questions à revoir et modifier vos réponses jusqu'à la soumission finale."}
               </p>
             </div>
@@ -83,10 +92,12 @@ export const AssessmentRules: React.FC<AssessmentRulesProps> = ({ assessment }) 
               <Volume2 className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <strong className="text-foreground font-semibold">
-                  Écoute unique des documents sonores :
+                  Documents sonores :
                 </strong>
                 <p className="text-muted-foreground leading-relaxed">
-                  Chaque piste audio ne peut être écoutée qu'une seule fois selon les conditions strictes de l'examen TEF. Assurez-vous que votre casque ou vos haut-parleurs fonctionnent correctement avant de lancer l'épreuve.
+                  Préparez votre casque et vérifiez le volume avant de
+                  commencer. Les commandes disponibles sont indiquées sur chaque
+                  document.
                 </p>
               </div>
             </div>
@@ -94,5 +105,5 @@ export const AssessmentRules: React.FC<AssessmentRulesProps> = ({ assessment }) 
         </div>
       </CardContent>
     </Card>
-  )
-}
+  );
+};

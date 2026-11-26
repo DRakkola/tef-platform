@@ -1,28 +1,29 @@
-import React from "react"
-import { ReadingPassage } from "./ReadingPassage"
-import { QuestionPanel } from "./QuestionPanel"
-import { ExamNavigation } from "./ExamNavigation"
-import { QuestionNavigator } from "./QuestionNavigator"
-import type { ActiveQuestionItem } from "../types"
+import React from "react";
+import { ReadingPassage } from "./ReadingPassage";
+import { DocumentQuestions } from "./DocumentQuestions";
+import { ExamNavigation } from "./ExamNavigation";
+import { QuestionNavigator } from "./QuestionNavigator";
+import type { ActiveQuestionItem } from "../types";
 
 export interface ReadingLayoutProps {
-  currentQuestionItem: ActiveQuestionItem
-  activeQuestionIndex: number
-  totalQuestions: number
-  allQuestions: ActiveQuestionItem[]
-  answersMap: Record<string, any>
-  flaggedQuestions: Set<string>
-  onSelectOption: (questionId: string, optionId: string) => void
-  onSelectQuestion: (index: number) => void
-  onPrevious: () => void
-  onNext: () => void
-  onSubmit: () => void
-  onToggleFlag: (questionId: string) => void
-  isFirstQuestion: boolean
-  isLastQuestion: boolean
-  isPaletteOpen: boolean
-  onClosePalette: () => void
-  disabled?: boolean
+  currentQuestionItem: ActiveQuestionItem;
+  activeQuestionIndex: number;
+  totalQuestions: number;
+  allQuestions: ActiveQuestionItem[];
+  answersMap: Record<string, any>;
+  flaggedQuestions: Set<string>;
+  onSelectOption: (questionId: string, optionId: string) => void;
+  onSelectQuestion: (index: number) => void;
+  onPrevious: () => void;
+  onNext: () => void;
+  onSubmit: () => void;
+  onToggleFlag: (questionId: string) => void;
+  isFirstQuestion: boolean;
+  isLastQuestion: boolean;
+  isPaletteOpen: boolean;
+  onClosePalette: () => void;
+  linearNavigation?: boolean;
+  disabled?: boolean;
 }
 
 export const ReadingLayout: React.FC<ReadingLayoutProps> = ({
@@ -42,33 +43,39 @@ export const ReadingLayout: React.FC<ReadingLayoutProps> = ({
   isLastQuestion,
   isPaletteOpen,
   onClosePalette,
+  linearNavigation = false,
   disabled = false,
 }) => {
-  const currentQuestion = currentQuestionItem.question
-  const selectedAnswer = answersMap[currentQuestion.id] || null
-  const isFlagged = flaggedQuestions.has(currentQuestion.id)
+  const currentQuestion = currentQuestionItem.question;
 
   return (
     <div className="max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left/Center Column: Reading Passage + Question Panel + Bottom Navigation */}
-      <main id="exam-main-content" className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
+      <main
+        id="exam-main-content"
+        className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0"
+      >
         {/* 1. Reading Passage or Audio Document */}
-        <ReadingPassage
-          passageText={currentQuestionItem.passageText}
-          sectionTitle={currentQuestionItem.sectionTitle}
-          mediaUrl={currentQuestionItem.mediaUrl}
-        />
+        {!currentQuestion.stimulus && (
+          <ReadingPassage
+            passageText={currentQuestionItem.passageText}
+            sectionTitle={currentQuestionItem.sectionTitle}
+            mediaUrl={currentQuestionItem.mediaUrl}
+          />
+        )}
 
         {/* 2. Question Panel */}
-        <QuestionPanel
-          question={currentQuestion}
-          questionNumber={activeQuestionIndex + 1}
+        <DocumentQuestions
+          currentQuestionItem={currentQuestionItem}
+          activeQuestionIndex={activeQuestionIndex}
+          allQuestions={allQuestions}
           totalQuestions={totalQuestions}
-          selectedAnswer={selectedAnswer}
-          onSelectAnswer={(val) => onSelectOption(currentQuestion.id, val)}
-          isFlagged={isFlagged}
-          onToggleFlag={() => onToggleFlag(currentQuestion.id)}
+          answersMap={answersMap}
+          flaggedQuestions={flaggedQuestions}
+          onSelectOption={onSelectOption}
+          onToggleFlag={onToggleFlag}
           disabled={disabled}
+          linearNavigation={linearNavigation}
         />
 
         {/* 3. Bottom Navigation Controls */}
@@ -85,6 +92,7 @@ export const ReadingLayout: React.FC<ReadingLayoutProps> = ({
       {/* Right Column: Desktop Sticky Question Navigator */}
       <aside className="hidden lg:block lg:col-span-4 xl:col-span-3 sticky top-20">
         <QuestionNavigator
+          linearNavigation={linearNavigation}
           allQuestions={allQuestions}
           activeQuestionIndex={activeQuestionIndex}
           answersMap={answersMap}
@@ -96,6 +104,7 @@ export const ReadingLayout: React.FC<ReadingLayoutProps> = ({
 
       {/* Mobile Drawer Question Navigator */}
       <QuestionNavigator
+        linearNavigation={linearNavigation}
         allQuestions={allQuestions}
         activeQuestionIndex={activeQuestionIndex}
         answersMap={answersMap}
@@ -106,5 +115,5 @@ export const ReadingLayout: React.FC<ReadingLayoutProps> = ({
         mode="drawer"
       />
     </div>
-  )
-}
+  );
+};

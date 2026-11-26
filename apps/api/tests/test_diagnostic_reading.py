@@ -438,3 +438,219 @@ async def test_admin_diagnostic_fields(
     body = resp.json()
     assert body["is_diagnostic"] is True
     assert body["adaptive_config"]["min_items"] == 12
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("public_route", [False, True])
+@pytest.mark.parametrize("cloze", [False, True])
+async def test_diagnostic_distinguishes_cloze_sets_from_independent_comparison_questions(
+    client, db_session, test_student, public_route, cloze
+):
+    from app.modules.admin.bank_service import BankContentService
+    from app.modules.assessments.bank_schemas import (
+        GroupQuestionInput,
+        GroupStimulusInput,
+        QuestionGroupWrite,
+    )
+
+    documents = [
+        Stimulus(
+            title=f"Transport {letter}",
+            content_hash=uuid.uuid4().hex,
+            modality="reading",
+            content_text=f"Description du transport {letter}",
+        )
+        for letter in "ABCD"
+    ]
+    if cloze:
+        documents[0].content_text = "Le [1] arrive [2]."
+        documents[0].content_blocks = [
+            {
+                "block_id": "text",
+                "type": "paragraph",
+                "audience": "CANDIDATE",
+                "runs": [
+                    {"type": "text", "text": "Le "},
+                    {"type": "gap", "gap_id": "g1"},
+                    {"type": "text", "text": " arrive "},
+                    {"type": "gap", "gap_id": "g2"},
+                ],
+            }
+        ]
+    db_session.add_all(documents)
+    await db_session.flush()
+    questions = [
+        await _make_reading_pool_question(db_session, stimulus=documents[0], difficulty=1)
+        for _ in range(2)
+    ]
+    if cloze:
+        for index, question in enumerate(questions):
+            question.bank_payload = {
+                "targets": [
+                    {
+                        "kind": "GAP",
+                        "stimulus": {"id": str(documents[0].id), "revision": 1},
+                        "block_id": "text",
+                        "gap_id": f"g{index + 1}",
+                    }
+                ]
+            }
+    for _ in range(12):
+        await _make_reading_pool_question(db_session, difficulty=5)
+    await BankContentService.write_group(
+        db_session,
+        QuestionGroupWrite(
+            title="Internal comparison group",
+            instruction="Comparez les quatre moyens de transport.",
+            modality="reading",
+            assembly_policy="KEEP_TOGETHER",
+            stimuli=[
+                GroupStimulusInput(stimulus_id=doc.id, display_label=f"Document {letter}")
+                for doc, letter in zip(documents, "ABCD", strict=True)
+            ],
+            questions=[GroupQuestionInput(question_id=q.id) for q in questions],
+        ),
+    )
+    assessment = Assessment(
+        title="Diagnostic",
+        assessment_type=AssessmentType.READING,
+        duration_seconds=720,
+        is_published=True,
+        is_diagnostic=True,
+        adaptive_config={"min_items": 10, "max_items": 15},
+    )
+    db_session.add(assessment)
+    await db_session.commit()
+    headers = {
+        "Authorization": f"Bearer {create_access_token(subject=test_student.id, role=test_student.role.value)}"
+    }
+    start = await client.post(f"/api/v1/assessments/{assessment.id}/attempts", headers=headers)
+    assert start.status_code == 201, start.text
+    attempt_id = start.json()["id"]
+    base = (
+        f"/api/v1/guest/diagnostic/attempts/{attempt_id}"
+        if public_route
+        else f"/api/v1/attempts/{attempt_id}"
+    )
+    next_path = base + ("/next" if public_route else "/diagnostic/next")
+    first = (await client.post(next_path, headers=headers)).json()
+    assert len(first["questions"]) == (2 if cloze else 1)
+    assert first["progress"]["delivered_count"] == 2
+    for question in first["questions"]:
+        assert [doc["display_label"] for doc in question["documents"]] == [
+            f"Document {letter}" for letter in ("A" if cloze else "ABCD")
+        ]
+        assert bool(question["question_set_id"]) == cloze
+        assert "is_correct" not in str(question)
+        assert "bank_payload" not in str(question)
+    selected = first["questions"][-1]
+    answer = await client.put(
+        f"{base}/answers/{selected['id']}",
+        headers=headers,
+        json={"selected_option_id": selected["options"][0]["id"]},
+    )
+    assert answer.status_code == 200, answer.text
+    resumed = (await client.post(next_path, headers=headers)).json()
+    assert len(resumed["questions"]) == (2 if cloze else 1)
+    assert resumed["progress"]["delivered_count"] == 2
+    if cloze:
+        assert [q["id"] for q in resumed["questions"]] == [q["id"] for q in first["questions"]]
+        assert resumed["saved_answers"] == {selected["id"]: selected["options"][0]["id"]}
+    else:
+        assert resumed["question"]["id"] != selected["id"]
+        assert resumed["saved_answers"] == {}
+        assert resumed["order_index"] == 1
+    remaining = resumed["question"]
+    answer = await client.put(
+        f"{base}/answers/{remaining['id']}",
+        headers=headers,
+        json={"selected_option_id": remaining["options"][0]["id"]},
+    )
+    assert answer.status_code == 200
+    following = (await client.post(next_path, headers=headers)).json()
+    assert following["finished"] is False
+    assert following["question"]["id"] not in {str(q.id) for q in questions}
+    assert following["progress"]["answered_count"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cloze", [False, True])
+async def test_diagnostic_cap_groups_only_cloze_questions(client, db_session, test_student, cloze):
+    import datetime
+
+    from app.modules.assessments.enums import AttemptStatus
+    from app.modules.assessments.models import Attempt, AttemptAnswer, AttemptDeliveredItem
+
+    shared = Stimulus(
+        title="Shared",
+        content_hash=uuid.uuid4().hex,
+        modality="reading",
+        content_text="Un document commun.",
+    )
+    db_session.add(shared)
+    await db_session.flush()
+    for index in range(2):
+        question = await _make_reading_pool_question(db_session, stimulus=shared)
+        if cloze:
+            question.bank_payload = {
+                "targets": [
+                    {
+                        "kind": "GAP",
+                        "stimulus": {"id": str(shared.id), "revision": 1},
+                        "block_id": "text",
+                        "gap_id": f"g{index + 1}",
+                    }
+                ]
+            }
+    assessment = Assessment(
+        title="Diagnostic cap",
+        assessment_type=AssessmentType.READING,
+        duration_seconds=720,
+        is_published=True,
+        is_diagnostic=True,
+        adaptive_config={"min_items": 10, "max_items": 10},
+    )
+    db_session.add(assessment)
+    await db_session.flush()
+    now = datetime.datetime.now(datetime.UTC)
+    attempt = Attempt(
+        assessment_id=assessment.id,
+        user_id=test_student.id,
+        status=AttemptStatus.STARTED,
+        started_at=now,
+        expires_at=now + datetime.timedelta(hours=1),
+    )
+    db_session.add(attempt)
+    await db_session.flush()
+    for index in range(9):
+        question = await _make_reading_pool_question(db_session)
+        option = await db_session.scalar(
+            select(QuestionOption).where(
+                QuestionOption.question_id == question.id, QuestionOption.is_correct.is_(True)
+            )
+        )
+        db_session.add(
+            AttemptDeliveredItem(
+                attempt_id=attempt.id,
+                question_id=question.id,
+                order_index=index,
+                stage=1,
+                delivered_at=now,
+            )
+        )
+        db_session.add(
+            AttemptAnswer(
+                attempt_id=attempt.id,
+                question_id=question.id,
+                selected_option_id=option.id,
+                selected_option_ids=[],
+            )
+        )
+    await db_session.commit()
+    headers = {
+        "Authorization": f"Bearer {create_access_token(subject=test_student.id, role=test_student.role.value)}"
+    }
+    response = await client.post(f"/api/v1/attempts/{attempt.id}/diagnostic/next", headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["finished"] is cloze
+    assert response.json()["progress"]["delivered_count"] == (9 if cloze else 10)

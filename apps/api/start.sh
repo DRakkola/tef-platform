@@ -60,7 +60,7 @@ if [ "$AUTO_SEED" != "false" ]; then
 fi
 
 # Start Celery worker in background if REDIS_URL is provided
-if [ -n "$REDIS_URL" ]; then
+if [ -n "$REDIS_URL" ] && [ "${EMBEDDED_CELERY_ENABLED:-true}" = "true" ]; then
     echo "[STARTUP] Starting Celery background worker with embedded Beat scheduler..."
     celery -A app.core.celery_app worker -B -l INFO -c 1 &
 fi
