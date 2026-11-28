@@ -106,6 +106,7 @@ class StimulusStudentResponse(BaseModel):
     student_presentation: StudentPresentation | None = None
     display_label: str | None = None
     images: list[CandidateImage] = Field(default_factory=list)
+    audio_assets: list[AssetReference] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
@@ -115,7 +116,15 @@ class StimulusStudentResponse(BaseModel):
             if isinstance(data, dict)
             else getattr(data, "student_presentation", None)
         )
-        if presentation:
+        blocks = (
+            data.get("content_blocks")
+            if isinstance(data, dict)
+            else getattr(data, "content_blocks", None)
+        )
+        modality = (
+            data.get("modality") if isinstance(data, dict) else getattr(data, "modality", None)
+        )
+        if presentation or (modality == "listening" and blocks):
             from app.modules.admin.bank_service import student_stimulus
 
             public = student_stimulus(data)

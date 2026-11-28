@@ -466,6 +466,7 @@ class PublicGroupStimulus(StrictModel):
     content_text: str | None = None
     text_format: str
     student_presentation: StudentPresentation | None = None
+    audio_assets: list[AssetReference] = Field(default_factory=list)
 
 
 class PublicGroupPreview(StrictModel):

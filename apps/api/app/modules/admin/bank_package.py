@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.core.exceptions import AppException
 from app.modules.admin.bank_contract.validator import Issue, key, validate_bank
+from app.modules.admin.bank_identity import digest
 from app.modules.assessments.bank_schemas import (
     GroupQuestionInput,
     GroupStimulusInput,
@@ -56,18 +57,6 @@ EXTENSIONS = {
     "audio/ogg": "ogg",
     "audio/webm": "webm",
 }
-
-
-def digest(value: Any) -> str:
-    return hashlib.sha256(
-        json.dumps(
-            value,
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-            allow_nan=False,
-        ).encode()
-    ).hexdigest()
 
 
 class ImportIssue(BaseModel):
@@ -120,6 +109,7 @@ class PreparedBank:
     bank: dict[str, Any]
     report: ImportReport
     assets: dict[tuple[str, int], bytes] = field(default_factory=dict)
+    pending_audio_assets: set[tuple[str, int]] = field(default_factory=set)
     group_tasks: dict[tuple[str, int], str | None] = field(default_factory=dict)
     question_tasks: dict[tuple[str, int], str | None] = field(default_factory=dict)
     stimulus_modalities: dict[tuple[str, int], str] = field(default_factory=dict)
@@ -141,7 +131,11 @@ def _asset_path(root: Path, relative: str) -> Path:
 
 
 def prepare_bank(
-    path: Path, package_root: Path | None = None, task_map: dict[str, str] | None = None
+    path: Path,
+    package_root: Path | None = None,
+    task_map: dict[str, str] | None = None,
+    *,
+    allow_pending_audio: bool = False,
 ) -> PreparedBank:
     """Read files only; never instantiate a database or storage client."""
     report = ImportReport()
@@ -187,6 +181,29 @@ def prepare_bank(
         total = 0
         for index, asset in enumerate(bank["assets"]):
             pointer = f"/assets/{index}"
+            if (
+                allow_pending_audio
+                and asset["kind"] == "AUDIO"
+                and all(
+                    asset[name] is None
+                    for name in ("locator", "sha256", "byte_size", "duration_ms")
+                )
+                and all(
+                    group["classification"]["module_code"] == "CO"
+                    for group in bank["question_groups"]
+                )
+            ):
+                prepared.pending_audio_assets.add(key(asset))
+                report.add(
+                    Issue(
+                        "AUDIO_PENDING",
+                        pointer,
+                        "Imported as authoring drafts only; generate and attach the recording before delivery",
+                        "WARNING",
+                        "READINESS",
+                    )
+                )
+                continue
             try:
                 locator = asset["locator"]
                 if not locator or locator["kind"] != "PACKAGE":

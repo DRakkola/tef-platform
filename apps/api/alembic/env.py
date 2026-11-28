@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import app.modules.admin.ai_sandbox_models
 import app.modules.admin.beta_models
+import app.modules.admin.listening_models
 
 # Ensure all application models are loaded into Base.metadata
 import app.modules.admin.models

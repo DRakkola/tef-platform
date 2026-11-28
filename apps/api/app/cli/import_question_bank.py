@@ -22,6 +22,11 @@ def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("bank", type=Path)
     result.add_argument("--package-root", type=Path)
+    result.add_argument(
+        "--allow-pending-audio",
+        action="store_true",
+        help="Stage listening authoring drafts whose AUDIO manifests are entirely unresolved; never create fake media or publish",
+    )
     mode = result.add_mutually_exclusive_group()
     mode.add_argument(
         "--check-database", action="store_true", help="Read-only conflict and taxonomy check"
@@ -46,7 +51,9 @@ async def run(args) -> ImportReport:
         if not separator or not portable or not canonical or portable in task_map:
             raise ValueError("Each --task-map must be a distinct PORTABLE=CANONICAL pair")
         task_map[portable] = canonical
-    prepared = prepare_bank(args.bank, args.package_root, task_map)
+    prepared = prepare_bank(
+        args.bank, args.package_root, task_map, allow_pending_audio=args.allow_pending_audio
+    )
     report = prepared.report
     if not report.valid or not (args.check_database or args.commit):
         return report

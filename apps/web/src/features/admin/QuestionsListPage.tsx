@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
   HelpCircle,
@@ -88,6 +88,7 @@ export const QuestionsListPage: React.FC = () => {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+  const requestSequence = useRef(0);
 
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(
     location.state?.successMessage
@@ -102,6 +103,7 @@ export const QuestionsListPage: React.FC = () => {
   }, [modality]);
 
   const loadQuestions = async () => {
+    const requestId = ++requestSequence.current;
     setIsLoading(true);
     try {
       const data = await fetchQuestions({
@@ -118,12 +120,14 @@ export const QuestionsListPage: React.FC = () => {
         page,
         page_size: pageSize,
       });
+      if (requestId !== requestSequence.current) return;
       setQuestions(data.items || []);
       setTotal(data.total || 0);
     } catch (err: any) {
+      if (requestId !== requestSequence.current) return;
       setMsg({ type: "error", text: err.message || "Impossible de charger les questions." });
     } finally {
-      setIsLoading(false);
+      if (requestId === requestSequence.current) setIsLoading(false);
     }
   };
 
@@ -524,22 +528,25 @@ export const QuestionsListPage: React.FC = () => {
             {/* Quick Modality Filter */}
             <div className="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto">
               {["all", "reading", "listening", "writing", "speaking"].map((mod) => (
-                <button
+                <Button
                   key={mod}
                   type="button"
+                  variant={modality === mod ? "default" : "secondary"}
+                  aria-pressed={modality === mod}
                   onClick={() => {
                     setModality(mod);
                     setTaskTypeId("all");
+                    setSelectedIds(new Set());
                     setPage(1);
                   }}
-                  className={`px-3 py-1.5 rounded-lg font-medium transition capitalize text-xs whitespace-nowrap ${
+                  className={`min-h-11 px-3 rounded-lg font-medium transition capitalize text-xs whitespace-nowrap ${
                     modality === mod
                       ? "bg-primary text-primary-foreground shadow-2xs"
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {mod === "all" ? "Toutes modalités" : mod}
-                </button>
+                </Button>
               ))}
             </div>
           </div>

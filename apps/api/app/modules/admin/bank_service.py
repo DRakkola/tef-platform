@@ -79,18 +79,33 @@ def student_stimulus(stimulus: Stimulus | dict[str, Any]) -> dict[str, Any]:
         if presentation
         else None
     )
+    listening = data.get("modality") == "listening" and bool(data.get("content_blocks"))
+    audio_assets = [
+        block["asset"]
+        for block in (data.get("content_blocks") or [])
+        if block.get("type") == "audio" and block.get("audience") == "CANDIDATE"
+    ]
     return {
         "id": data["id"],
         "version": data.get("version", 1),
-        "title": "" if public else data.get("title", ""),
+        "title": "" if public or listening else data.get("title", ""),
         "modality": data.get("modality", "reading"),
-        "content_text": public["markdown"] if public else data.get("content_text"),
-        "content": public["markdown"] if public else data.get("content_text"),
+        "content_text": public["markdown"]
+        if public
+        else None
+        if listening
+        else data.get("content_text"),
+        "content": public["markdown"]
+        if public
+        else None
+        if listening
+        else data.get("content_text"),
         "text_format": "markdown" if public else data.get("text_format", "plain"),
         "word_count": None if public else data.get("word_count"),
         "media_url": None if public else data.get("media_url"),
         "source_citation": None if public else data.get("source_citation"),
         "student_presentation": public,
+        "audio_assets": audio_assets,
     }
 
 
@@ -734,6 +749,7 @@ class BankContentService:
                     content_text=public["content_text"],
                     text_format=public["text_format"],
                     student_presentation=public["student_presentation"],
+                    audio_assets=public["audio_assets"],
                 )
             )
         questions = []

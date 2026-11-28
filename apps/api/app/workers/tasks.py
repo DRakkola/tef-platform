@@ -79,6 +79,37 @@ def run_ai_question_generation_job_task(self, job_id: str) -> dict[str, Any]:
     return result
 
 
+@celery_app.task(name="tasks.run_listening_audio_job", bind=True)
+def run_listening_audio_job_task(self, job_id: str) -> dict[str, Any]:
+    """Generate speech outside HTTP and persist the terminal state in SQL."""
+
+    async def _run() -> dict[str, Any]:
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+        from sqlalchemy.pool import NullPool
+
+        from app.core.config import settings
+        from app.core.database import connect_args
+        from app.core.storage import get_storage
+        from app.modules.admin.listening_service import run_audio_job
+        from app.workers.model_registry import register_domain_models
+
+        register_domain_models()
+        # Celery calls asyncio.run separately for each task. Never reuse asyncpg
+        # connections from the event loop of an earlier task in this process.
+        worker_engine = create_async_engine(
+            settings.DATABASE_URL, connect_args=connect_args, poolclass=NullPool
+        )
+        try:
+            factory = async_sessionmaker(worker_engine, expire_on_commit=False, autoflush=False)
+            async with factory() as db:
+                job = await run_audio_job(db, uuid.UUID(job_id), get_storage())
+                return {"job_id": str(job.id), "status": job.status}
+        finally:
+            await worker_engine.dispose()
+
+    return run_async(_run())
+
+
 @celery_app.task(name="tasks.run_exercise_import_taxonomy_resolution_job", bind=True)
 def run_exercise_import_taxonomy_resolution_job_task(
     self, job_id: str, force_reclassify: bool = False, include_ai: bool = True

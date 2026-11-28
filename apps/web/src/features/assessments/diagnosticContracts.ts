@@ -23,6 +23,7 @@ export const diagnosticStimulusSchema = z.object({
   media_url: z.string().nullish(),
   student_presentation: presentationSchema.nullish(),
   display_label: z.string().nullish(),
+  audio_assets: z.array(z.object({ id, revision: z.number().int().positive() })).optional(),
   images: z
     .array(
       z.object({

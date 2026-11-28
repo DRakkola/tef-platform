@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { chromium } from "playwright";
+
+// All API writes and audio are fixtures; no user content or paid API is touched.
+const base = process.env.LISTENING_QA_URL || "http://localhost:5173";
+const output = path.resolve("test-results/listening-authoring");
+await mkdir(output, { recursive: true });
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.PLAYWRIGHT_CHANNEL || "msedge",
+});
+try {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+  });
+  const page = await context.newPage();
+  const errors = [];
+  const requests = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  let version = 1,
+    script = "Le train part à dix heures.",
+    job = null;
+  const document = () => ({
+    id: "doc-1",
+    title: "Annonce de transport",
+    modality: "listening",
+    version,
+  });
+  const wav = Buffer.alloc(48044);
+  wav.write("RIFF");
+  wav.writeUInt32LE(48036, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(24000, 24);
+  wav.writeUInt32LE(48000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(48000, 40);
+  await page.route("**/listening-fixture.wav", (route) =>
+    route.fulfill({ contentType: "audio/wav", body: wav }),
+  );
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request(),
+      url = new URL(request.url()),
+      endpoint = url.pathname,
+      method = request.method();
+    let data = {},
+      status = 200;
+    requests.push({
+      endpoint,
+      method,
+      modality: url.searchParams.get("modality"),
+    });
+    if (endpoint.endsWith("/auth/me"))
+      data = {
+        id: "admin-fixture",
+        email: "admin@example.test",
+        role: "admin",
+        first_name: "Admin",
+        last_name: "Fixture",
+        is_active: true,
+      };
+    else if (endpoint.includes("/notifications"))
+      data = { items: [], total: 0, unread_count: 0 };
+    else if (endpoint.endsWith("/content/stimuli"))
+      data = { items: [document()], total: 1, page: 1, page_size: 15 };
+    else if (endpoint.endsWith("/transcript") && method === "PUT") {
+      const body = request.postDataJSON();
+      assert.equal(body.expected_version, version);
+      script = body.transcript;
+      version++;
+      data = document();
+    } else if (endpoint.endsWith("/transcript"))
+      data = {
+        stimulus_id: "doc-1",
+        version,
+        transcript: script,
+        supported: true,
+        generation_available: true,
+        model: "tts-fixture",
+        latest_job_id: job?.id || null,
+        attached_job_id: version === 3 ? job?.id : null,
+        linked_question_count: 2,
+      };
+    else if (endpoint.endsWith("/audio-jobs")) {
+      assert.equal(request.postDataJSON().expected_version, version);
+      status = 202;
+      job = {
+        id: "job-1",
+        stimulus_id: "doc-1",
+        stimulus_version: version,
+        status: "succeeded",
+        media_asset_id: "media-1",
+        error_message: null,
+        created_at: new Date().toISOString(),
+      };
+      version++;
+      data = job;
+    } else if (endpoint.includes("/listening-audio-jobs/")) data = job;
+    else if (endpoint.endsWith("/presigned-url"))
+      data = {
+        asset_id: "media-1",
+        download_url: `${base}/listening-fixture.wav`,
+        expires_in_seconds: 300,
+      };
+    else if (endpoint.endsWith("/attach")) {
+      assert.equal(request.postDataJSON().expected_version, version);
+      version++;
+      data = document();
+    } else if (endpoint.endsWith("/content/questions")) {
+      const modality = url.searchParams.get("modality") || "reading";
+      data = {
+        items: [
+          {
+            id: `${modality}-q`,
+            prompt:
+              modality === "listening"
+                ? "QUESTION_AUDIO_VISIBLE"
+                : "QUESTION_LECTURE_VISIBLE",
+            options: [],
+            status: "draft",
+            version: 1,
+            difficulty: 3,
+            level: "B2",
+            task_type: { modality },
+            skill_tags: [],
+            updated_at: new Date().toISOString(),
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 15,
+      };
+    } else if (endpoint.endsWith("/task-types")) data = [];
+    else if (endpoint.includes("/media"))
+      data = { items: [], total: 0, page: 1, page_size: 50 };
+    await route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(data),
+    });
+  });
+  await page.goto(`${base}/admin/media?tab=listening&stimulus=doc-1`);
+  const input = page.getByLabel("Transcript privé");
+  await input.waitFor();
+  await input.fill("Le train part à onze heures.");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Générer l’audio", exact: true })
+      .isDisabled(),
+    true,
+  );
+  await page.getByRole("button", { name: "Enregistrer le transcript" }).click();
+  await page.getByText("Version 2", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Générer l’audio", exact: true })
+    .click();
+  await page.getByLabel("Aperçu de l’audio généré").waitFor();
+  await page
+    .getByText("Audio rattaché automatiquement aux questions liées", {
+      exact: true,
+    })
+    .waitFor();
+  await page.getByText("Version 3", { exact: true }).waitFor();
+  await page.screenshot({
+    path: path.join(output, "desktop.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: path.join(output, "mobile.png"),
+    fullPage: true,
+  });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    ),
+    false,
+    "Mobile horizontal overflow",
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${base}/admin/questions`);
+  await page.getByText("QUESTION_LECTURE_VISIBLE").waitFor();
+  await page.getByRole("button", { name: "listening", exact: true }).click();
+  await page.getByText("QUESTION_AUDIO_VISIBLE").waitFor();
+  assert.equal(await page.getByText("QUESTION_LECTURE_VISIBLE").count(), 0);
+  assert(
+    requests.some(
+      (request) =>
+        request.endpoint.endsWith("/content/questions") &&
+        request.modality === "listening",
+    ),
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    JSON.stringify({
+      passed: true,
+      versions_saved: version,
+      modality_filter: "passed",
+      page_errors: errors,
+      screenshots: output,
+    }),
+  );
+} finally {
+  await browser.close();
+}

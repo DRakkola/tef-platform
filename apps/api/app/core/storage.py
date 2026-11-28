@@ -222,36 +222,36 @@ class S3StorageService(StorageService):
         self._validate_object_key(object_key)
         capped_expiry = min(max(60, expiration_seconds), MAX_PRESIGNED_URL_EXPIRY_SECONDS)
         try:
+            if self._is_supabase:
+                # Upload/download can authenticate through the REST API even
+                # when separate S3 credentials are not configured. Offline S3
+                # signing would still return a URL, but that URL cannot play.
+                import json
+                import urllib.request
+
+                url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/sign/{self.bucket_name}/{object_key}"
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps({"expiresIn": capped_expiry}).encode(),
+                    headers={
+                        "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
+                        "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
+                        "Content-Type": "application/json",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as response:
+                    signed_path = json.loads(response.read()).get("signedURL")
+                if not isinstance(signed_path, str) or not signed_path.startswith("/object/sign/"):
+                    raise ValueError("Invalid storage signing response")
+                return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed_path}"
             return self.s3_client.generate_presigned_url(
                 "get_object",
                 Params={"Bucket": self.bucket_name, "Key": object_key},
                 ExpiresIn=capped_expiry,
             )
         except Exception as exc:
-            if self._is_supabase:
-                try:
-                    import json
-                    import urllib.request
-                    url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/sign/{self.bucket_name}/{object_key}"
-                    data = json.dumps({"expiresIn": capped_expiry}).encode()
-                    req = urllib.request.Request(
-                        url,
-                        data=data,
-                        headers={
-                            "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                            "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                            "Content-Type": "application/json",
-                        },
-                        method="POST",
-                    )
-                    with urllib.request.urlopen(req, timeout=5) as resp:
-                        res = json.loads(resp.read().decode())
-                        signed_path = res.get("signedURL")
-                        if signed_path:
-                            return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed_path}"
-                except Exception as rest_exc:
-                    logger.error("supabase_rest_sign_failed", error=str(rest_exc))
-            logger.error("presigned_url_generation_failed", object_key=object_key, error=str(exc))
+            logger.error("presigned_url_generation_failed", error_type=type(exc).__name__)
             raise AppException(message="Failed to generate presigned URL", code="STORAGE_SIGN_FAILED", status_code=500) from exc
 
     def delete_file(self, object_key: str) -> bool:

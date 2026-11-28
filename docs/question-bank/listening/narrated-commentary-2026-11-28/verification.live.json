@@ -1,0 +1,105 @@
+{
+  "verified_against": "configured development database and running API",
+  "questions": 20,
+  "transcripts": 10,
+  "groups": 10,
+  "question_bank_listening_total": 20,
+  "media_listening_document_total": 10,
+  "questions_per_transcript": 2,
+  "status": "draft",
+  "all_transcripts_match_source": true,
+  "all_question_metadata_preserved": true,
+  "api_pagination_verified": true,
+  "links": [
+    {
+      "title": "Intelligence artificielle et emploi",
+      "stimulus_id": "553db59d-dd43-4567-a8a9-d1956dbb7015",
+      "question_ids": [
+        "b2fa77d6-15c6-4e66-a3fd-082543a27883",
+        "4d6c6c91-1dc6-4d00-834b-46cf51b69716"
+      ],
+      "transcript_sha256": "02d09485c9cd43f199aff201d6c93057f6458e494b74505968a668aeee3557a4"
+    },
+    {
+      "title": "Urbanisation et qualité de vie",
+      "stimulus_id": "c54251ee-7737-44ed-9df2-e1a97fb55ee3",
+      "question_ids": [
+        "e2e0f29f-8beb-4ea3-ae42-fc2500c39087",
+        "379316ae-a2f8-4f2d-b117-9a57b9dbf627"
+      ],
+      "transcript_sha256": "38daeddb4e95d3143b74a9b0650deab43728c9555506b4b1e68c6e8e338d2360"
+    },
+    {
+      "title": "Réseaux sociaux et santé mentale",
+      "stimulus_id": "65a2bc13-ba96-4135-a678-d66edde7ed9c",
+      "question_ids": [
+        "2bfa0929-0200-436f-bd7f-2dfd12564c93",
+        "a28fa74c-9a62-490d-b320-9ea7d5eafa79"
+      ],
+      "transcript_sha256": "1738ba3765b6ced9ea964b16774259729ef8b814718f5c53ddae9b5fc06b4991"
+    },
+    {
+      "title": "Transition écologique et inégalités",
+      "stimulus_id": "ccf58c7c-9232-4e8d-94d1-898586b634a7",
+      "question_ids": [
+        "bdf750dd-ae45-41b9-9c84-1601438dbb61",
+        "28e3c881-ea2c-4960-adec-3ecc79228166"
+      ],
+      "transcript_sha256": "14401160b72fadf9818d704c3f46f0ca636896be9c38dc64ef8f843c36149f4e"
+    },
+    {
+      "title": "Culture et mondialisation",
+      "stimulus_id": "b083888a-87ac-4e98-a13c-35ea328a06f2",
+      "question_ids": [
+        "f1e00706-1110-44d9-bc29-11b8f57dce26",
+        "2c1beb91-5c29-49a7-8214-1509a6dbd055"
+      ],
+      "transcript_sha256": "a6ea4c59c5e7ba0a7560d42fc415de886564264a602644923aeb7e2d4fbcff42"
+    },
+    {
+      "title": "Éducation et numérique",
+      "stimulus_id": "37c0a282-0fa0-4941-bb6c-28a306facb1b",
+      "question_ids": [
+        "c0824c6c-5aba-4592-a13f-fdfd70795cd3",
+        "bfd9ddb4-f5dc-4a25-a9e6-602f15863c25"
+      ],
+      "transcript_sha256": "a563e65a2ff331461fcc2b15fd9f6cbd6741def6333082a7b8e72b20073aeb76"
+    },
+    {
+      "title": "Santé et inégalités sociales",
+      "stimulus_id": "d3d3b4f9-4c9d-419c-a9c5-8a0f9ad69b33",
+      "question_ids": [
+        "fc6fd537-5c62-48da-9033-966858ddfebe",
+        "2f56167f-90c1-43f0-9996-584131214ca7"
+      ],
+      "transcript_sha256": "e5ac1d1d92b5682f21508100553fbc4eb6e40c8e78b5dc2b7030d67060f04308"
+    },
+    {
+      "title": "Travail et quête de sens",
+      "stimulus_id": "b28595a6-a663-4322-a49c-6c6591e13847",
+      "question_ids": [
+        "4a8a87bb-eb1e-40c3-bbf4-fc599a3547b7",
+        "d1fa1ec6-9d8c-4c8f-8ab7-1372b3884624"
+      ],
+      "transcript_sha256": "c75ba5fbb6e1829bb7670d90fc0f3bf92063913832570b6a956ab7d25cf99fbb"
+    },
+    {
+      "title": "Démocratie et information",
+      "stimulus_id": "e1da802b-a0e2-48d4-9f88-3e731cde7227",
+      "question_ids": [
+        "27a8ada6-b534-45f5-8e07-bdbba823fdd3",
+        "20c7e464-ceb6-4975-8624-22ad41d24e39"
+      ],
+      "transcript_sha256": "563d93911861e8f072ba39c88d60b9ae6ab57df82188f1e1f7b4b92a42928432"
+    },
+    {
+      "title": "Villes et nature",
+      "stimulus_id": "6af57610-044a-4d79-9a18-65a81126b186",
+      "question_ids": [
+        "d6a740b8-e943-498c-94f8-d394174da09c",
+        "23e418eb-13bf-4827-a864-1eed85bcfd4d"
+      ],
+      "transcript_sha256": "49fbd3ee83fbdaf2b81c60341c2cb24244c26624dca6714a581063ff8855d443"
+    }
+  ]
+}

@@ -27,6 +27,7 @@ async def resolve_stimulus_assets(db, storage, stimulus_id: uuid.UUID, version, 
         if not stimulus:
             raise AppException("Stimulus not found", "NOT_FOUND", 404)
         presentation = stimulus.student_presentation
+        blocks = stimulus.content_blocks or []
     else:
         row = await db.scalar(
             select(StimulusVersion).where(
@@ -36,7 +37,15 @@ async def resolve_stimulus_assets(db, storage, stimulus_id: uuid.UUID, version, 
         if not row:
             raise AppException("Stimulus revision not found", "NOT_FOUND", 404)
         presentation = row.snapshot_payload.get("student_presentation")
+        blocks = row.snapshot_payload.get("content_blocks") or []
     references = StudentPresentation.model_validate(presentation).asset_refs if presentation else []
+    from app.modules.assessments.bank_schemas import AssetReference
+
+    references.extend(
+        AssetReference.model_validate(block["asset"])
+        for block in blocks
+        if block.get("type") == "audio" and block.get("audience") == "CANDIDATE"
+    )
     return await resolve_candidate_assets(db, storage, references, page, page_size)
 
 
@@ -105,4 +114,5 @@ async def resolve_document_assets(db, storage, question, page, page_size):
         if document.student_presentation:
             references.extend(document.student_presentation.asset_refs)
         references.extend(image.asset for image in document.images)
+        references.extend(document.audio_assets)
     return await resolve_candidate_assets(db, storage, references, page, page_size)

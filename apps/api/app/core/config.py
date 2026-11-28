@@ -299,6 +299,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str | None = None
     GEMINI_LIVE_MODEL: str = "models/gemini-3.8-live"
     GEMINI_EVAL_MODEL: str = "models/gemini-3.5-flash"
+    GEMINI_TTS_MODEL: str = "gemini-3.8-flash-tts"
 
     # LLM token pricing (USD per 1M tokens) used for generation cost telemetry.
     # These are estimates for budgeting only and must be kept in sync with the

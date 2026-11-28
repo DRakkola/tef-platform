@@ -1,0 +1,21 @@
+{
+  "mode": "taxonomy-mapping-only",
+  "valid": true,
+  "committed": false,
+  "transaction_outcome": "not-started",
+  "database_checked": false,
+  "fingerprint": null,
+  "counts": {
+    "stimuli": 10,
+    "question_groups": 10,
+    "questions": 20
+  },
+  "actions": {},
+  "errors": 0,
+  "warnings": 0,
+  "issue_counts": {},
+  "issues": [],
+  "issues_truncated": false,
+  "cleanup_failed_keys": [],
+  "scope": "Canonical task/skill mapping and runtime field validation only; assets and database not checked in this report. See validation.importer.json for the complete import dry-run."
+}

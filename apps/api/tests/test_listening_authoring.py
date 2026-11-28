@@ -1,0 +1,356 @@
+"""Listening authoring, filtering, generation isolation and private delivery."""
+
+import hashlib
+import importlib.util
+import io
+import json
+import uuid
+import wave
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from sqlalchemy import create_engine, inspect, select
+
+from app.core.config import settings
+from app.core.security import create_access_token
+from app.modules.admin import listening_service
+from app.modules.admin.bank_asset_service import resolve_stimulus_assets
+from app.modules.admin.models import MediaAsset
+from app.modules.assessments.bank_models import StimulusVersion
+from app.modules.assessments.models import Question, Stimulus, TaskType
+from app.modules.assessments.schemas import StimulusStudentResponse
+
+ROOT = "/api/v1/admin/content"
+
+
+def wav_bytes():
+    stream = io.BytesIO()
+    with wave.open(stream, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(24000)
+        audio.writeframes(b"\0\0" * 24000)
+    return stream.getvalue()
+
+
+async def create_transcript(client, headers):
+    response = await client.post(
+        f"{ROOT}/listening-transcripts",
+        headers=headers,
+        json={
+            "title": "Titre éditorial privé",
+            "transcript": "SECRET_SCRIPT Le train part à dix heures.",
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+@pytest.mark.asyncio
+async def test_modality_filters_rows_and_count_before_pagination(
+    client, db_session, admin_auth_headers
+):
+    listening = Stimulus(title="Écoute", modality="listening", content_hash=uuid.uuid4().hex)
+    reading = Stimulus(title="Lecture", modality="reading", content_hash=uuid.uuid4().hex)
+    task = TaskType(code="writing-test", name="Écriture", modality="writing")
+    db_session.add_all([listening, reading, task])
+    await db_session.flush()
+    questions = [
+        Question(prompt="Écoute 1", stimulus_id=listening.id),
+        Question(prompt="Écoute 2", stimulus_id=listening.id),
+        Question(prompt="Lecture", stimulus_id=reading.id),
+        Question(
+            prompt="Écriture avec document sonore", task_type_id=task.id, stimulus_id=listening.id
+        ),
+        Question(prompt="Non classée"),
+    ]
+    db_session.add_all(questions)
+    await db_session.flush()
+    for page in (1, 2):
+        result = await client.get(
+            f"{ROOT}/questions?modality=listening&page_size=1&page={page}",
+            headers=admin_auth_headers,
+        )
+        assert result.status_code == 200, result.text
+        assert result.json()["total"] == 2
+        assert len(result.json()["items"]) == 1
+        assert result.json()["items"][0]["prompt"] in {"Écoute 1", "Écoute 2"}
+    for modality, expected in [
+        ("reading", "Lecture"),
+        ("writing", "Écriture avec document sonore"),
+    ]:
+        result = await client.get(
+            f"{ROOT}/questions?modality={modality}", headers=admin_auth_headers
+        )
+        assert result.json()["total"] == 1
+        assert result.json()["items"][0]["prompt"] == expected
+    assert (
+        await client.get(f"{ROOT}/questions?modality=invalid", headers=admin_auth_headers)
+    ).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_private_transcript_saves_a_revision_and_rejects_stale_edits(
+    client, db_session, admin_auth_headers
+):
+    row = await create_transcript(client, admin_auth_headers)
+    response = await client.put(
+        f"{ROOT}/stimuli/{row['id']}/transcript",
+        headers=admin_auth_headers,
+        json={"expected_version": 1, "transcript": "SECRET_REVISED Le train part à onze heures."},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["version"] == 2
+    assert response.json()["content_text"] is None
+    old = await db_session.scalar(
+        select(StimulusVersion).where(
+            StimulusVersion.stimulus_id == uuid.UUID(row["id"]), StimulusVersion.version == 1
+        )
+    )
+    assert "SECRET_SCRIPT" in json.dumps(old.snapshot_payload)
+    assert "SECRET_REVISED" not in json.dumps(old.snapshot_payload)
+    stale = await client.put(
+        f"{ROOT}/stimuli/{row['id']}/transcript",
+        headers=admin_auth_headers,
+        json={"expected_version": 1, "transcript": "Perte de mise à jour"},
+    )
+    assert stale.status_code == 409
+    public = StimulusStudentResponse.model_validate(
+        await db_session.get(Stimulus, uuid.UUID(row["id"]))
+    ).model_dump(mode="json")
+    assert "SECRET" not in json.dumps(public) and "éditorial" not in json.dumps(public)
+
+
+@pytest.mark.asyncio
+async def test_generation_is_queued_once_then_audio_is_automatically_attached(
+    client, db_session, admin_auth_headers, monkeypatch
+):
+    from app.workers.tasks import run_listening_audio_job_task
+    from tests.conftest import mock_storage
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    dispatch = Mock(return_value=Mock(id="queued-test-task"))
+    monkeypatch.setattr(run_listening_audio_job_task, "delay", dispatch)
+    synthesize = Mock(return_value=(wav_bytes(), 1.0))
+    monkeypatch.setattr(listening_service, "synthesize_speech", synthesize)
+    row = await create_transcript(client, admin_auth_headers)
+    body = {"expected_version": 1, "voice": "Kore", "style": "Français standard."}
+    first = await client.post(
+        f"{ROOT}/stimuli/{row['id']}/audio-jobs", headers=admin_auth_headers, json=body
+    )
+    second = await client.post(
+        f"{ROOT}/stimuli/{row['id']}/audio-jobs", headers=admin_auth_headers, json=body
+    )
+    assert first.status_code == second.status_code == 202
+    assert first.json()["id"] == second.json()["id"]
+    assert dispatch.call_count == 1 and synthesize.call_count == 0
+    job_id = uuid.UUID(first.json()["id"])
+    job = await listening_service.run_audio_job(db_session, job_id, mock_storage)
+    assert job.status == "succeeded", job.error_message
+    await listening_service.run_audio_job(db_session, job_id, mock_storage)
+    assert synthesize.call_count == 1
+    assert synthesize.call_args[0][0]["transcript"] == "SECRET_SCRIPT Le train part à dix heures."
+    media = await db_session.get(MediaAsset, job.media_asset_id)
+    assert not media.is_public
+    assert media.checksum == hashlib.sha256(wav_bytes()).hexdigest()
+    assert media.duration_seconds == 1.0
+    unchanged = await db_session.get(Stimulus, uuid.UUID(row["id"]))
+    assert unchanged.version == 2
+    transcript_response = await client.get(
+        f"{ROOT}/stimuli/{row['id']}/transcript", headers=admin_auth_headers
+    )
+    assert transcript_response.json()["attached_job_id"] == str(job_id)
+    public = StimulusStudentResponse.model_validate(unchanged).model_dump(mode="json")
+    assert len(public["audio_assets"]) == 1
+    assert "SECRET_SCRIPT" not in json.dumps(public)
+    assets = await resolve_stimulus_assets(db_session, mock_storage, unchanged.id, 2, 1, 100)
+    assert assets.total == 1 and assets.items[0].media_type == "audio/wav"
+    historical = await resolve_stimulus_assets(db_session, mock_storage, unchanged.id, 1, 1, 100)
+    assert historical.total == 0
+    # A later script edit drops only the new revision's stale audio.
+    updated = await client.put(
+        f"{ROOT}/stimuli/{row['id']}/transcript",
+        headers=admin_auth_headers,
+        json={"expected_version": 2, "transcript": "Un nouveau texte."},
+    )
+    assert updated.status_code == 200
+    assert not [b for b in updated.json()["content_blocks"] if b["type"] == "audio"]
+    assert (
+        await resolve_stimulus_assets(db_session, mock_storage, unchanged.id, 2, 1, 100)
+    ).total == 1
+
+
+@pytest.mark.asyncio
+async def test_changed_transcript_rejects_old_generated_audio(
+    client, db_session, admin_auth_headers, monkeypatch
+):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    row = await create_transcript(client, admin_auth_headers)
+    job, _ = await listening_service.queue_audio(
+        db_session,
+        uuid.UUID(row["id"]),
+        listening_service.AudioGenerationRequest(expected_version=1),
+        uuid.uuid4(),
+    )
+    job.status = "succeeded"
+    media = MediaAsset(
+        title="Old",
+        filename="old.wav",
+        content_type="audio/wav",
+        file_size=1,
+        storage_object_key="private-old",
+        media_type="audio",
+        is_public=False,
+    )
+    db_session.add(media)
+    await db_session.flush()
+    job.media_asset_id = media.id
+    await client.put(
+        f"{ROOT}/stimuli/{row['id']}/transcript",
+        headers=admin_auth_headers,
+        json={"expected_version": 1, "transcript": "Un autre texte."},
+    )
+    response = await client.post(
+        f"{ROOT}/stimuli/{row['id']}/audio-jobs/{job.id}/attach",
+        headers=admin_auth_headers,
+        json={"expected_version": 2},
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "AUDIO_TRANSCRIPT_CHANGED"
+
+
+@pytest.mark.asyncio
+async def test_worker_failure_is_terminal_and_sanitized(
+    client, db_session, admin_auth_headers, test_admin, monkeypatch
+):
+    from tests.conftest import mock_storage
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "secret-not-for-output")
+    monkeypatch.setattr(
+        listening_service,
+        "synthesize_speech",
+        Mock(side_effect=RuntimeError("secret-not-for-output SECRET_SCRIPT")),
+    )
+    row = await create_transcript(client, admin_auth_headers)
+    job, _ = await listening_service.queue_audio(
+        db_session,
+        uuid.UUID(row["id"]),
+        listening_service.AudioGenerationRequest(expected_version=1),
+        test_admin.id,
+    )
+    finished = await listening_service.run_audio_job(db_session, job.id, mock_storage)
+    assert finished.status == "failed" and finished.completed_at
+    response = await client.get(f"{ROOT}/listening-audio-jobs/{job.id}", headers=admin_auth_headers)
+    assert response.json()["status"] == "failed"
+    assert "secret-not-for-output" not in response.text and "SECRET_SCRIPT" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_transcript_endpoints_require_admin_and_cookie_mutations_require_csrf(
+    client, admin_auth_headers, test_admin, student_auth_headers, monkeypatch
+):
+    row = await create_transcript(client, admin_auth_headers)
+    assert (
+        await client.get(f"{ROOT}/stimuli/{row['id']}/transcript", headers=student_auth_headers)
+    ).status_code == 403
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    unavailable = await client.post(
+        f"{ROOT}/stimuli/{row['id']}/audio-jobs",
+        headers=admin_auth_headers,
+        json={"expected_version": 1},
+    )
+    assert unavailable.status_code == 503
+    client.cookies.set(
+        "access_token", create_access_token(subject=test_admin.id, role=test_admin.role.value)
+    )
+    response = await client.put(
+        f"{ROOT}/stimuli/{row['id']}/transcript",
+        json={"expected_version": 1, "transcript": "Changement interdit."},
+    )
+    assert response.status_code == 403
+
+
+def test_listening_migration_roundtrip():
+    path = Path(__file__).parents[1] / "alembic/versions/0056_listening_audio_jobs.py"
+    spec = importlib.util.spec_from_file_location("listening_migration", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        module.upgrade()
+        assert "listening_audio_jobs" in inspect(connection).get_table_names()
+        module.downgrade()
+        assert "listening_audio_jobs" not in inspect(connection).get_table_names()
+    engine.dispose()
+    sql = io.StringIO()
+    context = MigrationContext.configure(
+        dialect_name="postgresql", opts={"as_sql": True, "output_buffer": sql}
+    )
+    with Operations.context(context):
+        module.upgrade()
+    assert "ENABLE ROW LEVEL SECURITY" in sql.getvalue()
+    assert "REVOKE ALL ON TABLE public.listening_audio_jobs FROM PUBLIC" in sql.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_broker_failure_stays_visible_without_exposing_exception_data(
+    client, admin_auth_headers, monkeypatch
+):
+    from app.workers.tasks import run_listening_audio_job_task
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(
+        run_listening_audio_job_task,
+        "delay",
+        Mock(side_effect=RuntimeError("SECRET_BROKER_DETAILS")),
+    )
+    row = await create_transcript(client, admin_auth_headers)
+    response = await client.post(
+        f"{ROOT}/stimuli/{row['id']}/audio-jobs",
+        headers=admin_auth_headers,
+        json={"expected_version": 1},
+    )
+    assert response.status_code == 202 and response.json()["status"] == "failed"
+    assert "SECRET_BROKER_DETAILS" not in response.text
+    persisted = await client.get(
+        f"{ROOT}/listening-audio-jobs/{response.json()['id']}", headers=admin_auth_headers
+    )
+    assert persisted.json()["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_lost_commit_ack_does_not_remove_successfully_stored_audio(
+    client, db_session, admin_auth_headers, test_admin, monkeypatch
+):
+    from tests.conftest import MockStorageService
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(
+        listening_service, "synthesize_speech", Mock(return_value=(wav_bytes(), 1.0))
+    )
+    row = await create_transcript(client, admin_auth_headers)
+    job, _ = await listening_service.queue_audio(
+        db_session,
+        uuid.UUID(row["id"]),
+        listening_service.AudioGenerationRequest(expected_version=1),
+        test_admin.id,
+    )
+    original = db_session.commit
+    commits = 0
+
+    async def lost_ack():
+        nonlocal commits
+        commits += 1
+        await original()
+        if commits == 2:
+            raise ConnectionError("Acknowledgement lost after commit")
+
+    monkeypatch.setattr(db_session, "commit", lost_ack)
+    storage = MockStorageService()
+    finished = await listening_service.run_audio_job(db_session, job.id, storage)
+    assert finished.status == "succeeded"
+    media = await db_session.get(MediaAsset, finished.media_asset_id)
+    assert storage.files[media.storage_object_key] == wav_bytes()

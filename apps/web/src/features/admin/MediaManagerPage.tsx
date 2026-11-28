@@ -22,7 +22,46 @@ import {
 import type { MediaAssetItem } from "./types";
 import { Button } from "@/components/ui/button";
 
+import { useSearchParams } from "react-router-dom";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { ListeningTranscriptsPanel } from "./media/ListeningTranscriptsPanel";
+
 export const MediaManagerPage: React.FC = () => {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "listening" ? "listening" : "library";
+  return (
+    <AdminLayout>
+      <Tabs
+        value={tab}
+        className="mx-auto max-w-7xl"
+        onValueChange={(value) =>
+          setParams((previous) => {
+            const next = new URLSearchParams(previous);
+            next.set("tab", value);
+            return next;
+          })
+        }
+      >
+        <TabsList className="h-auto" aria-label="Médias et audio">
+          <TabsTrigger className="min-h-11" value="library">
+            Bibliothèque de médias
+          </TabsTrigger>
+          <TabsTrigger className="min-h-11" value="listening">
+            Transcripts d’écoute
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="library" className="pt-5">
+          <MediaLibraryPanel />
+        </TabsContent>
+        <TabsContent value="listening" className="pt-5">
+          <ListeningTranscriptsPanel />
+        </TabsContent>
+      </Tabs>
+    </AdminLayout>
+  );
+};
+
+const MediaLibraryPanel: React.FC = () => {
   const [assets, setAssets] = useState<MediaAssetItem[]>([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -128,7 +167,6 @@ export const MediaManagerPage: React.FC = () => {
   };
 
   return (
-    <AdminLayout>
       <div className="space-y-6 max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
           <div>
@@ -373,6 +411,5 @@ export const MediaManagerPage: React.FC = () => {
           </div>
         )}
       </div>
-    </AdminLayout>
   );
 };

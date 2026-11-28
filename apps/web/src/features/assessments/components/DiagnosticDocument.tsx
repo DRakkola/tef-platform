@@ -60,6 +60,7 @@ export function DiagnosticDocument({
   const references = [
     ...(presentation?.asset_refs ?? []),
     ...(stimulus.images ?? []).map((image) => image.asset),
+    ...(stimulus.audio_assets ?? []),
   ];
   const referenceKeys = new Set(
     references.map((ref) => `${ref.id}:${ref.revision}`),

@@ -74,7 +74,9 @@ class QuestionSerializer:
                 "media_url": stim.media_url,
                 "source_citation": stim.source_citation,
             }
-            if getattr(stim, "student_presentation", None):
+            if getattr(stim, "student_presentation", None) or (
+                stim.modality == "listening" and getattr(stim, "content_blocks", None)
+            ):
                 from app.modules.admin.bank_service import student_stimulus
 
                 stimulus_data = student_stimulus(stim)

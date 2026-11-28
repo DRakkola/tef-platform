@@ -1253,7 +1253,14 @@
           "minItems": 1
         },
         "student_presentation": {
-          "$ref": "#/$defs/studentPresentation"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/studentPresentation"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1267,6 +1274,24 @@
         "content_subtype",
         "blocks",
         "student_presentation"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "content_type": {
+                "const": "AUDIO"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "student_presentation": {
+                "$ref": "#/$defs/studentPresentation"
+              }
+            }
+          }
+        }
       ],
       "additionalProperties": false
     },

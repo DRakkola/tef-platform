@@ -1,7 +1,7 @@
 """FastAPI Router for administrative content management, media, audit logs, and RBAC."""
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import structlog
 from fastapi import (
@@ -182,8 +182,12 @@ async def get_admin_system_overview(
     summary="List immutable system audit logs",
 )
 async def list_audit_logs(
-    action: str | None = Query(None, description="Filter by action: CREATE, UPDATE, ROLE_CHANGE, etc."),
-    entity_type: str | None = Query(None, description="Filter by entity type: assessment, user, etc."),
+    action: str | None = Query(
+        None, description="Filter by action: CREATE, UPDATE, ROLE_CHANGE, etc."
+    ),
+    entity_type: str | None = Query(
+        None, description="Filter by entity type: assessment, user, etc."
+    ),
     entity_id: uuid.UUID | None = Query(None, description="Filter by specific entity ID"),
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -228,6 +232,7 @@ async def upload_media_asset(
 ) -> MediaAssetResponse:
     # Enforce beta quota limits
     from app.core.beta_limits import BetaLimitsService
+
     await BetaLimitsService.check_and_increment(current_admin.id, "file_upload")
 
     content_bytes = await file.read()
@@ -410,7 +415,9 @@ async def validate_assessment(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> PublishValidationResponse:
-    is_valid, errors, warnings = await PublishingValidationEngine.validate_assessment(db, assessment_id)
+    is_valid, errors, warnings = await PublishingValidationEngine.validate_assessment(
+        db, assessment_id
+    )
     return PublishValidationResponse(
         is_valid=is_valid,
         errors=errors,
@@ -571,6 +578,8 @@ async def create_question_endpoint(
 )
 async def list_questions(
     section_id: uuid.UUID | None = None,
+    modality: Literal["reading", "listening", "writing", "speaking", "lexique_structure"]
+    | None = None,
     level: str | None = None,
     target_cefr: str | None = None,
     difficulty: int | None = None,
@@ -590,6 +599,7 @@ async def list_questions(
     items, total = await AdminContentService.list_questions(
         db=db,
         section_id=section_id,
+        modality=modality,
         level=level,
         target_cefr=target_cefr,
         difficulty=difficulty,
@@ -1267,7 +1277,6 @@ async def persist_stimulus_candidate_endpoint(
     return AdminStimulusResponse.model_validate(stim)
 
 
-
 # ---------------------------------------------------------------------------
 # Skills & Subskills Taxonomy
 # ---------------------------------------------------------------------------
@@ -1305,7 +1314,9 @@ async def create_skill(
         id=skill.id,
         code=skill.code,
         name=skill.name,
-        category=skill.category.value if hasattr(skill.category, "value") and skill.category else (str(skill.category) if skill.category else None),
+        category=skill.category.value
+        if hasattr(skill.category, "value") and skill.category
+        else (str(skill.category) if skill.category else None),
         description=skill.description,
         parent_id=skill.parent_id,
         is_active=skill.is_active,
@@ -1344,7 +1355,9 @@ async def list_skills(
             id=sk.id,
             code=sk.code,
             name=sk.name,
-            category=sk.category.value if hasattr(sk.category, "value") and sk.category else (str(sk.category) if sk.category else None),
+            category=sk.category.value
+            if hasattr(sk.category, "value") and sk.category
+            else (str(sk.category) if sk.category else None),
             description=sk.description,
             parent_id=sk.parent_id,
             is_active=sk.is_active,
@@ -1372,7 +1385,9 @@ async def get_skill(
         id=skill.id,
         code=skill.code,
         name=skill.name,
-        category=skill.category.value if hasattr(skill.category, "value") and skill.category else (str(skill.category) if skill.category else None),
+        category=skill.category.value
+        if hasattr(skill.category, "value") and skill.category
+        else (str(skill.category) if skill.category else None),
         description=skill.description,
         parent_id=skill.parent_id,
         is_active=skill.is_active,
@@ -1404,7 +1419,9 @@ async def update_skill(
         id=skill.id,
         code=skill.code,
         name=skill.name,
-        category=skill.category.value if hasattr(skill.category, "value") and skill.category else (str(skill.category) if skill.category else None),
+        category=skill.category.value
+        if hasattr(skill.category, "value") and skill.category
+        else (str(skill.category) if skill.category else None),
         description=skill.description,
         parent_id=skill.parent_id,
         is_active=skill.is_active,
@@ -1484,7 +1501,6 @@ async def generate_exercise_batch(
     )
 
 
-
 @router.post(
     "/content/exercises",
     response_model=AdminExerciseResponse,
@@ -1516,7 +1532,10 @@ async def create_exercise(
 )
 async def list_exercises(
     q: str | None = Query(None, description="Search query in title or prompt"),
-    domain: str | None = Query(None, description="Filter by domain (reading, listening, writing, speaking, vocabulary, grammar, conjugation)"),
+    domain: str | None = Query(
+        None,
+        description="Filter by domain (reading, listening, writing, speaking, vocabulary, grammar, conjugation)",
+    ),
     category: str | None = Query(None, description="Legacy alias for domain filter"),
     level: str | None = None,
     status_filter: ContentStatus | None = Query(None, alias="status"),
@@ -1768,7 +1787,9 @@ async def list_exercise_import_jobs(
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> ExerciseImportJobListResponse:
     """Lists exercise import staging jobs with pagination."""
-    items, total = await ExerciseImportService.list_import_jobs(db=db, page=page, page_size=page_size)
+    items, total = await ExerciseImportService.list_import_jobs(
+        db=db, page=page, page_size=page_size
+    )
     return ExerciseImportJobListResponse(
         items=[ExerciseImportJobResponse.model_validate(j) for j in items],
         total=total,
@@ -2415,7 +2436,9 @@ async def submit_content_for_review(
     summary="List content reviews in editorial queue",
 )
 async def list_content_reviews(
-    status_filter: str | None = Query(None, alias="status", description="pending, approved, rejected"),
+    status_filter: str | None = Query(
+        None, alias="status", description="pending, approved, rejected"
+    ),
     entity_type: str | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,

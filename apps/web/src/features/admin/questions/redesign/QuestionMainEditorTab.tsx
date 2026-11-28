@@ -1,4 +1,6 @@
 import React from "react";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 import { HelpCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
@@ -44,6 +46,7 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {(modalityStr === "listening" || question.task_type?.modality === "listening") && <Button asChild variant="outline" className="min-h-11"><Link to={`/admin/media?tab=listening${question.stimulus_id ? `&stimulus=${question.stimulus_id}` : ""}`}>Modifier le transcript et générer l’audio</Link></Button>}
       {/* 1. Document support (Stimulus) */}
       {question.stimulus?.id && question.stimulus.version ? <SharedQuestionDocument disabled={disabled} question={question} onSaved={doc => onSharedDocumentSaved?.(doc)} /> : <QuestionStimulusEditor
         stimulusTitle={stimTitle}

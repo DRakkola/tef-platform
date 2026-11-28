@@ -1,6 +1,7 @@
 """Celery application configuration with Redis broker and backend."""
 
 from celery import Celery
+from kombu import Queue
 
 from app.core.config import settings
 
@@ -12,6 +13,16 @@ celery_app = Celery(
 )
 
 celery_app.conf.update(
+    task_queues=(
+        Queue("celery", routing_key="celery"),
+        Queue("listening_audio", routing_key="listening_audio"),
+    ),
+    task_routes={
+        "tasks.run_listening_audio_job": {
+            "queue": "listening_audio",
+            "routing_key": "listening_audio",
+        }
+    },
     task_serializer="json",
     accept_content=["json"],
     result_serializer="json",

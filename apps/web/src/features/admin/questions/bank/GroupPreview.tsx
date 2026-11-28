@@ -21,7 +21,8 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { getGroupPreview } from "./api";
+import { documentAssets, getGroupPreview } from "./api";
+import { safeMediaUrl } from "./mediaSafety";
 import { BankError } from "./BankFeedback";
 import { RichStimulus } from "./RichStimulus";
 import type { PublicPreview } from "./contracts";
@@ -29,6 +30,13 @@ import { records } from "./documentSource";
 
 type Document = PublicPreview["stimuli"][number];
 function DocumentView({ document }: { document: Document }) {
+  const audio = useQuery({
+    queryKey: ["question-bank", "assets", document.id, document.version],
+    queryFn: () => documentAssets(document.id, document.version),
+    enabled: Boolean(document.audio_assets?.length),
+    staleTime: 120000,
+    refetchInterval: document.audio_assets?.length ? 240000 : false,
+  });
   return document.student_presentation ? (
     <RichStimulus
       presentation={document.student_presentation}
@@ -41,6 +49,30 @@ function DocumentView({ document }: { document: Document }) {
       aria-label="Document candidat"
     >
       {document.content_text}
+      {document.audio_assets?.length ? (
+        audio.isPending ? (
+          <Skeleton className="h-12" />
+        ) : audio.isError ? (
+          <BankError error={audio.error} onRetry={() => void audio.refetch()} />
+        ) : (
+          audio.data?.items
+            .filter(
+              (asset) =>
+                asset.media_type.startsWith("audio/") &&
+                safeMediaUrl(asset.url),
+            )
+            .map((asset) => (
+              <audio
+                key={asset.path}
+                controls
+                preload="none"
+                src={asset.url}
+                className="w-full"
+                aria-label="Document d’écoute"
+              />
+            ))
+        )
+      ) : null}
     </article>
   );
 }

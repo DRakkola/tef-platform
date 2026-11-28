@@ -261,6 +261,9 @@ async def _plan(db, prepared: PreparedBank, report: ImportReport, *, lock=False)
                 else:
                     actions["reuse"] += 1
                 continue
+            if collection == "assets" and key(record) in prepared.pending_audio_assets:
+                actions["defer"] += 1
+                continue
             if key(record) in unregistered:
                 report.add(
                     Issue(
@@ -345,7 +348,14 @@ async def _plan(db, prepared: PreparedBank, report: ImportReport, *, lock=False)
     taxonomy = await db.get(TaxonomyVersion, TAXONOMY_ID)
     if prepared.bank["questions"] and (
         not taxonomy
-        or taxonomy.status not in (TaxonomyLifecycleStatus.ACTIVE, TaxonomyLifecycleStatus.ARCHIVED)
+        or (
+            taxonomy.status
+            not in (TaxonomyLifecycleStatus.ACTIVE, TaxonomyLifecycleStatus.ARCHIVED)
+            and not (
+                prepared.pending_audio_assets
+                and taxonomy.status == TaxonomyLifecycleStatus.DEPRECATED
+            )
+        )
     ):
         report.add(
             Issue(
@@ -357,7 +367,8 @@ async def _plan(db, prepared: PreparedBank, report: ImportReport, *, lock=False)
     if (
         prepared.bank["questions"]
         and taxonomy
-        and taxonomy.status == TaxonomyLifecycleStatus.ARCHIVED
+        and taxonomy.status
+        in (TaxonomyLifecycleStatus.ARCHIVED, TaxonomyLifecycleStatus.DEPRECATED)
     ):
         report.add(
             Issue(
@@ -551,6 +562,10 @@ async def commit_import(
 async def _write(db, prepared, registry, skills, tasks, storage, uploaded, actor_id):
     for collection in ("sources", "assets", "rubrics", "stimuli", "questions", "question_groups"):
         for record in sorted(prepared.bank[collection], key=key):
+            if collection == "assets" and key(record) in prepared.pending_audio_assets:
+                # A pending audio declaration is not a binary or a media asset.
+                # Keep the original bank references on drafts until generation.
+                continue
             identity = (collection, *key(record))
             if identity in registry:
                 if collection == "assets":

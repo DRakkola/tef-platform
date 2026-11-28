@@ -172,6 +172,12 @@ confirmation" can reveal an answer about the document's purpose.
 `content_type`: DOCUMENT, TEXT, AUDIO, IMAGE, GRAPH or MIXED. Non-null subtypes must exist
 in the catalog. An unclassified subtype is null with its original label in source metadata.
 
+In the v2.1 contract, an `AUDIO` stimulus may explicitly set
+`student_presentation` to null: its candidate material is the audio block, and its
+transcript remains `REVIEW_ONLY`. Other content types still require their structured
+written presentation. Never create a candidate-visible transcript to satisfy a
+written-document presentation requirement.
+
 Every block has a stimulus-local `block_id`, `type`, and `audience`:
 `CANDIDATE`, `REVIEW_ONLY`, `INTERLOCUTOR` or `EVALUATOR`.
 

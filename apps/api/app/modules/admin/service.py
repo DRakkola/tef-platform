@@ -1,5 +1,6 @@
 """Service layer for Admin Content Management, Media Assets, Versioning, and Audit Logging."""
 
+import asyncio
 import datetime
 import os
 import re
@@ -7,7 +8,7 @@ import uuid
 from typing import Any, ClassVar
 
 import structlog
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -258,7 +259,8 @@ class MediaAssetService:
                 status_code=404,
             )
 
-        url = storage.generate_presigned_url(
+        url = await asyncio.to_thread(
+            storage.generate_presigned_url,
             object_key=asset.storage_object_key,
             expiration_seconds=expires_in_seconds,
         )
@@ -1127,6 +1129,7 @@ class AdminContentService:
     async def list_questions(
         db: AsyncSession,
         section_id: uuid.UUID | None = None,
+        modality: str | None = None,
         level: str | None = None,
         target_cefr: str | None = None,
         difficulty: int | None = None,
@@ -1150,6 +1153,21 @@ class AdminContentService:
             selectinload(Question.validations),
         )
         count_stmt = select(func.count(Question.id))
+
+        if modality:
+            # A classified task is authoritative; unclassified items use their
+            # shared stimulus. EXISTS avoids duplicating rows and pagination.
+            from app.modules.assessments.models import TaskType
+
+            modality_clause = or_(
+                Question.task_type.has(TaskType.modality == modality),
+                and_(
+                    Question.task_type_id.is_(None),
+                    Question.stimulus.has(Stimulus.modality == modality),
+                ),
+            )
+            stmt = stmt.where(modality_clause)
+            count_stmt = count_stmt.where(modality_clause)
 
         if section_id:
             stmt = stmt.join(

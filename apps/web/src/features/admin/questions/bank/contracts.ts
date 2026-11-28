@@ -182,6 +182,7 @@ export const publicPreviewSchema = z.object({
       content_text: z.string().nullable(),
       text_format: z.string(),
       student_presentation: presentationSchema.nullable(),
+      audio_assets: z.array(z.object({ id: code, revision: z.number().int().positive() })).optional(),
     }),
   ),
   questions: z.array(

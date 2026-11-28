@@ -3,6 +3,7 @@
  */
 
 import { apiClient } from "@/core/api";
+import { z } from "zod";
 import { getApiUrl } from "@/core/config";
 import type {
   AdminStimulus,
@@ -940,9 +941,13 @@ export async function getMediaPresignedUrl(
   mediaId: string,
   expiresSeconds: number = 3600
 ): Promise<{ url: string; expires_in: number }> {
-  return apiClient<{ url: string; expires_in: number }>(
-    `/admin/media/${mediaId}/presigned-url?expires_seconds=${expiresSeconds}`
-  );
+  const result = z.object({
+    download_url: z.string().url(),
+    expires_in_seconds: z.number().int().positive(),
+  }).parse(await apiClient<unknown>(
+    `/admin/media/${mediaId}/presigned-url?expires_in=${expiresSeconds}`
+  ));
+  return { url: result.download_url, expires_in: result.expires_in_seconds };
 }
 
 export async function deleteMediaAsset(mediaId: string): Promise<void> {
