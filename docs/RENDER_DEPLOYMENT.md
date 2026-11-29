@@ -148,6 +148,25 @@ Ensure your Render `tef-api` service has your Vercel domain added to `CORS_ORIGI
 
 ## 6. Maintenance & Troubleshooting
 
+### Audio generation fails before the worker starts (Upstash / `rediss://`)
+
+If Celery exits with `A rediss:// URL must have parameter ssl_cert_reqs`, the
+encrypted Redis connection is missing Celery's explicit TLS configuration. The API
+can still serve pages while its embedded worker has stopped, and generation jobs
+fail during dispatch before Gemini is called.
+
+`apps/api/app/core/celery_app.py` configures both `broker_use_ssl` and
+`redis_backend_use_ssl` for `rediss://` URLs, requiring certificate and hostname
+verification. Plain `redis://` connections remain unchanged. Do not work around
+this failure by disabling certificate verification.
+
+Redeploy the API and its worker from the same commit. If the existing web service
+runs an embedded worker, redeploying that service reloads both processes. Confirm
+that Celery reaches `ready`, consumes `listening_audio`, and connects to the same
+broker as the API before retrying generation. An existing separate worker needs
+its own matching `GEMINI_API_KEY`, database, broker, result-backend and storage
+configuration; the web service's environment is not inherited automatically.
+
 ### Viewing Logs
 - In the Render Dashboard, click `tef-api` or `tef-celery-worker` and navigate to the **Logs** tab to view real-time stdout/stderr.
 

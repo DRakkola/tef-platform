@@ -1,9 +1,19 @@
 """Celery application configuration with Redis broker and backend."""
 
+import ssl
+
 from celery import Celery
 from kombu import Queue
 
 from app.core.config import settings
+
+
+def redis_tls_options(url: str) -> dict[str, object] | None:
+    """Provide the TLS settings required by Celery's rediss broker and backend."""
+    if not url.lower().startswith("rediss://"):
+        return None
+    return {"ssl_cert_reqs": ssl.CERT_REQUIRED, "ssl_check_hostname": True}
+
 
 celery_app = Celery(
     "tef_worker",
@@ -13,6 +23,8 @@ celery_app = Celery(
 )
 
 celery_app.conf.update(
+    broker_use_ssl=redis_tls_options(settings.CELERY_BROKER_URL),
+    redis_backend_use_ssl=redis_tls_options(settings.CELERY_RESULT_BACKEND),
     task_queues=(
         Queue("celery", routing_key="celery"),
         Queue("listening_audio", routing_key="listening_audio"),
