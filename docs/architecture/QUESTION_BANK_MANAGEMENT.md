@@ -60,6 +60,22 @@ consume it alongside the existing `celery` queue. For a dedicated local worker,
 use `uv run celery -A app.core.celery_app:celery_app worker --pool=solo
 --concurrency=1 --queues=listening_audio`; it consumes only audio-generation jobs.
 
+When running Compose, inspect and restart the Compose worker rather than a host
+worker using a different `.env` broker. Compose uses Redis database 1 for the
+broker and database 2 for results; the auth/cache connection uses database 0.
+Use `docker compose exec api celery -A app.core.celery_app inspect registered`
+to verify that the API's worker registers `tasks.run_listening_audio_job`.
+New worker tasks require `docker compose restart celery-worker`; the API's
+development hot reload does not reload the Celery worker.
+
+Live verification generated a real 51.63-second recording for **Intelligence
+artificielle et emploi** and attached it to both linked draft questions and their
+shared group. Actual browser playback passed in the media workspace and both
+question previews, with no mocked requests or page errors. Signed downloads
+returned HTTP 200; unsigned access was denied. Independent audio transcription
+matched all 146 source words after case, accent, ligature and punctuation
+normalization. Evidence is in the collection's `verification.audio-*.json` files.
+
 Browser verification: from `apps/web`, run
 `node tests/listening-authoring.browser.mjs` against the local frontend. It checks
 transcript saving, generation/preview/attachment, mobile overflow and question
