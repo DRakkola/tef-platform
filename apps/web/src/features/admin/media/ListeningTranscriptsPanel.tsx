@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Loader2, Plus, Volume2 } from "lucide-react";
@@ -24,6 +24,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -40,21 +41,26 @@ import { listDocuments } from "../questions/bank/api";
 import { BankError, BankPagination } from "../questions/bank/BankFeedback";
 import { getMediaPresignedUrl } from "../api";
 import * as api from "./listeningApi";
+import {
+  audioOptionsSchema, defaultAudioOptions, type AudioOptions,
+} from "./listeningAudioOptions";
+import { ListeningAudioProfileFields, ListeningAudioProfileSummary } from "./ListeningAudioProfileFields";
+import { ListeningDialogueField } from "./ListeningDialogueField";
+import {
+  assignDialogueTurnIds,
+  formatDialogue,
+  parseDialogue,
+  transcriptFields,
+  validateTranscript,
+  type DialogueTurn,
+} from "./listeningTranscript";
 
-const transcriptText = z
-  .string()
-  .min(1, "Renseignez le transcript.")
-  .max(12_000, "Limite de 12 000 caractères.")
-  .refine((value) => value.trim().length > 0, "Renseignez le transcript.");
-const createSchema = z.object({
-  title: z.string().trim().min(1, "Donnez un titre.").max(255),
-  transcript: transcriptText,
-});
-const editorSchema = z.object({
-  transcript: transcriptText,
-  voice: z.enum(["Kore", "Puck", "Charon", "Aoede"]),
-  style: z.string().max(500),
-});
+const createSchema = transcriptFields
+  .extend({ title: z.string().trim().min(1, "Donnez un titre.").max(255) })
+  .transform(validateTranscript);
+const editorSchema = transcriptFields
+  .extend({ generation: audioOptionsSchema })
+  .transform(validateTranscript);
 const statuses = {
   queued: "En attente",
   running: "Génération en cours",
@@ -64,10 +70,11 @@ const statuses = {
 
 function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
   const [open, setOpen] = useState(false);
-  const form = useForm<z.infer<typeof createSchema>>({
+  const form = useForm<z.input<typeof createSchema>, unknown, z.output<typeof createSchema>>({
     resolver: zodResolver(createSchema),
-    defaultValues: { title: "", transcript: "" },
+    defaultValues: { title: "", format: "monologue", transcript: "", dialogue: "" },
   });
+  const format = useWatch({ control: form.control, name: "format" });
   const create = useMutation({
     mutationFn: api.createTranscript,
     onSuccess: (row) => {
@@ -93,7 +100,9 @@ function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
         </DialogHeader>
         <form
           className="space-y-4"
-          onSubmit={form.handleSubmit((values) => create.mutate(values))}
+          onSubmit={form.handleSubmit(({ title, transcript, turns }) =>
+            create.mutate(turns ? { title, turns: assignDialogueTurnIds(turns) } : { title, transcript }),
+          )}
         >
           <div className="space-y-2">
             <Label htmlFor="new-listening-title">Titre éditorial</Label>
@@ -103,16 +112,44 @@ function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
             </span>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="new-listening-transcript">Transcript</Label>
-            <Textarea
-              id="new-listening-transcript"
-              className="min-h-64"
-              {...form.register("transcript")}
-            />
-            <span role="alert" className="text-sm text-destructive">
-              {form.formState.errors.transcript?.message}
-            </span>
+            <Label htmlFor="new-listening-format">Type de transcript</Label>
+            <Select
+              value={format}
+              onValueChange={(value) => {
+                if (value !== "dialogue" && value !== "monologue") return;
+                form.setValue("format", value);
+                form.clearErrors(["transcript", "dialogue"]);
+              }}
+              disabled={create.isPending}
+            >
+              <SelectTrigger id="new-listening-format" className="min-h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="monologue">Monologue</SelectItem>
+                <SelectItem value="dialogue">Dialogue</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
+          {format === "dialogue" ? (
+            <ListeningDialogueField
+              {...form.register("dialogue")}
+              error={form.formState.errors.dialogue?.message}
+              disabled={create.isPending}
+            />
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="new-listening-transcript">Transcript</Label>
+              <Textarea
+                id="new-listening-transcript"
+                className="min-h-64"
+                {...form.register("transcript")}
+              />
+              <span role="alert" className="text-sm text-destructive">
+                {form.formState.errors.transcript?.message}
+              </span>
+            </div>
+          )}
           {create.isError && <BankError error={create.error} />}
           <DialogFooter>
             <Button
@@ -139,21 +176,26 @@ function TranscriptEditor({ id }: { id: string }) {
   });
   const [jobId, setJobId] = useState<string>();
   const [notice, setNotice] = useState("");
-  const form = useForm<z.infer<typeof editorSchema>>({
+  const [speakerOptions, setSpeakerOptions] = useState(() => new Map<string, AudioOptions>());
+  const form = useForm<z.input<typeof editorSchema>, unknown, z.output<typeof editorSchema>>({
     resolver: zodResolver(editorSchema),
     defaultValues: {
       transcript: "",
-      voice: "Kore",
-      style:
-        "Français standard de France, débit naturel, articulation claire, ton informatif.",
+      format: "monologue",
+      dialogue: "",
+      generation: defaultAudioOptions,
     },
   });
   useEffect(() => {
-    if (transcript.data)
+    if (transcript.data) {
+      const turns = transcript.data.turns ?? [];
       form.reset({
         ...form.getValues(),
+        format: turns.length ? "dialogue" : "monologue",
         transcript: transcript.data.transcript,
+        dialogue: formatDialogue(turns),
       });
+    }
   }, [transcript.data, form]);
   const job = useQuery({
     queryKey: ["listening-audio-job", jobId || transcript.data?.latest_job_id],
@@ -189,7 +231,7 @@ function TranscriptEditor({ id }: { id: string }) {
     void client.invalidateQueries({ queryKey: ["question-bank"] });
   };
   const save = useMutation({
-    mutationFn: (text: string) =>
+    mutationFn: (text: string | DialogueTurn[]) =>
       api.saveTranscript(id, transcript.data!.version, text),
     onSuccess: () => {
       setNotice(
@@ -198,12 +240,17 @@ function TranscriptEditor({ id }: { id: string }) {
       refresh();
     },
   });
+  const savedTurns = transcript.data?.turns ?? [];
+  const speakers = [...new Set(savedTurns.map((turn) => turn.speaker))];
   const generate = useMutation({
     mutationFn: (values: z.infer<typeof editorSchema>) =>
       api.generateAudio(id, {
         expected_version: transcript.data!.version,
-        voice: values.voice,
-        style: values.style,
+        ...(speakers.length
+          ? { speaker_options: speakers.map((speaker) => ({
+              speaker, options: speakerOptions.get(speaker) ?? defaultAudioOptions,
+            })) }
+          : { options: values.generation }),
       }),
     onSuccess: (row) => {
       setNotice("");
@@ -211,12 +258,14 @@ function TranscriptEditor({ id }: { id: string }) {
       setJobId(row.id);
     },
   });
-  const editedTranscript = useWatch({
+  const [editedTranscript, editedDialogue] = useWatch({
     control: form.control,
-    name: "transcript",
+    name: ["transcript", "dialogue"],
   });
-  const selectedVoice = useWatch({ control: form.control, name: "voice" });
-  const dirty = editedTranscript !== transcript.data?.transcript;
+  const parsedDialogue = savedTurns.length ? parseDialogue(editedDialogue) : null;
+  const dirty = parsedDialogue
+    ? !("turns" in parsedDialogue) || formatDialogue(parsedDialogue.turns) !== formatDialogue(savedTurns)
+    : editedTranscript !== transcript.data?.transcript;
   const isAttached = Boolean(
     job.data && transcript.data?.attached_job_id === job.data.id,
   );
@@ -233,6 +282,9 @@ function TranscriptEditor({ id }: { id: string }) {
         onRetry={() => void transcript.refetch()}
       />
     );
+  const generationAvailable =
+    transcript.data.generation_available &&
+    transcript.data.profile_generation_available !== false;
   return (
     <Card className="rounded-xl shadow-none">
       <CardHeader>
@@ -250,11 +302,11 @@ function TranscriptEditor({ id }: { id: string }) {
       <CardContent className="space-y-5">
         {!transcript.data.supported && (
           <Alert>
-            <AlertTitle>Document à plusieurs éléments</AlertTitle>
+            <AlertTitle>Format de document non pris en charge</AlertTitle>
             <AlertDescription>
-              Pour conserver les différents tours de parole, modifiez ce support
-              dans l’éditeur de document. La génération proposée ici concerne un
-              narrateur.
+              Le générateur prend en charge un transcript, jusqu’à six intervenants
+              et 40 répliques. Les documents à plusieurs extraits restent accessibles
+              dans l’éditeur de document.
             </AlertDescription>
           </Alert>
         )}
@@ -262,23 +314,32 @@ function TranscriptEditor({ id }: { id: string }) {
           id="save-listening-transcript"
           className="space-y-2"
           onSubmit={form.handleSubmit((values) =>
-            save.mutate(values.transcript),
+            save.mutate(values.turns ? assignDialogueTurnIds(values.turns, savedTurns) : values.transcript),
           )}
         >
-          <Label htmlFor="listening-transcript">Transcript privé</Label>
-          <Textarea
-            id="listening-transcript"
-            className="min-h-80 leading-7"
-            disabled={!transcript.data.supported || busy}
-            {...form.register("transcript")}
-          />
-          <span role="alert" className="text-sm text-destructive">
-            {form.formState.errors.transcript?.message}
-          </span>
+          {savedTurns.length ? (
+            <ListeningDialogueField
+              {...form.register("dialogue")}
+              error={form.formState.errors.dialogue?.message}
+              disabled={busy}
+            />
+          ) : (
+            <>
+              <Label htmlFor="listening-transcript">Transcript privé</Label>
+              <Textarea
+                id="listening-transcript"
+                className="min-h-80 leading-7"
+                disabled={!transcript.data.supported || busy}
+                {...form.register("transcript")}
+              />
+              <span role="alert" className="text-sm text-destructive">
+                {form.formState.errors.transcript?.message}
+              </span>
+            </>
+          )}
           <p className="text-sm text-muted-foreground">
-            Seul le transcript est lu dans l’audio. Les questions et leurs
-            réponses restent séparées. Le transcript reste privé pendant les
-            réponses.
+            Le transcript sert de base à l’audio. Il reste privé pendant
+            l’exercice.
           </p>
           <Button
             type="submit"
@@ -289,51 +350,56 @@ function TranscriptEditor({ id }: { id: string }) {
             Enregistrer le transcript
           </Button>
         </form>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="listening-voice">Voix</Label>
-            <Select
-              value={selectedVoice}
-              onValueChange={(value) => {
-                const parsed = editorSchema.shape.voice.safeParse(value);
-                if (parsed.success) form.setValue("voice", parsed.data);
-              }}
-              disabled={busy}
-            >
-              <SelectTrigger id="listening-voice" className="min-h-11 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {["Kore", "Puck", "Charon", "Aoede"].map((voice) => (
-                  <SelectItem key={voice} value={voice}>
-                    {voice}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="listening-style">Indications de lecture</Label>
-            <Input
-              id="listening-style"
-              disabled={busy}
-              {...form.register("style")}
+        <fieldset className="min-w-0 space-y-4" disabled={busy || !transcript.data.supported}>
+          <legend className="mb-2 text-base font-semibold">
+            {speakers.length ? "Profils des intervenants" : "Profil de narration"}
+          </legend>
+          <p className="text-sm text-muted-foreground">
+            Les options aléatoires sont tirées à chaque nouvelle génération.
+          </p>
+          {speakers.length ? (
+            <Accordion type="multiple" defaultValue={speakers.slice(0, 1)}>
+              {speakers.map((speaker) => (
+                <AccordionItem key={speaker} value={speaker}>
+                  <AccordionTrigger className="min-h-11 break-all">{speaker}</AccordionTrigger>
+                  <AccordionContent>
+                    <ListeningAudioProfileFields
+                      value={speakerOptions.get(speaker) ?? defaultAudioOptions}
+                      onChange={(options) =>
+                        setSpeakerOptions((current) => new Map(current).set(speaker, options))
+                      }
+                      disabled={busy}
+                    />
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          ) : (
+            <Controller
+              control={form.control}
+              name="generation"
+              render={({ field }) => (
+                <ListeningAudioProfileFields
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={busy || !transcript.data.supported}
+                />
+              )}
             />
-            <span role="alert" className="text-sm text-destructive">
-              {form.formState.errors.style?.message}
-            </span>
-          </div>
-        </div>
+          )}
+        </fieldset>
         <Alert>
           <AlertTitle>
-            {transcript.data.generation_available
+            {generationAvailable
               ? "Génération à partir du transcript enregistré"
               : "Génération audio indisponible"}
           </AlertTitle>
           <AlertDescription>
-            {transcript.data.generation_available
-              ? "La génération utilise le quota Gemini du projet et peut entraîner des frais. L’audio sera automatiquement rattaché aux questions liées. Écoutez le résultat avant publication."
-              : "La connexion Gemini doit être configurée par l’administrateur du serveur. Vous pouvez déjà enregistrer vos transcripts."}
+            {generationAvailable
+              ? "La création de la voix et la génération audio utilisent le quota Gemini du projet et peuvent entraîner des frais. L’audio est rattaché automatiquement. Écoutez le résultat avant publication."
+              : transcript.data.generation_available
+                ? "Le modèle Gemini configuré ne prend pas en charge les profils de voix."
+                : "La connexion Gemini doit être configurée par l’administrateur du serveur. Vous pouvez déjà enregistrer vos transcripts."}
           </AlertDescription>
         </Alert>
         {dirty && (
@@ -368,6 +434,19 @@ function TranscriptEditor({ id }: { id: string }) {
             >
               {statuses[job.data.status]}
             </Badge>
+            {job.data.profile && <ListeningAudioProfileSummary profile={job.data.profile} />}
+            {!!job.data.speaker_profiles?.length && (
+              <Accordion type="multiple">
+                {job.data.speaker_profiles.map(({ speaker, profile }) => (
+                  <AccordionItem key={speaker} value={speaker}>
+                    <AccordionTrigger className="min-h-11 break-all">{speaker}</AccordionTrigger>
+                    <AccordionContent>
+                      <ListeningAudioProfileSummary profile={profile} />
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            )}
             {job.data.error_message && (
               <p role="alert" className="text-sm text-destructive">
                 {job.data.error_message}
@@ -414,7 +493,7 @@ function TranscriptEditor({ id }: { id: string }) {
             busy ||
             dirty ||
             !transcript.data.supported ||
-            !transcript.data.generation_available
+            !generationAvailable
           }
           onClick={form.handleSubmit((values) => generate.mutate(values))}
         >

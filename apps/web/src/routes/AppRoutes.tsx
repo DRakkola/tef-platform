@@ -23,6 +23,8 @@ import {
 } from "react-router-dom";
 import { HomePage } from "./HomePage";
 import { LoginPage, ProtectedRoute } from "@/features/auth";
+import { GOOGLE_CALLBACK_PATH } from "@/features/auth/authNavigation";
+import { GoogleCallbackPage } from "@/features/auth/GoogleCallbackPage";
 import { NotFoundPage } from "@/components/NotFoundPage";
 
 
@@ -138,9 +140,9 @@ function ReferralAttribution() {
 function RouteFeedbackWidget() {
   const { pathname } = useLocation();
   if (
-    ["/", "/login", "/register", "/diagnostic", "/admin/diagnostic"].includes(
-      pathname,
-    ) ||
+    [
+      "/", "/login", "/register", GOOGLE_CALLBACK_PATH, "/diagnostic", "/admin/diagnostic",
+    ].includes(pathname) ||
     pathname.startsWith("/diagnostic/") ||
     pathname.startsWith("/admin/assessments") ||
     pathname.startsWith("/assessments") ||
@@ -160,6 +162,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<LoginPage initialTab="register" />} />
+        <Route path={GOOGLE_CALLBACK_PATH} element={<GoogleCallbackPage />} />
         <Route path="/onboarding" element={<ProtectedRoute><LearningOnboardingPage /></ProtectedRoute>} />
         <Route path="/dashboard" element={<ProtectedRoute><TodayPage /></ProtectedRoute>} />
         <Route path="/settings" element={<SettingsPage />} />

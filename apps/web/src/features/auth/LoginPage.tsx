@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   Eye,
@@ -21,6 +21,11 @@ import {
   type AuthMode,
 } from "./authNavigation";
 import { authFormSchema, type AuthFormValues } from "./authSchemas";
+import {
+  isGoogleEnabled,
+  isSupabaseConfigured,
+  startGoogleSignIn,
+} from "./googleOAuth";
 import { supabase } from "@/core/supabase";
 import { PublicBrand } from "@/components/layout/PublicBrand";
 import { PublicJourneySteps } from "@/components/layout/PublicJourneySteps";
@@ -37,6 +42,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Select,
@@ -58,6 +64,8 @@ export interface LoginPageProps {
 }
 const primaryAction =
   "min-h-11 bg-foreground text-background hover:bg-foreground/90";
+const googleSignInError =
+  "La connexion avec Google n’a pas abouti. Réessayez ou utilisez votre adresse courriel.";
 
 export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   const location = useLocation();
@@ -72,7 +80,9 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   const returnTo = authReturnPath(location.state, location.search);
   const hasDiagnostic = isDiagnosticResultPath(returnTo);
   const [showPassword, setShowPassword] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(() =>
+    location.state?.googleSignInFailed === true ? googleSignInError : null,
+  );
   const [verificationEmail, setVerificationEmail] = useState<string | null>(
     null,
   );
@@ -87,7 +97,22 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         new URLSearchParams(location.search).get("invitation_code") || "",
     },
   });
-  const pending = form.formState.isSubmitting;
+  const { data: googleEnabled } = useQuery({
+    queryKey: ["auth", "google-enabled"],
+    queryFn: ({ signal }) => isGoogleEnabled(signal),
+    enabled:
+      isSupabaseConfigured && mode === "login" && !isAuthenticated && !verificationEmail,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const googleSignIn = useMutation({
+    mutationFn: () => startGoogleSignIn(returnTo),
+    onMutate: () => setServerError(null),
+    onSuccess: (url) => window.location.assign(url),
+    onError: () => setServerError(googleSignInError),
+  });
+  const formPending = form.formState.isSubmitting;
+  const pending = formPending || googleSignIn.isPending;
   const errors = form.formState.errors;
   const confirmationUrl = () =>
     new URL(
@@ -336,6 +361,38 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                           </AlertDescription>
                         </Alert>
                       )}
+                      {mode === "login" && googleEnabled && (
+                        <div className="space-y-4">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11 w-full gap-3 rounded-lg"
+                            disabled={pending}
+                            onClick={() => googleSignIn.mutate()}
+                          >
+                            {googleSignIn.isPending ? (
+                              <Loader2
+                                className="size-4 motion-safe:animate-spin"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <img
+                                src="/google-sign-in.svg"
+                                alt=""
+                                className="size-[18px]"
+                              />
+                            )}
+                            {googleSignIn.isPending
+                              ? "Redirection vers Google…"
+                              : "Continuer avec Google"}
+                          </Button>
+                          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                            <Separator className="flex-1" />
+                            <span>ou avec votre courriel</span>
+                            <Separator className="flex-1" />
+                          </div>
+                        </div>
+                      )}
                       <div className="space-y-2">
                         <Label htmlFor="auth-email">Adresse courriel</Label>
                         <Input
@@ -546,7 +603,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                         disabled={pending}
                         className={`${primaryAction} w-full gap-2`}
                       >
-                        {pending ? (
+                        {formPending ? (
                           <>
                             <Loader2
                               className="size-4 animate-spin"

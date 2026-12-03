@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import TimeStampedUUIDModel
+from app.modules.admin.listening_schemas import AudioGenerationProfile, SpeakerProfile
 
 
 class ListeningAudioJob(TimeStampedUUIDModel):
@@ -35,3 +36,15 @@ class ListeningAudioJob(TimeStampedUUIDModel):
     celery_task_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     started_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def profile(self) -> AudioGenerationProfile | None:
+        profile = self.request_payload.get("profile")
+        return AudioGenerationProfile.model_validate(profile) if profile else None
+
+    @property
+    def speaker_profiles(self) -> list[SpeakerProfile]:
+        return [
+            SpeakerProfile.model_validate(speaker)
+            for speaker in self.request_payload.get("speakers", [])
+        ]

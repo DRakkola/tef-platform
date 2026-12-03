@@ -1,13 +1,17 @@
 import { z } from "zod";
 import { apiClient } from "@/core/api";
 import { stimulusSchema } from "../questions/bank/contracts";
+import { audioProfileSchema, type AudioOptions } from "./listeningAudioOptions";
+import { dialogueTurnSchema, type DialogueTurn } from "./listeningTranscript";
 
 const transcriptSchema = z.object({
   stimulus_id: z.string(),
   version: z.number().int().positive(),
   transcript: z.string(),
+  turns: z.array(dialogueTurnSchema).optional(),
   supported: z.boolean(),
   generation_available: z.boolean(),
+  profile_generation_available: z.boolean().optional(),
   model: z.string(),
   latest_job_id: z.string().nullable(),
   attached_job_id: z.string().nullish(),
@@ -21,16 +25,17 @@ export const audioJobSchema = z.object({
   media_asset_id: z.string().nullable(),
   error_message: z.string().nullable(),
   created_at: z.string(),
+  profile: audioProfileSchema.nullish(),
+  speaker_profiles: z.array(z.object({ speaker: z.string(), profile: audioProfileSchema })).optional(),
 });
 export async function getTranscript(id: string) {
   return transcriptSchema.parse(
     await apiClient(`/admin/content/stimuli/${id}/transcript`),
   );
 }
-export async function createTranscript(payload: {
-  title: string;
-  transcript: string;
-}) {
+export async function createTranscript(
+  payload: { title: string } & ({ transcript: string } | { turns: DialogueTurn[] }),
+) {
   return stimulusSchema.parse(
     await apiClient("/admin/content/listening-transcripts", {
       method: "POST",
@@ -41,18 +46,23 @@ export async function createTranscript(payload: {
 export async function saveTranscript(
   id: string,
   version: number,
-  transcript: string,
+  transcript: string | DialogueTurn[],
 ) {
   return stimulusSchema.parse(
     await apiClient(`/admin/content/stimuli/${id}/transcript`, {
       method: "PUT",
-      body: JSON.stringify({ expected_version: version, transcript }),
+      body: JSON.stringify({
+        expected_version: version,
+        ...(typeof transcript === "string" ? { transcript } : { turns: transcript }),
+      }),
     }),
   );
 }
 export async function generateAudio(
   id: string,
-  payload: { expected_version: number; voice: string; style: string },
+  payload: { expected_version: number } & (
+    { options: AudioOptions } | { speaker_options: { speaker: string; options: AudioOptions }[] }
+  ),
 ) {
   return audioJobSchema.parse(
     await apiClient(`/admin/content/stimuli/${id}/audio-jobs`, {

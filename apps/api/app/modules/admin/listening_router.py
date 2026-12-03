@@ -13,25 +13,20 @@ from app.core.exceptions import AppException
 from app.modules.admin import listening_service as service
 from app.modules.admin.bank_service import BankContentService
 from app.modules.admin.listening_models import ListeningAudioJob
+from app.modules.admin.listening_provider import VOICE_DESIGN_MODELS
 from app.modules.admin.listening_schemas import (
     AudioGenerationRequest,
     AudioJobResponse,
+    TranscriptCreate,
     TranscriptResponse,
     TranscriptWrite,
 )
 from app.modules.admin.schemas import AdminStimulusCreate, AdminStimulusResponse
-from app.modules.assessments.bank_schemas import DialogueBlock
 from app.modules.assessments.models import Question
 from app.modules.auth.dependencies import require_role
 from app.modules.users.models import User, UserRole
 
 router = APIRouter(prefix="/admin/content", tags=["Listening Audio"])
-
-
-class TranscriptCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    title: str = Field(min_length=1, max_length=255)
-    transcript: str = Field(min_length=1, max_length=12_000)
 
 
 class AudioAttachment(BaseModel):
@@ -45,7 +40,7 @@ async def create_transcript(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_role(UserRole.ADMIN)),
 ):
-    if not payload.title.strip() or not payload.transcript.strip():
+    if not payload.title.strip():
         raise AppException("Renseignez le titre et le transcript.", "EMPTY_TRANSCRIPT", 422)
     row = await BankContentService.create_stimulus(
         db,
@@ -53,25 +48,7 @@ async def create_transcript(
             title=payload.title.strip(),
             modality="listening",
             content_type="AUDIO",
-            content_blocks=[
-                DialogueBlock.model_validate(
-                    {
-                        "block_id": "TRANSCRIPT",
-                        "type": "dialogue",
-                        "audience": "REVIEW_ONLY",
-                        "turns": [
-                            {
-                                "turn_id": "NARRATOR",
-                                "speaker": "Narrateur",
-                                "text": payload.transcript,
-                                "start_ms": None,
-                                "end_ms": None,
-                            }
-                        ],
-                        "audio_asset": None,
-                    }
-                )
-            ],
+            content_blocks=[service.transcript_block(payload, "TRANSCRIPT")],
             source_metadata={"review_status": "PENDING"},
         ),
         admin.id,
@@ -86,7 +63,7 @@ async def get_transcript(
     _: User = Depends(require_role(UserRole.ADMIN)),
 ):
     row = await service.get_listening_stimulus(db, stimulus_id)
-    text, supported = service.transcript_text(row)
+    text, turns, supported = service.transcript_content(row)
     latest = await db.scalar(
         select(ListeningAudioJob.id)
         .where(ListeningAudioJob.stimulus_id == row.id)
@@ -98,8 +75,10 @@ async def get_transcript(
         stimulus_id=row.id,
         version=row.version,
         transcript=text,
+        turns=turns if supported else [],
         supported=supported,
         generation_available=bool(settings.GEMINI_API_KEY),
+        profile_generation_available=settings.GEMINI_TTS_MODEL in VOICE_DESIGN_MODELS,
         model=settings.GEMINI_TTS_MODEL,
         latest_job_id=latest,
         attached_job_id=audio_metadata.get("job_id") if isinstance(audio_metadata, dict) else None,

@@ -124,20 +124,34 @@ async def test_private_transcript_saves_a_revision_and_rejects_stale_edits(
     assert "SECRET" not in json.dumps(public) and "éditorial" not in json.dumps(public)
 
 
+@pytest.mark.parametrize("use_profile", [False, True], ids=["legacy", "structured"])
 @pytest.mark.asyncio
 async def test_generation_is_queued_once_then_audio_is_automatically_attached(
-    client, db_session, admin_auth_headers, monkeypatch
+    client, db_session, admin_auth_headers, monkeypatch, use_profile
 ):
     from app.workers.tasks import run_listening_audio_job_task
     from tests.conftest import mock_storage
 
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(settings, "GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
     dispatch = Mock(return_value=Mock(id="queued-test-task"))
     monkeypatch.setattr(run_listening_audio_job_task, "delay", dispatch)
     synthesize = Mock(return_value=(wav_bytes(), 1.0))
     monkeypatch.setattr(listening_service, "synthesize_speech", synthesize)
     row = await create_transcript(client, admin_auth_headers)
     body = {"expected_version": 1, "voice": "Kore", "style": "Français standard."}
+    if use_profile:
+        body = {
+            "expected_version": 1,
+            "options": {
+                "accent": "quebec",
+                "voice_age": "older_adult",
+                "tone": "sarcastic",
+                "speech_register": "informal",
+                "pace": "very_fast",
+                "oral_markers": True,
+            },
+        }
     first = await client.post(
         f"{ROOT}/stimuli/{row['id']}/audio-jobs", headers=admin_auth_headers, json=body
     )
@@ -146,13 +160,33 @@ async def test_generation_is_queued_once_then_audio_is_automatically_attached(
     )
     assert first.status_code == second.status_code == 202
     assert first.json()["id"] == second.json()["id"]
+    assert first.json()["profile"] == second.json()["profile"]
+    if use_profile:
+        assert first.json()["profile"] == {
+            **body["options"],
+            "voice_gender": first.json()["profile"]["voice_gender"],
+            "first_language": None,
+        }
+        assert first.json()["profile"]["voice_gender"] in {"male", "female"}
+    else:
+        assert first.json()["profile"] is None
     assert dispatch.call_count == 1 and synthesize.call_count == 0
     job_id = uuid.UUID(first.json()["id"])
     job = await listening_service.run_audio_job(db_session, job_id, mock_storage)
     assert job.status == "succeeded", job.error_message
     await listening_service.run_audio_job(db_session, job_id, mock_storage)
     assert synthesize.call_count == 1
-    assert synthesize.call_args[0][0]["transcript"] == "SECRET_SCRIPT Le train part à dix heures."
+    request = synthesize.call_args[0][0]
+    assert request["transcript"] == "SECRET_SCRIPT Le train part à dix heures."
+    if use_profile:
+        assert request["spoken_transcript"] == "Eh bien, SECRET_SCRIPT Le train part à dix heures."
+        assert "débit très rapide" in request["style"]
+        assert "sarcastique" in request["style"]
+        assert "québécois" in request["voice_design"]["input"]
+        assert "personne âgée" in request["voice_design"]["input"]
+        assert request["profile"] == first.json()["profile"]
+    else:
+        assert request["voice"] == "Kore"
     media = await db_session.get(MediaAsset, job.media_asset_id)
     assert not media.is_public
     assert media.checksum == hashlib.sha256(wav_bytes()).hexdigest()
@@ -163,6 +197,7 @@ async def test_generation_is_queued_once_then_audio_is_automatically_attached(
         f"{ROOT}/stimuli/{row['id']}/transcript", headers=admin_auth_headers
     )
     assert transcript_response.json()["attached_job_id"] == str(job_id)
+    assert transcript_response.json()["transcript"] == request["transcript"]
     public = StimulusStudentResponse.model_validate(unchanged).model_dump(mode="json")
     assert len(public["audio_assets"]) == 1
     assert "SECRET_SCRIPT" not in json.dumps(public)
@@ -181,6 +216,76 @@ async def test_generation_is_queued_once_then_audio_is_automatically_attached(
     assert (
         await resolve_stimulus_assets(db_session, mock_storage, unchanged.id, 2, 1, 100)
     ).total == 1
+
+
+@pytest.mark.asyncio
+async def test_dialogue_stores_ordered_turns_and_requires_every_speaker_profile(
+    client, db_session, admin_auth_headers, monkeypatch
+):
+    from app.workers.tasks import run_listening_audio_job_task
+    from tests.conftest import mock_storage
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(settings, "GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
+    monkeypatch.setattr(
+        run_listening_audio_job_task, "delay", Mock(return_value=Mock(id="dialogue"))
+    )
+    synthesize = Mock(return_value=(wav_bytes(), 1.0))
+    monkeypatch.setattr(listening_service, "synthesize_speech", synthesize)
+    turns = [
+        {"turn_id": "T1", "speaker": "Ariane", "text": "Le train part à huit heures."},
+        {"turn_id": "T2", "speaker": "Salim", "text": "De quel quai ?"},
+        {"turn_id": "T3", "speaker": "Léa", "text": "Il part du quai deux."},
+        {"turn_id": "T4", "speaker": "Ariane", "text": "Merci pour la précision."},
+    ]
+    created = await client.post(
+        f"{ROOT}/listening-transcripts",
+        headers=admin_auth_headers,
+        json={"title": "Dialogue à la gare", "turns": turns},
+    )
+    assert created.status_code == 201, created.text
+    stimulus_id = created.json()["id"]
+    url = f"{ROOT}/stimuli/{stimulus_id}"
+    assert (await client.get(f"{url}/transcript", headers=admin_auth_headers)).json()[
+        "turns"
+    ] == turns
+    turns[1]["text"] = "Pouvez-vous me dire de quel quai ?"
+    saved = await client.put(
+        f"{url}/transcript",
+        headers=admin_auth_headers,
+        json={"expected_version": 1, "turns": turns},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["version"] == 2
+    profiles = [
+        {"speaker": "Ariane", "options": {"voice_gender": "female", "accent": "quebec"}},
+        {"speaker": "Salim", "options": {"voice_gender": "male", "accent": "moroccan"}},
+        {"speaker": "Léa", "options": {"voice_gender": "female", "accent": "belgian"}},
+    ]
+    missing = await client.post(
+        f"{url}/audio-jobs",
+        headers=admin_auth_headers,
+        json={"expected_version": 2, "speaker_options": profiles[:2]},
+    )
+    assert missing.status_code == 422
+    queued = await client.post(
+        f"{url}/audio-jobs",
+        headers=admin_auth_headers,
+        json={"expected_version": 2, "speaker_options": profiles[::-1]},
+    )
+    assert queued.status_code == 202, queued.text
+    assert [entry["speaker"] for entry in queued.json()["speaker_profiles"]] == [
+        "Ariane",
+        "Salim",
+        "Léa",
+    ]
+    job_id = uuid.UUID(queued.json()["id"])
+    job = await listening_service.run_audio_job(db_session, job_id, mock_storage)
+    assert job.status == "succeeded", job.error_message
+    stored = synthesize.call_args[0][0]["turns"]
+    assert [{key: turn[key] for key in ("turn_id", "speaker", "text")} for turn in stored] == turns
+    fetched = (await client.get(f"{url}/transcript", headers=admin_auth_headers)).json()
+    assert fetched["turns"] == turns and fetched["attached_job_id"] == str(job_id)
 
 
 @pytest.mark.asyncio

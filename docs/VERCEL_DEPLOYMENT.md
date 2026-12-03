@@ -129,11 +129,24 @@ This routes all navigation to `index.html` so React Router handles the URL clean
 | :--- | :--- | :--- | :--- |
 | `VITE_API_URL` | Optional | `https://tef-api.onrender.com/api/v1` | Base URL for REST API calls. If omitted, uses relative `/api/v1`. |
 | `VITE_WS_URL` | Optional | `wss://tef-api.onrender.com/api/v1` | Base URL for WebSockets (Gemini Live Examiner, Oral practice signaling). |
+| `VITE_SUPABASE_URL` | Supabase Auth | `https://lisekikckvvjshculasd.supabase.co` | Supabase project URL. |
+| `VITE_SUPABASE_ANON_KEY` | Supabase Auth | Supabase publishable or legacy anon key | Public key for the browser to access Supabase Auth. |
 | `NODE_VERSION` | Optional | `20.x` or `22.x` | Node.js runtime version in Vercel project settings. |
 
 ---
 
-## 6. Verification Checklist
+## 6. Google sign-in through Supabase
+
+1. In the [Google Auth Platform](https://console.cloud.google.com/auth/overview), configure the consent screen and create a **Web application** OAuth client. Add the frontend origin under **Authorized JavaScript origins** and set the **Authorized redirect URI** to `https://lisekikckvvjshculasd.supabase.co/auth/v1/callback`.
+2. In [Supabase Auth URL Configuration](https://supabase.com/dashboard/project/lisekikckvvjshculasd/auth/url-configuration), add the exact frontend callback, such as `https://tef-platform.vercel.app/auth/callback`. Add `http://localhost:5173/auth/callback` if you test locally against the hosted Supabase project.
+3. In the [Supabase Google provider settings](https://supabase.com/dashboard/project/lisekikckvvjshculasd/auth/providers?provider=Google), enter the Google client ID and secret, then enable the provider. Keep the client secret in Supabase. The frontend uses only the project's public key.
+4. Deploy the frontend. Open `/login`, choose **Continuer avec Google**, and check that you return to the expected workspace or saved diagnostic. If the Google app is in Testing, use an account listed under **Test users**.
+
+The login page shows Google when the provider is enabled. Supabase can create a student account through Google where project signups are allowed. Beta invitations use the email signup form, and private beta features still require beta access.
+
+---
+
+## 7. Verification Checklist
 
 - [x] Root `package.json` contains `"build": "pnpm --filter web build"`.
 - [x] Node engine compatibility set to `>=20.0.0`.

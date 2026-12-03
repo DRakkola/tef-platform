@@ -4,6 +4,10 @@ TEF (French exam) preparation platform: FastAPI modular monolith + React SPA.
 PostgreSQL is the system of record; Redis is ephemeral only; MinIO (S3 API) holds binaries/audio.
 Never store large files in Postgres, never treat Redis as authoritative business data, never build microservices.
 
+## Project tracking
+
+Always update the [TEF Platform Project Development Tracker](https://docs.google.com/spreadsheets/d/1Xv-InzFCVBIYPyHcrQE_-BbGUFhlXX4y7vouSDRlMIU/edit) before wrapping up project work. Update the relevant existing row or add one for new work. Record what changed, the current status, verification results, and any remaining blockers.
+
 ## Repo layout
 
 - `apps/api/` — Python 3.14 / FastAPI backend, managed with **uv** (not pip/poetry). Entry: `app/main.py` (root `main.py` is a re-export shim).

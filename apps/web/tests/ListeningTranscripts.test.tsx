@@ -10,6 +10,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { ListeningTranscriptsPanel } from "@/features/admin/media/ListeningTranscriptsPanel";
 import * as api from "@/features/admin/media/listeningApi";
+import type { AudioOptions } from "@/features/admin/media/listeningAudioOptions";
+import { assignDialogueTurnIds, formatDialogue, parseDialogue } from "@/features/admin/media/listeningTranscript";
 import * as bank from "@/features/admin/questions/bank/api";
 import * as admin from "@/features/admin/api";
 
@@ -80,6 +82,44 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("Pasted dialogue", () => {
+  it("keeps repeated speakers, colons in speech, and indented continuations", () => {
+    const result = parseDialogue(
+      "Speaker 1: Départ : 8 h.\r\n\r\nSpeaker 2:\r\nTrès bien.\r\nSpeaker 1: À bientôt.\r\n  Note : quai deux.",
+    );
+    expect(result).toEqual({
+      turns: [
+        { speaker: "Speaker 1", text: "Départ : 8 h." },
+        { speaker: "Speaker 2", text: "Très bien." },
+        { speaker: "Speaker 1", text: "À bientôt.\nNote : quai deux." },
+      ],
+    });
+  });
+
+  it("round-trips saved dialogue and preserves IDs through a reorder and edit", () => {
+    const saved = [
+      { turn_id: "T1", speaker: "Radio : Léa", text: "Bonjour.\n\nDépart : 8 h." },
+      { turn_id: "T2", speaker: "Salim", text: "Merci." },
+      { turn_id: "T3", speaker: "Radio : Léa", text: "À demain." },
+    ];
+    const source = formatDialogue([saved[1], saved[0], { ...saved[2], text: "À bientôt." }]);
+    const result = parseDialogue(source);
+    if ("error" in result) throw new Error(result.error);
+    expect(assignDialogueTurnIds(result.turns, saved)).toEqual([
+      saved[1], saved[0], { ...saved[2], text: "À bientôt." },
+    ]);
+  });
+
+  it("identifies the line of a missing reply or speaker label", () => {
+    expect(parseDialogue("Speaker 1: Bonjour.\n\nSpeaker 2:")).toEqual({
+      error: "Ligne 3 — ajoutez le texte de la réplique.",
+    });
+    expect(parseDialogue("Speaker 1: Bonjour.\nSans nom")).toEqual({
+      error: "Ligne 2 — utilisez le format « Nom : réplique ».",
+    });
+  });
+});
+
 describe("Listening transcript workspace", () => {
   it("identifies an attached audio after the attachment creates a new document version", async () => {
     vi.mocked(api.getTranscript).mockResolvedValue({
@@ -126,6 +166,22 @@ describe("Listening transcript workspace", () => {
     );
   });
   it("refreshes the shared transcript and previews the automatically attached audio", async () => {
+    const profile: AudioOptions & { first_language: null } = {
+      voice_gender: "female",
+      voice_age: "older_adult",
+      accent: "quebec",
+      tone: "neutral",
+      speech_register: "neutral",
+      pace: "natural",
+      oral_markers: true,
+      first_language: null,
+    };
+    const generatedJob = {
+      ...job,
+      profile,
+    };
+    vi.mocked(api.generateAudio).mockResolvedValue(generatedJob);
+    vi.mocked(api.getAudioJob).mockResolvedValue(generatedJob);
     vi.mocked(api.getTranscript)
       .mockResolvedValueOnce(transcript)
       .mockResolvedValue({
@@ -136,13 +192,26 @@ describe("Listening transcript workspace", () => {
       });
     show();
     await screen.findByLabelText("Transcript privé");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Marqueurs oraux" }));
     fireEvent.click(screen.getByRole("button", { name: "Générer l’audio" }));
     await waitFor(() =>
       expect(api.generateAudio).toHaveBeenCalledWith(
         "doc-1",
-        expect.objectContaining({ expected_version: 3, voice: "Kore" }),
+        {
+          expected_version: 3,
+          options: {
+            voice_gender: "random",
+            voice_age: "random",
+            accent: "random",
+            tone: "neutral",
+            speech_register: "neutral",
+            pace: "natural",
+            oral_markers: true,
+          },
+        },
       ),
     );
+    expect(await screen.findByText("Québécois")).toBeInTheDocument();
     expect(
       await screen.findByText(
         "Audio rattaché automatiquement aux questions liées",

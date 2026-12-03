@@ -1,6 +1,7 @@
 import type { UserProfile } from "./types";
 
 export type AuthMode = "login" | "register";
+export const GOOGLE_CALLBACK_PATH = "/auth/callback";
 
 export function safeReturnPath(value: unknown): string | null {
   if (
@@ -15,7 +16,9 @@ export function safeReturnPath(value: unknown): string | null {
     const url = new URL(value, "https://tef.invalid");
     if (
       url.origin !== "https://tef.invalid" ||
-      ["/login", "/register"].includes(url.pathname.replace(/\/+$/, ""))
+      ["/login", "/register", GOOGLE_CALLBACK_PATH].includes(
+        url.pathname.replace(/\/+$/, "").toLowerCase(),
+      )
     )
       return null;
     return `${url.pathname}${url.search}${url.hash}`;

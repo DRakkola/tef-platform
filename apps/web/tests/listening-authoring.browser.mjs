@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 
 // All API writes and audio are fixtures; no user content or paid API is touched.
 const base = process.env.LISTENING_QA_URL || "http://localhost:5173";
-const output = path.resolve("test-results/listening-authoring");
+const output = path.resolve(process.env.LISTENING_QA_OUTPUT || "test-results/listening-authoring");
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   headless: true,
@@ -21,9 +21,11 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   let version = 1,
     script = "Le train part à dix heures.",
-    job = null;
+    job = null,
+    documentId = "doc-1",
+    dialogue = null;
   const document = () => ({
-    id: "doc-1",
+    id: documentId,
     title: "Annonce de transport",
     modality: "listening",
     version,
@@ -67,37 +69,85 @@ try {
       };
     else if (endpoint.includes("/notifications"))
       data = { items: [], total: 0, unread_count: 0 };
-    else if (endpoint.endsWith("/content/stimuli"))
+    else if (endpoint.endsWith("/content/listening-transcripts") && method === "POST") {
+      dialogue = request.postDataJSON().turns;
+      assert.deepEqual(dialogue.map(({ speaker, text }) => [speaker, text]), [
+        ["Speaker 1", "Bonjour, de quel quai part le train ?"],
+        ["Speaker 2", "Il part du quai deux."],
+        ["Léa", "Merci, allons-y."],
+        ["Speaker 1", "D’accord."],
+      ]);
+      script = dialogue.map(({ text }) => text).join("\n");
+      documentId = "doc-2";
+      version = 1;
+      job = null;
+      status = 201;
+      data = document();
+    } else if (endpoint.endsWith("/content/stimuli"))
       data = { items: [document()], total: 1, page: 1, page_size: 15 };
     else if (endpoint.endsWith("/transcript") && method === "PUT") {
       const body = request.postDataJSON();
       assert.equal(body.expected_version, version);
-      script = body.transcript;
+      if (dialogue) {
+        assert.deepEqual(body.turns.map(({ turn_id }) => turn_id), dialogue.map(({ turn_id }) => turn_id));
+        assert.equal(body.turns[1].text, "Il part du quai trois.");
+        dialogue = body.turns;
+        script = dialogue.map(({ text }) => text).join("\n");
+      } else {
+        script = body.transcript;
+      }
       version++;
       data = document();
     } else if (endpoint.endsWith("/transcript"))
       data = {
-        stimulus_id: "doc-1",
+        stimulus_id: documentId,
         version,
         transcript: script,
+        turns: dialogue ?? [],
         supported: true,
         generation_available: true,
         model: "tts-fixture",
         latest_job_id: job?.id || null,
-        attached_job_id: version === 3 ? job?.id : null,
+        attached_job_id: job?.stimulus_version + 1 === version ? job.id : null,
         linked_question_count: 2,
       };
     else if (endpoint.endsWith("/audio-jobs")) {
-      assert.equal(request.postDataJSON().expected_version, version);
+      const body = request.postDataJSON();
+      if (dialogue) {
+        assert.equal(body.expected_version, version);
+        assert.deepEqual(body.speaker_options.map(({ speaker, options }) => [speaker, options.accent]), [
+          ["Speaker 1", "quebec"], ["Speaker 2", "moroccan"], ["Léa", "belgian"],
+        ]);
+      } else assert.deepEqual(body, {
+        expected_version: version,
+        options: {
+          voice_gender: "female",
+          voice_age: "random",
+          accent: "quebec",
+          tone: "sarcastic",
+          speech_register: "informal",
+          pace: "very_fast",
+          oral_markers: true,
+        },
+      });
       status = 202;
       job = {
-        id: "job-1",
-        stimulus_id: "doc-1",
+        id: `job-${documentId}`,
+        stimulus_id: documentId,
         stimulus_version: version,
         status: "succeeded",
         media_asset_id: "media-1",
         error_message: null,
         created_at: new Date().toISOString(),
+        profile: dialogue ? null : {
+          ...body.options,
+          voice_age: "older_adult",
+          first_language: null,
+        },
+        speaker_profiles: dialogue ? body.speaker_options.map(({ speaker, options }) => ({
+          speaker,
+          profile: { ...options, voice_gender: "female", voice_age: "adult", first_language: null },
+        })) : [],
       };
       version++;
       data = job;
@@ -157,6 +207,17 @@ try {
   );
   await page.getByRole("button", { name: "Enregistrer le transcript" }).click();
   await page.getByText("Version 2", { exact: true }).waitFor();
+  for (const [name, option] of [
+    ["Voix", "Féminine"],
+    ["Accent", "Québécois"],
+    ["Ton", "Sarcastique"],
+    ["Registre", "Informel"],
+    ["Débit", "Très rapide"],
+  ]) {
+    await page.getByRole("combobox", { name, exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  }
+  await page.getByRole("checkbox", { name: "Marqueurs oraux" }).check();
   await page
     .getByRole("button", { name: "Générer l’audio", exact: true })
     .click();
@@ -167,6 +228,7 @@ try {
     })
     .waitFor();
   await page.getByText("Version 3", { exact: true }).waitFor();
+  await page.getByRole("region", { name: "Résultat de génération" }).getByText("Personne âgée").waitFor();
   await page.screenshot({
     path: path.join(output, "desktop.png"),
     fullPage: true,
@@ -182,6 +244,61 @@ try {
     ),
     false,
     "Mobile horizontal overflow",
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "Nouveau transcript" }).click();
+  const create = page.getByRole("dialog");
+  await create.getByLabel("Titre éditorial").fill("Dialogue à la gare");
+  await create.getByRole("combobox", { name: "Type de transcript" }).click();
+  await page.getByRole("option", { name: "Dialogue", exact: true }).click();
+  const dialogueInput = create.getByLabel("Transcript du dialogue");
+  await dialogueInput.fill("Speaker 1: Bonjour.\nSans nom");
+  await create.getByRole("button", { name: "Créer le brouillon" }).click();
+  await create.getByText("Ligne 2 — utilisez le format « Nom : réplique ».").waitFor();
+  const pasted = [
+    "Speaker 1: Bonjour, de quel quai part le train ?",
+    "Speaker 2: Il part du quai deux.",
+    "Léa: Merci, allons-y.",
+    "Speaker 1: D’accord.",
+  ].join("\n");
+  await dialogueInput.fill(pasted);
+  await create.getByRole("button", { name: "Créer le brouillon" }).click();
+  await page.waitForURL(/stimulus=doc-2/);
+  const editDialogue = page.getByLabel("Transcript du dialogue");
+  await editDialogue.waitFor();
+  await page.waitForFunction((expected) => {
+    const field = document.querySelector("textarea[placeholder^='Speaker 1:']");
+    return field?.value === expected;
+  }, pasted);
+  await editDialogue.fill(pasted.replace("quai deux.", "quai trois."));
+  assert.equal(await page.getByRole("button", { name: "Générer l’audio", exact: true }).isDisabled(), true);
+  await page.getByRole("button", { name: "Enregistrer le transcript" }).click();
+  await page.getByText("Version 2", { exact: true }).waitFor();
+  const profiles = page.getByRole("group", { name: "Profils des intervenants" });
+  for (const [name, accent] of [["Speaker 1", "Québécois"], ["Speaker 2", "Marocain"], ["Léa", "Belge"]]) {
+    const trigger = profiles.getByRole("button", { name });
+    if (await trigger.getAttribute("aria-expanded") === "false") await trigger.click();
+    const panel = page.locator(`[id="${await trigger.getAttribute("aria-controls")}"]`);
+    await panel.getByRole("combobox", { name: "Accent" }).click();
+    await page.getByRole("option", { name: accent, exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Générer l’audio", exact: true }).click();
+  const result = page.getByRole("region", { name: "Résultat de génération" });
+  await result.getByRole("button", { name: "Léa" }).click();
+  await result.getByText("Belge", { exact: true }).waitFor();
+  await result.getByLabel("Aperçu de l’audio généré").evaluate(async (player) => {
+    await player.play();
+    assertDuration(player.duration);
+    player.pause();
+    function assertDuration(duration) {
+      if (!(duration > 0)) throw new Error("The dialogue preview has no playable audio");
+    }
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),
+    false,
+    "Dialogue mobile horizontal overflow",
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${base}/admin/questions`);

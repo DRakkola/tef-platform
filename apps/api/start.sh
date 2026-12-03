@@ -21,8 +21,9 @@ parsed_redis = urllib.parse.urlparse(clean_redis)
 print(f'[STARTUP] Redis Target: {parsed_redis.hostname}:{parsed_redis.port or 6379}')
 "
 
-echo "[STARTUP] Verifying database schema state..."
-python -c "
+if [ "${AUTO_MIGRATE:-true}" = "true" ]; then
+    echo "[STARTUP] Verifying database schema state..."
+    python -c "
 import asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -49,9 +50,10 @@ async def widen_alembic_version():
 asyncio.run(widen_alembic_version())
 "
 
-echo "[STARTUP] Applying database migrations (alembic upgrade head)..."
-alembic upgrade head
-echo "[STARTUP] Database migrations completed successfully."
+    echo "[STARTUP] Applying database migrations (alembic upgrade head)..."
+    alembic upgrade head
+    echo "[STARTUP] Database migrations completed successfully."
+fi
 
 # Seed database if not explicitly disabled via AUTO_SEED=false
 if [ "$AUTO_SEED" != "false" ]; then

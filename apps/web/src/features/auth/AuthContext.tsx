@@ -21,7 +21,7 @@ import type {
   AuthContextType,
   RegistrationResult,
 } from "./types";
-import { config, getApiUrl } from "@/core/config";
+import { getApiUrl } from "@/core/config";
 import { apiClient, apiFetch } from "@/core/api";
 import { supabase } from "@/core/supabase";
 import {
@@ -30,14 +30,9 @@ import {
   verificationResponseSchema,
 } from "./authSchemas";
 import { EmailConfirmationRequiredError } from "./authErrors";
+import { exchangeGoogleCode, isSupabaseConfigured } from "./googleOAuth";
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const isSupabaseConfigured = Boolean(
-  config.supabaseAnonKey &&
-  !config.supabaseAnonKey.includes("placeholder") &&
-  config.supabaseAnonKey.trim().length > 20,
-);
 
 /**
  * Best-effort transfer of an anonymous diagnostic attempt to the now
@@ -504,6 +499,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  const completeGoogleSignIn = useCallback(
+    async (code: string): Promise<UserProfile> => {
+      await establishCookieSession(await exchangeGoogleCode(code));
+      setToken(null);
+      const profile = await fetchCurrentUser();
+      if (!profile) throw new Error("Google account could not be loaded");
+      await claimGuestDiagnostic();
+      return profile;
+    },
+    [fetchCurrentUser],
+  );
+
   // Logout handler (clears Supabase GoTrue session and backend cookies)
   const logout = async () => {
     try {
@@ -546,6 +553,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     isLoading,
     login,
     register,
+    completeGoogleSignIn,
     logout,
     refreshUser,
   };
@@ -575,6 +583,9 @@ export function useAuth(): AuthContextType {
         throw new Error(
           "Le service d’inscription n’est pas disponible. Rechargez la page.",
         );
+      },
+      completeGoogleSignIn: async () => {
+        throw new Error("Le service de connexion n’est pas disponible.");
       },
       logout: async () => {
         try {

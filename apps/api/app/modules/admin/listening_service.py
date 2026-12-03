@@ -6,9 +6,10 @@ import datetime
 import hashlib
 import io
 import uuid
+from typing import Any
 
 import structlog
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,8 +19,22 @@ from app.modules.admin.bank_identity import digest
 from app.modules.admin.bank_service import BankContentService
 from app.modules.admin.enums import MediaType
 from app.modules.admin.listening_models import ListeningAudioJob
-from app.modules.admin.listening_provider import synthesize_speech
-from app.modules.admin.listening_schemas import AudioGenerationRequest, TranscriptWrite
+from app.modules.admin.listening_profile import (
+    add_oral_markers,
+    delivery_style,
+    resolve_profile,
+    voice_design,
+)
+from app.modules.admin.listening_provider import VOICE_DESIGN_MODELS, synthesize_speech
+from app.modules.admin.listening_schemas import (
+    MAX_DIALOGUE_SPEAKERS,
+    MAX_DIALOGUE_TURNS,
+    MAX_TRANSCRIPT_LENGTH,
+    AudioGenerationRequest,
+    TranscriptContent,
+    TranscriptTurn,
+    TranscriptWrite,
+)
 from app.modules.admin.models import MediaAsset
 from app.modules.assessments.bank_models import (
     QuestionBankAsset,
@@ -29,6 +44,7 @@ from app.modules.assessments.bank_models import (
     QuestionGroupVersion,
 )
 from app.modules.assessments.bank_schemas import (
+    DialogueBlock,
     GroupQuestionInput,
     GroupStimulusInput,
     QuestionGroupUpdate,
@@ -41,7 +57,7 @@ from app.modules.assessments.models import Question, Stimulus
 logger = structlog.get_logger("tef-api.listening")
 
 
-def transcript_text(stimulus: Stimulus) -> tuple[str, bool]:
+def transcript_content(stimulus: Stimulus) -> tuple[str, list[TranscriptTurn], bool]:
     blocks = stimulus.content_blocks or []
     private = [
         b
@@ -49,14 +65,44 @@ def transcript_text(stimulus: Stimulus) -> tuple[str, bool]:
         if b.get("audience") == "REVIEW_ONLY" and b.get("type") in {"dialogue", "paragraph"}
     ]
     if not blocks:
-        return stimulus.content_text or "", True
-    if len(private) != 1:
-        return "", False
+        return stimulus.content_text or "", [], True
+    if len(private) != 1 or sum(b.get("type") == "audio" for b in blocks) > 1:
+        return "", [], False
     block = private[0]
     if block["type"] == "dialogue":
-        turns = block.get("turns", [])
-        return "\n".join(t["text"] for t in turns), len(turns) == 1
-    return "".join(r.get("text", "") for r in block.get("runs", [])), True
+        source = block.get("turns", [])
+        if len(source) > MAX_DIALOGUE_TURNS:
+            return "", [], False
+        text = "\n".join(turn["text"] for turn in source)
+        if len(source) <= 1:
+            return text, [], len(source) == 1
+        if len(text) > MAX_TRANSCRIPT_LENGTH:
+            return "", [], False
+        try:
+            turns = [
+                TranscriptTurn(turn_id=turn["turn_id"], speaker=turn["speaker"], text=turn["text"])
+                for turn in source
+            ]
+        except ValidationError:
+            return "", [], False
+        return text, turns, len({turn.speaker for turn in turns}) <= MAX_DIALOGUE_SPEAKERS
+    return "".join(r.get("text", "") for r in block.get("runs", [])), [], True
+
+
+def transcript_block(payload: TranscriptContent, block_id: str) -> DialogueBlock:
+    turns = payload.turns
+    if turns is None:
+        if payload.transcript is None or not payload.transcript.strip():
+            raise AppException("Renseignez le transcript.", "EMPTY_TRANSCRIPT", 422)
+        turns = [TranscriptTurn(turn_id="NARRATOR", speaker="Narrateur", text=payload.transcript)]
+    return DialogueBlock.model_validate(
+        {
+            "block_id": block_id,
+            "type": "dialogue",
+            "audience": "REVIEW_ONLY",
+            "turns": [turn.model_dump() for turn in turns],
+        }
+    )
 
 
 async def get_listening_stimulus(db: AsyncSession, stimulus_id: uuid.UUID) -> Stimulus:
@@ -82,15 +128,15 @@ def check_version(row: Stimulus, expected: int) -> None:
         )
 
 
-def require_single_narrator(row: Stimulus) -> str:
-    text, supported = transcript_text(row)
+def require_transcript(row: Stimulus) -> tuple[str, list[TranscriptTurn]]:
+    text, turns, supported = transcript_content(row)
     if not supported:
         raise AppException(
-            "Cet éditeur prend en charge un transcript à un narrateur. Conservez les tours de dialogue dans l'éditeur de document.",
-            "MULTI_SPEAKER_TRANSCRIPT",
+            "Ce support dépasse le format du générateur. Utilisez l’éditeur de document.",
+            "UNSUPPORTED_LISTENING_TRANSCRIPT",
             422,
         )
-    return text
+    return text, turns
 
 
 async def save_transcript(
@@ -98,10 +144,10 @@ async def save_transcript(
 ) -> Stimulus:
     row = await get_listening_stimulus(db, stimulus_id)
     check_version(row, payload.expected_version)
-    old = require_single_narrator(row)
-    if not payload.transcript.strip():
-        raise AppException("Renseignez le transcript.", "EMPTY_TRANSCRIPT", 422)
-    if old == payload.transcript:
+    old, old_turns = require_transcript(row)
+    if old_turns and payload.turns is None:
+        raise AppException("Conservez les répliques du dialogue.", "DIALOGUE_TURNS_REQUIRED", 422)
+    if payload.turns == old_turns or (not payload.turns and old == payload.transcript):
         return row
     blocks = copy.deepcopy(row.content_blocks or [])
     original = next(
@@ -115,23 +161,7 @@ async def save_transcript(
     # A changed script invalidates audio only on the new document revision.
     blocks = [b for b in blocks if b is not original and b.get("type") != "audio"]
     block_id = original["block_id"] if original else "LISTENING_TRANSCRIPT"
-    blocks.append(
-        {
-            "block_id": block_id,
-            "type": "dialogue",
-            "audience": "REVIEW_ONLY",
-            "turns": [
-                {
-                    "turn_id": "NARRATOR",
-                    "speaker": "Narrateur",
-                    "text": payload.transcript,
-                    "start_ms": None,
-                    "end_ms": None,
-                }
-            ],
-            "audio_asset": None,
-        }
-    )
+    blocks.append(transcript_block(payload, block_id).model_dump(mode="json"))
     metadata = copy.deepcopy(row.source_metadata or {})
     metadata.pop("listening_audio", None)
     metadata["transcript_edit"] = {
@@ -170,8 +200,8 @@ async def queue_audio(
 ) -> tuple[ListeningAudioJob, bool]:
     row = await get_listening_stimulus(db, stimulus_id)
     check_version(row, payload.expected_version)
-    text = require_single_narrator(row)
-    if not text.strip() or len(text) > 12_000:
+    text, turns = require_transcript(row)
+    if not text.strip() or len(text) > MAX_TRANSCRIPT_LENGTH:
         raise AppException(
             "Enregistrez un transcript entre 1 et 12 000 caractères.", "INVALID_TRANSCRIPT", 422
         )
@@ -193,17 +223,74 @@ async def queue_audio(
         await expire_stale_job(db, active)
         if active.status != "failed":
             return active, False
+    request: dict[str, Any] = {
+        "transcript": text,
+        "voice": payload.voice,
+        "style": payload.style,
+        "model": settings.GEMINI_TTS_MODEL,
+    }
+    if (
+        payload.options or payload.speaker_options
+    ) and settings.GEMINI_TTS_MODEL not in VOICE_DESIGN_MODELS:
+        raise AppException(
+            "Le modèle Gemini configuré ne prend pas en charge les profils de voix.",
+            "VOICE_DESIGN_UNAVAILABLE",
+            503,
+        )
+    if turns:
+        options = {speaker.speaker: speaker.options for speaker in payload.speaker_options or []}
+        names = list(dict.fromkeys(turn.speaker for turn in turns))
+        if set(options) != set(names) or len(options) != len(payload.speaker_options or []):
+            raise AppException(
+                "Choisissez un profil pour chaque intervenant du dialogue.",
+                "INVALID_SPEAKER_OPTIONS",
+                422,
+            )
+        profiles = {speaker: resolve_profile(options[speaker]) for speaker in names}
+        request = {
+            "transcript": text,
+            "turns": [
+                {
+                    **turn.model_dump(mode="json"),
+                    "spoken_text": add_oral_markers(
+                        turn.text, profiles[turn.speaker], opening=index == 0
+                    ),
+                }
+                for index, turn in enumerate(turns)
+            ],
+            "model": settings.GEMINI_TTS_MODEL,
+            "speakers": [
+                {
+                    "speaker": speaker,
+                    "profile": profile.model_dump(mode="json"),
+                    "voice_design": voice_design(profile),
+                    "style": delivery_style(profile),
+                }
+                for speaker, profile in profiles.items()
+            ],
+        }
+    elif payload.speaker_options:
+        raise AppException(
+            "Ce transcript utilise un seul profil de narration.",
+            "INVALID_SPEAKER_OPTIONS",
+            422,
+        )
+    elif payload.options:
+        profile = resolve_profile(payload.options)
+        request = {
+            "transcript": text,
+            "spoken_transcript": add_oral_markers(text, profile),
+            "style": delivery_style(profile),
+            "model": settings.GEMINI_TTS_MODEL,
+            "profile": profile.model_dump(mode="json"),
+            "voice_design": voice_design(profile),
+        }
     job = ListeningAudioJob(
         stimulus_id=row.id,
         stimulus_version=row.version,
         status="queued",
         created_by_user_id=actor_id,
-        request_payload={
-            "transcript": text,
-            "voice": payload.voice,
-            "style": payload.style,
-            "model": settings.GEMINI_TTS_MODEL,
-        },
+        request_payload=request,
     )
     db.add(job)
     await db.flush()
@@ -411,9 +498,16 @@ async def attach_audio(
         )
     if job.status != "succeeded" or not job.media_asset_id:
         raise AppException("L'audio n'est pas prêt.", "AUDIO_NOT_READY", 409)
+    text, turns = require_transcript(row)
+    request = job.request_payload
+    expected_turns = [
+        {key: turn[key] for key in ("turn_id", "speaker", "text")}
+        for turn in request.get("turns", [])
+    ]
     if (
         job.stimulus_version != row.version
-        or require_single_narrator(row) != job.request_payload["transcript"]
+        or text != request["transcript"]
+        or [turn.model_dump() for turn in turns] != expected_turns
     ):
         raise AppException(
             "Le transcript a changé depuis la génération. Régénérez l'audio.",
@@ -431,6 +525,30 @@ async def attach_audio(
         "reviewed_at": None,
         "notes": "Écoute et validation éditoriale requises.",
     }
+    parameters: dict[str, Any] = {
+        "transcript_sha256": hashlib.sha256(request["transcript"].encode()).hexdigest(),
+    }
+    profile = job.profile
+    if turns:
+        prompt_version = "listening-dialogue-v1"
+        parameters.update(
+            speakers=[speaker.model_dump(mode="json") for speaker in job.speaker_profiles],
+            spoken_transcript_sha256=hashlib.sha256(
+                "\n".join(turn["spoken_text"] for turn in request["turns"]).encode()
+            ).hexdigest(),
+        )
+    elif profile:
+        prompt_version = "listening-tts-v2"
+        parameters.update(
+            style=request["style"],
+            profile=profile.model_dump(mode="json"),
+            spoken_transcript_sha256=hashlib.sha256(
+                request["spoken_transcript"].encode()
+            ).hexdigest(),
+        )
+    else:
+        prompt_version = "listening-tts-v1"
+        parameters.update(voice=request["voice"], style=request["style"])
     manifest = {
         "id": asset_id,
         "revision": 1,
@@ -448,15 +566,9 @@ async def attach_audio(
             "derived_from": [],
             "generator": {
                 "provider": "Google",
-                "model": job.request_payload["model"],
-                "prompt_version": "listening-tts-v1",
-                "parameters": {
-                    "voice": job.request_payload["voice"],
-                    "style": job.request_payload["style"],
-                    "transcript_sha256": hashlib.sha256(
-                        job.request_payload["transcript"].encode()
-                    ).hexdigest(),
-                },
+                "model": request["model"],
+                "prompt_version": prompt_version,
+                "parameters": parameters,
             },
             "changes": [],
             "creator_ref": str(job.created_by_user_id) if job.created_by_user_id else None,
@@ -512,6 +624,14 @@ async def attach_audio(
         )
     block_id = existing_audio[0]["block_id"] if existing_audio else "LISTENING_AUDIO"
     blocks = [b for b in blocks if b.get("type") != "audio"]
+    if turns:
+        dialogue = next(
+            b for b in blocks if b["type"] == "dialogue" and b["audience"] == "REVIEW_ONLY"
+        )
+        dialogue["audio_asset"] = asset_ref
+        for turn in dialogue["turns"]:
+            turn["start_ms"] = None
+            turn["end_ms"] = None
     blocks.insert(
         0,
         {

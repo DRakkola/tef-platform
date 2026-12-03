@@ -79,7 +79,7 @@ def run_ai_question_generation_job_task(self, job_id: str) -> dict[str, Any]:
     return result
 
 
-@celery_app.task(name="tasks.run_listening_audio_job", bind=True)
+@celery_app.task(name="tasks.run_listening_audio_job", bind=True, time_limit=720)
 def run_listening_audio_job_task(self, job_id: str) -> dict[str, Any]:
     """Generate speech outside HTTP and persist the terminal state in SQL."""
 

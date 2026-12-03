@@ -156,7 +156,15 @@ services:
       dockerfile: Dockerfile
     container_name: tef-celery-worker
     restart: unless-stopped
-    command: ["celery", "-A", "app.core.celery_app", "worker", "-B", "-l", "INFO", "-c", "2"]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        set -- celery -A app.core.celery_app worker -l INFO -c 2
+        if [ "$${CELERY_BEAT_ENABLED:-true}" = "true" ]; then
+          set -- "$$@" -B --schedule /tmp/celerybeat-schedule
+        fi
+        exec "$$@"
     env_file:
       - ../../apps/api/.env
     environment:

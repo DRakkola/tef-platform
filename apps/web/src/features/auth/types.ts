@@ -41,6 +41,7 @@ export type RegistrationResult =
 export interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<UserProfile>
   register: (payload: RegisterPayload) => Promise<RegistrationResult>
+  completeGoogleSignIn: (code: string) => Promise<UserProfile>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
