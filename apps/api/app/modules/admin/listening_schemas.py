@@ -131,7 +131,7 @@ class AudioJobResponse(BaseModel):
     id: uuid.UUID
     stimulus_id: uuid.UUID
     stimulus_version: int
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
     media_asset_id: uuid.UUID | None
     error_message: str | None
     created_at: datetime.datetime

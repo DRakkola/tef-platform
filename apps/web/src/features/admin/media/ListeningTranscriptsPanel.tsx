@@ -66,6 +66,7 @@ const statuses = {
   running: "Génération en cours",
   succeeded: "Audio prêt à écouter",
   failed: "Échec de la génération",
+  cancelled: "Génération annulée",
 };
 
 function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
@@ -256,6 +257,7 @@ function TranscriptEditor({ id }: { id: string }) {
       setNotice("");
       client.setQueryData(["listening-audio-job", row.id], row);
       setJobId(row.id);
+      void client.invalidateQueries({ queryKey: ["admin-ai-jobs"] });
     },
   });
   const [editedTranscript, editedDialogue] = useWatch({

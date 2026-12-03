@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import time
 import wave
 
 import httpx
@@ -12,13 +13,13 @@ from app.core.config import settings
 from app.modules.admin import listening_provider as provider
 
 
-def audio_bytes():
+def audio_bytes(sample=b"\0\0"):
     stream = io.BytesIO()
     with wave.open(stream, "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(24000)
-        wav.writeframes(b"\0\0" * 24000)
+        wav.writeframes(sample * 24000)
     return stream.getvalue()
 
 
@@ -154,7 +155,7 @@ def test_dialogue_keeps_a_voice_per_speaker_and_merges_wav_in_turn_order(monkeyp
     released = []
     calls = {}
 
-    def design(client, model, voice):
+    def design(client, model, voice, *, deadline):
         voices.append(voice["input"])
         return voice["input"]
 
@@ -201,3 +202,110 @@ def test_dialogue_keeps_a_voice_per_speaker_and_merges_wav_in_turn_order(monkeyp
     with wave.open(io.BytesIO(content), "rb") as audio:
         assert audio.readframes(audio.getnframes()) == b"11223344"
         assert duration == pytest.approx(audio.getnframes() / audio.getframerate())
+
+
+@pytest.mark.parametrize(
+    ("headers", "details", "expected_wait"),
+    [
+        ({"Retry-After": "12"}, [], 12),
+        ({}, [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "9.5s"}], 9.5),
+        ({}, [], 4),
+    ],
+)
+def test_dialogue_retries_only_the_rate_limited_turn(monkeypatch, headers, details, expected_wait):
+    calls = []
+    waits = []
+    real_client = httpx.Client
+
+    def respond(request):
+        if request.method == "DELETE":
+            calls.append(request.url.path.rsplit("/", 1)[-1])
+            return httpx.Response(200)
+        payload = json.loads(request.content)
+        if request.url.path == "/v1beta/voices":
+            voice = payload["voice"]["prompted"]["input"]
+            calls.append(voice)
+            return httpx.Response(200, json={"id": voice})
+        text = payload["input"][0]["content"][0]["text"]
+        calls.append(text)
+        if text == "2" and calls.count("2") == 1:
+            return httpx.Response(429, headers=headers, json={"error": {"details": details}})
+        return httpx.Response(
+            200,
+            json={
+                "steps": [
+                    {
+                        "type": "model_output",
+                        "content": [
+                            {
+                                "type": "audio",
+                                "data": base64.b64encode(audio_bytes(text.encode() * 2)).decode(),
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-only-key")
+    monkeypatch.setattr(provider.time, "sleep", waits.append)
+    monkeypatch.setattr(provider.secrets, "randbelow", lambda _: 0)
+    monkeypatch.setattr(
+        provider.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    content, duration = provider.synthesize_speech(
+        {
+            "model": "tts-test",
+            "speakers": [
+                {
+                    "speaker": speaker,
+                    "style": "Calme.",
+                    "voice_design": {
+                        "input": f"voice_{speaker}",
+                        "gender": "female",
+                        "language_code": "fr-FR",
+                    },
+                }
+                for speaker in ("A", "B")
+            ],
+            "turns": [
+                {"speaker": speaker, "spoken_text": text}
+                for speaker, text in [("A", "1"), ("B", "2"), ("A", "3")]
+            ],
+        }
+    )
+    assert waits == [expected_wait]
+    assert calls == ["voice_A", "voice_B", "1", "2", "2", "3", "voice_B", "voice_A"]
+    assert duration == 3.0
+    with wave.open(io.BytesIO(content), "rb") as audio:
+        assert audio.readframes(audio.getnframes()) == b"1" * 48000 + b"2" * 48000 + b"3" * 48000
+
+
+@pytest.mark.parametrize(
+    ("headers", "time_budget", "expected_waits"),
+    [({}, 300, [4, 8, 16, 32]), ({"Retry-After": "120"}, 300, []), ({}, 1, [])],
+)
+def test_persistent_rate_limit_stops_with_a_bounded_retry_budget(
+    monkeypatch, headers, time_budget, expected_waits
+):
+    calls = []
+    waits = []
+
+    def respond(request):
+        calls.append(request.url.path)
+        return httpx.Response(429, headers=headers)
+
+    monkeypatch.setattr(provider.time, "sleep", waits.append)
+    monkeypatch.setattr(provider.secrets, "randbelow", lambda _: 0)
+    with (
+        httpx.Client(transport=httpx.MockTransport(respond)) as client,
+        pytest.raises(httpx.HTTPStatusError) as exc,
+    ):
+        provider.post_speech_request(
+            client, "voices", {}, timeout=65, deadline=time.monotonic() + time_budget
+        )
+    assert exc.value.response.status_code == 429
+    assert waits == expected_waits
+    assert calls == ["/v1beta/voices"] * (len(waits) + 1)

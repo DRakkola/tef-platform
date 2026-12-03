@@ -9,6 +9,7 @@ import wave
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
@@ -328,16 +329,27 @@ async def test_changed_transcript_rejects_old_generated_audio(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("provider_status", [None, 429])
 async def test_worker_failure_is_terminal_and_sanitized(
-    client, db_session, admin_auth_headers, test_admin, monkeypatch
+    client, db_session, admin_auth_headers, test_admin, monkeypatch, provider_status
 ):
     from tests.conftest import mock_storage
 
+    private_message = "secret-not-for-output SECRET_SCRIPT"
+    if provider_status:
+        request = httpx.Request("POST", "https://provider.invalid/interactions")
+        failure = httpx.HTTPStatusError(
+            private_message,
+            request=request,
+            response=httpx.Response(provider_status, request=request),
+        )
+    else:
+        failure = RuntimeError(private_message)
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "secret-not-for-output")
     monkeypatch.setattr(
         listening_service,
         "synthesize_speech",
-        Mock(side_effect=RuntimeError("secret-not-for-output SECRET_SCRIPT")),
+        Mock(side_effect=failure),
     )
     row = await create_transcript(client, admin_auth_headers)
     job, _ = await listening_service.queue_audio(
@@ -350,6 +362,8 @@ async def test_worker_failure_is_terminal_and_sanitized(
     assert finished.status == "failed" and finished.completed_at
     response = await client.get(f"{ROOT}/listening-audio-jobs/{job.id}", headers=admin_auth_headers)
     assert response.json()["status"] == "failed"
+    if provider_status == 429:
+        assert response.json()["error_message"].startswith("Gemini limite les demandes")
     assert "secret-not-for-output" not in response.text and "SECRET_SCRIPT" not in response.text
 
 

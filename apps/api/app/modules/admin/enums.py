@@ -178,17 +178,16 @@ class TaxonomyMigrationStatus(str, enum.Enum):
 class AIGenerationJobStatus(str, enum.Enum):
     """Lifecycle of an asynchronous AI question-generation batch.
 
-    ``QUEUED`` -> ``RUNNING`` -> ``SUCCEEDED`` | ``FAILED``.
+    ``QUEUED`` -> ``RUNNING`` -> ``SUCCEEDED`` | ``FAILED``. Queued jobs may be cancelled.
 
-    A job is only ever advanced by the worker that owns it. Terminal states are
-    final: the worker refuses to re-open a finished job, which makes retries and
-    duplicate deliveries safe.
+    Workers skip terminal jobs. An administrator can requeue a failed or cancelled job.
     """
 
     QUEUED = "queued"
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
     @classmethod
     def _missing_(cls, value: object):
@@ -198,5 +197,3 @@ class AIGenerationJobStatus(str, enum.Enum):
                 if member.value == val_lower or member.name.lower() == val_lower:
                     return member
         return None
-
-

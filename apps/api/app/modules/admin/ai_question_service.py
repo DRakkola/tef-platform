@@ -235,6 +235,30 @@ class AIQuestionGenerationService:
             )
         return job
 
+    @staticmethod
+    async def enqueue_generation_job(db: AsyncSession, job: AIGenerationJob) -> None:
+        if settings.ENVIRONMENT in ("testing", "test"):
+            return
+
+        # Persist the broker ID before dispatch so an earlier delivery cannot claim a retry.
+        task_id = str(uuid.uuid4())
+        job.celery_task_id = task_id
+        await db.commit()
+        try:
+            from app.workers.tasks import run_ai_question_generation_job_task
+
+            run_ai_question_generation_job_task.apply_async(args=[str(job.id)], task_id=task_id)
+        except Exception as exc:  # noqa: BLE001
+            await db.refresh(job, with_for_update=True)
+            if job.status == AIGenerationJobStatus.QUEUED.value and job.celery_task_id == task_id:
+                job.celery_task_id = None
+                job.error_message = "File d’attente indisponible. Réessayez depuis les tâches IA."
+            await db.commit()
+            logger.warning(
+                "ai_generation_job.enqueue_failed", job_id=str(job.id), error=type(exc).__name__
+            )
+        await db.refresh(job)
+
     @classmethod
     def _serialize_job(cls, job: AIGenerationJob) -> AIGenerationJobResponse:
         """Project a job row into its polling response contract."""
@@ -264,7 +288,11 @@ class AIQuestionGenerationService:
             created_at=job.created_at,
             updated_at=job.updated_at,
             is_terminal=job.status
-            in (AIGenerationJobStatus.SUCCEEDED.value, AIGenerationJobStatus.FAILED.value),
+            in (
+                AIGenerationJobStatus.SUCCEEDED.value,
+                AIGenerationJobStatus.FAILED.value,
+                AIGenerationJobStatus.CANCELLED.value,
+            ),
             result=result,
         )
 
@@ -273,6 +301,8 @@ class AIQuestionGenerationService:
         cls,
         db: AsyncSession,
         job_id: uuid.UUID,
+        *,
+        task_id: str | None = None,
     ) -> AIGenerationJob:
         """Execute a queued batch in a worker and persist the outcome.
 
@@ -286,9 +316,13 @@ class AIQuestionGenerationService:
                 message="Job de génération introuvable", code="NOT_FOUND", status_code=404
             )
 
+        if task_id and job.celery_task_id and task_id != job.celery_task_id:
+            return job
+
         if job.status in (
             AIGenerationJobStatus.SUCCEEDED.value,
             AIGenerationJobStatus.FAILED.value,
+            AIGenerationJobStatus.CANCELLED.value,
         ):
             logger.info(
                 "ai_generation_job.terminal_state_skipped",

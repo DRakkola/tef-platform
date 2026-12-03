@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Sparkles,
   CheckCircle2,
@@ -68,10 +68,16 @@ const MAX_POLL_ATTEMPTS = 400;
 type Feedback = { type: "success" | "error" | "info"; text: string } | null;
 
 export const AIGenerationPage: React.FC = () => {
+  const [params] = useSearchParams();
+  const reviewJobId = params.get("job");
+  return <AIGenerationWizard key={reviewJobId ?? "new"} reviewJobId={reviewJobId} />;
+};
+
+function AIGenerationWizard({ reviewJobId }: { reviewJobId: string | null }) {
   const navigate = useNavigate();
 
   // Wizard state
-  const [step, setStep] = useState<WizardStep>("format");
+  const [step, setStep] = useState<WizardStep>(reviewJobId ? "generate" : "format");
   const [catalog, setCatalog] = useState<TaskFormatCatalogResponse | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [skills, setSkills] = useState<SkillItem[]>([]);
@@ -102,7 +108,7 @@ export const AIGenerationPage: React.FC = () => {
   const [editedSource, setEditedSource] = useState("");
 
   // Async job state
-  const [isSubmittingJob, setIsSubmittingJob] = useState(false);
+  const [isSubmittingJob, setIsSubmittingJob] = useState(Boolean(reviewJobId));
   const [job, setJob] = useState<AIGenerationJobResponse | null>(null);
 
   // Review state
@@ -124,6 +130,7 @@ export const AIGenerationPage: React.FC = () => {
     fetchGenerationFormats()
       .then((cat) => {
         setCatalog(cat);
+        if (reviewJobId) return;
         const fallbackModule = cat.modules[0]?.code || "reading";
         const activeModule = cat.formats.some((f) => f.module === moduleCode)
           ? moduleCode
@@ -147,6 +154,30 @@ export const AIGenerationPage: React.FC = () => {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!reviewJobId) return;
+    let current = true;
+    getGenerationJob(reviewJobId)
+      .then((loadedJob) => {
+        if (!current) return;
+        setJob(loadedJob);
+        setModuleCode(loadedJob.modality);
+        setFormatCode(loadedJob.task_type_code ?? "");
+        setTargetCefr(loadedJob.target_cefr);
+        if (loadedJob.status === "succeeded" && loadedJob.result) {
+          setCandidates(loadedJob.result.candidates);
+          setStep("review");
+        } else {
+          setFeedback({ type: "error", text: loadedJob.error_message ?? "Les candidats ne sont pas encore disponibles." });
+        }
+      })
+      .catch((error: unknown) => {
+        if (current) setFeedback({ type: "error", text: error instanceof Error ? error.message : "Impossible de charger cette tâche." });
+      })
+      .finally(() => { if (current) setIsSubmittingJob(false); });
+    return () => { current = false; };
+  }, [reviewJobId]);
 
   const activeFormat = useMemo(
     () => catalog?.formats.find((f) => f.code === formatCode) || null,
@@ -1528,4 +1559,4 @@ export const AIGenerationPage: React.FC = () => {
       </div>
     </AdminLayout>
   );
-};
+}

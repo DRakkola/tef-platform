@@ -102,6 +102,7 @@ import {
 } from "@/features/billing";
 
 import { AdminAnalyticsPage } from "@/features/admin/analytics/AdminAnalyticsPage";
+import { AIJobsPage } from "@/features/admin/ai-jobs/AIJobsPage";
 import { AdminHealthPage } from "@/features/admin/health/AdminHealthPage";
 import { AdminExperimentsPage } from "@/features/admin/experiments/AdminExperimentsPage";
 import { AdminSupportPage } from "@/features/admin/support/AdminSupportPage";
@@ -326,6 +327,7 @@ export const AppRoutes: React.FC = () => {
         {/* Content Studio Admin Routes */}
         <Route path="/admin" element={<AdminDashboardPage />} />
         <Route path="/admin/beta" element={<AdminBetaControlPage />} />
+        <Route path="/admin/ai-jobs" element={<ProtectedRoute requiredRole="admin"><AIJobsPage /></ProtectedRoute>} />
         <Route
           path="/admin/ai-sandbox"
           element={<Navigate to="/admin/ai-studio" replace />}

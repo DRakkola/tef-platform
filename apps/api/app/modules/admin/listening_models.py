@@ -16,7 +16,8 @@ class ListeningAudioJob(TimeStampedUUIDModel):
     __tablename__ = "listening_audio_jobs"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('queued','running','succeeded','failed')", name="ck_listening_job_status"
+            "status IN ('queued','running','succeeded','failed','cancelled')",
+            name="ck_listening_job_status",
         ),
     )
 

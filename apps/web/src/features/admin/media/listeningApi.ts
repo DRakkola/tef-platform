@@ -21,7 +21,7 @@ export const audioJobSchema = z.object({
   id: z.string(),
   stimulus_id: z.string(),
   stimulus_version: z.number().int().positive(),
-  status: z.enum(["queued", "running", "succeeded", "failed"]),
+  status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
   media_asset_id: z.string().nullable(),
   error_message: z.string().nullable(),
   created_at: z.string(),

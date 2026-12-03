@@ -8,6 +8,7 @@ import io
 import uuid
 from typing import Any
 
+import httpx
 import structlog
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
@@ -55,6 +56,8 @@ from app.modules.assessments.bank_schemas import (
 from app.modules.assessments.models import Question, Stimulus
 
 logger = structlog.get_logger("tef-api.listening")
+AUDIO_JOB_TIMEOUT = datetime.timedelta(minutes=15)
+AUDIO_JOB_EXPIRED = "La génération a expiré. Vous pouvez la relancer."
 
 
 def transcript_content(stimulus: Stimulus) -> tuple[str, list[TranscriptTurn], bool]:
@@ -187,10 +190,10 @@ async def save_transcript(
 async def expire_stale_job(db: AsyncSession, job: ListeningAudioJob) -> None:
     if job.status not in {"queued", "running"}:
         return
-    start = (job.started_at or job.created_at).replace(tzinfo=datetime.UTC)
-    if datetime.datetime.now(datetime.UTC) - start > datetime.timedelta(minutes=15):
+    start = (job.started_at or job.updated_at).replace(tzinfo=datetime.UTC)
+    if datetime.datetime.now(datetime.UTC) - start > AUDIO_JOB_TIMEOUT:
         job.status = "failed"
-        job.error_message = "La génération a expiré. Vous pouvez la relancer."
+        job.error_message = AUDIO_JOB_EXPIRED
         job.completed_at = datetime.datetime.now(datetime.UTC)
         await db.flush()
 
@@ -310,6 +313,54 @@ async def get_audio_job(db: AsyncSession, job_id: uuid.UUID) -> ListeningAudioJo
     return row
 
 
+async def enqueue_audio_job(db: AsyncSession, job: ListeningAudioJob) -> None:
+    await db.commit()  # The worker must see the queued row before dispatch.
+    try:
+        from app.workers.tasks import run_listening_audio_job_task
+
+        task = run_listening_audio_job_task.delay(str(job.id))
+    except Exception:  # noqa: BLE001 -- persist a sanitized broker failure
+        await db.refresh(job, with_for_update=True)
+        if job.status == "queued":
+            job.status = "failed"
+            job.completed_at = datetime.datetime.now(datetime.UTC)
+            job.error_message = (
+                "Le service de génération est indisponible. Réessayez après son rétablissement."
+            )
+    else:
+        job.celery_task_id = str(task.id)
+    await db.commit()
+    await db.refresh(job)
+
+
+async def lock_audio_retry(db: AsyncSession, job_id: uuid.UUID) -> ListeningAudioJob:
+    job = await db.get(ListeningAudioJob, job_id)
+    if not job:
+        raise AppException("Génération introuvable.", "NOT_FOUND", 404)
+    # Serialize retries with starts and transcript edits for this document.
+    stimulus = await get_listening_stimulus(db, job.stimulus_id)
+    job = await get_audio_job(db, job_id)
+    if job.status not in {"failed", "cancelled"}:
+        raise AppException("Cette génération ne peut pas être relancée.", "JOB_NOT_RETRYABLE", 409)
+    check_version(stimulus, job.stimulus_version)
+    if not settings.GEMINI_API_KEY:
+        raise AppException("La génération audio est indisponible.", "TTS_UNAVAILABLE", 503)
+    active = await db.scalar(
+        select(ListeningAudioJob.id)
+        .where(
+            ListeningAudioJob.stimulus_id == stimulus.id,
+            ListeningAudioJob.id != job.id,
+            ListeningAudioJob.status.in_(["queued", "running"]),
+        )
+        .limit(1)
+    )
+    if active:
+        raise AppException(
+            "Une génération est déjà en cours pour ce transcript.", "JOB_ACTIVE", 409
+        )
+    return job
+
+
 async def run_audio_job(db: AsyncSession, job_id: uuid.UUID, storage) -> ListeningAudioJob:
     job = await db.scalar(
         select(ListeningAudioJob).where(ListeningAudioJob.id == job_id).with_for_update()
@@ -381,12 +432,23 @@ async def run_audio_job(db: AsyncSession, job_id: uuid.UUID, storage) -> Listeni
                     except Exception:  # noqa: BLE001 -- retain only a safe identifier
                         logger.warning("listening_upload_cleanup_failed", job_id=str(job_id))
             job.status = "failed"
-            job.error_message = (
-                "Le transcript a changé pendant la génération. L'ancien audio n'a pas été rattaché ; relancez la génération."
-                if isinstance(exc, AppException)
-                and exc.code in {"AUDIO_TRANSCRIPT_CHANGED", "CONCURRENT_MODIFICATION_CONFLICT"}
-                else "La génération audio a échoué. Vérifiez la disponibilité et le quota Gemini, puis réessayez."
-            )
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+                job.error_message = (
+                    "Gemini limite les demandes de génération audio. Réessayez plus tard."
+                )
+            elif isinstance(exc, AppException) and exc.code in {
+                "AUDIO_TRANSCRIPT_CHANGED",
+                "CONCURRENT_MODIFICATION_CONFLICT",
+            }:
+                job.error_message = (
+                    "Le transcript a changé pendant la génération. "
+                    "L'ancien audio n'a pas été rattaché ; relancez la génération."
+                )
+            else:
+                job.error_message = (
+                    "La génération audio a échoué. "
+                    "Vérifiez la disponibilité et le quota Gemini, puis réessayez."
+                )
             job.completed_at = datetime.datetime.now(datetime.UTC)
             await db.commit()
     return job

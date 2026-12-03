@@ -38,6 +38,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin": "Tableau de bord Admin",
   "/admin/beta": "Contrôle Bêta & Quotas",
   "/admin/ai-studio": "TEF AI Studio",
+  "/admin/ai-jobs": "Tâches IA",
   "/admin/ai-sandbox": "TEF AI Studio",
   "/admin/analytics": "Product Analytics & Funnel",
   "/admin/health": "Santé Système & Services",

@@ -16,8 +16,8 @@ from fastapi import (
 )
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.exceptions import AppException
@@ -29,36 +29,6 @@ from app.modules.admin.ai_exercise_schemas import (
     AIExerciseGenerationResponse,
 )
 from app.modules.admin.ai_exercise_service import AIExerciseGenerationService
-from app.modules.admin.exercise_import_models import (
-    ExerciseImportJob,
-    ExerciseImportRow,
-)
-from app.modules.admin.exercise_import_schemas import (
-    CommitEligibilityItem,
-    CommitJobRequest,
-    CommitRowOutcome,
-    CommitRowsBatchRequest,
-    DeleteImportJobResponse,
-    DeleteStagedRowResponse,
-    DeleteStagedRowsBatchRequest,
-    DeleteStagedRowsBatchResponse,
-    DuplicateResolutionRequest,
-    ExerciseImportJobListResponse,
-    ExerciseImportJobResponse,
-    ExerciseImportPasteJsonRequest,
-    ExerciseImportRowListResponse,
-    ExerciseImportRowResponse,
-    JobCommitEligibilityResponse,
-    JobCommitResponse,
-    JobDuplicatePreviewResponse,
-    RowsCommitResponse,
-    TaxonomyResolutionTriggerRequest,
-    TaxonomyReviewRequest,
-)
-from app.modules.admin.exercise_import_service import ExerciseImportService
-from app.modules.admin.exercise_taxonomy_service import ExerciseTaxonomyService
-from app.modules.admin.exercise_duplicate_service import ExerciseDuplicateService
-from app.modules.admin.exercise_commit_service import ExerciseCommitService
 from app.modules.admin.ai_question_schemas import (
     AIBatchGenerationResponse,
     AIGenerationJobCreateRequest,
@@ -85,7 +55,35 @@ from app.modules.admin.bulk_question_schemas import (
 )
 from app.modules.admin.bulk_question_service import BulkQuestionService
 from app.modules.admin.enums import ContentStatus, MediaType
-from app.modules.admin.models import AIGenerationJob
+from app.modules.admin.exercise_commit_service import ExerciseCommitService
+from app.modules.admin.exercise_duplicate_service import ExerciseDuplicateService
+from app.modules.admin.exercise_import_models import (
+    ExerciseImportJob,
+    ExerciseImportRow,
+)
+from app.modules.admin.exercise_import_schemas import (
+    CommitJobRequest,
+    CommitRowOutcome,
+    CommitRowsBatchRequest,
+    DeleteImportJobResponse,
+    DeleteStagedRowResponse,
+    DeleteStagedRowsBatchRequest,
+    DeleteStagedRowsBatchResponse,
+    DuplicateResolutionRequest,
+    ExerciseImportJobListResponse,
+    ExerciseImportJobResponse,
+    ExerciseImportPasteJsonRequest,
+    ExerciseImportRowListResponse,
+    ExerciseImportRowResponse,
+    JobCommitEligibilityResponse,
+    JobCommitResponse,
+    JobDuplicatePreviewResponse,
+    RowsCommitResponse,
+    TaxonomyResolutionTriggerRequest,
+    TaxonomyReviewRequest,
+)
+from app.modules.admin.exercise_import_service import ExerciseImportService
+from app.modules.admin.exercise_taxonomy_service import ExerciseTaxonomyService
 from app.modules.admin.schemas import (
     AdminAssessmentCreate,
     AdminAssessmentListResponse,
@@ -1109,7 +1107,7 @@ async def create_generation_job_endpoint(
         request=payload,
         actor_id=current_admin.id,
     )
-    await _enqueue_generation_job(db, job)
+    await AIQuestionGenerationService.enqueue_generation_job(db, job)
 
     return AIGenerationJobCreateResponse(
         job=AIQuestionGenerationService._serialize_job(job),
@@ -1134,38 +1132,6 @@ async def get_generation_job_endpoint(
         is_admin=True,
     )
     return AIQuestionGenerationService._serialize_job(job)
-
-
-async def _enqueue_generation_job(db: AsyncSession, job: AIGenerationJob) -> None:
-    """Hand the job to Celery, degrading gracefully when the broker is down.
-
-    A broker outage must not lose the admin's work: the queued row survives and
-    the failure is logged, so an operator can re-dispatch it.
-    """
-    from app.core.config import settings
-
-    if settings.ENVIRONMENT in ("testing", "test"):
-        # Tests drive the worker core directly; never touch a real broker.
-        return
-
-    try:
-        from app.workers.tasks import run_ai_question_generation_job_task
-
-        async_result = run_ai_question_generation_job_task.delay(str(job.id))
-        job.celery_task_id = str(async_result.id)
-        await db.commit()
-        await db.refresh(job)
-    except Exception as exc:  # noqa: BLE001
-        job.error_message = (
-            "File d'attente indisponible : la génération sera lancée au "
-            "rétablissement du broker ou par un administrateur."
-        )
-        await db.commit()
-        logger.warning(
-            "ai_generation_job.enqueue_failed",
-            job_id=str(job.id),
-            error=type(exc).__name__,
-        )
 
 
 @router.post(

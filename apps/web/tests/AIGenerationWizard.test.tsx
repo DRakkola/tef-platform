@@ -131,9 +131,9 @@ const SUCCEEDED_JOB = {
   },
 };
 
-const renderWizard = () =>
+const renderWizard = (search = "") =>
   render(
-    <MemoryRouter initialEntries={["/admin/questions/generate"]}>
+    <MemoryRouter initialEntries={[`/admin/questions/generate${search}`]}>
       <Routes>
         <Route path="/admin/questions/generate" element={<AIGenerationPage />} />
         <Route
@@ -182,6 +182,13 @@ describe("Admin AI Generation Wizard (server-driven)", () => {
     cleanup();
     localStorage.clear();
     vi.useRealTimers();
+  });
+
+  it("opens the saved candidates of a job without queuing another generation", async () => {
+    mockFetch();
+    renderWizard("?job=job-1-uuid");
+    expect((await screen.findAllByText(CANDIDATE.prompt)).length).toBeGreaterThan(0);
+    expect(vi.mocked(globalThis.fetch).mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
   });
 
   it("renders step 1 from the server catalogue with no hardcoded format list", async () => {

@@ -15,6 +15,10 @@ The question bank has three navigation tabs:
 - `/admin/media?tab=listening`: create and edit private monologues or dialogues,
   generate audio in the background, and preview the automatically attached audio.
   A question's editor links directly to its transcript.
+- `/admin/ai-jobs`: monitor listening audio, question generation, and student AI
+  feedback across the platform. Admins can cancel queued content jobs and retry
+  eligible failed or cancelled content jobs using their saved inputs. Student
+  feedback retains its existing access and credit workflow.
 
 ## Listening authoring and modality filters — 28 November 2026
 
@@ -34,8 +38,9 @@ publication. In dialogue mode, paste one turn per line using `Speaker 1: Text`
 and repeat the same label for each turn by that speaker. The wizard saves ordered
 turns and lets authors select the voice, age, accent, tone, register, pace, and oral
 markers per speaker. A job
-freezes the resolved profiles and audio input before generating the individual
-turns with a consistent voice per speaker and assembling a single WAV. The
+freezes the resolved profiles and audio input before generating turns sequentially
+with a consistent voice per speaker and assembling a single WAV. Gemini rate limits
+trigger bounded retries of the affected request without replaying completed turns. The
 wizard supports up to six speakers and 40 turns. Multi-excerpt documents use the
 structured document editor.
 

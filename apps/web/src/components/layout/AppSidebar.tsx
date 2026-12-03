@@ -31,6 +31,7 @@ import {
   ExternalLink,
   ChevronRight,
   Upload,
+  ListChecks,
 } from "lucide-react"
 import {
   Sidebar,
@@ -164,6 +165,11 @@ const adminPilotNavigation = [
         url: "/admin/ai-studio/administration",
       },
     ],
+  },
+  {
+    title: "Tâches IA",
+    url: "/admin/ai-jobs",
+    icon: ListChecks,
   },
   {
     title: "Product Analytics",

@@ -70,7 +70,7 @@ def run_ai_question_generation_job_task(self, job_id: str) -> dict[str, Any]:
             from app.modules.admin.ai_question_service import AIQuestionGenerationService
 
             job = await AIQuestionGenerationService.run_generation_job(
-                db=db, job_id=uuid.UUID(job_id)
+                db=db, job_id=uuid.UUID(job_id), task_id=self.request.id
             )
             return {"status": "success", "job_status": job.status}
 

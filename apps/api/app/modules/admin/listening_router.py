@@ -67,7 +67,7 @@ async def get_transcript(
     latest = await db.scalar(
         select(ListeningAudioJob.id)
         .where(ListeningAudioJob.stimulus_id == row.id)
-        .order_by(ListeningAudioJob.created_at.desc())
+        .order_by(ListeningAudioJob.updated_at.desc(), ListeningAudioJob.created_at.desc())
         .limit(1)
     )
     audio_metadata = (row.source_metadata or {}).get("listening_audio") or {}
@@ -110,23 +110,7 @@ async def generate_audio(
 ):
     job, created = await service.queue_audio(db, stimulus_id, payload, admin.id)
     if created:
-        await db.commit()  # The worker must see the durable row before dispatch.
-        try:
-            from app.workers.tasks import run_listening_audio_job_task
-
-            task = run_listening_audio_job_task.delay(str(job.id))
-        except Exception:  # noqa: BLE001 -- persist a sanitized broker failure
-            job.status = "failed"
-            job.error_message = (
-                "Le service de génération est indisponible. Réessayez après son rétablissement."
-            )
-            await db.commit()
-        else:
-            # Dispatch succeeded: a later metadata write failure must not mark
-            # an already running/completed worker job as a broker failure.
-            job.celery_task_id = str(task.id)
-            await db.commit()
-            await db.refresh(job)
+        await service.enqueue_audio_job(db, job)
     return AudioJobResponse.model_validate(job)
 
 
