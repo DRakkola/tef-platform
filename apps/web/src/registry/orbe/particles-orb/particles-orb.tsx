@@ -70,8 +70,9 @@ export const ParticlesOrb = ({
   levelRef,
   label = 'Assistant orb',
   className,
+  animate = true,
   ref: forwardedRef,
-}: OrbProps) => {
+}: OrbProps & { animate?: boolean }) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef(state);
@@ -97,7 +98,7 @@ export const ParticlesOrb = ({
     colorRef.current = { from: colorFrom, to: colorTo };
   });
 
-  useOrbLevel(hostRef, state, levelRef);
+  useOrbLevel(hostRef, state, levelRef, undefined, animate);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -115,10 +116,10 @@ export const ParticlesOrb = ({
     const points = buildSphere(PARTICLE_COUNT);
     const center = size / 2;
     const baseRadius = center * 0.62;
-    const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = !animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const stateMix = createStateMix(stateRef.current);
-    let t = reduce ? STATIC_TIME : 0;
+    let t = still ? STATIC_TIME : 0;
     let angleY = 0;
     let connectingPhase = 0;
     const angleX = 0.32;
@@ -260,7 +261,7 @@ export const ParticlesOrb = ({
       ctx.globalCompositeOperation = 'source-over';
     };
 
-    if (reduce) {
+    if (still) {
       render(0, true);
       drawStaticRef.current = () => render(0, true);
       return () => {
@@ -304,7 +305,7 @@ export const ParticlesOrb = ({
       halt();
       unobserve();
     };
-  }, [size]);
+  }, [animate, size]);
 
   useEffect(() => {
     drawStaticRef.current?.();

@@ -5,57 +5,45 @@ export const modalities = [
     id: "reading",
     icon: BookOpen,
     name: "Compréhension écrite",
-    tint: "sky",
-    title: "Lisez entre les lignes.",
     description:
       "Repérez l’essentiel, comprenez les implicites et travaillez votre rythme avec des exercices ciblés et des simulations chronométrées.",
     example: "Repérer une information",
     prompt:
       "« Les prêts seront automatiquement prolongés jusqu’à la réouverture. »",
     insight: "Le détail qui change tout : aucune démarche à effectuer.",
-    tags: ["Informations clés", "Implicites", "Vocabulaire"],
   },
   {
     id: "listening",
     icon: Headphones,
     name: "Compréhension orale",
-    tint: "peach",
-    title: "Écoutez. Comprenez. Réagissez.",
     description:
       "Entraînez votre écoute pour reconnaître une situation, retrouver un détail et saisir le point de vue d’un interlocuteur.",
     example: "Comprendre une annonce",
     prompt:
       "Un changement de quai, un nouvel horaire. Quel détail devez-vous retenir ?",
     insight: "Une écoute active, avec un objectif précis.",
-    tags: ["Écoute ciblée", "Détails clés", "Points de vue"],
   },
   {
     id: "writing",
     icon: PenLine,
     name: "Expression écrite",
-    tint: "mint",
-    title: "Donnez du poids à vos idées.",
     description:
       "Écrivez dans un espace dédié avec sauvegarde du brouillon, compteur de mots et entraînement en temps limité.",
     example: "Construire une argumentation",
     prompt:
       "Votre quartier envisage de limiter la circulation. Comment défendre votre point de vue ?",
     insight: "Prendre position. Développer. Illustrer. Conclure.",
-    tags: ["Argumentation", "Cohérence", "Précision"],
   },
   {
     id: "speaking",
     icon: Mic,
     name: "Expression orale",
-    tint: "rose",
-    title: "Trouvez les mots. Prenez la parole.",
     description:
       "Travaillez les demandes de renseignements et l’argumentation dans des mises en situation, puis pratiquez l’échange oral.",
     example: "Convaincre un interlocuteur",
     prompt:
       "Vous aimeriez participer à un atelier avec un ami. Comment lui donner envie de vous accompagner ?",
     insight: "Poser des questions, reformuler et défendre une idée.",
-    tags: ["Interaction", "Aisance", "Argumentation"],
   },
 ];
 

@@ -1,151 +1,135 @@
-/* Shared visual tokens from repository design.md. Inter Variable is the OFL-licensed substitute for Notion Sans. */
-:root {
+/* Shared design tokens documented in design.md. The public landing uses the light theme. */
+:root,
+.tef-landing,
+.landing-navigation-menu {
   --background: #ffffff;
-  --foreground: #1a1a1a;
-  --workspace: #ffffff;
-  --workspace-foreground: #1a1a1a;
-  --surface: #ffffff;
-  --surface-muted: #f6f5f4;
-  --surface-elevated: #ffffff;
-  --card: #ffffff;
-  --card-foreground: #1a1a1a;
-  --popover: #ffffff;
-  --popover-foreground: #1a1a1a;
-  --primary: #5645d4;
+  --foreground: #0a0a0a;
+  --workspace: var(--background);
+  --workspace-foreground: var(--foreground);
+  --surface: var(--background);
+  --surface-muted: #fafafa;
+  --surface-elevated: var(--background);
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface-elevated);
+  --popover-foreground: var(--foreground);
+  --primary: #c8102e;
   --primary-foreground: #ffffff;
-  --primary-text: #4534b3;
-  --teal: #5645d4;
-  --teal-foreground: #ffffff;
-  --secondary: #f6f5f4;
-  --secondary-foreground: #37352f;
-  --muted: #f6f5f4;
-  --muted-foreground: #5d5b54;
-  --accent: #e6e0f5;
-  --accent-foreground: #391c57;
-  --border: #e5e3df;
-  --border-subtle: #ede9e4;
-  --input: #c8c4be;
-  --ring: #5645d4;
-  --focus: #5645d4;
-  --chart-1: #5645d4;
-  --chart-2: #2a9d99;
-  --chart-3: #dd5b00;
-  --chart-4: #7b3ff2;
-  --chart-5: #0a1530;
-  --sidebar-background: #fafaf9;
-  --sidebar: #fafaf9;
-  --sidebar-foreground: #37352f;
-  --sidebar-muted: #f0eeec;
-  --sidebar-border: #e5e3df;
-  --sidebar-active: #e6e0f5;
-  --sidebar-active-foreground: #391c57;
-  --sidebar-primary: #5645d4;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f0eeec;
-  --sidebar-accent-foreground: #1a1a1a;
-  --sidebar-ring: #5645d4;
-  --radius: 0.5rem;
-  --student-sky: #dcecfa;
-  --student-peach: #ffe8d4;
-  --student-mint: #d9f3e1;
-  --student-rose: #fde0ec;
-  --student-lavender: #e6e0f5;
-  --student-yellow: #f9e79f;
-  --student-tint-ink: #37352f;
-  --font-sans: "Inter Variable", -apple-system, sans-serif;
-  --font-display: "Inter Variable", -apple-system, sans-serif;
-  color-scheme: light;
-
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --brand-navy: #0a1530;
-  --brand-navy-deep: #070f24;
-  --brand-navy-mid: #1a2a52;
-  --brand-purple: #7b3ff2;
-  --brand-purple-deep: #391c57;
-  --brand-orange: #dd5b00;
-  --brand-pink: #ff64c8;
-  --brand-teal: #2a9d99;
-  --brand-green: #1aae39;
-  --brand-yellow: #f5d75e;
-  --link: #0075de;
-  --primary-pressed: #4534b3;
-  --primary-deep: #3a2a99;
+  --primary-pressed: #9e0b22;
+  --primary-deep: #780018;
+  --primary-text: var(--primary-deep);
+  --secondary: #f5f5f5;
+  --secondary-foreground: #262626;
+  --muted: var(--secondary);
+  --muted-foreground: #525252;
+  --accent: #fcebef;
+  --accent-foreground: var(--primary-deep);
+  --border: #e5e5e5;
+  --border-subtle: #f0f0f0;
+  --input: #949494;
+  --ring: var(--primary);
+  --focus: var(--ring);
+  --link: var(--primary-text);
+  --chart-1: var(--primary);
+  --chart-2: #16752e;
+  --chart-3: #a04d16;
+  --chart-4: #6e5187;
+  --chart-5: #343434;
+  --sidebar-background: var(--surface-muted);
+  --sidebar: var(--sidebar-background);
+  --sidebar-foreground: var(--secondary-foreground);
+  --sidebar-muted: var(--muted);
+  --sidebar-border: var(--border);
+  --sidebar-active: var(--accent);
+  --sidebar-active-foreground: var(--accent-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--muted);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-ring: var(--ring);
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
   --success: #16752e;
   --success-foreground: #ffffff;
   --warning: #793400;
   --warning-foreground: #ffffff;
-  --info: #0075de;
+  --info: #175cd3;
   --info-foreground: #ffffff;
-  --card-tint-sky: #dcecfa;
-  --card-tint-peach: #ffe8d4;
-  --card-tint-mint: #d9f3e1;
-  --card-tint-rose: #fde0ec;
-  --card-tint-lavender: #e6e0f5;
-  --card-tint-yellow: #fef7d6;
-  --card-tint-yellow-bold: #f9e79f;
-  --card-tint-cream: #f8f5e8;
-  --card-tint-gray: #f0eeec;
-  --space-xxs: 0.25rem;
-  --space-xs: 0.5rem;
-  --space-sm: 0.75rem;
-  --space-md: 1rem;
-  --space-lg: 1.25rem;
-  --space-xl: 1.5rem;
-  --space-xxl: 2rem;
-  --space-xxxl: 2.5rem;
-  --space-section-sm: 3rem;
-  --space-section: 4rem;
-  --space-section-lg: 6rem;
-  --space-hero: 7.5rem;
-  --shadow-workspace: 0 24px 48px -8px rgb(15 15 15 / 20%);
+  color-scheme: light;
 }
 
-/* Accessible dark counterpart using the documented navy surfaces. */
-.dark {
-  --background: #070f24;
-  --foreground: #ffffff;
-  --workspace: #070f24;
-  --workspace-foreground: #ffffff;
-  --surface: #0a1530;
-  --surface-muted: #1a2a52;
-  --surface-elevated: #1a2a52;
-  --card: #0a1530;
-  --card-foreground: #ffffff;
-  --popover: #0a1530;
-  --popover-foreground: #ffffff;
-  --primary: #5645d4;
-  --primary-foreground: #ffffff;
-  --primary-text: #d6b6f6;
-  --secondary: #1a2a52;
-  --secondary-foreground: #ffffff;
-  --muted: #1a2a52;
-  --muted-foreground: #c8c4be;
-  --accent: #1a2a52;
-  --accent-foreground: #ffffff;
-  --border: #ffffff26;
-  --border-subtle: #ffffff14;
-  --input: #ffffff40;
-  --ring: #d6b6f6;
-  --focus: #d6b6f6;
-  --sidebar-background: #0a1530;
-  --sidebar: #0a1530;
-  --sidebar-foreground: #ffffff;
-  --sidebar-muted: #1a2a52;
-  --sidebar-border: #ffffff26;
-  --sidebar-active: #1a2a52;
-  --sidebar-active-foreground: #ffffff;
-  --sidebar-accent: #1a2a52;
-  --sidebar-accent-foreground: #ffffff;
-  color-scheme: dark;
+:root {
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --brand-bright: #e11d38;
+  --brand-highlight: #ff4d6d;
+  --brand-gradient: linear-gradient(
+    105deg,
+    var(--primary),
+    var(--primary-deep)
+  );
+  --brand-cta-gradient: linear-gradient(
+    125deg,
+    var(--primary),
+    var(--primary-pressed) 52%,
+    #6b0014
+  );
+  --feature-gradient: linear-gradient(125deg, #0b0b0f, #26030b 52%, #4a0413);
+  --feature-surface: #171216;
+  --feature-foreground: #ffffff;
+  --feature-muted-foreground: #e5cdd5;
+  --feature-border: rgb(255 255 255 / 16%);
+  --feature-inset: rgb(255 255 255 / 7%);
+  --feature-focus: #fda4af;
+  --shadow-workspace: 0 24px 48px -12px rgb(15 15 15 / 20%);
+  --shadow-brand: 0 10px 24px -8px rgb(200 16 46 / 42%);
+  --marketing-container: 80rem;
+  --marketing-section: 5rem;
+  --marketing-section-wide: 7rem;
+  --marketing-header: 5rem;
+  --radius: 0.5rem;
 
+  /* Compatibility for workspace pages that still use the older token names. */
+  --teal: var(--primary);
+  --teal-foreground: var(--primary-foreground);
+  --student-sky: #dcecfa;
+  --student-peach: #ffe8d4;
+  --student-mint: #d9f3e1;
+  --student-rose: #fde0ec;
+  --student-lavender: #e6e0f5;
+  --student-yellow: #f9e79f;
+  --student-tint-ink: #262626;
+}
+
+.dark {
+  --background: #121013;
+  --foreground: #fafafa;
+  --surface: #1b181c;
+  --surface-muted: #211d22;
+  --surface-elevated: #2b252c;
+  --primary-text: #fda4af;
+  --secondary: #2b252c;
+  --secondary-foreground: #f0e9ed;
+  --muted-foreground: #c7bbc3;
+  --accent: #3f1d29;
+  --accent-foreground: #ffd9e1;
+  --border: #443942;
+  --border-subtle: #322a32;
+  --input: #86757f;
+  --ring: #fda4af;
+  --chart-1: var(--brand-highlight);
+  --chart-2: #86efac;
+  --chart-3: #fdba74;
+  --chart-4: #d8b4fe;
+  --chart-5: #c7bbc3;
   --destructive: #fda29b;
-  --destructive-foreground: #070f24;
+  --destructive-foreground: #121013;
   --success: #86efac;
-  --success-foreground: #070f24;
+  --success-foreground: #121013;
   --warning: #f5d75e;
-  --warning-foreground: #070f24;
+  --warning-foreground: #121013;
   --info: #93c5fd;
-  --info-foreground: #070f24;
+  --info-foreground: #121013;
+  color-scheme: dark;
 }

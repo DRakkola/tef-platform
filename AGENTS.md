@@ -84,6 +84,7 @@ These override defaults and convenience:
 
 - Feature-based structure under `src/features/` — no monolithic `App.tsx`.
 - Server state: TanStack Query. Forms: React Hook Form + Zod.
+- **Migrate each page you touch** to the current `design.md` in the same change, covering the page and its visible states. See `.agents/rules/ui.md` for the rollout and verification rule.
 - **UI work must follow `.agents/rules/ui.md`**: compose shadcn components from all applicable sub-primitives (never raw `<button>`/`<input>`/div-as-header stand-ins), **`design.md` is the visual source of truth** for all UI work. Read it before designing or changing a screen; do not apply the `apple-ui-designer` skill or substitute Apple/iOS styling.
 
 ## Reference docs

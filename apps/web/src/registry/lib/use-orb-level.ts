@@ -18,6 +18,7 @@ export const useOrbLevel = (
   state: OrbState,
   levelRef?: RefObject<number | null | undefined>,
   bands?: OrbBandRefs,
+  animate = true,
 ) => {
   const smoothedRef = useRef(0);
   const clockRef = useRef(0);
@@ -26,7 +27,7 @@ export const useOrbLevel = (
     const el = ref.current;
     if (!el) return;
 
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       el.style.setProperty('--orb-level', '0');
       el.style.setProperty('--orb-bass', '0');
       el.style.setProperty('--orb-mid', '0');
@@ -88,5 +89,5 @@ export const useOrbLevel = (
       halt();
       unobserve();
     };
-  }, [ref, state, levelRef, bands]);
+  }, [ref, state, levelRef, bands, animate]);
 };

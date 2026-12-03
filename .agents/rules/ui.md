@@ -104,26 +104,23 @@ The shadcn composition requirements above remain binding. `design.md` controls
 visual choices; it does not replace accessibility, authentication, exam timing,
 or other engineering requirements in AGENTS.md.
 
-### Apply the documented system
+### Migrate each page you touch
 
-- Use the documented purple primary action (#5645d4), navy (#0a1530) for
-  feature emphasis, white workspace surfaces, and pastel sky/peach/mint/rose/
-  lavender panels. Reserve purple backgrounds for actions and small accents.
-- Use 8px rectangular buttons and inputs, 12px cards, thin hairline borders,
-  and restrained shadows. Pill shapes are for tabs and badges.
-- Follow the typography scale, editorial headings, spacing, and responsive
-  behavior in `design.md`. Use Notion Sans when legally available; otherwise
-  use the installed OFL-licensed Inter Variable package as the approved
-  substitute. Self-host it through Fontsource; do not fetch an unlicensed font.
-- Marketing uses the centered navy hero and workspace demonstration. Student
-  workspaces use a light navigation sidebar, a clear contextual header, and
-  readable task-focused content. Keep active exams free of marketing chrome.
-- Reuse shared design tokens and components. Scope student overrides so teacher
-  and admin workflows are not inadvertently restyled. Apply the same tokens to
-  dialogs, menus, and sheets rendered in portals.
-- The reference has no complete dark theme. Where a dark mode already exists,
-  retain an accessible counterpart using its documented navy surfaces and
-  preserve the user's theme choice.
+- **Whenever a route or screen is changed, migrate its visible UI to `design.md`
+  in the same change.** This applies to public, student, teacher, and admin
+  pages, including feature work and fixes that touch a page's UI. Review the
+  whole page for legacy styling, including empty, loading, error, and disabled
+  states and any menus, dialogs, or sheets it owns.
+- Replace page-specific legacy colors, typography, spacing, and shapes with
+  shared tokens and the applicable shadcn components. Fix page-owned styling
+  locally and reuse shared components for patterns shared by multiple pages.
+  Keep route-specific treatments scoped to the pages they serve.
+- Use the crimson and burgundy brand palette, neutral surfaces, and self-hosted
+  Plus Jakarta Sans from `design.md`. Apply geometry to fit the surface, with
+  pill actions on marketing pages and compact controls in workspaces. Respect
+  the user's theme choice on application routes.
+- Check the migrated page at narrow and wide widths, verify keyboard focus and
+  contrast, and check that its existing data, routing, and actions still work.
 
 ### Content and interaction
 
@@ -141,7 +138,7 @@ or other engineering requirements in AGENTS.md.
 
 ### Review checklist
 
-1. Visual choices can be traced to `design.md`.
+1. Each touched page follows `design.md` across its visible states.
 2. Components use every applicable shadcn sub-primitive.
 3. Navigation, page headers, cards, forms, and overlays use consistent tokens.
 4. Mobile layouts have no horizontal overflow; primary controls are reachable.
