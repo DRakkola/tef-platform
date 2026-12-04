@@ -2,7 +2,7 @@
 
 import datetime
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
@@ -37,6 +37,14 @@ class ListeningAudioJob(TimeStampedUUIDModel):
     celery_task_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     started_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def operation(self) -> Literal["generation", "transcription"]:
+        return (
+            "transcription"
+            if self.request_payload.get("operation") == "transcription"
+            else "generation"
+        )
 
     @property
     def profile(self) -> AudioGenerationProfile | None:

@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import AppException
 from app.modules.auth.dependencies import require_role
-from app.modules.billing.learning_access import LearningAccess
+from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess
 from app.modules.billing.learning_access_models import LearningReferralCode
 from app.modules.billing.learning_referrals import COOKIE, ReferralService
 from app.modules.learning.journey_schemas import (
@@ -28,6 +28,7 @@ from app.modules.learning.journey_schemas import (
     ReferralPage,
     ReviewPage,
     ReviewRequest,
+    ScoreEstimate,
     SessionAnswer,
     SessionResponse,
     SessionStart,
@@ -211,11 +212,16 @@ async def evidence(
 
 @router.get("/students/me/access/{feature}", response_model=AccessDecision)
 async def access(
-    feature: Literal["exercises", "mock_tests", "ai_writing", "ai_speaking"],
+    feature: Literal["exercises", "mock_tests", "ai_writing", "ai_speaking", "ai_oral_practice"],
     db: AsyncSession = Depends(get_db),
     user: User = Depends(student),
 ):
-    result = await LearningAccess.decision(db, user, feature)
+    canonical = (
+        "ai_speaking"
+        if feature == ORAL_PRACTICE and not await LearningAccess.uses_oral_minutes(db, user)
+        else feature
+    )
+    result = await LearningAccess.decision(db, user, canonical)
     await db.commit()
     return result
 
@@ -510,28 +516,73 @@ async def oral_feedback(
     return FeedbackService.response(job) if job else None
 
 
+@router.get("/students/me/score-simulator", response_model=ScoreEstimate)
+async def simulate_score(
+    score: Annotated[int, Query(ge=0, le=100)],
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    from app.modules.billing.learning_catalog import VIP_PLAN_SKU
+    from app.modules.learning.assessment_mapping import default_mapping_provider
+
+    membership = await LearningAccess.membership(db, user.id)
+    if user.role != UserRole.ADMIN and (not membership or membership.product.sku != VIP_PLAN_SKU):
+        raise AppException("Le simulateur est inclus dans VIP Examen.", "VIP_REQUIRED", 403)
+    return default_mapping_provider.map_score_to_estimate(score)
+
+
 @router.get("/learning/packages", response_model=LearningPackages)
 async def learning_packages(db: AsyncSession = Depends(get_db)):
+    from app.modules.billing.enums import BillingInterval
+    from app.modules.billing.learning_catalog import (
+        EUR_MONTHLY,
+        LEARNING_PLAN_SKUS,
+        PREP_SKUS,
+        TND_MONTHLY,
+        learning_ai_available,
+        learning_stripe_price_id,
+        stripe_available,
+    )
     from app.modules.billing.models import Product, ProductPrice
 
-    configured = await db.scalar(
-        select(ProductPrice.id)
-        .join(Product)
+    rows = await db.execute(
+        select(
+            Product.sku, ProductPrice.id, ProductPrice.amount_cents, ProductPrice.provider_price_id
+        )
+        .join(ProductPrice)
         .where(
-            Product.sku.in_(["prep", "tef-prep", "prep_monthly", "prep-monthly"]),
+            Product.sku.in_((*LEARNING_PLAN_SKUS, *PREP_SKUS)),
             Product.is_active.is_(True),
             ProductPrice.is_active.is_(True),
+            ProductPrice.billing_interval == BillingInterval.MONTHLY,
+            ProductPrice.currency == "EUR",
         )
-        .limit(1)
+        .order_by(ProductPrice.created_at.desc(), ProductPrice.id)
     )
+    configured = {}
+    for sku, price_id, amount, provider_price_id in rows:
+        configured.setdefault(sku, (price_id, amount, provider_price_id))
+    enabled = settings.LEARNING_PAID_PACKAGES_ENABLED and learning_ai_available()
+    prices = []
+    for sku, name in zip(LEARNING_PLAN_SKUS, ("Essentiel", "Intensif", "VIP Examen"), strict=True):
+        price_id, amount, provider_price_id = configured.get(sku, (None, EUR_MONTHLY[sku], None))
+        prices.append(
+            {
+                "sku": sku,
+                "name": name,
+                "eur_cents": amount,
+                "tnd_monthly": TND_MONTHLY[sku],
+                "checkout_price_id": price_id
+                if enabled
+                and stripe_available()
+                and learning_stripe_price_id(sku, provider_price_id)
+                else None,
+            }
+        )
     return {
-        "paid_packages_available": bool(
-            configured
-            and settings.LEARNING_PAID_PACKAGES_ENABLED
-            and settings.GEMINI_API_KEY
-            and settings.AI_WRITING_ENABLED
-            and settings.AI_SPEAKING_ENABLED
-        ),
+        "plans": prices,
+        "benefits_available": settings.LEARNING_PAID_PACKAGES_ENABLED,
+        "paid_packages_available": bool(enabled and configured),
         "referrals_available": ReferralService.enabled(),
     }
 

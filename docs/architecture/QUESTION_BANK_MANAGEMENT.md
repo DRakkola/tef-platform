@@ -66,10 +66,17 @@ The UI identifies generation as using the project's quota and possibly incurring
 charges. Automated verification uses mocked provider calls and real WAV fixtures;
 it does not incur generation charges or certify narration quality.
 
-Listening generation uses the `listening_audio` Celery queue. Default workers
-consume it alongside the existing `celery` queue. For a dedicated local worker,
+In the same workspace, **Importer et transcrire un audio** accepts WAV and MP3
+files up to 10 MiB and 10 minutes. It creates a draft and queues a transcription
+using the private source audio. The resulting transcript is `REVIEW_ONLY`.
+Authors can preview the original and correct the transcript while keeping that
+recording attached to the draft. The worker uses the existing `GEMINI_API_KEY`
+and `GEMINI_TRANSCRIPTION_MODEL`, which defaults to `gemini-3.8-flash`.
+
+Listening generation and transcription use the `listening_audio` Celery queue.
+Default workers consume it alongside the existing `celery` queue. For a dedicated local worker,
 use `uv run celery -A app.core.celery_app:celery_app worker --pool=solo
---concurrency=1 --queues=listening_audio`; it consumes only audio-generation jobs.
+--concurrency=1 --queues=listening_audio`; it consumes only listening audio jobs.
 
 When running Compose, inspect and restart the Compose worker rather than a host
 worker using a different `.env` broker. Compose uses Redis database 1 for the

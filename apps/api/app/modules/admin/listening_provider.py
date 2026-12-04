@@ -70,7 +70,13 @@ def rate_limit_delay(response: httpx.Response) -> float:
 
 
 def post_speech_request(
-    client: httpx.Client, path: str, payload: dict, *, timeout: int, deadline: float
+    client: httpx.Client,
+    path: str,
+    payload: dict,
+    *,
+    timeout: int,
+    deadline: float,
+    max_bytes: int = MAX_AUDIO_BYTES * 2,
 ) -> dict:
     for backoff in (*RATE_LIMIT_BACKOFF_SECONDS, None):
         remaining = deadline - time.monotonic()
@@ -81,7 +87,7 @@ def post_speech_request(
         ) as response:
             if response.status_code != 429 or backoff is None:
                 response.raise_for_status()
-                return read_json(response, MAX_AUDIO_BYTES * 2)
+                return read_json(response, max_bytes)
             delay = max(backoff, rate_limit_delay(response))
             if delay > MAX_RATE_LIMIT_DELAY_SECONDS:
                 response.raise_for_status()

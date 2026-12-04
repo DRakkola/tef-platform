@@ -1,6 +1,5 @@
 """Factory and dependency injection for payment and payout providers."""
 
-import os
 from functools import lru_cache
 
 from app.core.config import settings
@@ -12,17 +11,13 @@ from app.integrations.payments.stripe_adapter import StripePaymentProvider
 class MockPayoutProvider(PayoutProvider):
     """In-memory placeholder payout provider for teacher earnings."""
 
-    async def create_payout_recipient(
-        self, teacher_id, email, details
-    ):
+    async def create_payout_recipient(self, teacher_id, email, details):
         return {"recipient_id": f"rec_mock_{str(teacher_id)[:8]}", "status": "active"}
 
     async def retrieve_recipient(self, recipient_id):
         return {"recipient_id": recipient_id, "status": "active"}
 
-    async def create_payout(
-        self, recipient_id, amount_cents, currency, reference
-    ):
+    async def create_payout(self, recipient_id, amount_cents, currency, reference):
         return {
             "payout_id": f"po_mock_{reference}",
             "amount_cents": amount_cents,
@@ -45,21 +40,31 @@ def get_mock_payment_provider() -> MockPaymentProvider:
     return _mock_payment_provider
 
 
+def configured_stripe_key() -> str | None:
+    key = settings.STRIPE_SECRET_KEY
+    if settings.STRIPE_TEST_MODE_ONLY and key and not key.startswith(("sk_test_", "rk_test_")):
+        return None
+    return key
+
+
 def get_payment_provider() -> PaymentProvider:
     """Resolve active payment provider based on configuration.
 
-    In production/staging with Stripe credentials, instantiate StripePaymentProvider.
-    In development/testing or absent credentials, instantiate MockPaymentProvider.
+    A Stripe environment requires both a suitable API key and webhook signing secret.
+    The mock provider remains available for explicitly non-Stripe environments.
     """
-    stripe_key = os.getenv("STRIPE_SECRET_KEY")
-    stripe_webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
+    if settings.PAYMENT_PROVIDER == "stripe":
+        key = configured_stripe_key()
+        if not key or not settings.STRIPE_WEBHOOK_SECRET:
+            from app.core.exceptions import AppException
 
-    if stripe_key and stripe_webhook_secret and getattr(settings, "PAYMENT_PROVIDER", "stripe") == "stripe":
+            raise AppException(
+                "Le paiement est temporairement indisponible.", "PAYMENT_UNAVAILABLE", 503
+            )
         return StripePaymentProvider(
-            api_key=stripe_key,
-            webhook_secret=stripe_webhook_secret,
+            api_key=key,
+            webhook_secret=settings.STRIPE_WEBHOOK_SECRET,
         )
-
     return get_mock_payment_provider()
 
 

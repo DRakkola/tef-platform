@@ -15,18 +15,22 @@ const transcriptSchema = z.object({
   model: z.string(),
   latest_job_id: z.string().nullable(),
   attached_job_id: z.string().nullish(),
+  uploaded_audio: z.boolean().default(false),
   linked_question_count: z.number().int().nonnegative().default(0),
 });
 export const audioJobSchema = z.object({
   id: z.string(),
   stimulus_id: z.string(),
   stimulus_version: z.number().int().positive(),
+  operation: z.enum(["generation", "transcription"]).default("generation"),
   status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
   media_asset_id: z.string().nullable(),
   error_message: z.string().nullable(),
   created_at: z.string(),
   profile: audioProfileSchema.nullish(),
-  speaker_profiles: z.array(z.object({ speaker: z.string(), profile: audioProfileSchema })).optional(),
+  speaker_profiles: z
+    .array(z.object({ speaker: z.string(), profile: audioProfileSchema }))
+    .optional(),
 });
 export async function getTranscript(id: string) {
   return transcriptSchema.parse(
@@ -34,7 +38,9 @@ export async function getTranscript(id: string) {
   );
 }
 export async function createTranscript(
-  payload: { title: string } & ({ transcript: string } | { turns: DialogueTurn[] }),
+  payload: { title: string } & (
+    { transcript: string } | { turns: DialogueTurn[] }
+  ),
 ) {
   return stimulusSchema.parse(
     await apiClient("/admin/content/listening-transcripts", {
@@ -53,7 +59,9 @@ export async function saveTranscript(
       method: "PUT",
       body: JSON.stringify({
         expected_version: version,
-        ...(typeof transcript === "string" ? { transcript } : { turns: transcript }),
+        ...(typeof transcript === "string"
+          ? { transcript }
+          : { turns: transcript }),
       }),
     }),
   );
@@ -61,7 +69,8 @@ export async function saveTranscript(
 export async function generateAudio(
   id: string,
   payload: { expected_version: number } & (
-    { options: AudioOptions } | { speaker_options: { speaker: string; options: AudioOptions }[] }
+    | { options: AudioOptions }
+    | { speaker_options: { speaker: string; options: AudioOptions }[] }
   ),
 ) {
   return audioJobSchema.parse(
@@ -81,6 +90,34 @@ export async function attachAudio(id: string, jobId: string, version: number) {
     await apiClient(`/admin/content/stimuli/${id}/audio-jobs/${jobId}/attach`, {
       method: "POST",
       body: JSON.stringify({ expected_version: version }),
+    }),
+  );
+}
+
+const transcriptionSettingsSchema = z.object({
+  available: z.boolean(),
+  max_bytes: z.number().int().positive(),
+});
+
+export async function getTranscriptionSettings() {
+  return transcriptionSettingsSchema.parse(
+    await apiClient("/admin/content/listening-transcription-settings"),
+  );
+}
+
+export async function uploadTranscription(
+  title: string,
+  file: File,
+  uploadId: string,
+) {
+  const body = new FormData();
+  body.append("title", title);
+  body.append("file", file);
+  body.append("upload_id", uploadId);
+  return audioJobSchema.parse(
+    await apiClient("/admin/content/listening-transcriptions", {
+      method: "POST",
+      body,
     }),
   );
 }

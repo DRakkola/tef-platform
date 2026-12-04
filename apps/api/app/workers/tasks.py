@@ -81,7 +81,7 @@ def run_ai_question_generation_job_task(self, job_id: str) -> dict[str, Any]:
 
 @celery_app.task(name="tasks.run_listening_audio_job", bind=True, time_limit=720)
 def run_listening_audio_job_task(self, job_id: str) -> dict[str, Any]:
-    """Generate speech outside HTTP and persist the terminal state in SQL."""
+    """Process listening audio outside HTTP and persist the terminal state in SQL."""
 
     async def _run() -> dict[str, Any]:
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

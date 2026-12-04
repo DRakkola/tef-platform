@@ -26,6 +26,7 @@ dependencies = [
     "sqlalchemy>=2.0.54",
     "stripe>=15.6.1",
     "structlog>=26.1.0",
+    "tinytag>=2.2,<3",
     "uvicorn[standard]>=0.53.0",
 ]
 

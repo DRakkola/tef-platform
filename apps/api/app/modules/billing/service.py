@@ -4,15 +4,17 @@ import datetime
 import hashlib
 import uuid
 from typing import Any
+from urllib.parse import urlsplit
 
 import structlog
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
-from app.integrations.payments.base import CheckoutSessionParams
-from app.integrations.payments.factory import get_payment_provider
+from app.integrations.payments.base import CheckoutSessionParams, SubscriptionResult
+from app.integrations.payments.factory import get_mock_payment_provider, get_payment_provider
 from app.modules.billing.credits_service import CreditsService
 from app.modules.billing.enums import (
     CreditGrantType,
@@ -22,6 +24,13 @@ from app.modules.billing.enums import (
     ProductType,
     SubscriptionStatus,
     WebhookEventStatus,
+)
+from app.modules.billing.learning_catalog import (
+    LEARNING_PLAN_SKUS,
+    PREP_SKUS,
+    learning_ai_available,
+    learning_stripe_price_id,
+    stripe_available,
 )
 from app.modules.billing.models import (
     BillingLedgerEntry,
@@ -156,7 +165,7 @@ class BillingService:
             .options(selectinload(ProductPrice.product))
         )
         price = (await db.execute(price_stmt)).scalar_one_or_none()
-        if not price or not price.product:
+        if not price or not price.product or not price.product.is_active:
             raise AppException(
                 message="Tarif introuvable ou inactif",
                 code="PRICE_NOT_FOUND",
@@ -166,20 +175,103 @@ class BillingService:
         product = price.product
         from app.core.config import settings
 
+        is_learning_plan = product.sku in LEARNING_PLAN_SKUS
+        stripe_price_id = (
+            learning_stripe_price_id(product.sku, price.provider_price_id)
+            if is_learning_plan
+            else None
+        )
         if (
-            product.sku.lower() in ("prep", "tef-prep", "prep_monthly", "prep-monthly")
-            or (product.metadata_ or {}).get("learning_package")
-        ) and not (
-            settings.LEARNING_PAID_PACKAGES_ENABLED
-            and settings.AI_WRITING_ENABLED
-            and settings.AI_SPEAKING_ENABLED
-            and settings.GEMINI_API_KEY
-        ):
+            product.sku.lower() in PREP_SKUS or (product.metadata_ or {}).get("learning_package")
+        ) and not (settings.LEARNING_PAID_PACKAGES_ENABLED and learning_ai_available()):
             raise AppException(
                 "Cette offre sera disponible lorsque ses fonctionnalités seront activées.",
                 "LEARNING_PACKAGE_UNAVAILABLE",
                 409,
             )
+        if is_learning_plan:
+            if price.currency.upper() != "EUR" or not stripe_available() or not stripe_price_id:
+                raise AppException(
+                    "Ce tarif ne peut pas être encaissé.", "PAYMENT_UNAVAILABLE", 503
+                )
+            if payload.coupon_code:
+                raise AppException(
+                    "Ce tarif utilise un abonnement à prix fixe.", "COUPON_UNAVAILABLE", 422
+                )
+            for url in (payload.success_url, payload.cancel_url):
+                if url:
+                    parsed = urlsplit(url)
+                    origin = f"{parsed.scheme}://{parsed.netloc}"
+                    if (
+                        origin != base_url
+                        and origin not in settings.CORS_ORIGINS
+                        and origin not in settings.CHECKOUT_ALLOWED_ORIGINS
+                    ):
+                        raise AppException(
+                            "URL de retour invalide.", "INVALID_CHECKOUT_RETURN", 422
+                        )
+            await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+            active_subscription = await db.scalar(
+                select(Subscription.id)
+                .join(Product)
+                .where(
+                    Subscription.user_id == user.id,
+                    Product.sku.not_in(("tef-free", "free", "starter")),
+                    Subscription.status.in_(
+                        (
+                            SubscriptionStatus.ACTIVE,
+                            SubscriptionStatus.TRIALING,
+                            SubscriptionStatus.PAST_DUE,
+                            SubscriptionStatus.INCOMPLETE,
+                            SubscriptionStatus.PAUSED,
+                        )
+                    ),
+                )
+                .limit(1)
+            )
+            if active_subscription:
+                raise AppException(
+                    "Gérez votre abonnement actuel avant de choisir une autre formule.",
+                    "ACTIVE_SUBSCRIPTION_EXISTS",
+                    409,
+                )
+            pending = await db.scalar(
+                select(Order)
+                .join(OrderItem)
+                .join(Product)
+                .where(
+                    Order.user_id == user.id,
+                    Order.provider == "stripe",
+                    Order.status == OrderStatus.PENDING,
+                    Product.sku.in_(LEARNING_PLAN_SKUS),
+                    Order.provider_order_reference.is_not(None),
+                    Order.created_at
+                    > datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1),
+                )
+                .order_by(Order.created_at.desc())
+                .limit(1)
+            )
+            if pending and pending.provider_order_reference:
+                existing = await get_payment_provider().retrieve_checkout_session(
+                    pending.provider_order_reference
+                )
+                if existing.status == "open" and existing.metadata.get("price_id") == str(price.id):
+                    return CheckoutResponse(
+                        session_id=existing.session_id,
+                        checkout_url=existing.checkout_url,
+                        order_id=pending.id,
+                        order_number=pending.order_number,
+                        amount_total=pending.total_cents,
+                        currency=pending.currency,
+                        provider=pending.provider,
+                        status=pending.status.value,
+                    )
+                if existing.status in ("open", "complete"):
+                    raise AppException(
+                        "Une session de paiement est déjà en cours pour votre compte.",
+                        "CHECKOUT_ALREADY_PENDING",
+                        409,
+                    )
         subtotal_cents = price.amount_cents
 
         # 2. Server-side discount calculation if coupon provided
@@ -205,6 +297,10 @@ class BillingService:
         # 3. Calculate tax
         tax_res = TaxService.calculate_tax(discounted_subtotal)
         total_cents = tax_res.total_cents
+        if is_learning_plan and total_cents != price.amount_cents:
+            raise AppException(
+                "Le tarif Stripe doit correspondre au total.", "PAYMENT_UNAVAILABLE", 503
+            )
 
         # 4. Generate unique order number
         today_str = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d")
@@ -261,6 +357,8 @@ class BillingService:
             success_url=success_url,
             cancel_url=cancel_url,
             client_reference_id=order_number,
+            billing_interval="year" if price.billing_interval.value == "annual" else "month",
+            provider_price_id=stripe_price_id,
             metadata={
                 "order_id": str(order.id),
                 "order_number": order_number,
@@ -310,6 +408,9 @@ class BillingService:
         """Ingest, verify, and idempotently process provider webhooks."""
         provider = get_payment_provider()
         event_payload = provider.verify_webhook(raw_body, signature_header)
+        if event_payload.provider != provider_name:
+            raise AppException("Prestataire de paiement invalide.", "INVALID_PAYMENT_PROVIDER", 400)
+        is_stripe = event_payload.provider == "stripe"
 
         # 1. Idempotency Check via unique provider_event_id
         payload_hash = hashlib.sha256(raw_body).hexdigest()
@@ -332,14 +433,19 @@ class BillingService:
             payload_hash=payload_hash,
             raw_payload=event_payload.raw_payload,
         )
-        db.add(webhook_record)
-        await db.flush()
+        try:
+            async with db.begin_nested():
+                db.add(webhook_record)
+                await db.flush()
+        except IntegrityError:
+            return {"status": "duplicate_ignored", "event_id": event_payload.event_id}
 
         # 3. Process according to event type
         now_utc = datetime.datetime.now(datetime.UTC)
         try:
             if event_payload.event_type in (
                 "checkout.session.completed",
+                "checkout.session.async_payment_succeeded",
                 "payment_intent.succeeded",
             ):
                 session_obj = event_payload.data
@@ -366,7 +472,17 @@ class BillingService:
                     order_stmt = order_stmt.where(Order.id == None)
 
                 order = (await db.execute(order_stmt)).scalar_one_or_none()
-                if order and order.status != OrderStatus.PAID:
+                if is_stripe and order:
+                    checkout_paid = (
+                        session_id == order.provider_order_reference
+                        and session_obj.get("payment_status") in ("paid", "no_payment_required")
+                        and session_obj.get("amount_total") == order.total_cents
+                        and str(session_obj.get("currency", "")).upper() == order.currency.upper()
+                    )
+                    if not checkout_paid:
+                        order = None
+
+                if order and order.status == OrderStatus.PENDING:
                     order.status = OrderStatus.PAID
                     order.paid_at = now_utc
 
@@ -392,24 +508,42 @@ class BillingService:
                             continue
 
                         if prod.product_type == ProductType.SUBSCRIPTION:
-                            # Create or renew subscription
-                            sub_period_end = now_utc + (
-                                datetime.timedelta(days=365)
-                                if item.price.billing_interval.value == "annual"
-                                else datetime.timedelta(days=30)
-                            )
-                            sub = Subscription(
-                                user_id=order.user_id,
-                                product_id=prod.id,
-                                price_id=item.price_id,
-                                provider=provider_name,
-                                provider_subscription_id=session_obj.get("subscription")
-                                or f"sub_{uuid.uuid4().hex[:12]}",
-                                provider_customer_id=session_obj.get("customer"),
-                                status=SubscriptionStatus.ACTIVE,
-                                current_period_start=now_utc,
-                                current_period_end=sub_period_end,
-                            )
+                            stripe_sub_id = session_obj.get("subscription")
+                            if is_stripe:
+                                if not stripe_sub_id:
+                                    raise AppException(
+                                        "Abonnement Stripe introuvable.",
+                                        "PAYMENT_PROVIDER_ERROR",
+                                        502,
+                                    )
+                                remote = await provider.get_subscription(stripe_sub_id)
+                                sub = Subscription(
+                                    user_id=order.user_id,
+                                    product_id=prod.id,
+                                    price_id=item.price_id,
+                                    provider=provider_name,
+                                    provider_subscription_id=stripe_sub_id,
+                                )
+                                cls.sync_subscription(sub, remote)
+                                sub_period_end = sub.current_period_end
+                            else:
+                                sub_period_end = now_utc + datetime.timedelta(
+                                    days=365
+                                    if item.price.billing_interval.value == "annual"
+                                    else 30
+                                )
+                                sub = Subscription(
+                                    user_id=order.user_id,
+                                    product_id=prod.id,
+                                    price_id=item.price_id,
+                                    provider=provider_name,
+                                    provider_subscription_id=stripe_sub_id
+                                    or f"sub_{uuid.uuid4().hex[:12]}",
+                                    provider_customer_id=session_obj.get("customer"),
+                                    status=SubscriptionStatus.ACTIVE,
+                                    current_period_start=now_utc,
+                                    current_period_end=sub_period_end,
+                                )
                             db.add(sub)
 
                             try:
@@ -485,36 +619,75 @@ class BillingService:
                     except Exception as notify_err:  # noqa: BLE001
                         logger.warning("payment_notification_failed", error=str(notify_err))
 
+            elif is_stripe and event_payload.event_type in (
+                "checkout.session.async_payment_failed",
+                "checkout.session.expired",
+            ):
+                session_id = event_payload.data.get("id")
+                if session_id:
+                    pending_order = await db.scalar(
+                        select(Order)
+                        .where(
+                            Order.provider == "stripe",
+                            Order.provider_order_reference == session_id,
+                            Order.status == OrderStatus.PENDING,
+                        )
+                        .with_for_update()
+                    )
+                    if pending_order:
+                        pending_order.status = (
+                            OrderStatus.FAILED
+                            if event_payload.event_type == "checkout.session.async_payment_failed"
+                            else OrderStatus.CANCELLED
+                        )
             elif event_payload.event_type in (
                 "customer.subscription.deleted",
                 "customer.subscription.updated",
+                "invoice.paid",
+                "invoice.payment_failed",
             ):
-                sub_data = event_payload.data
-                prov_sub_id = sub_data.get("id")
+                data = event_payload.data
+                if event_payload.event_type.startswith("invoice."):
+                    details = (data.get("parent") or {}).get("subscription_details") or {}
+                    prov_sub_id = details.get("subscription") or data.get("subscription")
+                else:
+                    prov_sub_id = data.get("id")
                 if prov_sub_id:
-                    sub_stmt = select(Subscription).where(
-                        Subscription.provider_subscription_id == prov_sub_id
+                    sub = await db.scalar(
+                        select(Subscription)
+                        .where(
+                            Subscription.provider_subscription_id == prov_sub_id,
+                            Subscription.provider == provider_name,
+                        )
+                        .with_for_update()
                     )
-                    sub = (await db.execute(sub_stmt)).scalar_one_or_none()
-                    if sub:
-                        if event_payload.event_type == "customer.subscription.deleted":
-                            sub.status = SubscriptionStatus.CANCELLED
-                            sub.cancelled_at = now_utc
-                        elif sub_data.get("cancel_at_period_end"):
-                            sub.cancel_at_period_end = True
+                    if sub and is_stripe:
+                        cls.sync_subscription(sub, await provider.get_subscription(prov_sub_id))
+                    elif sub and event_payload.event_type == "customer.subscription.deleted":
+                        sub.status = SubscriptionStatus.CANCELLED
+                        sub.cancelled_at = now_utc
+                    elif sub and event_payload.event_type == "customer.subscription.updated":
+                        sub.cancel_at_period_end = bool(data.get("cancel_at_period_end"))
 
             webhook_record.status = WebhookEventStatus.PROCESSED
             webhook_record.processed_at = now_utc
 
-        except Exception as err:  # noqa: BLE001
-            logger.error(
-                "webhook_processing_failed", error=str(err), event_id=event_payload.event_id
-            )
-            webhook_record.status = WebhookEventStatus.FAILED
-            webhook_record.processing_error = str(err)
+        except Exception:
+            await db.rollback()
+            raise
 
         await db.commit()
         return {"status": "processed", "event_id": event_payload.event_id}
+
+    @staticmethod
+    def sync_subscription(sub: Subscription, remote: SubscriptionResult) -> None:
+        status = {"canceled": "cancelled", "unpaid": "past_due", "incomplete_expired": "expired"}
+        sub.status = SubscriptionStatus(status.get(remote.status, remote.status))
+        sub.current_period_start = remote.current_period_start
+        sub.current_period_end = remote.current_period_end
+        sub.provider_customer_id = remote.provider_customer_id
+        sub.cancel_at_period_end = remote.cancel_at_period_end
+        sub.cancelled_at = remote.cancelled_at
 
     # ----------------------------------------------------
     # SUBSCRIPTIONS (Backward-compatible)
@@ -530,7 +703,15 @@ class BillingService:
             select(Subscription)
             .where(
                 Subscription.user_id == user_id,
-                Subscription.status.in_([SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING]),
+                Subscription.status.in_(
+                    [
+                        SubscriptionStatus.ACTIVE,
+                        SubscriptionStatus.TRIALING,
+                        SubscriptionStatus.PAST_DUE,
+                        SubscriptionStatus.PAUSED,
+                        SubscriptionStatus.INCOMPLETE,
+                    ]
+                ),
             )
             .order_by(Subscription.current_period_end.desc())
             .options(selectinload(Subscription.product))
@@ -590,7 +771,7 @@ class BillingService:
                 status_code=404,
             )
 
-        provider = get_payment_provider()
+        provider = get_mock_payment_provider() if sub.provider == "mock" else get_payment_provider()
         await provider.cancel_subscription(
             sub.provider_subscription_id, at_period_end=at_period_end
         )
@@ -626,7 +807,7 @@ class BillingService:
                 status_code=404,
             )
 
-        provider = get_payment_provider()
+        provider = get_mock_payment_provider() if sub.provider == "mock" else get_payment_provider()
         await provider.resume_subscription(sub.provider_subscription_id)
 
         sub.cancel_at_period_end = False

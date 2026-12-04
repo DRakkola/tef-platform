@@ -13,6 +13,7 @@ from app.core.metrics import metrics
 from app.modules.billing.credits_service import CreditsService
 from app.modules.billing.enums import CreditGrantType, SubscriptionStatus
 from app.modules.billing.learning_access_models import LearningUsage
+from app.modules.billing.learning_catalog import LEARNING_PLAN_SKUS
 from app.modules.billing.models import (
     CreditConsumption,
     CreditGrant,
@@ -23,6 +24,7 @@ from app.modules.billing.models import (
 )
 from app.modules.users.models import StudentProfile, User, UserRole
 
+ORAL_PRACTICE = "ai_oral_practice"
 AI_COSTS = {"ai_writing": 1, "ai_speaking": 2}
 ALIASES = {"mock_test": "mock_tests", "practice": "exercises"}
 
@@ -120,7 +122,7 @@ class LearningAccess:
     @classmethod
     async def decision(cls, db: AsyncSession, user: User, feature: str):
         feature = ALIASES.get(feature, feature)
-        if feature not in ("exercises", "mock_tests", *AI_COSTS):
+        if feature not in ("exercises", "mock_tests", ORAL_PRACTICE, *AI_COSTS):
             raise AppException("Fonctionnalité inconnue.", "INVALID_FEATURE", 422)
         now = dt.datetime.now(dt.UTC)
         profile = await cls.profile(db, user.id)
@@ -131,7 +133,11 @@ class LearningAccess:
         )
         tz = zone(timezone)
         local = now.astimezone(tz)
-        if feature == "exercises":
+        if feature == ORAL_PRACTICE:
+            period, limit, reset = "oral-trial", 180, None
+        elif settings.LEARNING_PAID_PACKAGES_ENABLED and feature in ("exercises", "mock_tests"):
+            period, limit, reset = "included-lifetime", 15 if feature == "exercises" else 1, None
+        elif feature == "exercises":
             period, limit = local.date().isoformat(), 10
             reset = dt.datetime.combine(local.date() + dt.timedelta(days=1), dt.time(), tzinfo=tz)
         elif feature == "mock_tests":
@@ -233,7 +239,7 @@ class LearningAccess:
             await cls.allowance(db, user)
         balance = await CreditsService.get_balance(db, user.id, feature_key=feature)
         cost = AI_COSTS.get(feature, 0) if not unlimited and not remaining else 0
-        enabled = feature not in AI_COSTS or bool(
+        enabled = feature not in (*AI_COSTS, ORAL_PRACTICE) or bool(
             settings.GEMINI_API_KEY
             and getattr(
                 settings,
@@ -256,6 +262,77 @@ class LearningAccess:
             "upgrade_path": "/billing",
             "alternative_path": "/progress",
         }
+
+    @classmethod
+    async def uses_oral_minutes(cls, db: AsyncSession, user: User) -> bool:
+        if not settings.LEARNING_PAID_PACKAGES_ENABLED:
+            return False
+        subscription = await cls.membership(db, user.id)
+        return subscription is None or subscription.product.sku in LEARNING_PLAN_SKUS
+
+    @classmethod
+    async def reserve_oral_connection(
+        cls, db: AsyncSession, user: User, session_id, reference: str, max_seconds: int
+    ) -> int:
+        """Reserve at most the remaining seconds for one live Gemini connection."""
+        import math
+
+        await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+        now = dt.datetime.now(dt.UTC)
+        pending = (
+            await db.scalars(
+                select(LearningUsage).where(
+                    LearningUsage.user_id == user.id,
+                    LearningUsage.feature == ORAL_PRACTICE,
+                    LearningUsage.status == "reserved",
+                )
+            )
+        ).all()
+        if any(
+            utc(record.created_at) + dt.timedelta(seconds=record.units) > now for record in pending
+        ):
+            raise AppException("Une pratique orale est déjà en cours.", "ORAL_ALREADY_ACTIVE", 409)
+
+        decision = await cls.decision(db, user, ORAL_PRACTICE)
+        seconds = max_seconds
+        if not decision["unlimited"]:
+            seconds = min(seconds, decision["remaining"])
+        if decision["reset_at"]:
+            seconds = min(seconds, math.floor((decision["reset_at"] - now).total_seconds()))
+        if not decision["allowed"] or seconds <= 0:
+            raise AppException("Temps de pratique orale épuisé.", "LEARNING_LIMIT_REACHED", 402)
+        db.add(
+            LearningUsage(
+                user_id=user.id,
+                feature=ORAL_PRACTICE,
+                reference=reference,
+                target_id=session_id,
+                period=decision["period"],
+                status="reserved",
+                units=seconds,
+                created_at=now,
+            )
+        )
+        await db.commit()
+        return seconds
+
+    @classmethod
+    async def settle_oral_connection(
+        cls, db: AsyncSession, user_id, reference: str, elapsed_seconds: int
+    ) -> None:
+        await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+        record = await db.scalar(
+            select(LearningUsage).where(
+                LearningUsage.user_id == user_id,
+                LearningUsage.feature == ORAL_PRACTICE,
+                LearningUsage.reference == reference,
+                LearningUsage.status == "reserved",
+            )
+        )
+        if record:
+            record.units = min(record.units, max(0, elapsed_seconds))
+            record.status = "consumed"
+        await db.commit()
 
     @classmethod
     async def consume(cls, db, user, feature, reference, *, confirmed=False, reserve=False):

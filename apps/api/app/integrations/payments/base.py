@@ -22,6 +22,8 @@ class CheckoutSessionParams:
     cancel_url: str
     client_reference_id: str
     metadata: dict[str, str] = field(default_factory=dict)
+    billing_interval: str = "month"
+    provider_price_id: str | None = None
 
 
 @dataclass(frozen=True)

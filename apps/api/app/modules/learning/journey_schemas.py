@@ -242,7 +242,24 @@ class SpeakingScenarioView(BaseModel):
     document_content: str
 
 
+class ScoreEstimate(BaseModel):
+    score: float
+    estimated_cefr: str
+    estimated_nclc: str
+    disclaimer: str
+
+
+class LearningPlanOffer(BaseModel):
+    sku: str
+    name: str
+    eur_cents: int
+    tnd_monthly: int
+    checkout_price_id: uuid.UUID | None = None
+
+
 class LearningPackages(BaseModel):
+    plans: list[LearningPlanOffer] = Field(default_factory=list)
+    benefits_available: bool = False
     starter_daily_questions: int = 10
     starter_monthly_simulations: int = 1
     prep_ai_credits: int = 20

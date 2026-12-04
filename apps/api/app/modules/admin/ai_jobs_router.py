@@ -111,7 +111,17 @@ async def list_jobs(
             audio.started_at.label("started_at"),
             audio.completed_at.label("completed_at"),
             case(
-                (audio_expired, listening_service.AUDIO_JOB_EXPIRED), else_=audio.error_message
+                (
+                    audio_expired,
+                    case(
+                        (
+                            audio.request_payload["operation"].as_string() == "transcription",
+                            listening_service.TRANSCRIPTION_JOB_EXPIRED,
+                        ),
+                        else_=listening_service.AUDIO_JOB_EXPIRED,
+                    ),
+                ),
+                else_=audio.error_message,
             ).label("error"),
             (audio_status == "queued").label("can_cancel"),
             and_(

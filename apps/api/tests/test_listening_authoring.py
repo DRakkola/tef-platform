@@ -473,3 +473,90 @@ async def test_lost_commit_ack_does_not_remove_successfully_stored_audio(
     assert finished.status == "succeeded"
     media = await db_session.get(MediaAsset, finished.media_asset_id)
     assert storage.files[media.storage_object_key] == wav_bytes()
+
+
+@pytest.mark.asyncio
+async def test_upload_transcribes_to_a_private_draft_and_preserves_original_audio(
+    client, db_session, admin_auth_headers, monkeypatch
+):
+    from app.core.storage import get_storage
+    from app.main import app
+    from app.modules.admin.listening_models import ListeningAudioJob
+    from app.workers.tasks import run_listening_audio_job_task
+    from tests.conftest import MockStorageService
+
+    storage = MockStorageService()
+    monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: storage)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    dispatch = Mock(return_value=Mock(id="transcription-task"))
+    monkeypatch.setattr(run_listening_audio_job_task, "delay", dispatch)
+    transcribe = Mock(return_value="Le train partira avec dix minutes de retard.")
+    monkeypatch.setattr(listening_service, "transcribe_audio", transcribe)
+
+    await db_session.commit()
+    upload_id = uuid.uuid4()
+    form = {"title": "Annonce de gare", "upload_id": str(upload_id)}
+    files = {"file": ("gare.wav", wav_bytes(), "audio/wav")}
+    response = await client.post(
+        f"{ROOT}/listening-transcriptions", headers=admin_auth_headers, data=form, files=files
+    )
+    assert response.status_code == 202, response.text
+    queued = response.json()
+    assert (queued["status"], queued["operation"]) == ("queued", "transcription")
+    assert queued["id"] == str(upload_id)
+    assert transcribe.call_count == 0
+    dispatch.assert_called_once_with(str(upload_id))
+
+    repeated = await client.post(
+        f"{ROOT}/listening-transcriptions", headers=admin_auth_headers, data=form, files=files
+    )
+    assert repeated.json()["stimulus_id"] == queued["stimulus_id"]
+    dispatch.assert_called_once()
+
+    job = await listening_service.run_audio_job(db_session, upload_id, storage)
+    assert job.status == "succeeded", job.error_message
+    transcribe.assert_called_once_with(
+        wav_bytes(), "audio/wav", settings.GEMINI_TRANSCRIPTION_MODEL
+    )
+    assert await db_session.get(ListeningAudioJob, upload_id)
+    media = await db_session.get(MediaAsset, job.media_asset_id)
+    assert media and not media.is_public
+    assert storage.files[media.storage_object_key] == wav_bytes()
+
+    asset_path = f"{ROOT}/stimuli/{queued['stimulus_id']}/transcript"
+    transcript = (await client.get(asset_path, headers=admin_auth_headers)).json()
+    assert transcript["transcript"] == transcribe.return_value
+    assert transcript["uploaded_audio"] is True
+    assert transcript["attached_job_id"] == str(upload_id)
+
+    saved = await client.put(
+        asset_path,
+        headers=admin_auth_headers,
+        json={"expected_version": transcript["version"], "transcript": "Transcript corrigé."},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["content_text"] is None
+    assert {block["audience"] for block in saved.json()["content_blocks"]} == {
+        "CANDIDATE",
+        "REVIEW_ONLY",
+    }
+    assert saved.json()["source_metadata"]["listening_audio"]["media_asset_id"] == str(media.id)
+    document = await db_session.get(Stimulus, uuid.UUID(queued["stimulus_id"]))
+    public = StimulusStudentResponse.model_validate(document).model_dump(mode="json")
+    assert "Transcript corrigé" not in json.dumps(public)
+
+
+@pytest.mark.asyncio
+async def test_transcription_upload_rejects_spoofed_audio_and_requires_admin(
+    client, admin_auth_headers, monkeypatch
+):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    form = {"title": "Annonce", "upload_id": str(uuid.uuid4())}
+    files = {"file": ("gare.wav", b"not an audio file", "audio/wav")}
+    denied = await client.post(f"{ROOT}/listening-transcriptions", data=form, files=files)
+    assert denied.status_code == 401
+    rejected = await client.post(
+        f"{ROOT}/listening-transcriptions", headers=admin_auth_headers, data=form, files=files
+    )
+    assert rejected.status_code == 415
+    assert rejected.json()["error"]["code"] == "MIME_SPOOFING_DETECTED"

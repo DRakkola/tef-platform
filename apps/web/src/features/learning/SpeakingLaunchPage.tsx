@@ -44,8 +44,9 @@ export function SpeakingLaunchPage() {
   const key = useRef(crypto.randomUUID());
   const [open, setOpen] = useState(false);
   const access = useQuery({
-    queryKey: ["learning", "access", "ai_speaking"],
-    queryFn: () => request(accessSchema, "/students/me/access/ai_speaking"),
+    queryKey: ["learning", "access", "ai_oral_practice"],
+    queryFn: () =>
+      request(accessSchema, "/students/me/access/ai_oral_practice"),
     retry: false,
   });
   const start = useMutation({
@@ -67,7 +68,7 @@ export function SpeakingLaunchPage() {
   return (
     <Frame
       title="Expression orale"
-      description="Une simulation de 25 minutes, puis un retour identifié sur vos compétences orales."
+      description="Entraînez-vous à parler en français avec un interlocuteur IA."
     >
       {access.isPending ? (
         <Pending />
@@ -75,7 +76,7 @@ export function SpeakingLaunchPage() {
         <Failure retry={() => void access.refetch()} />
       ) : (
         <>
-          <Card className="student-speaking-card">
+          <Card className="rounded-3xl">
             <CardHeader>
               <Mic className="mb-3 size-7" aria-hidden="true" />
               <CardTitle>
@@ -84,7 +85,7 @@ export function SpeakingLaunchPage() {
               </CardTitle>
               <CardDescription>
                 Préparez votre microphone et votre casque. La session utilise
-                une connexion audio en direct ; votre évaluation arrive après la
+                une connexion audio en direct. Votre évaluation arrive après la
                 session.
               </CardDescription>
             </CardHeader>
@@ -98,9 +99,12 @@ export function SpeakingLaunchPage() {
               <p>
                 {!decision.enabled
                   ? "Le service oral automatique n’est pas encore disponible."
-                  : decision.credit_cost
-                    ? `${decision.credit_cost} crédits · solde ${decision.credit_balance}`
-                    : "Une session est incluse dans votre accès disponible."}
+                  : decision.feature === "ai_oral_practice" &&
+                      decision.remaining !== null
+                    ? `Temps de pratique disponible · ${Math.floor(decision.remaining / 60)} min ${decision.remaining % 60} s`
+                    : decision.credit_cost
+                      ? `${decision.credit_cost} crédits · solde ${decision.credit_balance}`
+                      : "Une session est incluse dans votre accès disponible."}
               </p>
             </CardContent>
             <CardFooter className="flex flex-wrap gap-3">

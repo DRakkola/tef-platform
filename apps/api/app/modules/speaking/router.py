@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import datetime
+import math
 import uuid
 
 import structlog
@@ -22,11 +23,14 @@ from app.core.redis import RedisService
 from app.core.storage import StorageService, get_storage
 from app.modules.admin.speaking_config_models import SpeakingExaminerConfig
 from app.modules.auth.dependencies import get_current_user
+from app.modules.billing.learning_access import LearningAccess
+from app.modules.billing.learning_access_models import LearningUsage
 from app.modules.speaking.audio import save_turn_audio
 from app.modules.speaking.enums import (
     ExamSectionType,
     SpeakingExamState,
     SpeakingSectionState,
+    SpeakingSessionState,
     SpeakingSessionType,
     SpeakingTurnSpeaker,
     TranscriptStatus,
@@ -434,6 +438,28 @@ async def speaking_webrtc_signaling_ws(
     )
 
     exam = await SpeakingExamService.get_exam_by_session_id(db, session.id, user_id=user.id)
+    metered = (
+        exam is None
+        and session.session_type == SpeakingSessionType.AI
+        and bool(
+            await db.scalar(
+                select(LearningUsage.id).where(
+                    LearningUsage.feature == "oral_practice_session",
+                    LearningUsage.user_id == user.id,
+                    LearningUsage.target_id == session.id,
+                )
+            )
+        )
+    )
+    expiry = _ensure_utc(session.expires_at)
+    if metered and (session.status != SpeakingSessionState.ACTIVE or expiry is None):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Session inactive")
+        await signaling_manager.disconnect(room_id=room_id, connection_id=connection_id)
+        return
+
+    meter_started = None
+    meter_deadline = None
+    loop = asyncio.get_running_loop()
     current_sec_type = (
         exam.current_section_type
         if (exam and exam.current_section_type)
@@ -484,6 +510,24 @@ async def speaking_webrtc_signaling_ws(
             top_p=active_cfg.top_p if active_cfg else 0.95,
         )
         is_live_connected = await gemini_examiner.connect()
+
+    if metered:
+        try:
+            if not gemini_examiner or not is_live_connected:
+                raise AppException("Connexion vocale indisponible.", "VOICE_UNAVAILABLE", 503)
+            assert expiry is not None
+            remaining = math.floor((expiry - datetime.datetime.now(datetime.UTC)).total_seconds())
+            seconds = await LearningAccess.reserve_oral_connection(
+                db, user, session.id, connection_id, remaining
+            )
+            meter_started = loop.time()
+            meter_deadline = meter_started + seconds
+        except AppException as exc:
+            if gemini_examiner:
+                await gemini_examiner.close()
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=exc.message)
+            await signaling_manager.disconnect(room_id=room_id, connection_id=connection_id)
+            return
 
     # Per-turn audio and transcript buffers
     candidate_audio_chunks: list[bytes] = []
@@ -664,9 +708,9 @@ async def speaking_webrtc_signaling_ws(
                 "L'épreuve commence. Salue chaleureusement ton ami(e) candidat(e) en utilisant le tutoiement, "
                 "demande-lui des nouvelles et demande-lui ce dont il ou elle voulait te parler."
             )
-        await gemini_examiner.send_text_turn(init_prompt)
-
     try:
+        if gemini_examiner and is_live_connected:
+            await gemini_examiner.send_text_turn(init_prompt)
         # Send initial confirmation to connected client with exam and section context
         await websocket.send_json(
             {
@@ -683,7 +727,8 @@ async def speaking_webrtc_signaling_ws(
 
         audio_chunk_count = 0
         while True:
-            data = await websocket.receive_json()
+            async with asyncio.timeout_at(meter_deadline):
+                data = await websocket.receive_json()
             action = data.get("action")
             target_id = data.get("target_id")
 
@@ -754,8 +799,10 @@ async def speaking_webrtc_signaling_ws(
                     exclude_connection_id=connection_id,
                 )
 
+    except TimeoutError:
+        await websocket.close(code=status.WS_1000_NORMAL_CLOSURE, reason="Temps de pratique écoulé")
     except WebSocketDisconnect:
-        await signaling_manager.disconnect(room_id=room_id, connection_id=connection_id)
+        pass
     except Exception as exc:  # noqa: BLE001
         logger.warning(
             "webrtc_ws_connection_closed",
@@ -763,10 +810,14 @@ async def speaking_webrtc_signaling_ws(
             connection_id=connection_id,
             error=str(exc),
         )
-        await signaling_manager.disconnect(room_id=room_id, connection_id=connection_id)
     finally:
+        await signaling_manager.disconnect(room_id=room_id, connection_id=connection_id)
         if gemini_pump_task:
             gemini_pump_task.cancel()
+        if meter_started is not None:
+            await LearningAccess.settle_oral_connection(
+                db, user.id, connection_id, math.ceil(loop.time() - meter_started)
+            )
         if candidate_audio_chunks:
             try:
                 await _flush_candidate_turn()

@@ -1,8 +1,9 @@
 """Admin-only transcript authoring and speech jobs."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import AppException
+from app.core.media_validation import MAX_FILE_SIZE_BYTES
+from app.core.storage import StorageService, get_storage
 from app.modules.admin import listening_service as service
 from app.modules.admin.bank_service import BankContentService
 from app.modules.admin.listening_models import ListeningAudioJob
@@ -18,12 +21,14 @@ from app.modules.admin.listening_schemas import (
     AudioGenerationRequest,
     AudioJobResponse,
     TranscriptCreate,
+    TranscriptionSettings,
     TranscriptResponse,
     TranscriptWrite,
 )
+from app.modules.admin.listening_transcription import queue_transcription
 from app.modules.admin.schemas import AdminStimulusCreate, AdminStimulusResponse
 from app.modules.assessments.models import Question
-from app.modules.auth.dependencies import require_role
+from app.modules.auth.dependencies import require_role, verify_csrf_if_cookie
 from app.modules.users.models import User, UserRole
 
 router = APIRouter(prefix="/admin/content", tags=["Listening Audio"])
@@ -32,6 +37,48 @@ router = APIRouter(prefix="/admin/content", tags=["Listening Audio"])
 class AudioAttachment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_version: int = Field(ge=1)
+
+
+@router.get("/listening-transcription-settings", response_model=TranscriptionSettings)
+async def get_transcription_settings(
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> TranscriptionSettings:
+    return TranscriptionSettings(
+        available=bool(settings.GEMINI_API_KEY and settings.GEMINI_TRANSCRIPTION_MODEL.strip()),
+        max_bytes=MAX_FILE_SIZE_BYTES,
+    )
+
+
+@router.post(
+    "/listening-transcriptions",
+    response_model=AudioJobResponse,
+    status_code=202,
+    dependencies=[Depends(verify_csrf_if_cookie)],
+)
+async def upload_transcription(
+    title: Annotated[str, Form(min_length=1, max_length=255)],
+    upload_id: Annotated[uuid.UUID, Form()],
+    file: Annotated[UploadFile, File()],
+    admin: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    storage: StorageService = Depends(get_storage),
+) -> AudioJobResponse:
+    title = title.strip()
+    if not title:
+        raise AppException("Donnez un titre au support d'écoute.", "EMPTY_TITLE", 422)
+    job, created = await queue_transcription(
+        db,
+        storage,
+        upload_id=upload_id,
+        title=title,
+        data=await file.read(MAX_FILE_SIZE_BYTES + 1),
+        declared_type=file.content_type or "",
+        filename=file.filename or "",
+        actor_id=admin.id,
+    )
+    if created:
+        await service.enqueue_audio_job(db, job)
+    return AudioJobResponse.model_validate(job)
 
 
 @router.post("/listening-transcripts", response_model=AdminStimulusResponse, status_code=201)
@@ -81,6 +128,7 @@ async def get_transcript(
         profile_generation_available=settings.GEMINI_TTS_MODEL in VOICE_DESIGN_MODELS,
         model=settings.GEMINI_TTS_MODEL,
         latest_job_id=latest,
+        uploaded_audio=service.has_uploaded_audio(row),
         attached_job_id=audio_metadata.get("job_id") if isinstance(audio_metadata, dict) else None,
         linked_question_count=await db.scalar(
             select(func.count()).select_from(Question).where(Question.stimulus_id == row.id)

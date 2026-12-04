@@ -21,9 +21,8 @@ class StripePaymentProvider(PaymentProvider):
     """Production adapter for Stripe hosted checkout, webhooks, and subscription lifecycle."""
 
     def __init__(self, api_key: str, webhook_secret: str) -> None:
-        self.api_key = api_key
         self.webhook_secret = webhook_secret
-        stripe.api_key = api_key
+        self.client = stripe.StripeClient(api_key)
 
     async def create_checkout_session(self, params: CheckoutSessionParams) -> CheckoutSessionResult:
         try:
@@ -36,7 +35,7 @@ class StripePaymentProvider(PaymentProvider):
                         },
                         "unit_amount": params.amount_cents,
                         **(
-                            {"recurring": {"interval": "month"}}
+                            {"recurring": {"interval": params.billing_interval}}
                             if params.mode == "subscription"
                             else {}
                         ),
@@ -45,20 +44,47 @@ class StripePaymentProvider(PaymentProvider):
                 }
             ]
 
-            session = stripe.checkout.Session.create(
-                payment_method_types=["card"],
-                line_items=line_items,
-                mode=params.mode,
-                success_url=params.success_url,
-                cancel_url=params.cancel_url,
-                client_reference_id=params.client_reference_id,
-                customer_email=params.user_email,
-                metadata={
-                    **params.metadata,
-                    "user_id": str(params.user_id),
-                    "product_id": str(params.product_id),
-                    "price_id": str(params.price_id),
-                },
+            if params.provider_price_id:
+                price = await self.client.v1.prices.retrieve_async(params.provider_price_id)
+                if (
+                    not price.active
+                    or price.unit_amount != params.amount_cents
+                    or price.currency != params.currency.lower()
+                    or price.recurring is None
+                    or price.recurring.interval != params.billing_interval
+                    or price.recurring.interval_count != 1
+                ):
+                    raise AppException(
+                        "Le tarif Stripe ne correspond pas à la formule.",
+                        "PAYMENT_UNAVAILABLE",
+                        503,
+                    )
+                line_items = [{"price": params.provider_price_id, "quantity": 1}]
+
+            session = await self.client.v1.checkout.sessions.create_async(
+                {
+                    "line_items": line_items,
+                    "integration_identifier": "tef-checkout-qhjrmcva",
+                    **(
+                        {
+                            "managed_payments": {"enabled": False},
+                            "adaptive_pricing": {"enabled": False},
+                        }
+                        if params.provider_price_id
+                        else {}
+                    ),
+                    "mode": params.mode,
+                    "success_url": params.success_url,
+                    "cancel_url": params.cancel_url,
+                    "client_reference_id": params.client_reference_id,
+                    "customer_email": params.user_email,
+                    "metadata": {
+                        **params.metadata,
+                        "user_id": str(params.user_id),
+                        "product_id": str(params.product_id),
+                        "price_id": str(params.price_id),
+                    },
+                }
             )
 
             return CheckoutSessionResult(
@@ -68,21 +94,25 @@ class StripePaymentProvider(PaymentProvider):
                 status=session.status or "open",
                 amount_total=session.amount_total or params.amount_cents,
                 currency=session.currency or params.currency.lower(),
-                payment_intent_id=session.payment_intent if isinstance(session.payment_intent, str) else None,
-                subscription_id=session.subscription if isinstance(session.subscription, str) else None,
+                payment_intent_id=session.payment_intent
+                if isinstance(session.payment_intent, str)
+                else None,
+                subscription_id=session.subscription
+                if isinstance(session.subscription, str)
+                else None,
                 customer_id=session.customer if isinstance(session.customer, str) else None,
-                metadata=dict(session.metadata or {}),
+                metadata=session.metadata.to_dict() if session.metadata else {},
             )
         except stripe.StripeError as err:
             raise AppException(
-                message=f"Stripe error creating checkout session: {err!s}",
+                message="Le paiement est temporairement indisponible.",
                 code="PAYMENT_PROVIDER_ERROR",
                 status_code=502,
             ) from err
 
     async def retrieve_checkout_session(self, session_id: str) -> CheckoutSessionResult:
         try:
-            session = stripe.checkout.Session.retrieve(session_id)
+            session = await self.client.v1.checkout.sessions.retrieve_async(session_id)
             return CheckoutSessionResult(
                 session_id=session.id,
                 checkout_url=session.url or "",
@@ -90,14 +120,18 @@ class StripePaymentProvider(PaymentProvider):
                 status=session.status or "unknown",
                 amount_total=session.amount_total or 0,
                 currency=session.currency or "eur",
-                payment_intent_id=session.payment_intent if isinstance(session.payment_intent, str) else None,
-                subscription_id=session.subscription if isinstance(session.subscription, str) else None,
+                payment_intent_id=session.payment_intent
+                if isinstance(session.payment_intent, str)
+                else None,
+                subscription_id=session.subscription
+                if isinstance(session.subscription, str)
+                else None,
                 customer_id=session.customer if isinstance(session.customer, str) else None,
-                metadata=dict(session.metadata or {}),
+                metadata=session.metadata.to_dict() if session.metadata else {},
             )
         except stripe.StripeError as err:
             raise AppException(
-                message=f"Stripe error retrieving session: {err!s}",
+                message="Le paiement est temporairement indisponible.",
                 code="PAYMENT_PROVIDER_ERROR",
                 status_code=502,
             ) from err
@@ -107,36 +141,40 @@ class StripePaymentProvider(PaymentProvider):
     ) -> SubscriptionResult:
         try:
             if at_period_end:
-                sub = stripe.Subscription.modify(provider_sub_id, cancel_at_period_end=True)
+                sub = await self.client.v1.subscriptions.update_async(
+                    provider_sub_id, {"cancel_at_period_end": True}
+                )
             else:
-                sub = stripe.Subscription.cancel(provider_sub_id)
+                sub = await self.client.v1.subscriptions.cancel_async(provider_sub_id)
 
             return self._format_subscription(sub)
         except stripe.StripeError as err:
             raise AppException(
-                message=f"Stripe error modifying subscription: {err!s}",
+                message="Le paiement est temporairement indisponible.",
                 code="PAYMENT_PROVIDER_ERROR",
                 status_code=502,
             ) from err
 
     async def resume_subscription(self, provider_sub_id: str) -> SubscriptionResult:
         try:
-            sub = stripe.Subscription.modify(provider_sub_id, cancel_at_period_end=False)
+            sub = await self.client.v1.subscriptions.update_async(
+                provider_sub_id, {"cancel_at_period_end": False}
+            )
             return self._format_subscription(sub)
         except stripe.StripeError as err:
             raise AppException(
-                message=f"Stripe error resuming subscription: {err!s}",
+                message="Le paiement est temporairement indisponible.",
                 code="PAYMENT_PROVIDER_ERROR",
                 status_code=502,
             ) from err
 
     async def get_subscription(self, provider_sub_id: str) -> SubscriptionResult:
         try:
-            sub = stripe.Subscription.retrieve(provider_sub_id)
+            sub = await self.client.v1.subscriptions.retrieve_async(provider_sub_id)
             return self._format_subscription(sub)
         except stripe.StripeError as err:
             raise AppException(
-                message=f"Stripe error retrieving subscription: {err!s}",
+                message="Le paiement est temporairement indisponible.",
                 code="PAYMENT_PROVIDER_ERROR",
                 status_code=502,
             ) from err
@@ -145,10 +183,14 @@ class StripePaymentProvider(PaymentProvider):
         self, payment_ref: str, amount_cents: int, reason: str = "requested_by_customer"
     ) -> RefundResult:
         try:
-            refund = stripe.Refund.create(
-                payment_intent=payment_ref,
-                amount=amount_cents,
-                reason=reason if reason in ["duplicate", "fraudulent", "requested_by_customer"] else "requested_by_customer",
+            refund = await self.client.v1.refunds.create_async(
+                {
+                    "payment_intent": payment_ref,
+                    "amount": amount_cents,
+                    "reason": reason
+                    if reason in ("duplicate", "fraudulent", "requested_by_customer")
+                    else "requested_by_customer",
+                }
             )
             return RefundResult(
                 refund_id=refund.id,
@@ -160,7 +202,7 @@ class StripePaymentProvider(PaymentProvider):
             )
         except stripe.StripeError as err:
             raise AppException(
-                message=f"Stripe error issuing refund: {err!s}",
+                message="Le paiement est temporairement indisponible.",
                 code="PAYMENT_PROVIDER_ERROR",
                 status_code=502,
             ) from err
@@ -173,9 +215,13 @@ class StripePaymentProvider(PaymentProvider):
                 secret=self.webhook_secret,
             )
             data_obj = event.data.object if hasattr(event.data, "object") else {}
-            data_dict = data_obj if isinstance(data_obj, dict) else (getattr(data_obj, "__dict__", {}) or {})
+            data_dict = (
+                data_obj.to_dict() if isinstance(data_obj, stripe.StripeObject) else dict(data_obj)
+            )
 
-            created_ts = getattr(event, "created", int(datetime.datetime.now(datetime.UTC).timestamp()))
+            created_ts = getattr(
+                event, "created", int(datetime.datetime.now(datetime.UTC).timestamp())
+            )
             created_at = datetime.datetime.fromtimestamp(created_ts, tz=datetime.UTC)
 
             return WebhookEventPayload(
@@ -184,7 +230,7 @@ class StripePaymentProvider(PaymentProvider):
                 event_type=event.type,
                 created_at=created_at,
                 data=data_dict,
-                raw_payload=dict(event),
+                raw_payload=event.to_dict(),
             )
         except (stripe.SignatureVerificationError, ValueError) as err:
             raise AppException(
@@ -195,7 +241,7 @@ class StripePaymentProvider(PaymentProvider):
 
     async def retrieve_payment(self, payment_id: str) -> PaymentResult:
         try:
-            pi = stripe.PaymentIntent.retrieve(payment_id)
+            pi = await self.client.v1.payment_intents.retrieve_async(payment_id)
             created_at = (
                 datetime.datetime.fromtimestamp(pi.created, tz=datetime.UTC)
                 if getattr(pi, "created", None)
@@ -210,19 +256,19 @@ class StripePaymentProvider(PaymentProvider):
             )
         except stripe.StripeError as err:
             raise AppException(
-                message=f"Stripe error retrieving payment: {err!s}",
+                message="Le paiement est temporairement indisponible.",
                 code="PAYMENT_PROVIDER_ERROR",
                 status_code=502,
             ) from err
 
     @staticmethod
     def _format_subscription(sub: Any) -> SubscriptionResult:
-        period_start_ts = getattr(sub, "current_period_start", None) or int(
-            datetime.datetime.now(datetime.UTC).timestamp()
-        )
-        period_end_ts = getattr(sub, "current_period_end", None) or int(
-            (datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=30)).timestamp()
-        )
+        items = sub.get("items", {}).get("data", [])
+        item = items[0] if items else {}
+        period_start_ts = item.get("current_period_start") or sub.get("current_period_start")
+        period_end_ts = item.get("current_period_end") or sub.get("current_period_end")
+        if period_start_ts is None or period_end_ts is None:
+            raise AppException("Période Stripe indisponible.", "PAYMENT_PROVIDER_ERROR", 502)
         canceled_ts = getattr(sub, "canceled_at", None)
 
         return SubscriptionResult(
@@ -232,6 +278,8 @@ class StripePaymentProvider(PaymentProvider):
             current_period_start=datetime.datetime.fromtimestamp(period_start_ts, tz=datetime.UTC),
             current_period_end=datetime.datetime.fromtimestamp(period_end_ts, tz=datetime.UTC),
             cancel_at_period_end=bool(getattr(sub, "cancel_at_period_end", False)),
-            cancelled_at=datetime.datetime.fromtimestamp(canceled_ts, tz=datetime.UTC) if canceled_ts else None,
-            metadata=dict(getattr(sub, "metadata", {}) or {}),
+            cancelled_at=datetime.datetime.fromtimestamp(canceled_ts, tz=datetime.UTC)
+            if canceled_ts
+            else None,
+            metadata=sub.metadata.to_dict() if sub.get("metadata") else {},
         )

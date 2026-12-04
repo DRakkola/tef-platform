@@ -7,6 +7,7 @@ import { StudentDesignScope } from "@/components/layout/StudentDesignScope";
 import { apiClient } from "@/core/api";
 import { PracticeCorrectionPage } from "@/features/learning/PracticeCorrectionPage";
 import { LearningPricingPage } from "@/features/learning/PricingPage";
+import { ScoreSimulator } from "@/features/learning/ScoreSimulator";
 import { SpeakingLaunchPage } from "@/features/learning/SpeakingLaunchPage";
 import { TodayPage } from "@/features/learning/TodayPage";
 import { PracticeHubPage as LearningPracticeHubPage, StartPracticePage, PracticeSessionPage as LearningPracticeSessionPage } from "@/features/learning/PracticePages";
@@ -295,6 +296,7 @@ export const AppRoutes: React.FC = () => {
 
         {/* Billing & Monetization Routes */}
         <Route path="/pricing" element={<LearningPricingPage />} />
+        <Route path="/pricing/score-simulator" element={<ProtectedRoute><ScoreSimulator /></ProtectedRoute>} />
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/billing" element={<BillingHubPage />} />
         <Route

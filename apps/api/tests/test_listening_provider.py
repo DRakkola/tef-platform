@@ -309,3 +309,65 @@ def test_persistent_rate_limit_stops_with_a_bounded_retry_budget(
     assert exc.value.response.status_code == 429
     assert waits == expected_waits
     assert calls == ["/v1beta/voices"] * (len(waits) + 1)
+
+
+@pytest.mark.parametrize(
+    "mime, expected_mime, spoken_text",
+    [
+        ("audio/wav", "audio/wav", "  Bonjour, le train arrive.  "),
+        ("audio/mpeg", "audio/mp3", "Le train arrive."),
+        ("audio/wav", "audio/wav", "[inaudible]"),
+    ],
+)
+def test_transcription_uses_private_inline_audio_and_requires_a_result(
+    monkeypatch, mime, expected_mime, spoken_text
+):
+    from app.core.exceptions import AppException
+    from app.modules.admin import listening_transcription
+
+    real_client = httpx.Client
+    frame = bytes.fromhex("fffb9064") + bytes(413)
+    content = audio_bytes() if mime == "audio/wav" else frame * 50
+    extension = ".wav" if mime == "audio/wav" else ".mp3"
+    actual_mime, actual_extension, duration = listening_transcription.inspect_audio(
+        content, mime, f"source{extension}"
+    )
+    assert (actual_mime, actual_extension) == (mime, extension)
+    assert duration >= 1
+
+    def respond(request):
+        assert request.url.path == "/v1beta/interactions"
+        assert request.headers["x-goog-api-key"] == "fixture-key"
+        payload = json.loads(request.content)
+        assert payload["model"] == "gemini-3.8-flash"
+        assert payload["store"] is False
+        assert payload["input"][1]["mime_type"] == expected_mime
+        assert base64.b64decode(payload["input"][1]["data"]) == content
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "steps": [
+                    {
+                        "type": "model_output",
+                        "content": [{"type": "text", "text": spoken_text}],
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "fixture-key")
+    monkeypatch.setattr(
+        listening_transcription.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    if spoken_text == "[inaudible]":
+        with pytest.raises(AppException) as rejected:
+            listening_transcription.transcribe_audio(content, mime, "gemini-3.8-flash")
+        assert rejected.value.code == "INVALID_TRANSCRIPTION_RESULT"
+    else:
+        assert (
+            listening_transcription.transcribe_audio(content, mime, "gemini-3.8-flash")
+            == spoken_text.strip()
+        )

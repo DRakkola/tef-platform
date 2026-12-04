@@ -256,6 +256,9 @@ class Settings(BaseSettings):
     STRIPE_SECRET_KEY: str | None = None
     STRIPE_PUBLISHABLE_KEY: str | None = None
     STRIPE_WEBHOOK_SECRET: str | None = None
+    STRIPE_TEST_MODE_ONLY: bool = False
+    STRIPE_LEARNING_PRICE_IDS: dict[str, str] = Field(default_factory=dict)
+    CHECKOUT_ALLOWED_ORIGINS: list[str] = Field(default_factory=list)
 
     # AI Provider Integration
     AI_PROVIDER: str = "mock"
@@ -300,6 +303,7 @@ class Settings(BaseSettings):
     GEMINI_LIVE_MODEL: str = "models/gemini-3.8-live"
     GEMINI_EVAL_MODEL: str = "models/gemini-3.5-flash"
     GEMINI_TTS_MODEL: str = "gemini-3.8-flash-tts"
+    GEMINI_TRANSCRIPTION_MODEL: str = "gemini-3.8-flash"
 
     # LLM token pricing (USD per 1M tokens) used for generation cost telemetry.
     # These are estimates for budgeting only and must be kept in sync with the

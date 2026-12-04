@@ -24,7 +24,12 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -42,9 +47,15 @@ import { BankError, BankPagination } from "../questions/bank/BankFeedback";
 import { getMediaPresignedUrl } from "../api";
 import * as api from "./listeningApi";
 import {
-  audioOptionsSchema, defaultAudioOptions, type AudioOptions,
+  audioOptionsSchema,
+  defaultAudioOptions,
+  type AudioOptions,
 } from "./listeningAudioOptions";
-import { ListeningAudioProfileFields, ListeningAudioProfileSummary } from "./ListeningAudioProfileFields";
+import {
+  ListeningAudioProfileFields,
+  ListeningAudioProfileSummary,
+} from "./ListeningAudioProfileFields";
+import { UploadListeningAudio } from "./UploadListeningAudio";
 import { ListeningDialogueField } from "./ListeningDialogueField";
 import {
   assignDialogueTurnIds,
@@ -68,12 +79,28 @@ const statuses = {
   failed: "Échec de la génération",
   cancelled: "Génération annulée",
 };
+const transcriptionStatuses = {
+  queued: "Transcription en attente",
+  running: "Transcription en cours",
+  succeeded: "Transcript à vérifier",
+  failed: "Échec de la transcription",
+  cancelled: "Transcription annulée",
+};
 
 function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
   const [open, setOpen] = useState(false);
-  const form = useForm<z.input<typeof createSchema>, unknown, z.output<typeof createSchema>>({
+  const form = useForm<
+    z.input<typeof createSchema>,
+    unknown,
+    z.output<typeof createSchema>
+  >({
     resolver: zodResolver(createSchema),
-    defaultValues: { title: "", format: "monologue", transcript: "", dialogue: "" },
+    defaultValues: {
+      title: "",
+      format: "monologue",
+      transcript: "",
+      dialogue: "",
+    },
   });
   const format = useWatch({ control: form.control, name: "format" });
   const create = useMutation({
@@ -102,7 +129,11 @@ function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
         <form
           className="space-y-4"
           onSubmit={form.handleSubmit(({ title, transcript, turns }) =>
-            create.mutate(turns ? { title, turns: assignDialogueTurnIds(turns) } : { title, transcript }),
+            create.mutate(
+              turns
+                ? { title, turns: assignDialogueTurnIds(turns) }
+                : { title, transcript },
+            ),
           )}
         >
           <div className="space-y-2">
@@ -177,8 +208,14 @@ function TranscriptEditor({ id }: { id: string }) {
   });
   const [jobId, setJobId] = useState<string>();
   const [notice, setNotice] = useState("");
-  const [speakerOptions, setSpeakerOptions] = useState(() => new Map<string, AudioOptions>());
-  const form = useForm<z.input<typeof editorSchema>, unknown, z.output<typeof editorSchema>>({
+  const [speakerOptions, setSpeakerOptions] = useState(
+    () => new Map<string, AudioOptions>(),
+  );
+  const form = useForm<
+    z.input<typeof editorSchema>,
+    unknown,
+    z.output<typeof editorSchema>
+  >({
     resolver: zodResolver(editorSchema),
     defaultValues: {
       transcript: "",
@@ -214,15 +251,18 @@ function TranscriptEditor({ id }: { id: string }) {
       void client.invalidateQueries({ queryKey: ["question-bank"] });
     }
   }, [job.data?.id, job.data?.status, client, id]);
+  const transcriptionJob = job.data?.operation === "transcription";
+  const previewAsset =
+    job.data?.status === "succeeded" || transcriptionJob
+      ? job.data?.media_asset_id
+      : undefined;
   const preview = useQuery({
-    queryKey: ["listening-audio-preview", job.data?.media_asset_id],
+    queryKey: ["listening-audio-preview", previewAsset],
     queryFn: async () =>
       z
         .object({ url: z.url() })
-        .parse(await getMediaPresignedUrl(job.data!.media_asset_id!, 300)),
-    enabled: Boolean(
-      job.data?.status === "succeeded" && job.data.media_asset_id,
-    ),
+        .parse(await getMediaPresignedUrl(previewAsset!, 300)),
+    enabled: Boolean(previewAsset),
     staleTime: 120_000,
     refetchInterval: 240_000,
   });
@@ -236,7 +276,9 @@ function TranscriptEditor({ id }: { id: string }) {
       api.saveTranscript(id, transcript.data!.version, text),
     onSuccess: () => {
       setNotice(
-        "Transcript enregistré dans une nouvelle version. L’audio doit être généré à partir de cette version.",
+        transcript.data?.uploaded_audio
+          ? "Transcript corrigé. L’enregistrement d’origine reste rattaché."
+          : "Transcript enregistré dans une nouvelle version. L’audio doit être généré à partir de cette version.",
       );
       refresh();
     },
@@ -248,9 +290,12 @@ function TranscriptEditor({ id }: { id: string }) {
       api.generateAudio(id, {
         expected_version: transcript.data!.version,
         ...(speakers.length
-          ? { speaker_options: speakers.map((speaker) => ({
-              speaker, options: speakerOptions.get(speaker) ?? defaultAudioOptions,
-            })) }
+          ? {
+              speaker_options: speakers.map((speaker) => ({
+                speaker,
+                options: speakerOptions.get(speaker) ?? defaultAudioOptions,
+              })),
+            }
           : { options: values.generation }),
       }),
     onSuccess: (row) => {
@@ -264,9 +309,12 @@ function TranscriptEditor({ id }: { id: string }) {
     control: form.control,
     name: ["transcript", "dialogue"],
   });
-  const parsedDialogue = savedTurns.length ? parseDialogue(editedDialogue) : null;
+  const parsedDialogue = savedTurns.length
+    ? parseDialogue(editedDialogue)
+    : null;
   const dirty = parsedDialogue
-    ? !("turns" in parsedDialogue) || formatDialogue(parsedDialogue.turns) !== formatDialogue(savedTurns)
+    ? !("turns" in parsedDialogue) ||
+      formatDialogue(parsedDialogue.turns) !== formatDialogue(savedTurns)
     : editedTranscript !== transcript.data?.transcript;
   const isAttached = Boolean(
     job.data && transcript.data?.attached_job_id === job.data.id,
@@ -274,6 +322,7 @@ function TranscriptEditor({ id }: { id: string }) {
   const busy =
     save.isPending ||
     generate.isPending ||
+    (Boolean(jobId || transcript.data?.latest_job_id) && job.isPending) ||
     ["queued", "running"].includes(job.data?.status || "");
   if (transcript.isPending)
     return <Skeleton className="h-96" aria-label="Chargement du transcript" />;
@@ -306,9 +355,9 @@ function TranscriptEditor({ id }: { id: string }) {
           <Alert>
             <AlertTitle>Format de document non pris en charge</AlertTitle>
             <AlertDescription>
-              Le générateur prend en charge un transcript, jusqu’à six intervenants
-              et 40 répliques. Les documents à plusieurs extraits restent accessibles
-              dans l’éditeur de document.
+              Le générateur prend en charge un transcript, jusqu’à six
+              intervenants et 40 répliques. Les documents à plusieurs extraits
+              restent accessibles dans l’éditeur de document.
             </AlertDescription>
           </Alert>
         )}
@@ -316,7 +365,11 @@ function TranscriptEditor({ id }: { id: string }) {
           id="save-listening-transcript"
           className="space-y-2"
           onSubmit={form.handleSubmit((values) =>
-            save.mutate(values.turns ? assignDialogueTurnIds(values.turns, savedTurns) : values.transcript),
+            save.mutate(
+              values.turns
+                ? assignDialogueTurnIds(values.turns, savedTurns)
+                : values.transcript,
+            ),
           )}
         >
           {savedTurns.length ? (
@@ -340,8 +393,7 @@ function TranscriptEditor({ id }: { id: string }) {
             </>
           )}
           <p className="text-sm text-muted-foreground">
-            Le transcript sert de base à l’audio. Il reste privé pendant
-            l’exercice.
+            Le transcript reste privé pendant l’exercice.
           </p>
           <Button
             type="submit"
@@ -352,9 +404,14 @@ function TranscriptEditor({ id }: { id: string }) {
             Enregistrer le transcript
           </Button>
         </form>
-        <fieldset className="min-w-0 space-y-4" disabled={busy || !transcript.data.supported}>
+        <fieldset
+          className="min-w-0 space-y-4"
+          disabled={busy || !transcript.data.supported}
+        >
           <legend className="mb-2 text-base font-semibold">
-            {speakers.length ? "Profils des intervenants" : "Profil de narration"}
+            {speakers.length
+              ? "Profils des intervenants"
+              : "Profil de narration"}
           </legend>
           <p className="text-sm text-muted-foreground">
             Les options aléatoires sont tirées à chaque nouvelle génération.
@@ -363,12 +420,16 @@ function TranscriptEditor({ id }: { id: string }) {
             <Accordion type="multiple" defaultValue={speakers.slice(0, 1)}>
               {speakers.map((speaker) => (
                 <AccordionItem key={speaker} value={speaker}>
-                  <AccordionTrigger className="min-h-11 break-all">{speaker}</AccordionTrigger>
+                  <AccordionTrigger className="min-h-11 break-all">
+                    {speaker}
+                  </AccordionTrigger>
                   <AccordionContent>
                     <ListeningAudioProfileFields
                       value={speakerOptions.get(speaker) ?? defaultAudioOptions}
                       onChange={(options) =>
-                        setSpeakerOptions((current) => new Map(current).set(speaker, options))
+                        setSpeakerOptions((current) =>
+                          new Map(current).set(speaker, options),
+                        )
                       }
                       disabled={busy}
                     />
@@ -426,7 +487,11 @@ function TranscriptEditor({ id }: { id: string }) {
         )}
         {job.data && (
           <section
-            aria-label="Résultat de génération"
+            aria-label={
+              transcriptionJob
+                ? "Résultat de transcription"
+                : "Résultat de génération"
+            }
             className="space-y-3 rounded-xl border bg-muted/30 p-4"
           >
             <Badge
@@ -434,14 +499,22 @@ function TranscriptEditor({ id }: { id: string }) {
                 job.data.status === "failed" ? "destructive" : "secondary"
               }
             >
-              {statuses[job.data.status]}
+              {
+                (transcriptionJob ? transcriptionStatuses : statuses)[
+                  job.data.status
+                ]
+              }
             </Badge>
-            {job.data.profile && <ListeningAudioProfileSummary profile={job.data.profile} />}
+            {job.data.profile && (
+              <ListeningAudioProfileSummary profile={job.data.profile} />
+            )}
             {!!job.data.speaker_profiles?.length && (
               <Accordion type="multiple">
                 {job.data.speaker_profiles.map(({ speaker, profile }) => (
                   <AccordionItem key={speaker} value={speaker}>
-                    <AccordionTrigger className="min-h-11 break-all">{speaker}</AccordionTrigger>
+                    <AccordionTrigger className="min-h-11 break-all">
+                      {speaker}
+                    </AccordionTrigger>
                     <AccordionContent>
                       <ListeningAudioProfileSummary profile={profile} />
                     </AccordionContent>
@@ -454,7 +527,8 @@ function TranscriptEditor({ id }: { id: string }) {
                 {job.data.error_message}
               </p>
             )}
-            {job.data.status === "succeeded" &&
+            {!transcriptionJob &&
+              job.data.status === "succeeded" &&
               !isAttached &&
               job.data.stimulus_version !== transcript.data.version && (
                 <p className="text-sm text-muted-foreground">
@@ -462,9 +536,7 @@ function TranscriptEditor({ id }: { id: string }) {
                   remplacer l’audio du transcript actuel.
                 </p>
               )}
-            {preview.isPending && job.data.status === "succeeded" && (
-              <Skeleton className="h-12" />
-            )}
+            {preview.isPending && previewAsset && <Skeleton className="h-12" />}
             {preview.isError && (
               <BankError
                 error={preview.error}
@@ -477,12 +549,24 @@ function TranscriptEditor({ id }: { id: string }) {
                 preload="none"
                 className="w-full"
                 src={preview.data.url}
-                aria-label="Aperçu de l’audio généré"
+                aria-label={
+                  transcriptionJob
+                    ? "Aperçu de l’audio importé"
+                    : "Aperçu de l’audio généré"
+                }
               />
             )}
+            {transcriptionJob &&
+              ["failed", "cancelled"].includes(job.data.status) && (
+                <Button asChild variant="outline" className="min-h-11">
+                  <Link to="/admin/ai-jobs">Ouvrir les tâches IA</Link>
+                </Button>
+              )}
             {isAttached && (
               <Badge variant="secondary">
-                Audio rattaché automatiquement aux questions liées
+                {transcriptionJob
+                  ? "Audio d’origine rattaché au document"
+                  : "Audio rattaché automatiquement aux questions liées"}
               </Badge>
             )}
           </section>
@@ -492,10 +576,7 @@ function TranscriptEditor({ id }: { id: string }) {
         <Button
           className="min-h-11"
           disabled={
-            busy ||
-            dirty ||
-            !transcript.data.supported ||
-            !generationAvailable
+            busy || dirty || !transcript.data.supported || !generationAvailable
           }
           onClick={form.handleSubmit((values) => generate.mutate(values))}
         >
@@ -533,21 +614,31 @@ export function ListeningTranscriptsPanel() {
     });
   return (
     <div className="space-y-5">
-      <Card className="rounded-xl border-sky-200 bg-sky-50/50 shadow-none dark:border-border dark:bg-card">
+      <Card className="rounded-xl border-primary/20 bg-card shadow-none">
         <CardHeader>
           <CardTitle>Transcripts d’écoute</CardTitle>
           <CardDescription>
-            Préparez le texte et générez un enregistrement. L’audio est
-            automatiquement rattaché aux questions liées au transcript.
+            Générez un enregistrement à partir d’un transcript ou importez un
+            audio pour créer un brouillon à vérifier.
           </CardDescription>
         </CardHeader>
-        <CardFooter>
+        <CardFooter className="flex-wrap gap-3">
           <NewTranscript
             onCreated={(id) => {
               void client.invalidateQueries({
                 queryKey: ["listening-documents"],
               });
               select(id);
+            }}
+          />
+          <UploadListeningAudio
+            onQueued={(job) => {
+              client.setQueryData(["listening-audio-job", job.id], job);
+              void client.invalidateQueries({
+                queryKey: ["listening-documents"],
+              });
+              void client.invalidateQueries({ queryKey: ["admin-ai-jobs"] });
+              select(job.stimulus_id);
             }}
           />
         </CardFooter>
@@ -592,7 +683,7 @@ export function ListeningTranscriptsPanel() {
             ) : (
               <p className="text-sm text-muted-foreground">
                 Aucun document d’écoute trouvé. Créez un transcript ou importez
-                vos supports dans la banque.
+                un audio à transcrire.
               </p>
             )}
           </CardContent>

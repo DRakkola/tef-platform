@@ -124,6 +124,7 @@ class TranscriptResponse(BaseModel):
     latest_job_id: uuid.UUID | None = None
     attached_job_id: uuid.UUID | None = None
     linked_question_count: int = Field(default=0, ge=0)
+    uploaded_audio: bool = False
 
 
 class AudioJobResponse(BaseModel):
@@ -131,9 +132,15 @@ class AudioJobResponse(BaseModel):
     id: uuid.UUID
     stimulus_id: uuid.UUID
     stimulus_version: int
+    operation: Literal["generation", "transcription"] = "generation"
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
     media_asset_id: uuid.UUID | None
     error_message: str | None
     created_at: datetime.datetime
     profile: AudioGenerationProfile | None = None
     speaker_profiles: list[SpeakerProfile] = Field(default_factory=list)
+
+
+class TranscriptionSettings(BaseModel):
+    available: bool
+    max_bytes: int

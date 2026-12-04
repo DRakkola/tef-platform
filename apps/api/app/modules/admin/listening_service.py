@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import AppException
+from app.core.storage import StorageService
 from app.modules.admin.bank_identity import digest
 from app.modules.admin.bank_service import BankContentService
 from app.modules.admin.enums import MediaType
@@ -36,6 +37,12 @@ from app.modules.admin.listening_schemas import (
     TranscriptTurn,
     TranscriptWrite,
 )
+from app.modules.admin.listening_transcription import (
+    AUDIO_TYPES,
+    TRANSCRIPTION_PROMPT_VERSION,
+    require_transcription_model,
+    transcribe_audio,
+)
 from app.modules.admin.models import MediaAsset
 from app.modules.assessments.bank_models import (
     QuestionBankAsset,
@@ -45,6 +52,7 @@ from app.modules.assessments.bank_models import (
     QuestionGroupVersion,
 )
 from app.modules.assessments.bank_schemas import (
+    AudioBlock,
     DialogueBlock,
     GroupQuestionInput,
     GroupStimulusInput,
@@ -58,6 +66,7 @@ from app.modules.assessments.models import Question, Stimulus
 logger = structlog.get_logger("tef-api.listening")
 AUDIO_JOB_TIMEOUT = datetime.timedelta(minutes=15)
 AUDIO_JOB_EXPIRED = "La génération a expiré. Vous pouvez la relancer."
+TRANSCRIPTION_JOB_EXPIRED = "La transcription a expiré. Vous pouvez la relancer."
 
 
 def transcript_content(stimulus: Stimulus) -> tuple[str, list[TranscriptTurn], bool]:
@@ -161,12 +170,15 @@ async def save_transcript(
         ),
         None,
     )
-    # A changed script invalidates audio only on the new document revision.
-    blocks = [b for b in blocks if b is not original and b.get("type") != "audio"]
+    # A generated recording depends on the script. Correcting a transcription
+    # leaves the source recording attached to the new revision.
+    metadata = copy.deepcopy(row.source_metadata or {})
+    keep_audio = has_uploaded_audio(row)
+    blocks = [b for b in blocks if b is not original and (keep_audio or b.get("type") != "audio")]
     block_id = original["block_id"] if original else "LISTENING_TRANSCRIPT"
     blocks.append(transcript_block(payload, block_id).model_dump(mode="json"))
-    metadata = copy.deepcopy(row.source_metadata or {})
-    metadata.pop("listening_audio", None)
+    if not keep_audio:
+        metadata.pop("listening_audio", None)
     metadata["transcript_edit"] = {
         "actor_id": str(actor_id),
         "edited_at": datetime.datetime.now(datetime.UTC).isoformat(),
@@ -187,13 +199,20 @@ async def save_transcript(
     )
 
 
+def has_uploaded_audio(row: Stimulus) -> bool:
+    metadata = (row.source_metadata or {}).get("listening_audio")
+    return isinstance(metadata, dict) and metadata.get("origin") == "upload"
+
+
 async def expire_stale_job(db: AsyncSession, job: ListeningAudioJob) -> None:
     if job.status not in {"queued", "running"}:
         return
     start = (job.started_at or job.updated_at).replace(tzinfo=datetime.UTC)
     if datetime.datetime.now(datetime.UTC) - start > AUDIO_JOB_TIMEOUT:
         job.status = "failed"
-        job.error_message = AUDIO_JOB_EXPIRED
+        job.error_message = (
+            TRANSCRIPTION_JOB_EXPIRED if job.operation == "transcription" else AUDIO_JOB_EXPIRED
+        )
         job.completed_at = datetime.datetime.now(datetime.UTC)
         await db.flush()
 
@@ -225,6 +244,8 @@ async def queue_audio(
     if active:
         await expire_stale_job(db, active)
         if active.status != "failed":
+            if active.operation == "transcription":
+                raise AppException("Une transcription est déjà en cours.", "JOB_ACTIVE", 409)
             return active, False
     request: dict[str, Any] = {
         "transcript": text,
@@ -324,9 +345,7 @@ async def enqueue_audio_job(db: AsyncSession, job: ListeningAudioJob) -> None:
         if job.status == "queued":
             job.status = "failed"
             job.completed_at = datetime.datetime.now(datetime.UTC)
-            job.error_message = (
-                "Le service de génération est indisponible. Réessayez après son rétablissement."
-            )
+            job.error_message = "Le service de traitement audio est indisponible. Réessayez après son rétablissement."
     else:
         job.celery_task_id = str(task.id)
     await db.commit()
@@ -343,7 +362,11 @@ async def lock_audio_retry(db: AsyncSession, job_id: uuid.UUID) -> ListeningAudi
     if job.status not in {"failed", "cancelled"}:
         raise AppException("Cette génération ne peut pas être relancée.", "JOB_NOT_RETRYABLE", 409)
     check_version(stimulus, job.stimulus_version)
-    if not settings.GEMINI_API_KEY:
+    if job.operation == "transcription":
+        require_transcription_model()
+        if job.media_asset_id is None:
+            raise AppException("Le fichier audio privé est indisponible.", "ASSET_UNAVAILABLE", 409)
+    elif not settings.GEMINI_API_KEY:
         raise AppException("La génération audio est indisponible.", "TTS_UNAVAILABLE", 503)
     active = await db.scalar(
         select(ListeningAudioJob.id)
@@ -373,6 +396,8 @@ async def run_audio_job(db: AsyncSession, job_id: uuid.UUID, storage) -> Listeni
     job.started_at = datetime.datetime.now(datetime.UTC)
     request = copy.deepcopy(job.request_payload)
     await db.commit()
+    if job.operation == "transcription":
+        return await run_transcription_job(db, job, storage)
     uploaded_key = None
     try:
         content, duration = await asyncio.to_thread(synthesize_speech, request)
@@ -544,6 +569,68 @@ async def sync_draft_questions(db: AsyncSession, document: Stimulus, actor_id: u
         await BankContentService.write_group(db, payload, actor_id, group.id)
 
 
+async def register_listening_asset(
+    db: AsyncSession,
+    job: ListeningAudioJob,
+    media: MediaAsset,
+    asset_id: str,
+    actor_id: uuid.UUID,
+    *,
+    generator: dict[str, Any] | None = None,
+) -> None:
+    pending = {
+        "status": "PENDING",
+        "reviewer_ref": None,
+        "reviewed_at": None,
+        "notes": "Écoute et validation éditoriale requises.",
+    }
+    provenance = {
+        "origin": "AI_AUTHORED" if generator else "UNKNOWN",
+        "source_refs": [],
+        "derived_from": [],
+        "generator": generator,
+        "changes": [],
+        "creator_ref": str(job.created_by_user_id)
+        if generator and job.created_by_user_id
+        else None,
+        "created_at": job.completed_at.isoformat() if job.completed_at else None,
+    }
+    manifest = {
+        "id": asset_id,
+        "revision": 1,
+        "kind": "AUDIO",
+        "media_type": media.content_type,
+        "locator": {"kind": "PACKAGE", "path": f"assets/{job.id}{AUDIO_TYPES[media.content_type]}"},
+        "sha256": media.checksum,
+        "byte_size": media.file_size,
+        "duration_ms": round((media.duration_seconds or 0) * 1000),
+        "width_px": None,
+        "height_px": None,
+        "provenance": provenance,
+        "review": pending,
+        "source_metadata": {},
+    }
+    binding = QuestionBankAsset(external_id=asset_id, source_revision=1, media_asset_id=media.id)
+    db.add(binding)
+    await db.flush()
+    canonical_payload = {
+        "schema_version": "tef.bank.v2.1.0",
+        "catalog_version": "tef.canada.catalog.v2.1.0",
+        "record": manifest,
+    }
+    db.add(
+        QuestionBankRevision(
+            entity_kind="assets",
+            external_id=asset_id,
+            source_revision=1,
+            content_hash=digest(canonical_payload),
+            canonical_payload=canonical_payload,
+            target_id=binding.id,
+            created_by_user_id=actor_id,
+        )
+    )
+
+
 async def attach_audio(
     db: AsyncSession,
     stimulus_id: uuid.UUID,
@@ -557,6 +644,12 @@ async def attach_audio(
     if job.stimulus_id != row.id:
         raise AppException(
             "Cet audio appartient à un autre document.", "AUDIO_CONTEXT_MISMATCH", 422
+        )
+    if job.operation != "generation":
+        raise AppException(
+            "Le fichier d'origine est rattaché lors de la transcription.",
+            "AUDIO_CONTEXT_MISMATCH",
+            422,
         )
     if job.status != "succeeded" or not job.media_asset_id:
         raise AppException("L'audio n'est pas prêt.", "AUDIO_NOT_READY", 409)
@@ -581,12 +674,6 @@ async def attach_audio(
         raise AppException("L'audio privé est indisponible.", "ASSET_UNAVAILABLE", 409)
     asset_id = f"GENERATED:AUDIO:{job.id}"
     asset_ref = {"id": asset_id, "revision": 1}
-    pending = {
-        "status": "PENDING",
-        "reviewer_ref": None,
-        "reviewed_at": None,
-        "notes": "Écoute et validation éditoriale requises.",
-    }
     parameters: dict[str, Any] = {
         "transcript_sha256": hashlib.sha256(request["transcript"].encode()).hexdigest(),
     }
@@ -611,52 +698,18 @@ async def attach_audio(
     else:
         prompt_version = "listening-tts-v1"
         parameters.update(voice=request["voice"], style=request["style"])
-    manifest = {
-        "id": asset_id,
-        "revision": 1,
-        "kind": "AUDIO",
-        "media_type": "audio/wav",
-        "locator": {"kind": "PACKAGE", "path": f"assets/{job.id}.wav"},
-        "sha256": media.checksum,
-        "byte_size": media.file_size,
-        "duration_ms": round((media.duration_seconds or 0) * 1000),
-        "width_px": None,
-        "height_px": None,
-        "provenance": {
-            "origin": "AI_AUTHORED",
-            "source_refs": [],
-            "derived_from": [],
-            "generator": {
-                "provider": "Google",
-                "model": request["model"],
-                "prompt_version": prompt_version,
-                "parameters": parameters,
-            },
-            "changes": [],
-            "creator_ref": str(job.created_by_user_id) if job.created_by_user_id else None,
-            "created_at": job.completed_at.isoformat() if job.completed_at else None,
+    await register_listening_asset(
+        db,
+        job,
+        media,
+        asset_id,
+        actor_id,
+        generator={
+            "provider": "Google",
+            "model": request["model"],
+            "prompt_version": prompt_version,
+            "parameters": parameters,
         },
-        "review": pending,
-        "source_metadata": {},
-    }
-    binding = QuestionBankAsset(external_id=asset_id, source_revision=1, media_asset_id=media.id)
-    db.add(binding)
-    await db.flush()
-    canonical_payload = {
-        "schema_version": "tef.bank.v2.1.0",
-        "catalog_version": "tef.canada.catalog.v2.1.0",
-        "record": manifest,
-    }
-    db.add(
-        QuestionBankRevision(
-            entity_kind="assets",
-            external_id=asset_id,
-            source_revision=1,
-            content_hash=digest(canonical_payload),
-            canonical_payload=canonical_payload,
-            target_id=binding.id,
-            created_by_user_id=actor_id,
-        )
     )
     blocks = copy.deepcopy(row.content_blocks or [])
     if not blocks:
@@ -723,3 +776,103 @@ async def attach_audio(
         ),
         actor_id,
     )
+
+
+async def run_transcription_job(
+    db: AsyncSession, job: ListeningAudioJob, storage: StorageService
+) -> ListeningAudioJob:
+    job_id = job.id
+    try:
+        media = await db.get(MediaAsset, job.media_asset_id) if job.media_asset_id else None
+        if not media or media.is_public or not job.created_by_user_id:
+            raise AppException("Le fichier audio privé est indisponible.", "ASSET_UNAVAILABLE", 409)
+        media_id, object_key, mime = media.id, media.storage_object_key, media.content_type
+        request = job.request_payload
+        await db.commit()
+        content = await asyncio.to_thread(storage.download_file, object_key)
+        if hashlib.sha256(content).hexdigest() != request["audio_sha256"]:
+            raise AppException("Le fichier audio a changé.", "ASSET_UNAVAILABLE", 409)
+        transcript = await asyncio.to_thread(transcribe_audio, content, mime, request["model"])
+        row = await get_listening_stimulus(db, job.stimulus_id)
+        await db.refresh(job, with_for_update=True)
+        if job.status != "running":
+            return job
+        check_version(row, job.stimulus_version)
+        media = await db.get(MediaAsset, media_id, populate_existing=True, with_for_update=True)
+        if not media or media.is_public or job.media_asset_id != media.id:
+            raise AppException("Le fichier audio privé est indisponible.", "ASSET_UNAVAILABLE", 409)
+        actor_id = job.created_by_user_id
+        if actor_id is None:
+            raise AppException("Le demandeur est indisponible.", "AUDIO_ACTOR_UNAVAILABLE", 409)
+
+        job.completed_at = datetime.datetime.now(datetime.UTC)
+        asset_id = f"UPLOADED:AUDIO:{job.id}"
+        await register_listening_asset(db, job, media, asset_id, actor_id)
+        metadata = {
+            **(row.source_metadata or {}),
+            "listening_audio": {
+                "job_id": str(job.id),
+                "media_asset_id": str(media.id),
+                "origin": "upload",
+                "review_status": "PENDING",
+            },
+            "listening_transcription": {
+                "provider": "Google",
+                "model": job.request_payload["model"],
+                "prompt_version": TRANSCRIPTION_PROMPT_VERSION,
+                "source_sha256": job.request_payload["audio_sha256"],
+                "review_status": "PENDING",
+            },
+        }
+        document = await BankContentService.revise_stimulus(
+            db,
+            row.id,
+            StimulusPatch(
+                expected_version=row.version,
+                content_type="AUDIO",
+                content_text=None,
+                content_blocks=[
+                    AudioBlock.model_validate(
+                        {
+                            "block_id": "LISTENING_AUDIO",
+                            "type": "audio",
+                            "audience": "CANDIDATE",
+                            "asset": {"id": asset_id, "revision": 1},
+                            "segment": None,
+                        }
+                    ),
+                    transcript_block(TranscriptContent(transcript=transcript), "TRANSCRIPT"),
+                ],
+                student_presentation=None,
+                source_metadata=metadata,
+            ),
+            actor_id,
+        )
+        await sync_draft_questions(db, document, actor_id)
+        job.status = "succeeded"
+        await db.commit()
+    except Exception as exc:  # noqa: BLE001 -- persist only sanitized provider and storage errors
+        await db.rollback()
+        await db.refresh(job, with_for_update=True)
+        if job.status == "running":
+            job.status = "failed"
+            job.completed_at = datetime.datetime.now(datetime.UTC)
+            if isinstance(exc, AppException) and exc.code in {
+                "ASSET_UNAVAILABLE",
+                "INVALID_TRANSCRIPTION_RESULT",
+                "TRANSCRIPTION_UNAVAILABLE",
+                "CONCURRENT_MODIFICATION_CONFLICT",
+            }:
+                job.error_message = exc.message
+            else:
+                logger.warning(
+                    "listening_transcription_failed",
+                    job_id=str(job_id),
+                    error_type=type(exc).__name__,
+                )
+                job.error_message = (
+                    "La transcription a échoué. Vérifiez le fichier et la disponibilité de Gemini, "
+                    "puis relancez la tâche."
+                )
+            await db.commit()
+    return job

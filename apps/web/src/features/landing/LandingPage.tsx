@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/features/auth";
 import { authDestination, authPath } from "@/features/auth/authNavigation";
+import { PricingDialog } from "@/features/learning/PricingPage";
 import { PublicBrand } from "@/components/layout/PublicBrand";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -438,9 +439,7 @@ export function LandingPage() {
               <Button asChild variant="ghost" className="min-h-11 rounded-full">
                 <a href="#questions">Vos questions</a>
               </Button>
-              <Button asChild variant="ghost" className="min-h-11 rounded-full">
-                <Link to="/pricing">Les formules</Link>
-              </Button>
+              <PricingDialog />
             </nav>
           </div>
           <p className="mt-3 max-w-3xl text-xs leading-relaxed text-muted-foreground">

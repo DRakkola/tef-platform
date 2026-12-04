@@ -13,7 +13,7 @@ from app.core.metrics import metrics
 from app.modules.admin.models import ExerciseVersion
 from app.modules.assessments.enums import AttemptStatus
 from app.modules.assessments.models import Assessment, Attempt, AttemptAnswer, AttemptScore
-from app.modules.billing.learning_access import LearningAccess, utc, zone
+from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess, utc, zone
 from app.modules.learning.journey_models import (
     LearningCompletion,
     LearningPracticeItem,
@@ -345,7 +345,12 @@ class JourneyService:
             if "speaking" in focus and budget - allocated >= 25:
                 from app.modules.admin.speaking_scenario_models import SpeakingScenario
 
-                speaking_access = await LearningAccess.decision(db, user, "ai_speaking")
+                speaking_feature = (
+                    ORAL_PRACTICE
+                    if await LearningAccess.uses_oral_minutes(db, user)
+                    else "ai_speaking"
+                )
+                speaking_access = await LearningAccess.decision(db, user, speaking_feature)
                 scenario = await db.scalar(
                     select(SpeakingScenario)
                     .where(SpeakingScenario.is_active.is_(True))
@@ -1261,6 +1266,9 @@ class JourneyService:
             )
         )
         inactive = (now - utc(last)).days if last else 0
+        oral_feature = (
+            ORAL_PRACTICE if await LearningAccess.uses_oral_minutes(db, user) else "ai_speaking"
+        )
         return {
             "goal": {
                 "target_level": target_level,
@@ -1276,7 +1284,7 @@ class JourneyService:
             "coverage": coverage,
             "access": [
                 await LearningAccess.decision(db, user, feature)
-                for feature in ("exercises", "mock_tests", "ai_writing", "ai_speaking")
+                for feature in ("exercises", "mock_tests", "ai_writing", oral_feature)
             ],
             "projection_status": "stale"
             if any(
