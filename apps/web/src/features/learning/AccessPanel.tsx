@@ -14,6 +14,7 @@ const names: Record<string, string> = {
   mock_tests: "Simulations",
   ai_writing: "Correction écrite",
   ai_speaking: "Évaluation orale",
+  ai_oral_practice: "Pratique orale avec l’IA",
 };
 export function LearningAccessPanel() {
   const query = useJourney();
@@ -35,14 +36,17 @@ export function LearningAccessPanel() {
                 : item.unlimited
                   ? "Accès illimité"
                   : item.remaining
-                    ? `${item.remaining} utilisations incluses restantes`
+                    ? item.feature === "ai_oral_practice"
+                      ? `${Math.floor(item.remaining / 60)} min ${item.remaining % 60} s restantes`
+                      : `${item.remaining} utilisations incluses restantes`
                     : item.credit_cost
                       ? `${item.credit_cost} crédit(s), à confirmer avant utilisation`
                       : "Allocation épuisée"}
             </p>
             {item.reset_at && (
               <p className="text-xs text-muted-foreground">
-                Remise à zéro : {dateLabel(item.reset_at)} · {item.timezone}
+                Prochaine remise à zéro · {dateLabel(item.reset_at)} ·{" "}
+                {item.timezone}
               </p>
             )}
           </div>

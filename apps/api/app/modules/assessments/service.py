@@ -59,7 +59,7 @@ from app.modules.assessments.skill_evidence import delivered_tags, tag_value
 from app.modules.learning.enums import RecommendationStatus
 from app.modules.learning.models import Exercise, ExerciseSkill, Recommendation, SkillAssessment
 from app.modules.learning.service import LearningService
-from app.modules.users.models import User
+from app.modules.users.models import User, UserRole
 
 logger = structlog.get_logger("tef-api.assessments")
 
@@ -661,7 +661,13 @@ class AssessmentService:
         assessment = (await db.execute(assessment_stmt)).scalar_one()
 
         answers = list(
-            (await db.execute(select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt.id).options(selectinload(AttemptAnswer.question_version))))
+            (
+                await db.execute(
+                    select(AttemptAnswer)
+                    .where(AttemptAnswer.attempt_id == attempt.id)
+                    .options(selectinload(AttemptAnswer.question_version))
+                )
+            )
             .scalars()
             .all()
         )
@@ -843,11 +849,23 @@ class AssessmentService:
                 )
 
         if user_id and not assessment.is_diagnostic:
+            from app.core.config import settings
             from app.modules.billing.learning_access import LearningAccess
 
-            await LearningAccess.consume(
-                db, await db.get(User, user_id), "mock_tests", str(uuid.uuid4())
-            )
+            learner = await db.get(User, user_id)
+            if (
+                settings.LEARNING_PAID_PACKAGES_ENABLED
+                and assessment.assessment_type != AssessmentType.MIXED
+                and learner is not None
+                and learner.role != UserRole.ADMIN
+                and not await LearningAccess.membership(db, user_id)
+            ):
+                raise AppException(
+                    "Le test blanc inclus dans Gratuit combine la lecture et l’écoute.",
+                    "FREE_MIXED_MOCK_REQUIRED",
+                    402,
+                )
+            await LearningAccess.consume(db, learner, "mock_tests", str(uuid.uuid4()))
 
         # Identify authoritative published AssessmentVersion snapshot
         latest_version = await db.scalar(

@@ -257,6 +257,14 @@ class AnalyticsService:
     ) -> SupportTicket:
         """Creates a customer support ticket and emits a telemetry event."""
         sanitized_ctx = sanitize_analytics_metadata(req.context)
+        from app.modules.billing.learning_access import LearningAccess
+        from app.modules.billing.learning_catalog import VIP_PLAN_SKU
+
+        priority = req.priority
+        if user_id and priority in (SupportTicketPriority.LOW, SupportTicketPriority.MEDIUM):
+            membership = await LearningAccess.membership(db, user_id)
+            if membership and membership.product.sku == VIP_PLAN_SKU:
+                priority = SupportTicketPriority.HIGH
         ticket = SupportTicket(
             id=uuid.uuid4(),
             user_id=user_id,
@@ -264,7 +272,7 @@ class AnalyticsService:
             subject=req.subject,
             description=req.description,
             status=SupportTicketStatus.OPEN,
-            priority=req.priority,
+            priority=priority,
             context_payload=sanitized_ctx,
             created_at=datetime.datetime.now(datetime.UTC),
         )
@@ -277,7 +285,7 @@ class AnalyticsService:
             actor_id=user_id,
             entity_type="support_ticket",
             entity_id=ticket.id,
-            metadata={"category": req.category, "priority": req.priority.value},
+            metadata={"category": req.category, "priority": priority.value},
         )
         return ticket
 
@@ -291,7 +299,15 @@ class AnalyticsService:
         offset: int = 0,
     ) -> list[SupportTicket]:
         """Lists support tickets for administrative triage."""
-        query = select(SupportTicket).order_by(SupportTicket.created_at.desc())
+        priority_order = case(
+            (SupportTicket.priority == SupportTicketPriority.URGENT, 0),
+            (SupportTicket.priority == SupportTicketPriority.HIGH, 1),
+            (SupportTicket.priority == SupportTicketPriority.MEDIUM, 2),
+            else_=3,
+        )
+        query = select(SupportTicket).order_by(
+            priority_order, SupportTicket.created_at.desc(), SupportTicket.id
+        )
         if status:
             query = query.where(SupportTicket.status == status)
         if priority:

@@ -20,6 +20,17 @@ This document provides a comprehensive technical and operational explanation of 
 
 ---
 
+## Configure the monthly learning plans in Stripe
+
+The catalog migration adds Essentiel (€19), Intensif (€39), and VIP Examen (€69). The three DT offers are listed as upcoming. Stripe Checkout sells the fixed EUR prices.
+
+1. In the target API environment, apply Alembic migrations. Set `PAYMENT_PROVIDER=stripe` and store the matching `STRIPE_SECRET_KEY` in that environment's secret configuration.
+2. From `apps/api`, run `uv run python -m app.cli.provision_stripe_learning_prices`. The command finds the sandbox prices by lookup key and saves their IDs in PostgreSQL. Pass `--live` only for a database and Stripe key intended for real payments. Hosted environments can instead set `STRIPE_LEARNING_PRICE_IDS` to a JSON mapping from plan SKU to the Stripe Price ID. Keep `STRIPE_TEST_MODE_ONLY=true` on a hosted test site.
+3. Register a webhook for `/api/v1/billing/webhooks/stripe` on the target API. Subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and `customer.subscription.deleted`. Store the endpoint's signing secret as `STRIPE_WEBHOOK_SECRET`.
+4. Verify the published CE + CO mock and AI writing and speaking providers in that environment. Enable `LEARNING_PAID_PACKAGES_ENABLED` once checkout and renewal are verified. Existing paid plans keep their current allowance rules and can be managed through the subscription page.
+
+The sandbox checkout uses the fixed EUR amount and standard Stripe Checkout. Confirm production tax handling separately before configuring live prices and collecting payment. Standalone live speaking practice uses its own seconds-based allowance with the billing period. Starting a structured speaking exam uses the existing exam path.
+
 ## 1. Architectural Overview & Core Principles
 
 The billing system is built on four non-negotiable architectural foundations:

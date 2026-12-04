@@ -256,6 +256,9 @@ class Settings(BaseSettings):
     STRIPE_SECRET_KEY: str | None = None
     STRIPE_PUBLISHABLE_KEY: str | None = None
     STRIPE_WEBHOOK_SECRET: str | None = None
+    STRIPE_TEST_MODE_ONLY: bool = False
+    STRIPE_LEARNING_PRICE_IDS: dict[str, str] = Field(default_factory=dict)
+    CHECKOUT_ALLOWED_ORIGINS: list[str] = Field(default_factory=list)
 
     # AI Provider Integration
     AI_PROVIDER: str = "mock"

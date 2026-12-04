@@ -2,9 +2,10 @@
 
 import datetime
 import uuid
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -42,7 +43,7 @@ from app.modules.analytics.schemas import (
     UserFeedbackResponse,
 )
 from app.modules.analytics.service import AnalyticsService
-from app.modules.auth.dependencies import get_current_user, require_role
+from app.modules.auth.dependencies import get_current_user, require_role, security_bearer
 from app.modules.users.models import User, UserRole
 
 analytics_router = APIRouter(prefix="/analytics", tags=["Analytics Telemetry"])
@@ -77,10 +78,11 @@ async def ingest_analytics_event(
         if auth_header and auth_header.startswith("Bearer "):
             try:
                 from app.core.security import decode_access_token
+
                 payload = decode_access_token(auth_header.split(" ")[1])
                 actor_id = uuid.UUID(payload["sub"])
-            except Exception:
-                pass
+            except AppException, ValueError, KeyError:
+                actor_id = None
 
     await AnalyticsService.track(
         db=db,
@@ -160,17 +162,13 @@ async def submit_support_ticket(
     req: SupportTicketCreateRequest,
     request: Request,
     db: AsyncSession = Depends(get_db),
+    auth: HTTPAuthorizationCredentials | None = Depends(security_bearer),
 ) -> SupportTicketResponse:
     """Submits a support ticket for operations triage."""
-    actor_id: uuid.UUID | None = None
-    auth_header = request.headers.get("authorization")
-    if auth_header and auth_header.startswith("Bearer "):
-        try:
-            from app.core.security import decode_access_token
-            payload = decode_access_token(auth_header.split(" ")[1])
-            actor_id = uuid.UUID(payload["sub"])
-        except Exception:
-            pass
+    actor_id = None
+    if auth or "access_token" in request.cookies:
+        user = await get_current_user(request, auth, db)
+        actor_id = user.id
 
     ticket = await AnalyticsService.create_support_ticket(db=db, user_id=actor_id, req=req)
     return SupportTicketResponse(
@@ -424,7 +422,9 @@ async def list_feedback_items(
     admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> list[UserFeedbackResponse]:
-    feedbacks = await AnalyticsService.list_feedback(db=db, category=category, limit=limit, offset=offset)
+    feedbacks = await AnalyticsService.list_feedback(
+        db=db, category=category, limit=limit, offset=offset
+    )
     return [
         UserFeedbackResponse(
             id=fb.id,

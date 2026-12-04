@@ -70,6 +70,26 @@ class FeedbackService:
                 "AI_PROVIDER_NOT_CONFIGURED",
                 503,
             )
+        if settings.LEARNING_PAID_PACKAGES_ENABLED:
+            from app.modules.writing.enums import WritingTaskType
+            from app.modules.writing.models import WritingTask
+
+            membership = await LearningAccess.membership(db, user.id, "ai_writing")
+            decision = await LearningAccess.decision(db, user, "ai_writing")
+            task_type = await db.scalar(
+                select(WritingTask.task_type).where(WritingTask.id == submission.task_id)
+            )
+            if (
+                not membership
+                and not decision["unlimited"]
+                and decision["remaining"]
+                and (task_type != WritingTaskType.SECTION_A)
+            ):
+                raise AppException(
+                    "La correction incluse avec Gratuit couvre la Section A.",
+                    "FREE_WRITING_SECTION_REQUIRED",
+                    402,
+                )
         if job is None:
             job = ProductionFeedbackJob(
                 user_id=user.id, feature="ai_writing", entity_id=submission_id
@@ -241,11 +261,19 @@ class FeedbackService:
                 LearningUsage.target_id == session_id,
             )
         )
-        reference = usage.reference if usage else f"speaking-feedback:{session_id}"
-        debit = await LearningAccess.consume(
-            db, user, "ai_speaking", reference, confirmed=confirmed, reserve=True
+        practice = await db.scalar(
+            select(LearningUsage.id).where(
+                LearningUsage.user_id == user.id,
+                LearningUsage.target_id == session_id,
+                LearningUsage.feature == "oral_practice_session",
+            )
         )
-        debit.target_id = session_id
+        if not practice:
+            reference = usage.reference if usage else f"speaking-feedback:{session_id}"
+            debit = await LearningAccess.consume(
+                db, user, "ai_speaking", reference, confirmed=confirmed, reserve=True
+            )
+            debit.target_id = session_id
         if job is None:
             job = ProductionFeedbackJob(
                 user_id=user.id, feature="ai_speaking", entity_id=session_id

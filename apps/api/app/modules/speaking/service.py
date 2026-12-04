@@ -56,10 +56,14 @@ class SpeakingService:
         await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
         reference = "speaking:" + (payload.request_key or uuid.uuid4().hex)
         if payload.session_type == SpeakingSessionType.AI:
+            from app.modules.billing.learning_access import ORAL_PRACTICE
+
+            metered = await LearningAccess.uses_oral_minutes(db, user)
+            feature = "oral_practice_session" if metered else "ai_speaking"
             used = await db.scalar(
                 select(LearningUsage).where(
                     LearningUsage.user_id == user.id,
-                    LearningUsage.feature == "ai_speaking",
+                    LearningUsage.feature == feature,
                     LearningUsage.reference == reference,
                 )
             )
@@ -79,14 +83,25 @@ class SpeakingService:
                         409,
                     )
                 return previous
-            usage = await LearningAccess.consume(
-                db,
-                user,
-                "ai_speaking",
-                reference,
-                confirmed=payload.confirm_credit_spend,
-                reserve=True,
-            )
+            if metered:
+                decision = await LearningAccess.decision(db, user, ORAL_PRACTICE)
+                if not decision["allowed"]:
+                    raise AppException(
+                        "Temps de pratique orale indisponible.", "LEARNING_LIMIT_REACHED", 402
+                    )
+                usage = LearningUsage(
+                    user_id=user.id, feature=feature, reference=reference, period="session", units=0
+                )
+                db.add(usage)
+            else:
+                usage = await LearningAccess.consume(
+                    db,
+                    user,
+                    "ai_speaking",
+                    reference,
+                    confirmed=payload.confirm_credit_spend,
+                    reserve=True,
+                )
         if payload.scenario_id:
             from app.modules.admin.speaking_scenario_models import SpeakingScenario
 
@@ -129,7 +144,8 @@ class SpeakingService:
         if payload.session_type == SpeakingSessionType.AI:
             from app.core.beta_limits import BetaLimitsService
 
-            await BetaLimitsService.check_and_increment(user.id, "ai_oral")
+            if not metered:
+                await BetaLimitsService.check_and_increment(user.id, "ai_oral")
 
             ai_participant = SpeakingParticipant(
                 session_id=session.id,
@@ -252,9 +268,27 @@ class SpeakingService:
             )
 
         if session.status != SpeakingSessionState.ACTIVE:
+            from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess
+            from app.modules.billing.learning_access_models import LearningUsage
+
+            duration_seconds = session.duration_minutes * 60
+            marker = await db.scalar(
+                select(LearningUsage.id).where(
+                    LearningUsage.target_id == session.id,
+                    LearningUsage.feature == "oral_practice_session",
+                )
+            )
+            if marker:
+                decision = await LearningAccess.decision(db, user, ORAL_PRACTICE)
+                if not decision["allowed"]:
+                    raise AppException(
+                        "Temps de pratique orale épuisé.", "LEARNING_LIMIT_REACHED", 402
+                    )
+                if not decision["unlimited"]:
+                    duration_seconds = min(duration_seconds, decision["remaining"])
             now_utc = datetime.datetime.now(datetime.UTC)
             session.starts_at = now_utc
-            session.expires_at = now_utc + datetime.timedelta(minutes=session.duration_minutes)
+            session.expires_at = now_utc + datetime.timedelta(seconds=duration_seconds)
             session.status = SpeakingSessionState.ACTIVE
             await db.commit()
             await db.refresh(session)
@@ -298,7 +332,7 @@ class SpeakingService:
         usage = await db.scalar(
             select(LearningUsage).where(
                 LearningUsage.user_id == user.id,
-                LearningUsage.feature == "ai_speaking",
+                LearningUsage.feature.in_(("ai_speaking", "oral_practice_session")),
                 LearningUsage.target_id == session.id,
             )
         )
