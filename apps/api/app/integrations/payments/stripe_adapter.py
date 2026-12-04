@@ -1,7 +1,6 @@
 """Stripe payment provider adapter using official Stripe SDK."""
 
 import datetime
-from typing import Any
 
 import stripe
 
@@ -101,7 +100,7 @@ class StripePaymentProvider(PaymentProvider):
                 if isinstance(session.subscription, str)
                 else None,
                 customer_id=session.customer if isinstance(session.customer, str) else None,
-                metadata=dict(session.metadata or {}),
+                metadata=session.metadata.to_dict() if session.metadata else {},
             )
         except stripe.StripeError as err:
             raise AppException(
@@ -127,7 +126,7 @@ class StripePaymentProvider(PaymentProvider):
                 if isinstance(session.subscription, str)
                 else None,
                 customer_id=session.customer if isinstance(session.customer, str) else None,
-                metadata=dict(session.metadata or {}),
+                metadata=session.metadata.to_dict() if session.metadata else {},
             )
         except stripe.StripeError as err:
             raise AppException(
@@ -262,24 +261,26 @@ class StripePaymentProvider(PaymentProvider):
             ) from err
 
     @staticmethod
-    def _format_subscription(sub: Any) -> SubscriptionResult:
-        items = sub.get("items", {}).get("data", [])
+    def _format_subscription(sub: stripe.Subscription) -> SubscriptionResult:
+        data = sub.to_dict()
+        items = data.get("items", {}).get("data", [])
         item = items[0] if items else {}
-        period_start_ts = item.get("current_period_start") or sub.get("current_period_start")
-        period_end_ts = item.get("current_period_end") or sub.get("current_period_end")
-        if period_start_ts is None or period_end_ts is None:
+        period_start = item.get("current_period_start") or data.get("current_period_start")
+        period_end = item.get("current_period_end") or data.get("current_period_end")
+        if period_start is None or period_end is None:
             raise AppException("Période Stripe indisponible.", "PAYMENT_PROVIDER_ERROR", 502)
-        canceled_ts = getattr(sub, "canceled_at", None)
+        cancelled_at = data.get("canceled_at")
+        customer = data.get("customer")
 
         return SubscriptionResult(
-            provider_subscription_id=sub.id,
-            provider_customer_id=sub.customer if isinstance(sub.customer, str) else None,
-            status=sub.status or "active",
-            current_period_start=datetime.datetime.fromtimestamp(period_start_ts, tz=datetime.UTC),
-            current_period_end=datetime.datetime.fromtimestamp(period_end_ts, tz=datetime.UTC),
-            cancel_at_period_end=bool(getattr(sub, "cancel_at_period_end", False)),
-            cancelled_at=datetime.datetime.fromtimestamp(canceled_ts, tz=datetime.UTC)
-            if canceled_ts
+            provider_subscription_id=data["id"],
+            provider_customer_id=customer if isinstance(customer, str) else None,
+            status=data.get("status") or "active",
+            current_period_start=datetime.datetime.fromtimestamp(period_start, tz=datetime.UTC),
+            current_period_end=datetime.datetime.fromtimestamp(period_end, tz=datetime.UTC),
+            cancel_at_period_end=bool(data.get("cancel_at_period_end")),
+            cancelled_at=datetime.datetime.fromtimestamp(cancelled_at, tz=datetime.UTC)
+            if cancelled_at
             else None,
-            metadata=dict(getattr(sub, "metadata", {}) or {}),
+            metadata=data.get("metadata") or {},
         )

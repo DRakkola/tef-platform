@@ -8,11 +8,16 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+import stripe
 from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.exceptions import AppException
-from app.integrations.payments.base import CheckoutSessionResult, SubscriptionResult
+from app.integrations.payments.base import (
+    CheckoutSessionParams,
+    CheckoutSessionResult,
+    SubscriptionResult,
+)
 from app.integrations.payments.stripe_adapter import StripePaymentProvider
 from app.modules.billing.enums import BillingInterval, ProductType, SubscriptionStatus
 from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess, utc
@@ -177,3 +182,60 @@ async def test_eur_checkout_uses_stripe_price_and_invoice_refreshes_allowances(
     assert (await LearningAccess.decision(db_session, test_student, ORAL_PRACTICE))[
         "remaining"
     ] == 180
+
+
+@pytest.mark.asyncio
+async def test_stripe_adapter_normalizes_sdk_metadata(monkeypatch):
+    adapter = StripePaymentProvider("sk_test_unit", "whsec_unit")
+    session = stripe.checkout.Session.construct_from(
+        {
+            "id": "cs_test_sdk",
+            "url": "https://checkout.stripe.com/unit",
+            "status": "open",
+            "currency": "eur",
+            "amount_total": 1900,
+            "payment_intent": None,
+            "subscription": None,
+            "customer": None,
+            "metadata": {"price_id": "catalog-price"},
+        },
+        None,
+    )
+    monkeypatch.setattr(
+        adapter.client.v1.checkout.sessions, "create_async", AsyncMock(return_value=session)
+    )
+    monkeypatch.setattr(
+        adapter.client.v1.checkout.sessions, "retrieve_async", AsyncMock(return_value=session)
+    )
+
+    created = await adapter.create_checkout_session(
+        CheckoutSessionParams(
+            user_id=uuid.uuid4(),
+            user_email="fixture@example.com",
+            product_id=uuid.uuid4(),
+            price_id=uuid.uuid4(),
+            product_name="Essentiel",
+            amount_cents=1900,
+            currency="EUR",
+            mode="subscription",
+            success_url="https://example.com/checkout",
+            cancel_url="https://example.com/pricing",
+            client_reference_id="sdk-test",
+        )
+    )
+    assert created.metadata == {"price_id": "catalog-price"}
+    assert (await adapter.retrieve_checkout_session(session.id)).metadata == created.metadata
+
+    subscription = stripe.Subscription.construct_from(
+        {
+            "id": "sub_test_sdk",
+            "customer": "cus_test_sdk",
+            "status": "active",
+            "items": {
+                "data": [{"current_period_start": 1764547200, "current_period_end": 1767225600}]
+            },
+            "metadata": {"plan": "essentiel"},
+        },
+        None,
+    )
+    assert adapter._format_subscription(subscription).metadata == {"plan": "essentiel"}
