@@ -37,6 +37,26 @@ export async function getTranscript(id: string) {
     await apiClient(`/admin/content/stimuli/${id}/transcript`),
   );
 }
+
+export async function getTranscriptRemoval(id: string) {
+  return z.object({
+    token: z.string(),
+    linked_question_count: z.number().int().nonnegative(),
+    audio_count: z.number().int().nonnegative(),
+    retained_audio_count: z.number().int().nonnegative(),
+    blocked_reason: z.string().nullable(),
+  }).parse(await apiClient(`/admin/content/stimuli/${id}/transcript/removal`));
+}
+
+export async function deleteTranscript(id: string, token: string) {
+  return z.object({
+    archived_questions: z.number().int().nonnegative(),
+    audio_cleanup_failures: z.number().int().nonnegative(),
+  }).parse(await apiClient(`/admin/content/stimuli/${id}/transcript`, {
+    method: "DELETE",
+    body: JSON.stringify({ token }),
+  }));
+}
 export async function createTranscript(
   payload: { title: string } & (
     { transcript: string } | { turns: DialogueTurn[] }

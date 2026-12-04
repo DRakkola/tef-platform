@@ -144,3 +144,24 @@ class AudioJobResponse(BaseModel):
 class TranscriptionSettings(BaseModel):
     available: bool
     max_bytes: int
+
+
+LISTENING_REMOVED_AT = "listening_removed_at"
+
+
+class TranscriptRemovalPreview(BaseModel):
+    token: str
+    linked_question_count: int
+    audio_count: int
+    retained_audio_count: int
+    blocked_reason: str | None = None
+
+
+class TranscriptRemovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class TranscriptRemovalResult(BaseModel):
+    archived_questions: int
+    audio_cleanup_failures: int

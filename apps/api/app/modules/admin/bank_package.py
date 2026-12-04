@@ -110,9 +110,14 @@ class PreparedBank:
     report: ImportReport
     assets: dict[tuple[str, int], bytes] = field(default_factory=dict)
     pending_audio_assets: set[tuple[str, int]] = field(default_factory=set)
+    pending_image_assets: set[tuple[str, int]] = field(default_factory=set)
     group_tasks: dict[tuple[str, int], str | None] = field(default_factory=dict)
     question_tasks: dict[tuple[str, int], str | None] = field(default_factory=dict)
     stimulus_modalities: dict[tuple[str, int], str] = field(default_factory=dict)
+
+    @property
+    def deferred_assets(self) -> set[tuple[str, int]]:
+        return self.pending_audio_assets | self.pending_image_assets
 
 
 def _asset_path(root: Path, relative: str) -> Path:
@@ -136,6 +141,7 @@ def prepare_bank(
     task_map: dict[str, str] | None = None,
     *,
     allow_pending_audio: bool = False,
+    allow_pending_images: bool = False,
 ) -> PreparedBank:
     """Read files only; never instantiate a database or storage client."""
     report = ImportReport()
@@ -179,6 +185,17 @@ def prepare_bank(
         from app.core.media_validation import validate_magic_bytes
 
         total = 0
+        listening_bank = all(
+            group["classification"]["module_code"] == "CO" for group in bank["question_groups"]
+        )
+        image_choices = {
+            key(block["asset"])
+            for question in bank["questions"]
+            if question["format_code"] == "CO_AUDIO_IMAGE_MC4"
+            for option in question["options"]
+            for block in option["blocks"]
+            if block["type"] == "image" and block["audience"] == "CANDIDATE"
+        }
         for index, asset in enumerate(bank["assets"]):
             pointer = f"/assets/{index}"
             if (
@@ -188,10 +205,7 @@ def prepare_bank(
                     asset[name] is None
                     for name in ("locator", "sha256", "byte_size", "duration_ms")
                 )
-                and all(
-                    group["classification"]["module_code"] == "CO"
-                    for group in bank["question_groups"]
-                )
+                and listening_bank
             ):
                 prepared.pending_audio_assets.add(key(asset))
                 report.add(
@@ -199,6 +213,34 @@ def prepare_bank(
                         "AUDIO_PENDING",
                         pointer,
                         "Imported as authoring drafts only; generate and attach the recording before delivery",
+                        "WARNING",
+                        "READINESS",
+                    )
+                )
+                continue
+            if (
+                allow_pending_images
+                and listening_bank
+                and asset["kind"] == "IMAGE"
+                and key(asset) in image_choices
+                and all(
+                    asset[name] is None
+                    for name in (
+                        "locator",
+                        "sha256",
+                        "byte_size",
+                        "duration_ms",
+                        "width_px",
+                        "height_px",
+                    )
+                )
+            ):
+                prepared.pending_image_assets.add(key(asset))
+                report.add(
+                    Issue(
+                        "IMAGE_PENDING",
+                        pointer,
+                        "Imported as authoring drafts only; attach the choice image before delivery",
                         "WARNING",
                         "READINESS",
                     )

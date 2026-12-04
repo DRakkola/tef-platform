@@ -72,6 +72,7 @@ class S3StorageService(StorageService):
         bucket_name: str,
         use_ssl: bool = False,
         region: str = "us-east-1",
+        signing_endpoint_url: str | None = None,
     ) -> None:
         self.bucket_name = bucket_name
         protocol = "https" if use_ssl else "http"
@@ -80,13 +81,17 @@ class S3StorageService(StorageService):
         )
         self.endpoint = endpoint
 
-        self.s3_client = boto3.client(
-            "s3",
-            endpoint_url=endpoint,
-            aws_access_key_id=access_key,
-            aws_secret_access_key=secret_key,
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
-            region_name=region,
+        client_options = {
+            "aws_access_key_id": access_key,
+            "aws_secret_access_key": secret_key,
+            "config": Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+            "region_name": region,
+        }
+        self.s3_client = boto3.client("s3", endpoint_url=endpoint, **client_options)
+        self.signing_client = (
+            boto3.client("s3", endpoint_url=signing_endpoint_url, **client_options)
+            if signing_endpoint_url
+            else self.s3_client
         )
 
     @property
@@ -245,7 +250,7 @@ class S3StorageService(StorageService):
                 if not isinstance(signed_path, str) or not signed_path.startswith("/object/sign/"):
                     raise ValueError("Invalid storage signing response")
                 return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed_path}"
-            return self.s3_client.generate_presigned_url(
+            return self.signing_client.generate_presigned_url(
                 "get_object",
                 Params={"Bucket": self.bucket_name, "Key": object_key},
                 ExpiresIn=capped_expiry,
@@ -330,6 +335,13 @@ storage_service: StorageService = S3StorageService(
     bucket_name=settings.STORAGE_BUCKET_NAME,
     use_ssl=settings.STORAGE_USE_SSL,
     region=settings.STORAGE_REGION,
+    # The development Compose profile exposes its internal MinIO service on the host.
+    signing_endpoint_url=(
+        "http://localhost:9000"
+        if settings.ENVIRONMENT == "development"
+        and settings.STORAGE_ENDPOINT.rstrip("/") in {"minio:9000", "http://minio:9000"}
+        else None
+    ),
 )
 
 

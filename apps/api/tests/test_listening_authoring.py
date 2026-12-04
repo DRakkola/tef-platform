@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.modules.admin import listening_service
 from app.modules.admin.bank_asset_service import resolve_stimulus_assets
+from app.modules.admin.enums import MediaType
 from app.modules.admin.models import MediaAsset
 from app.modules.assessments.bank_models import StimulusVersion
 from app.modules.assessments.models import Question, Stimulus, TaskType
@@ -70,6 +71,12 @@ async def test_modality_filters_rows_and_count_before_pagination(
     ]
     db_session.add_all(questions)
     await db_session.flush()
+    listing = await client.get(f"{ROOT}/stimuli?modality=listening", headers=admin_auth_headers)
+    assert listing.status_code == 200, listing.text
+    (item,) = listing.json()["items"]
+    assert item["id"] == str(listening.id)
+    assert item["linked_question_count"] == 3
+    assert item["audio_media_asset_id"] is None
     for page in (1, 2):
         result = await client.get(
             f"{ROOT}/questions?modality=listening&page_size=1&page={page}",
@@ -91,6 +98,79 @@ async def test_modality_filters_rows_and_count_before_pagination(
     assert (
         await client.get(f"{ROOT}/questions?modality=invalid", headers=admin_auth_headers)
     ).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_removal_archives_questions_and_deletes_unpinned_audio(
+    client, db_session, admin_auth_headers, monkeypatch
+):
+    from app.core.storage import get_storage
+    from app.main import app
+
+    row = await create_transcript(client, admin_auth_headers)
+    stimulus_id = uuid.UUID(row["id"])
+    stimulus = await db_session.get(Stimulus, stimulus_id)
+    original = await db_session.scalar(
+        select(StimulusVersion).where(StimulusVersion.stimulus_id == stimulus_id)
+    )
+    question = Question(prompt="Quelle est l’heure ?", stimulus_id=stimulus_id, status="draft")
+    media = MediaAsset(
+        title="Audio de brouillon",
+        filename="test.wav",
+        content_type="audio/wav",
+        file_size=1,
+        storage_object_key="listening/test.wav",
+        media_type=MediaType.AUDIO,
+        is_public=False,
+    )
+    db_session.add_all([question, media])
+    await db_session.flush()
+    stimulus.media_asset_id = media.id
+    await db_session.flush()
+    delete_file = Mock(return_value=True)
+    monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: Mock(delete_file=delete_file))
+    endpoint = f"{ROOT}/stimuli/{row['id']}/transcript"
+    plan = (await client.get(f"{endpoint}/removal", headers=admin_auth_headers)).json()
+    assert plan["linked_question_count"] == plan["audio_count"] == 1
+    assert plan["retained_audio_count"] == 0
+    stale = await client.request(
+        "DELETE", endpoint, headers=admin_auth_headers, json={"token": "f" * 64}
+    )
+    assert stale.status_code == 409
+    delete_file.assert_not_called()
+    removed = await client.request(
+        "DELETE", endpoint, headers=admin_auth_headers, json={"token": plan["token"]}
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json() == {"archived_questions": 1, "audio_cleanup_failures": 0}
+    delete_file.assert_called_once_with("listening/test.wav")
+    assert (await db_session.get(Question, question.id)).status == "archived"
+    assert await db_session.get(StimulusVersion, original.id) is not None
+    assert (await client.get(endpoint, headers=admin_auth_headers)).status_code == 404
+    listing = await client.get(f"{ROOT}/stimuli?modality=listening", headers=admin_auth_headers)
+    assert listing.json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_removal_refuses_published_questions(client, db_session, admin_auth_headers):
+    row = await create_transcript(client, admin_auth_headers)
+    db_session.add(
+        Question(
+            prompt="Question en production",
+            stimulus_id=uuid.UUID(row["id"]),
+            status="published",
+            is_live_delivered=True,
+        )
+    )
+    await db_session.flush()
+    endpoint = f"{ROOT}/stimuli/{row['id']}/transcript"
+    plan = (await client.get(f"{endpoint}/removal", headers=admin_auth_headers)).json()
+    assert plan["blocked_reason"]
+    result = await client.request(
+        "DELETE", endpoint, headers=admin_auth_headers, json={"token": plan["token"]}
+    )
+    assert result.status_code == 409
+    assert (await client.get(endpoint, headers=admin_auth_headers)).status_code == 200
 
 
 @pytest.mark.asyncio
@@ -199,6 +279,11 @@ async def test_generation_is_queued_once_then_audio_is_automatically_attached(
     )
     assert transcript_response.json()["attached_job_id"] == str(job_id)
     assert transcript_response.json()["transcript"] == request["transcript"]
+    listing = await client.get(f"{ROOT}/stimuli?modality=listening", headers=admin_auth_headers)
+    assert listing.status_code == 200, listing.text
+    listed = next(item for item in listing.json()["items"] if item["id"] == row["id"])
+    assert listed["audio_media_asset_id"] == str(media.id)
+    assert listed["linked_question_count"] == transcript_response.json()["linked_question_count"]
     public = StimulusStudentResponse.model_validate(unchanged).model_dump(mode="json")
     assert len(public["audio_assets"]) == 1
     assert "SECRET_SCRIPT" not in json.dumps(public)

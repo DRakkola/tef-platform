@@ -23,11 +23,14 @@ try {
     script = "Le train part à dix heures.",
     job = null,
     documentId = "doc-1",
-    dialogue = null;
+    dialogue = null,
+    removed = false;
   const document = () => ({
     id: documentId,
     title: "Annonce de transport",
     modality: "listening",
+    linked_question_count: 2,
+    audio_media_asset_id: job?.status === "succeeded" ? job.media_asset_id : null,
     version,
   });
   const wav = Buffer.alloc(48044);
@@ -84,7 +87,14 @@ try {
       status = 201;
       data = document();
     } else if (endpoint.endsWith("/content/stimuli"))
-      data = { items: [document()], total: 1, page: 1, page_size: 15 };
+      data = { items: removed ? [] : [document()], total: removed ? 0 : 1, page: 1, page_size: 15 };
+    else if (endpoint.endsWith("/transcript/removal"))
+      data = { token: "test-confirmation", linked_question_count: 2, audio_count: 1, retained_audio_count: 1, blocked_reason: null };
+    else if (endpoint.endsWith("/transcript") && method === "DELETE") {
+      assert.deepEqual(request.postDataJSON(), { token: "test-confirmation" });
+      removed = true;
+      data = { archived_questions: 2, audio_cleanup_failures: 0 };
+    }
     else if (endpoint.endsWith("/transcript") && method === "PUT") {
       const body = request.postDataJSON();
       assert.equal(body.expected_version, version);
@@ -199,14 +209,17 @@ try {
   const input = page.getByLabel("Transcript privé");
   await input.waitFor();
   await input.fill("Le train part à onze heures.");
+  await page.getByRole("tab", { name: "Audio", exact: true }).click();
   assert.equal(
     await page
       .getByRole("button", { name: "Générer l’audio", exact: true })
       .isDisabled(),
     true,
   );
+  await page.getByRole("button", { name: "Revenir au transcript" }).click();
   await page.getByRole("button", { name: "Enregistrer le transcript" }).click();
   await page.getByText("Version 2", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Audio", exact: true }).click();
   for (const [name, option] of [
     ["Voix", "Féminine"],
     ["Accent", "Québécois"],
@@ -271,9 +284,12 @@ try {
     return field?.value === expected;
   }, pasted);
   await editDialogue.fill(pasted.replace("quai deux.", "quai trois."));
+  await page.getByRole("tab", { name: "Audio", exact: true }).click();
   assert.equal(await page.getByRole("button", { name: "Générer l’audio", exact: true }).isDisabled(), true);
+  await page.getByRole("button", { name: "Revenir au transcript" }).click();
   await page.getByRole("button", { name: "Enregistrer le transcript" }).click();
   await page.getByText("Version 2", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Audio", exact: true }).click();
   const profiles = page.getByRole("group", { name: "Profils des intervenants" });
   for (const [name, accent] of [["Speaker 1", "Québécois"], ["Speaker 2", "Marocain"], ["Léa", "Belge"]]) {
     const trigger = profiles.getByRole("button", { name });
@@ -300,7 +316,29 @@ try {
     false,
     "Dialogue mobile horizontal overflow",
   );
+  await page.getByRole("button", { name: "Retour aux documents" }).click();
+  await page.getByRole("searchbox", { name: "Rechercher un document" }).fill("Annonce");
+  await page.getByRole("button", { name: "Effacer la recherche" }).click();
+  const table = page.getByRole("table", { name: "Transcripts d’écoute" });
+  await table.getByRole("columnheader", { name: "Questions" }).waitFor();
+  await table.getByRole("cell", { name: "2", exact: true }).waitFor();
+  await table.getByRole("button", { name: "Écouter · Annonce de transport" }).click();
+  await table.getByLabel("Audio · Annonce de transport").waitFor();
+  await page.screenshot({path: path.join(output, "table-mobile.png"), fullPage: true});
+  await table.getByRole("button", { name: "Fermer le lecteur · Annonce de transport" }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({path: path.join(output, "table-desktop.png"), fullPage: true});
+  await table.getByRole("link", { name: "Annonce de transport" }).click();
+  await page.getByLabel("Transcript du dialogue").waitFor();
+  await page.getByRole("button", { name: "Supprimer", exact: true }).click();
+  const removal = page.getByRole("alertdialog");
+  await removal.getByText(/2 questions liées/).waitFor();
+  await removal.getByRole("button", { name: "Annuler" }).click();
+  assert.equal(removed, false);
+  await page.getByRole("button", { name: "Supprimer", exact: true }).click();
+  await removal.getByRole("button", { name: "Supprimer le transcript" }).click();
+  await page.getByText("Transcript supprimé", { exact: true }).waitFor();
+  await page.getByText("Aucun support d’écoute", { exact: true }).waitFor();
   await page.goto(`${base}/admin/questions`);
   await page.getByText("QUESTION_LECTURE_VISIBLE").waitFor();
   await page.getByRole("button", { name: "listening", exact: true }).click();

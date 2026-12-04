@@ -206,6 +206,7 @@ async def _check_reused_projections(db, prepared, registry, tasks, report):
 async def _plan(db, prepared: PreparedBank, report: ImportReport, *, lock=False):
     registry = {}
     latest = {}
+    deferred_assets = prepared.deferred_assets
     for collection in COLLECTIONS:
         ids = sorted({r["id"] for r in prepared.bank[collection]})
         if not ids:
@@ -261,7 +262,7 @@ async def _plan(db, prepared: PreparedBank, report: ImportReport, *, lock=False)
                 else:
                     actions["reuse"] += 1
                 continue
-            if collection == "assets" and key(record) in prepared.pending_audio_assets:
+            if collection == "assets" and key(record) in deferred_assets:
                 actions["defer"] += 1
                 continue
             if key(record) in unregistered:
@@ -560,11 +561,11 @@ async def commit_import(
 
 
 async def _write(db, prepared, registry, skills, tasks, storage, uploaded, actor_id):
+    deferred_assets = prepared.deferred_assets
     for collection in ("sources", "assets", "rubrics", "stimuli", "questions", "question_groups"):
         for record in sorted(prepared.bank[collection], key=key):
-            if collection == "assets" and key(record) in prepared.pending_audio_assets:
-                # A pending audio declaration is not a binary or a media asset.
-                # Keep the original bank references on drafts until generation.
+            if collection == "assets" and key(record) in deferred_assets:
+                # Keep the draft references until real media is provided.
                 continue
             identity = (collection, *key(record))
             if identity in registry:

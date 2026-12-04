@@ -84,6 +84,7 @@ from app.modules.admin.exercise_import_schemas import (
 )
 from app.modules.admin.exercise_import_service import ExerciseImportService
 from app.modules.admin.exercise_taxonomy_service import ExerciseTaxonomyService
+from app.modules.admin.listening_service import listening_list_details
 from app.modules.admin.schemas import (
     AdminAssessmentCreate,
     AdminAssessmentListResponse,
@@ -745,8 +746,13 @@ async def list_stimuli(
         page=page,
         page_size=page_size,
     )
+    results = [AdminStimulusResponse.model_validate(row) for row in items]
+    if modality == "listening":
+        details = await listening_list_details(db, items)
+        for result in results:
+            result.linked_question_count, result.audio_media_asset_id = details[result.id]
     return AdminStimulusListResponse(
-        items=[AdminStimulusResponse.model_validate(s) for s in items],
+        items=results,
         total=total,
         page=page,
         page_size=page_size,

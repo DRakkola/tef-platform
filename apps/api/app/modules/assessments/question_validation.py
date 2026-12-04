@@ -14,11 +14,12 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.question_formats import standard_option_count_for
 from app.modules.admin.tagging_service import TaggingValidationEngine
+from app.modules.assessments.bank_models import QuestionBankAsset
 from app.modules.assessments.enums import (
     CognitiveComplexityLevel,
     QuestionAuthorType,
@@ -281,6 +282,7 @@ class QuestionValidationEngine:
         # 6. Task Type & Stimulus checks (async DB queries)
         task_type = await cls._validate_task_type(db, data, result)
         await cls._validate_stimulus(db, data, result, task_type)
+        await cls._validate_listening_assets(db, question, data.stimulus_id, result)
 
         # 7. Taxonomy & Skills checks (calls canonical TaggingValidationEngine)
         await cls._validate_skills(db, data, result, task_type)
@@ -1198,6 +1200,57 @@ class QuestionValidationEngine:
                     rule="stimulus",
                     field="stimulus_id",
                 )
+
+    @classmethod
+    async def _validate_listening_assets(
+        cls,
+        db: AsyncSession,
+        question: Question | Any,
+        stimulus_id: uuid.UUID | None,
+        result: ValidationResult,
+    ) -> None:
+        bank = (
+            question.get("bank_payload")
+            if isinstance(question, dict)
+            else getattr(question, "bank_payload", None)
+        )
+        if not isinstance(bank, dict) or not stimulus_id:
+            return
+        stimulus = await db.get(Stimulus, stimulus_id)
+        if not stimulus or stimulus.modality != "listening":
+            return
+        blocks = list(stimulus.content_blocks or [])
+        if bank.get("format_code") == "CO_AUDIO_IMAGE_MC4":
+            blocks.extend(
+                block
+                for option in bank.get("options") or []
+                if isinstance(option, dict)
+                for block in option.get("blocks") or []
+                if isinstance(block, dict)
+            )
+        references = {
+            (block["asset"]["id"], block["asset"]["revision"])
+            for block in blocks
+            if block.get("audience") == "CANDIDATE" and block.get("type") in {"audio", "image"}
+        }
+        if not references:
+            return
+        available = (
+            await db.execute(
+                select(QuestionBankAsset.external_id, QuestionBankAsset.source_revision).where(
+                    tuple_(QuestionBankAsset.external_id, QuestionBankAsset.source_revision).in_(
+                        references
+                    )
+                )
+            )
+        ).all()
+        if references.difference(map(tuple, available)):
+            result.add_error(
+                code="ERR_LISTENING_MEDIA_PENDING",
+                message="Joignez l’audio et les illustrations avant de publier la question.",
+                rule="stimulus",
+                field="stimulus_id",
+            )
 
     @classmethod
     async def _validate_skills(

@@ -17,11 +17,15 @@ from app.modules.admin import listening_service as service
 from app.modules.admin.bank_service import BankContentService
 from app.modules.admin.listening_models import ListeningAudioJob
 from app.modules.admin.listening_provider import VOICE_DESIGN_MODELS
+from app.modules.admin.listening_removal import prepare_removal, remove_transcript
 from app.modules.admin.listening_schemas import (
     AudioGenerationRequest,
     AudioJobResponse,
     TranscriptCreate,
     TranscriptionSettings,
+    TranscriptRemovalPreview,
+    TranscriptRemovalRequest,
+    TranscriptRemovalResult,
     TranscriptResponse,
     TranscriptWrite,
 )
@@ -135,6 +139,30 @@ async def get_transcript(
         )
         or 0,
     )
+
+
+@router.get("/stimuli/{stimulus_id}/transcript/removal", response_model=TranscriptRemovalPreview)
+async def get_transcript_removal(
+    stimulus_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> TranscriptRemovalPreview:
+    return (await prepare_removal(db, stimulus_id)).preview
+
+
+@router.delete(
+    "/stimuli/{stimulus_id}/transcript",
+    response_model=TranscriptRemovalResult,
+    dependencies=[Depends(verify_csrf_if_cookie)],
+)
+async def delete_transcript(
+    stimulus_id: uuid.UUID,
+    payload: TranscriptRemovalRequest,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_role(UserRole.ADMIN)),
+    storage: StorageService = Depends(get_storage),
+) -> TranscriptRemovalResult:
+    return await remove_transcript(db, storage, stimulus_id, payload.token, admin.id)
 
 
 @router.put("/stimuli/{stimulus_id}/transcript", response_model=AdminStimulusResponse)

@@ -8,6 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import userEvent from "@testing-library/user-event";
 import { ListeningTranscriptsPanel } from "@/features/admin/media/ListeningTranscriptsPanel";
 import * as api from "@/features/admin/media/listeningApi";
 import type { AudioOptions } from "@/features/admin/media/listeningAudioOptions";
@@ -41,7 +42,7 @@ const job = {
   created_at: "2026-11-28T12:00:00Z",
 };
 const clients: QueryClient[] = [];
-function show() {
+function show(view: "transcript" | "audio" = "transcript") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -49,7 +50,7 @@ function show() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter
-        initialEntries={["/admin/media?tab=listening&stimulus=doc-1"]}
+        initialEntries={[`/admin/media?tab=listening&stimulus=doc-1&view=${view}`]}
       >
         <ListeningTranscriptsPanel />
       </MemoryRouter>
@@ -128,7 +129,7 @@ describe("Listening transcript workspace", () => {
       latest_job_id: "job-1",
       attached_job_id: "job-1",
     });
-    show();
+    show("audio");
     expect(
       await screen.findByText(
         "Audio rattaché automatiquement aux questions liées",
@@ -142,6 +143,7 @@ describe("Listening transcript workspace", () => {
     ).not.toBeInTheDocument();
   });
   it("loads only listening documents and saves the script with its expected revision", async () => {
+    const user = userEvent.setup();
     show();
     const input = await screen.findByLabelText("Transcript privé");
     await waitFor(() => expect(input).toHaveValue(transcript.transcript));
@@ -151,9 +153,12 @@ describe("Listening transcript workspace", () => {
       page: 1,
     });
     fireEvent.change(input, { target: { value: "Le texte révisé." } });
+    await user.click(screen.getByRole("tab", { name: "Audio", exact: true }));
     expect(
       screen.getByRole("button", { name: "Générer l’audio" }),
     ).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Revenir au transcript" }));
+    expect(screen.getByLabelText("Transcript privé")).toHaveValue("Le texte révisé.");
     fireEvent.click(
       screen.getByRole("button", { name: "Enregistrer le transcript" }),
     );
@@ -190,9 +195,8 @@ describe("Listening transcript workspace", () => {
         latest_job_id: "job-1",
         attached_job_id: "job-1",
       });
-    show();
-    await screen.findByLabelText("Transcript privé");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Marqueurs oraux" }));
+    show("audio");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Marqueurs oraux" }));
     fireEvent.click(screen.getByRole("button", { name: "Générer l’audio" }));
     await waitFor(() =>
       expect(api.generateAudio).toHaveBeenCalledWith(
@@ -238,7 +242,7 @@ describe("Listening transcript workspace", () => {
       latest_job_id: "job-1",
       version: 4,
     });
-    show();
+    show("audio");
     expect(
       screen.queryByRole("button", { name: "Rattacher cet audio au document" }),
     ).not.toBeInTheDocument();
@@ -259,7 +263,7 @@ describe("Listening transcript workspace", () => {
       media_asset_id: null,
       error_message: "Quota épuisé. Réessayez plus tard.",
     });
-    show();
+    show("audio");
     expect(
       await screen.findByText("Génération audio indisponible"),
     ).toBeInTheDocument();
@@ -283,7 +287,7 @@ describe("Listening transcript workspace", () => {
       status: "running",
       media_asset_id: null,
     });
-    show();
+    show("audio");
     expect(await screen.findByText("Génération en cours")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Générer l’audio" }),

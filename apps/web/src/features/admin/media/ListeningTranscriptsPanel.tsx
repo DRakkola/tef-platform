@@ -1,10 +1,21 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2, Plus, Volume2 } from "lucide-react";
+import {
+  ArrowLeft,
+  FileText,
+  Headphones,
+  Loader2,
+  LockKeyhole,
+  Plus,
+  Search,
+  Volume2,
+  X,
+} from "lucide-react";
+import { useDebounce } from "@/hooks/useDebounce";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -42,8 +53,18 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { listDocuments } from "../questions/bank/api";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { getDocument, listDocuments } from "../questions/bank/api";
 import { BankError, BankPagination } from "../questions/bank/BankFeedback";
+import { safeMediaUrl } from "../questions/bank/mediaSafety";
 import { getMediaPresignedUrl } from "../api";
 import * as api from "./listeningApi";
 import {
@@ -56,6 +77,7 @@ import {
   ListeningAudioProfileSummary,
 } from "./ListeningAudioProfileFields";
 import { UploadListeningAudio } from "./UploadListeningAudio";
+import { TranscriptRemovalAction } from "./TranscriptRemovalAction";
 import { ListeningDialogueField } from "./ListeningDialogueField";
 import {
   assignDialogueTurnIds,
@@ -115,10 +137,10 @@ function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button className="min-h-11">
-          <Plus className="size-4" /> Nouveau transcript
+          <Plus aria-hidden="true" /> Nouveau transcript
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Nouveau support d’écoute</DialogTitle>
           <DialogDescription>
@@ -185,6 +207,15 @@ function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
           {create.isError && <BankError error={create.error} />}
           <DialogFooter>
             <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={() => setOpen(false)}
+              disabled={create.isPending}
+            >
+              Annuler
+            </Button>
+            <Button
               type="submit"
               className="min-h-11"
               disabled={create.isPending}
@@ -199,7 +230,19 @@ function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
   );
 }
 
-function TranscriptEditor({ id }: { id: string }) {
+function TranscriptEditor({
+  id,
+  title,
+  view,
+  onViewChange,
+  onRemoved,
+}: {
+  id: string;
+  title?: string;
+  view: "transcript" | "audio";
+  onViewChange: (view: "transcript" | "audio") => void;
+  onRemoved: (audioCleanupFailures: number) => void;
+}) {
   const client = useQueryClient();
   const transcript = useQuery({
     queryKey: ["listening-transcript", id],
@@ -336,252 +379,338 @@ function TranscriptEditor({ id }: { id: string }) {
   const generationAvailable =
     transcript.data.generation_available &&
     transcript.data.profile_generation_available !== false;
+  const questionCount = transcript.data.linked_question_count;
+  const hasAudio =
+    Boolean(transcript.data.attached_job_id) || transcript.data.uploaded_audio;
   return (
-    <Card className="rounded-xl shadow-none">
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          <Volume2 className="size-5" /> Transcript et audio{" "}
-          <Badge variant="secondary">Version {transcript.data.version}</Badge>
+    <Card className="min-w-0 gap-0 rounded-2xl border-border bg-card py-0 shadow-none">
+      <CardHeader className="gap-3 px-4 py-5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="gap-1">
+            <LockKeyhole aria-hidden="true" /> Privé
+          </Badge>
+          <Badge variant={hasAudio ? "secondary" : "outline"}>
+            {hasAudio ? "Audio joint" : "Audio à préparer"}
+          </Badge>
+        </div>
+        <CardTitle className="break-words text-h3">
+          {title || "Support d’écoute"}
         </CardTitle>
-        <CardDescription>
-          {transcript.data.linked_question_count} question(s) liée(s) à ce
-          transcript. La génération rattache automatiquement l’audio aux
-          questions et groupes en brouillon. Les tentatives existantes
-          conservent leur version enregistrée.
+        <CardDescription className="flex flex-wrap gap-x-3 gap-y-1">
+          <span>{savedTurns.length ? "Dialogue" : "Monologue"}</span>
+          <span>Version {transcript.data.version}</span>
+          <span>
+            {questionCount}{" "}
+            {questionCount === 1 ? "question liée" : "questions liées"}
+          </span>
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
+      <CardContent className="p-0">
         {!transcript.data.supported && (
-          <Alert>
+          <Alert className="mx-4 mb-4 w-auto sm:mx-6">
             <AlertTitle>Format de document non pris en charge</AlertTitle>
             <AlertDescription>
-              Le générateur prend en charge un transcript, jusqu’à six
-              intervenants et 40 répliques. Les documents à plusieurs extraits
-              restent accessibles dans l’éditeur de document.
+              L’éditeur de document reste disponible pour les supports à
+              plusieurs extraits, de plus de six intervenants ou de plus de 40
+              répliques.
             </AlertDescription>
           </Alert>
         )}
-        <form
-          id="save-listening-transcript"
-          className="space-y-2"
-          onSubmit={form.handleSubmit((values) =>
-            save.mutate(
-              values.turns
-                ? assignDialogueTurnIds(values.turns, savedTurns)
-                : values.transcript,
-            ),
-          )}
+        <Tabs
+          value={view}
+          onValueChange={(value) =>
+            onViewChange(value === "audio" ? "audio" : "transcript")
+          }
         >
-          {savedTurns.length ? (
-            <ListeningDialogueField
-              {...form.register("dialogue")}
-              error={form.formState.errors.dialogue?.message}
-              disabled={busy}
-            />
-          ) : (
-            <>
-              <Label htmlFor="listening-transcript">Transcript privé</Label>
-              <Textarea
-                id="listening-transcript"
-                className="min-h-80 leading-7"
-                disabled={!transcript.data.supported || busy}
-                {...form.register("transcript")}
-              />
-              <span role="alert" className="text-sm text-destructive">
-                {form.formState.errors.transcript?.message}
-              </span>
-            </>
-          )}
-          <p className="text-sm text-muted-foreground">
-            Le transcript reste privé pendant l’exercice.
-          </p>
-          <Button
-            type="submit"
-            variant="outline"
-            className="min-h-11"
-            disabled={!dirty || busy || !transcript.data.supported}
+          <div className="border-y border-border bg-surface-muted px-4 py-2 sm:px-6">
+            <TabsList
+              className="grid h-auto w-full max-w-sm grid-cols-2"
+              aria-label="Édition du support"
+            >
+              <TabsTrigger value="transcript" className="min-h-11 gap-2">
+                <FileText aria-hidden="true" /> Transcript
+              </TabsTrigger>
+              <TabsTrigger value="audio" className="min-h-11 gap-2">
+                <Volume2 aria-hidden="true" /> Audio
+              </TabsTrigger>
+            </TabsList>
+          </div>
+          <TabsContent
+            value="transcript"
+            className="space-y-4 px-4 py-5 sm:px-6"
           >
-            Enregistrer le transcript
-          </Button>
-        </form>
-        <fieldset
-          className="min-w-0 space-y-4"
-          disabled={busy || !transcript.data.supported}
-        >
-          <legend className="mb-2 text-base font-semibold">
-            {speakers.length
-              ? "Profils des intervenants"
-              : "Profil de narration"}
-          </legend>
-          <p className="text-sm text-muted-foreground">
-            Les options aléatoires sont tirées à chaque nouvelle génération.
-          </p>
-          {speakers.length ? (
-            <Accordion type="multiple" defaultValue={speakers.slice(0, 1)}>
-              {speakers.map((speaker) => (
-                <AccordionItem key={speaker} value={speaker}>
-                  <AccordionTrigger className="min-h-11 break-all">
-                    {speaker}
-                  </AccordionTrigger>
-                  <AccordionContent>
-                    <ListeningAudioProfileFields
-                      value={speakerOptions.get(speaker) ?? defaultAudioOptions}
-                      onChange={(options) =>
-                        setSpeakerOptions((current) =>
-                          new Map(current).set(speaker, options),
-                        )
-                      }
-                      disabled={busy}
+            <form
+              id="save-listening-transcript"
+              className="space-y-4"
+              onSubmit={form.handleSubmit((values) =>
+                save.mutate(
+                  values.turns
+                    ? assignDialogueTurnIds(values.turns, savedTurns)
+                    : values.transcript,
+                ),
+              )}
+            >
+              {savedTurns.length ? (
+                <ListeningDialogueField
+                  {...form.register("dialogue")}
+                  error={form.formState.errors.dialogue?.message}
+                  disabled={!transcript.data.supported || busy}
+                />
+              ) : (
+                <>
+                  <Label htmlFor="listening-transcript">Transcript privé</Label>
+                  <Textarea
+                    id="listening-transcript"
+                    aria-invalid={Boolean(form.formState.errors.transcript)}
+                    aria-describedby={
+                      form.formState.errors.transcript
+                        ? "listening-transcript-error"
+                        : undefined
+                    }
+                    className="min-h-72 bg-background leading-7"
+                    disabled={!transcript.data.supported || busy}
+                    {...form.register("transcript")}
+                  />
+                  {form.formState.errors.transcript && (
+                    <p
+                      id="listening-transcript-error"
+                      role="alert"
+                      className="text-sm text-destructive"
+                    >
+                      {form.formState.errors.transcript.message}
+                    </p>
+                  )}
+                </>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground" role="status">
+                  {dirty
+                    ? "Modifications non enregistrées"
+                    : "Transcript enregistré"}
+                </p>
+                <Button
+                  type="submit"
+                  className="min-h-11"
+                  disabled={!dirty || busy || !transcript.data.supported}
+                >
+                  {save.isPending && (
+                    <Loader2
+                      aria-hidden="true"
+                      className="motion-safe:animate-spin"
                     />
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          ) : (
-            <Controller
-              control={form.control}
-              name="generation"
-              render={({ field }) => (
-                <ListeningAudioProfileFields
-                  value={field.value}
-                  onChange={field.onChange}
-                  disabled={busy || !transcript.data.supported}
+                  )}
+                  Enregistrer le transcript
+                </Button>
+              </div>
+            </form>
+            {notice && (
+              <Alert role="status">
+                <AlertTitle>Document enregistré</AlertTitle>
+                <AlertDescription>{notice}</AlertDescription>
+              </Alert>
+            )}
+            {save.isError && <BankError error={save.error} />}
+          </TabsContent>
+          <TabsContent value="audio" className="space-y-5 px-4 py-5 sm:px-6">
+            <fieldset
+              className="min-w-0 space-y-4"
+              disabled={busy || !transcript.data.supported}
+            >
+              <legend className="mb-2 text-base font-semibold">
+                {speakers.length
+                  ? "Profils des intervenants"
+                  : "Profil de narration"}
+              </legend>
+              <p className="text-sm text-muted-foreground">
+                Les réglages aléatoires sont choisis à chaque génération.
+              </p>
+              {speakers.length ? (
+                <Accordion type="multiple" defaultValue={speakers.slice(0, 1)}>
+                  {speakers.map((speaker) => (
+                    <AccordionItem key={speaker} value={speaker}>
+                      <AccordionTrigger className="min-h-11 break-words">
+                        {speaker}
+                      </AccordionTrigger>
+                      <AccordionContent>
+                        <ListeningAudioProfileFields
+                          value={
+                            speakerOptions.get(speaker) ?? defaultAudioOptions
+                          }
+                          onChange={(options) =>
+                            setSpeakerOptions((current) =>
+                              new Map(current).set(speaker, options),
+                            )
+                          }
+                          disabled={busy}
+                        />
+                      </AccordionContent>
+                    </AccordionItem>
+                  ))}
+                </Accordion>
+              ) : (
+                <Controller
+                  control={form.control}
+                  name="generation"
+                  render={({ field }) => (
+                    <ListeningAudioProfileFields
+                      value={field.value}
+                      onChange={field.onChange}
+                      disabled={busy || !transcript.data.supported}
+                    />
+                  )}
                 />
               )}
-            />
-          )}
-        </fieldset>
-        <Alert>
-          <AlertTitle>
-            {generationAvailable
-              ? "Génération à partir du transcript enregistré"
-              : "Génération audio indisponible"}
-          </AlertTitle>
-          <AlertDescription>
-            {generationAvailable
-              ? "La création de la voix et la génération audio utilisent le quota Gemini du projet et peuvent entraîner des frais. L’audio est rattaché automatiquement. Écoutez le résultat avant publication."
-              : transcript.data.generation_available
-                ? "Le modèle Gemini configuré ne prend pas en charge les profils de voix."
-                : "La connexion Gemini doit être configurée par l’administrateur du serveur. Vous pouvez déjà enregistrer vos transcripts."}
-          </AlertDescription>
-        </Alert>
-        {dirty && (
-          <p className="text-sm text-muted-foreground">
-            Enregistrez le transcript avant de générer son audio.
-          </p>
-        )}
-        {notice && (
-          <Alert>
-            <AlertTitle>Document enregistré</AlertTitle>
-            <AlertDescription>{notice}</AlertDescription>
-          </Alert>
-        )}
-        {[save, generate].map(
-          (mutation, index) =>
-            mutation.isError && (
-              <BankError key={index} error={mutation.error} />
-            ),
-        )}
-        {job.isError && (
-          <BankError error={job.error} onRetry={() => void job.refetch()} />
-        )}
-        {job.data && (
-          <section
-            aria-label={
-              transcriptionJob
-                ? "Résultat de transcription"
-                : "Résultat de génération"
-            }
-            className="space-y-3 rounded-xl border bg-muted/30 p-4"
-          >
-            <Badge
-              variant={
-                job.data.status === "failed" ? "destructive" : "secondary"
-              }
-            >
-              {
-                (transcriptionJob ? transcriptionStatuses : statuses)[
-                  job.data.status
-                ]
-              }
-            </Badge>
-            {job.data.profile && (
-              <ListeningAudioProfileSummary profile={job.data.profile} />
-            )}
-            {!!job.data.speaker_profiles?.length && (
-              <Accordion type="multiple">
-                {job.data.speaker_profiles.map(({ speaker, profile }) => (
-                  <AccordionItem key={speaker} value={speaker}>
-                    <AccordionTrigger className="min-h-11 break-all">
-                      {speaker}
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <ListeningAudioProfileSummary profile={profile} />
-                    </AccordionContent>
-                  </AccordionItem>
-                ))}
-              </Accordion>
-            )}
-            {job.data.error_message && (
-              <p role="alert" className="text-sm text-destructive">
-                {job.data.error_message}
+            </fieldset>
+
+            {generationAvailable ? (
+              <p className="text-sm text-muted-foreground">
+                La génération utilise le quota Gemini du projet et peut
+                entraîner des frais. L’audio est joint aux questions en
+                brouillon. Écoutez le résultat avant publication.
               </p>
+            ) : (
+              <Alert>
+                <AlertTitle>Génération audio indisponible</AlertTitle>
+                <AlertDescription>
+                  {transcript.data.generation_available
+                    ? "Le modèle Gemini configuré ne prend pas en charge les profils de voix."
+                    : "Configurez la connexion Gemini sur le serveur pour générer l’audio."}
+                </AlertDescription>
+              </Alert>
             )}
-            {!transcriptionJob &&
-              job.data.status === "succeeded" &&
-              !isAttached &&
-              job.data.stimulus_version !== transcript.data.version && (
-                <p className="text-sm text-muted-foreground">
-                  Cet audio correspond à une version antérieure. Il ne peut pas
-                  remplacer l’audio du transcript actuel.
-                </p>
+            {dirty && (
+              <Alert>
+                <AlertTitle>Modifications non enregistrées</AlertTitle>
+                <AlertDescription>
+                  Enregistrez le transcript avant la génération.
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-2 min-h-11"
+                    onClick={() => onViewChange("transcript")}
+                  >
+                    Revenir au transcript
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            <Button
+              className="min-h-11"
+              disabled={
+                busy ||
+                dirty ||
+                !transcript.data.supported ||
+                !generationAvailable
+              }
+              onClick={form.handleSubmit((values) => generate.mutate(values))}
+            >
+              {busy ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="motion-safe:animate-spin"
+                />
+              ) : (
+                <Volume2 aria-hidden="true" />
               )}
-            {preview.isPending && previewAsset && <Skeleton className="h-12" />}
-            {preview.isError && (
-              <BankError
-                error={preview.error}
-                onRetry={() => void preview.refetch()}
-              />
+              Générer l’audio
+            </Button>
+            {generate.isError && <BankError error={generate.error} />}
+            {job.isError && (
+              <BankError error={job.error} onRetry={() => void job.refetch()} />
             )}
-            {preview.data && (
-              <audio
-                controls
-                preload="none"
-                className="w-full"
-                src={preview.data.url}
+            {job.data && (
+              <section
                 aria-label={
                   transcriptionJob
-                    ? "Aperçu de l’audio importé"
-                    : "Aperçu de l’audio généré"
+                    ? "Résultat de transcription"
+                    : "Résultat de génération"
                 }
-              />
+                className="space-y-3 rounded-2xl border bg-surface-muted p-4"
+              >
+                <Badge
+                  role="status"
+                  variant={
+                    job.data.status === "failed" ? "destructive" : "secondary"
+                  }
+                >
+                  {
+                    (transcriptionJob ? transcriptionStatuses : statuses)[
+                      job.data.status
+                    ]
+                  }
+                </Badge>
+                {job.data.profile && (
+                  <ListeningAudioProfileSummary profile={job.data.profile} />
+                )}
+                {!!job.data.speaker_profiles?.length && (
+                  <Accordion type="multiple">
+                    {job.data.speaker_profiles.map(({ speaker, profile }) => (
+                      <AccordionItem key={speaker} value={speaker}>
+                        <AccordionTrigger className="min-h-11 break-words">
+                          {speaker}
+                        </AccordionTrigger>
+                        <AccordionContent>
+                          <ListeningAudioProfileSummary profile={profile} />
+                        </AccordionContent>
+                      </AccordionItem>
+                    ))}
+                  </Accordion>
+                )}
+                {job.data.error_message && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {job.data.error_message}
+                  </p>
+                )}
+                {!transcriptionJob &&
+                  job.data.status === "succeeded" &&
+                  !isAttached &&
+                  job.data.stimulus_version !== transcript.data.version && (
+                    <p className="text-sm text-muted-foreground">
+                      Cet audio correspond à une version antérieure. Il ne peut
+                      pas remplacer l’audio du transcript actuel.
+                    </p>
+                  )}
+                {preview.isPending && previewAsset && (
+                  <Skeleton className="h-12" />
+                )}
+                {preview.isError && (
+                  <BankError
+                    error={preview.error}
+                    onRetry={() => void preview.refetch()}
+                  />
+                )}
+                {preview.data && (
+                  <audio
+                    controls
+                    preload="none"
+                    className="w-full"
+                    src={preview.data.url}
+                    aria-label={
+                      transcriptionJob
+                        ? "Aperçu de l’audio importé"
+                        : "Aperçu de l’audio généré"
+                    }
+                  />
+                )}
+                {transcriptionJob &&
+                  ["failed", "cancelled"].includes(job.data.status) && (
+                    <Button asChild variant="outline" className="min-h-11">
+                      <Link to="/admin/ai-jobs">Ouvrir les tâches IA</Link>
+                    </Button>
+                  )}
+                {isAttached && (
+                  <Badge variant="secondary">
+                    {transcriptionJob
+                      ? "Audio d’origine rattaché au document"
+                      : "Audio rattaché automatiquement aux questions liées"}
+                  </Badge>
+                )}
+              </section>
             )}
-            {transcriptionJob &&
-              ["failed", "cancelled"].includes(job.data.status) && (
-                <Button asChild variant="outline" className="min-h-11">
-                  <Link to="/admin/ai-jobs">Ouvrir les tâches IA</Link>
-                </Button>
-              )}
-            {isAttached && (
-              <Badge variant="secondary">
-                {transcriptionJob
-                  ? "Audio d’origine rattaché au document"
-                  : "Audio rattaché automatiquement aux questions liées"}
-              </Badge>
-            )}
-          </section>
-        )}
+          </TabsContent>
+        </Tabs>
       </CardContent>
-      <CardFooter className="flex flex-wrap gap-3 border-t pt-5">
-        <Button
-          className="min-h-11"
-          disabled={
-            busy || dirty || !transcript.data.supported || !generationAvailable
-          }
-          onClick={form.handleSubmit((values) => generate.mutate(values))}
-        >
-          {busy && <Loader2 className="size-4 animate-spin" />}Générer l’audio
-        </Button>
+      <CardFooter className="flex flex-wrap gap-2 border-t px-4 py-2 sm:px-6">
         <Button asChild variant="ghost" className="min-h-11">
           <Link to={`/admin/questions/documents/${id}`}>
             Ouvrir le document partagé
@@ -590,6 +719,11 @@ function TranscriptEditor({ id }: { id: string }) {
         <Button asChild variant="ghost" className="min-h-11">
           <Link to="/admin/questions/groups">Gérer les groupes</Link>
         </Button>
+        <TranscriptRemovalAction
+          id={id}
+          onRemoved={onRemoved}
+          disabled={busy}
+        />
       </CardFooter>
     </Card>
   );
@@ -598,39 +732,76 @@ function TranscriptEditor({ id }: { id: string }) {
 export function ListeningTranscriptsPanel() {
   const [params, setParams] = useSearchParams();
   const selected = params.get("stimulus");
+  const view = params.get("view") === "audio" ? "audio" : "transcript";
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [removalNotice, setRemovalNotice] = useState<string>();
+  const searchTerm = useDebounce(search.trim());
   const client = useQueryClient();
   const documents = useQuery({
-    queryKey: ["listening-documents", search, page],
-    queryFn: () => listDocuments({ modality: "listening", search, page }),
+    queryKey: ["listening-documents", searchTerm, page],
+    queryFn: () =>
+      listDocuments({ modality: "listening", search: searchTerm, page }),
   });
-  const select = (id: string) =>
+  const select = (
+    id: string | null,
+    nextView: "transcript" | "audio" = "transcript",
+  ) =>
     setParams((previous) => {
       const next = new URLSearchParams(previous);
       next.set("tab", "listening");
-      next.set("stimulus", id);
+      if (id) next.set("stimulus", id);
+      else next.delete("stimulus");
+      if (nextView === "audio") next.set("view", "audio");
+      else next.delete("view");
       return next;
     });
+  const updateSearch = (value: string) => {
+    setSearch(value);
+    setPage(1);
+    setPreviewId(null);
+  };
+  const previewDocument = documents.data?.items.find(
+    ({ id }) => id === previewId,
+  );
+  const previewAsset = previewDocument?.audio_media_asset_id;
+  const audioPreview = useQuery({
+    queryKey: ["listening-audio-preview", previewAsset],
+    queryFn: () => getMediaPresignedUrl(previewAsset!, 300),
+    enabled: Boolean(!selected && previewAsset),
+    staleTime: 120_000,
+  });
+  const previewUrl = previewAsset
+    ? audioPreview.data?.url
+    : previewDocument?.media_url;
+  const listedDocument = documents.data?.items.find(
+    ({ id }) => id === selected,
+  );
+  const selectedDocument = useQuery({
+    queryKey: ["listening-document-title", selected],
+    queryFn: () => getDocument(selected!),
+    enabled: Boolean(selected && !listedDocument && !documents.isPending),
+    staleTime: 60_000,
+  });
+  const total = documents.data?.total;
   return (
     <div className="space-y-5">
-      <Card className="rounded-xl border-primary/20 bg-card shadow-none">
-        <CardHeader>
-          <CardTitle>Transcripts d’écoute</CardTitle>
-          <CardDescription>
-            Générez un enregistrement à partir d’un transcript ou importez un
-            audio pour créer un brouillon à vérifier.
-          </CardDescription>
+      <Card
+        className={`rounded-2xl border-border bg-card shadow-none lg:flex lg:items-center lg:justify-between ${selected ? "hidden" : ""}`}
+      >
+        <CardHeader className="flex flex-row items-start gap-3 px-4 py-5 sm:px-6">
+          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-primary-text">
+            <Headphones aria-hidden="true" className="size-5" />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="text-h3">Transcripts d’écoute</CardTitle>
+            <CardDescription>
+              Préparez les textes et les enregistrements de compréhension orale.
+            </CardDescription>
+          </div>
         </CardHeader>
-        <CardFooter className="flex-wrap gap-3">
-          <NewTranscript
-            onCreated={(id) => {
-              void client.invalidateQueries({
-                queryKey: ["listening-documents"],
-              });
-              select(id);
-            }}
-          />
+        <CardFooter className="grid gap-2 px-4 pb-4 sm:flex sm:flex-wrap sm:px-6 lg:shrink-0 lg:py-4">
           <UploadListeningAudio
             onQueued={(job) => {
               client.setQueryData(["listening-audio-job", job.id], job);
@@ -638,77 +809,292 @@ export function ListeningTranscriptsPanel() {
                 queryKey: ["listening-documents"],
               });
               void client.invalidateQueries({ queryKey: ["admin-ai-jobs"] });
-              select(job.stimulus_id);
+              updateSearch("");
+              select(job.stimulus_id, "audio");
+            }}
+          />
+          <NewTranscript
+            onCreated={(id) => {
+              void client.invalidateQueries({
+                queryKey: ["listening-documents"],
+              });
+              updateSearch("");
+              select(id);
             }}
           />
         </CardFooter>
       </Card>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)]">
-        <Card className="rounded-xl shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">Documents d’écoute</CardTitle>
-            <CardDescription>
-              Sélectionnez un support pour préparer son audio.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Label htmlFor="listening-search">Rechercher un document</Label>
-            <Input
-              id="listening-search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
-            {documents.isPending ? (
-              <Skeleton className="h-48" />
-            ) : documents.isError ? (
-              <BankError
-                error={documents.error}
-                onRetry={() => void documents.refetch()}
+      {!selected && removalNotice && (
+        <Alert role="status">
+          <AlertTitle>Transcript supprimé</AlertTitle>
+          <AlertDescription>{removalNotice}</AlertDescription>
+        </Alert>
+      )}
+      {selected ? (
+        <section className="mx-auto max-w-4xl space-y-3">
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-11"
+            onClick={() => select(null)}
+          >
+            <ArrowLeft aria-hidden="true" /> Retour aux documents
+          </Button>
+          <TranscriptEditor
+            key={selected}
+            id={selected}
+            title={listedDocument?.title ?? selectedDocument.data?.title}
+            view={view}
+            onViewChange={(nextView) => select(selected, nextView)}
+            onRemoved={(failures) => {
+              setRemovalNotice(
+                failures
+                  ? "Les questions sont archivées. Certains fichiers restent dans la bibliothèque de médias."
+                  : "Le transcript a été retiré de la liste et ses questions ont été archivées.",
+              );
+              setPage(1);
+              void client.invalidateQueries({
+                queryKey: ["listening-documents"],
+              });
+              void client.invalidateQueries({ queryKey: ["question-bank"] });
+              void client.invalidateQueries({
+                queryKey: ["admin-media-assets"],
+              });
+              select(null);
+            }}
+          />
+        </section>
+      ) : (
+        <Card className="min-w-0 rounded-2xl shadow-none">
+          <CardHeader className="gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="space-y-1">
+              <CardTitle className="text-h4">Documents</CardTitle>
+              {total !== undefined && (
+                <CardDescription aria-live="polite">
+                  {total}{" "}
+                  {searchTerm
+                    ? total === 1
+                      ? "résultat"
+                      : "résultats"
+                    : total === 1
+                      ? "support d’écoute"
+                      : "supports d’écoute"}
+                </CardDescription>
+              )}
+            </div>
+            <div className="relative w-full sm:max-w-xs">
+              <Label htmlFor="listening-search" className="sr-only">
+                Rechercher un document
+              </Label>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-muted-foreground"
               />
-            ) : documents.data.items.length ? (
-              documents.data.items.map((document) => (
+              <Input
+                id="listening-search"
+                type="search"
+                name="search"
+                autoComplete="off"
+                className="h-11 bg-background pr-10 pl-9 [&::-webkit-search-cancel-button]:hidden"
+                placeholder="Rechercher un titre…"
+                value={search}
+                onChange={(event) => updateSearch(event.target.value)}
+              />
+              {search && (
                 <Button
-                  key={document.id}
-                  variant={selected === document.id ? "secondary" : "ghost"}
-                  className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
-                  aria-pressed={selected === document.id}
-                  onClick={() => select(document.id)}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Effacer la recherche"
+                  className="absolute top-0 right-0 size-11"
+                  onClick={() => updateSearch("")}
                 >
-                  {document.title}
+                  <X aria-hidden="true" />
                 </Button>
-              ))
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            {documents.isPending ? (
+              <div
+                className="grid gap-2 px-4 pb-4 sm:px-6"
+                aria-label="Chargement des documents"
+              >
+                {Array.from({ length: 4 }, (_, index) => (
+                  <Skeleton key={index} className="h-14 rounded-lg" />
+                ))}
+              </div>
+            ) : documents.isError ? (
+              <div className="px-4 pb-4 sm:px-6">
+                <BankError
+                  error={documents.error}
+                  onRetry={() => void documents.refetch()}
+                />
+              </div>
+            ) : documents.data.items.length ? (
+              <Table aria-label="Transcripts d’écoute" className="table-fixed">
+                <TableHeader className="border-t bg-surface-muted">
+                  <TableRow>
+                    <TableHead scope="col" className="pl-4 sm:pl-6">
+                      Transcript
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="w-18 px-1.5 sm:w-36 sm:px-2"
+                    >
+                      Audio
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="w-16 px-1 text-center text-xs sm:w-28 sm:text-sm"
+                    >
+                      Questions
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="w-11 px-1 text-center sm:w-24 sm:pr-6 sm:text-right"
+                    >
+                      <span className="hidden sm:inline">Version</span>
+                      <abbr title="Version" className="sm:hidden">
+                        V.
+                      </abbr>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {documents.data.items.map((document) => {
+                    const canPreview = Boolean(
+                      document.audio_media_asset_id ||
+                        (document.media_url &&
+                          safeMediaUrl(document.media_url)),
+                    );
+                    const expanded = previewId === document.id;
+                    const href = new URLSearchParams(params);
+                    href.set("tab", "listening");
+                    href.set("stimulus", document.id);
+                    href.delete("view");
+                    return (
+                      <Fragment key={document.id}>
+                        <TableRow>
+                          <TableCell className="px-2 py-1.5 whitespace-normal sm:px-5">
+                            <Button
+                              asChild
+                              variant="ghost"
+                              className="h-auto min-h-11 w-full justify-start gap-2 px-2 text-left whitespace-normal hover:bg-accent hover:text-primary-text"
+                            >
+                              <Link
+                                to={`?${href}`}
+                                onClick={() => setPreviewId(null)}
+                              >
+                                <FileText
+                                  aria-hidden="true"
+                                  className="hidden shrink-0 text-muted-foreground sm:block"
+                                />
+                                <span className="min-w-0 break-words font-semibold">
+                                  {document.title}
+                                </span>
+                              </Link>
+                            </Button>
+                          </TableCell>
+                          <TableCell className="px-1 sm:px-2">
+                            {canPreview ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="min-h-11 min-w-11 gap-1.5 px-2 sm:px-3"
+                                aria-expanded={expanded}
+                                aria-label={`${expanded ? "Fermer le lecteur" : "Écouter"} · ${document.title}`}
+                                onClick={() =>
+                                  setPreviewId(expanded ? null : document.id)
+                                }
+                              >
+                                {expanded ? (
+                                  <X aria-hidden="true" />
+                                ) : (
+                                  <Volume2 aria-hidden="true" />
+                                )}
+                                <span className="hidden sm:inline">
+                                  {expanded ? "Fermer" : "Écouter"}
+                                </span>
+                              </Button>
+                            ) : (
+                              <Badge variant="outline">À préparer</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center tabular-nums">
+                            {document.linked_question_count ?? "—"}
+                          </TableCell>
+                          <TableCell className="px-1 text-center tabular-nums sm:pr-6 sm:text-right">
+                            {document.version}
+                          </TableCell>
+                        </TableRow>
+                        {expanded && (
+                          <TableRow className="bg-surface-muted">
+                            <TableCell
+                              colSpan={4}
+                              className="px-4 py-3 sm:px-6"
+                            >
+                              {previewAsset && audioPreview.isPending ? (
+                                <Skeleton
+                                  className="h-12 max-w-lg"
+                                  aria-label="Chargement de l’audio"
+                                />
+                              ) : audioPreview.isError ? (
+                                <BankError
+                                  error={audioPreview.error}
+                                  onRetry={() => void audioPreview.refetch()}
+                                />
+                              ) : previewUrl && safeMediaUrl(previewUrl) ? (
+                                <audio
+                                  controls
+                                  preload="none"
+                                  src={previewUrl}
+                                  aria-label={`Audio · ${document.title}`}
+                                  className="w-full max-w-lg"
+                                />
+                              ) : (
+                                <span
+                                  role="status"
+                                  className="text-sm text-muted-foreground"
+                                >
+                                  L’enregistrement est indisponible.
+                                </span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Aucun document d’écoute trouvé. Créez un transcript ou importez
-                un audio à transcrire.
-              </p>
+              <Alert className="mx-4 mb-4 w-auto sm:mx-6">
+                <AlertTitle>
+                  {searchTerm ? "Aucun résultat" : "Aucun support d’écoute"}
+                </AlertTitle>
+                <AlertDescription>
+                  {searchTerm
+                    ? "Essayez un autre titre ou effacez la recherche."
+                    : "Créez un transcript ou importez un enregistrement."}
+                </AlertDescription>
+              </Alert>
             )}
           </CardContent>
-          <CardFooter>
-            {documents.data && (
+          {total !== undefined && total > 15 && (
+            <CardFooter className="border-t px-4 py-3 sm:px-6">
               <BankPagination
                 page={page}
-                total={documents.data.total}
-                onChange={setPage}
+                total={total}
+                onChange={(nextPage) => {
+                  setPreviewId(null);
+                  setPage(nextPage);
+                }}
               />
-            )}
-          </CardFooter>
+            </CardFooter>
+          )}
         </Card>
-        {selected ? (
-          <TranscriptEditor key={selected} id={selected} />
-        ) : (
-          <Alert>
-            <AlertTitle>Sélectionnez un transcript</AlertTitle>
-            <AlertDescription>
-              Choisissez un document d’écoute ou créez un nouveau support pour
-              commencer.
-            </AlertDescription>
-          </Alert>
-        )}
-      </div>
+      )}
     </div>
   );
 }

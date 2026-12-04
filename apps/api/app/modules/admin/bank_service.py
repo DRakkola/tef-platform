@@ -13,11 +13,12 @@ import uuid
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import Text, cast, delete, func, or_, select
+from sqlalchemy import Text, cast, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
+from app.modules.admin.listening_schemas import LISTENING_REMOVED_AT
 from app.modules.admin.models import QuestionVersion
 from app.modules.assessments.bank_models import (
     QuestionGroup,
@@ -302,6 +303,8 @@ class BankContentService:
             .execution_options(populate_existing=True)
         )
         if not stimulus:
+            raise AppException("Stimulus not found", "NOT_FOUND", 404)
+        if (stimulus.source_metadata or {}).get(LISTENING_REMOVED_AT):
             raise AppException("Stimulus not found", "NOT_FOUND", 404)
         if stimulus.version != payload.expected_version:
             raise AppException(
@@ -677,7 +680,13 @@ class BankContentService:
         question_id=None,
         stimulus_id=None,
     ):
-        filters = []
+        filters = [
+            ~exists().where(
+                QuestionGroupStimulus.group_id == QuestionGroup.id,
+                Stimulus.id == QuestionGroupStimulus.stimulus_id,
+                Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_not(None),
+            )
+        ]
         if modality:
             filters.append(QuestionGroup.modality == modality)
         if search:

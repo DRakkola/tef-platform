@@ -206,6 +206,8 @@ class AdminStimulusResponse(StimulusBankFields):
     word_count: int | None = None
     media_url: str | None = None
     media_type: str | None = None
+    audio_media_asset_id: uuid.UUID | None = None
+    linked_question_count: int | None = Field(default=None, ge=0)
     source_citation: str | None = None
     difficulty_rating: int | None = None
     cefr_level: str | None = None

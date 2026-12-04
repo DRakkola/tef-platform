@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import AppException
 from app.core.storage import StorageService
 from app.modules.admin.enums import AuditAction, ContentStatus, MediaType, ReviewStatus
+from app.modules.admin.listening_schemas import LISTENING_REMOVED_AT
 from app.modules.admin.models import (
     AssessmentVersion,
     AuditEvent,
@@ -1154,6 +1155,11 @@ class AdminContentService:
         )
         count_stmt = select(func.count(Question.id))
 
+        if status is None:
+            visible = ~Question.stimulus.has(Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_not(None))
+            stmt = stmt.where(visible)
+            count_stmt = count_stmt.where(visible)
+
         if modality:
             # A classified task is authoritative; unclassified items use their
             # shared stimulus. EXISTS avoids duplicating rows and pagination.
@@ -1276,8 +1282,9 @@ class AdminContentService:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Stimulus], int]:
-        stmt = select(Stimulus).order_by(Stimulus.created_at.desc())
-        count_stmt = select(func.count(Stimulus.id))
+        visible = Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_(None)
+        stmt = select(Stimulus).where(visible).order_by(Stimulus.created_at.desc(), Stimulus.id)
+        count_stmt = select(func.count(Stimulus.id)).where(visible)
         if modality:
             stmt = stmt.where(Stimulus.modality == modality)
             count_stmt = count_stmt.where(Stimulus.modality == modality)
@@ -1296,7 +1303,7 @@ class AdminContentService:
     @staticmethod
     async def get_stimulus(db: AsyncSession, stimulus_id: uuid.UUID) -> Stimulus:
         stim = await db.scalar(select(Stimulus).where(Stimulus.id == stimulus_id))
-        if not stim:
+        if not stim or (stim.source_metadata or {}).get(LISTENING_REMOVED_AT):
             raise AppException(message="Stimulus not found", code="NOT_FOUND", status_code=404)
         return stim
 

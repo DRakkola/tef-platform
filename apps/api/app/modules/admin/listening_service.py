@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import structlog
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -29,6 +29,7 @@ from app.modules.admin.listening_profile import (
 )
 from app.modules.admin.listening_provider import VOICE_DESIGN_MODELS, synthesize_speech
 from app.modules.admin.listening_schemas import (
+    LISTENING_REMOVED_AT,
     MAX_DIALOGUE_SPEAKERS,
     MAX_DIALOGUE_TURNS,
     MAX_TRANSCRIPT_LENGTH,
@@ -67,6 +68,47 @@ logger = structlog.get_logger("tef-api.listening")
 AUDIO_JOB_TIMEOUT = datetime.timedelta(minutes=15)
 AUDIO_JOB_EXPIRED = "La génération a expiré. Vous pouvez la relancer."
 TRANSCRIPTION_JOB_EXPIRED = "La transcription a expiré. Vous pouvez la relancer."
+
+
+async def listening_list_details(
+    db: AsyncSession, rows: list[Stimulus]
+) -> dict[uuid.UUID, tuple[int, uuid.UUID | None]]:
+    """Resolve question counts and available audio in batches for the current list page."""
+    if not rows:
+        return {}
+    count_rows = await db.execute(
+        select(Question.stimulus_id, func.count(Question.id))
+        .where(Question.stimulus_id.in_([row.id for row in rows]))
+        .group_by(Question.stimulus_id)
+    )
+    counts = dict(count_rows.tuples().all())
+    references = {
+        row.id: (block["asset"]["id"], block["asset"]["revision"])
+        for row in rows
+        for block in row.content_blocks or []
+        if block["type"] == "audio" and block["audience"] == "CANDIDATE"
+    }
+    assets: dict[tuple[str, int], uuid.UUID] = {}
+    if references:
+        asset_rows = await db.execute(
+            select(
+                QuestionBankAsset.external_id,
+                QuestionBankAsset.source_revision,
+                QuestionBankAsset.media_asset_id,
+            )
+            .join(MediaAsset, MediaAsset.id == QuestionBankAsset.media_asset_id)
+            .where(
+                MediaAsset.media_type == MediaType.AUDIO,
+                tuple_(QuestionBankAsset.external_id, QuestionBankAsset.source_revision).in_(
+                    set(references.values())
+                ),
+            )
+        )
+        assets = {(external_id, revision): media for external_id, revision, media in asset_rows}
+    resolved = {stimulus_id: assets.get(reference) for stimulus_id, reference in references.items()}
+    return {
+        row.id: (counts.get(row.id, 0), row.media_asset_id or resolved.get(row.id)) for row in rows
+    }
 
 
 def transcript_content(stimulus: Stimulus) -> tuple[str, list[TranscriptTurn], bool]:
@@ -124,7 +166,7 @@ async def get_listening_stimulus(db: AsyncSession, stimulus_id: uuid.UUID) -> St
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if not row:
+    if not row or (row.source_metadata or {}).get(LISTENING_REMOVED_AT):
         raise AppException("Document introuvable.", "NOT_FOUND", 404)
     if row.modality != "listening":
         raise AppException("Ce document n'est pas un support d'écoute.", "INVALID_MODALITY", 422)

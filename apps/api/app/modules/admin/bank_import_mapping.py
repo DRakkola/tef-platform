@@ -78,13 +78,14 @@ def question_fields(record: dict, question_id: uuid.UUID) -> tuple[dict, list[di
         option_id = uuid.uuid5(question_id, option["option_id"])
         option_ids[str(option_id)] = option["option_id"]
         details = feedback.get(option["option_id"], {})
+        content = public_text(option["blocks"])
+        if record["format_code"] == "CO_AUDIO_IMAGE_MC4" and content == "[Image]":
+            content = f"Image {option['source_label'] or chr(65 + index)}"
         options.append(
             {
                 "id": option_id,
                 "question_id": question_id,
-                "content": public_text(option["blocks"])
-                or option["source_label"]
-                or option["option_id"],
+                "content": content or option["source_label"] or option["option_id"],
                 "order_index": index,
                 "is_correct": option["option_id"] in correct,
                 "explanation": details.get("explanation"),

@@ -27,6 +27,11 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Stage listening authoring drafts whose AUDIO manifests are entirely unresolved; never create fake media or publish",
     )
+    result.add_argument(
+        "--allow-pending-images",
+        action="store_true",
+        help="Stage listening image choices with entirely unresolved manifests as authoring drafts",
+    )
     mode = result.add_mutually_exclusive_group()
     mode.add_argument(
         "--check-database", action="store_true", help="Read-only conflict and taxonomy check"
@@ -52,7 +57,11 @@ async def run(args) -> ImportReport:
             raise ValueError("Each --task-map must be a distinct PORTABLE=CANONICAL pair")
         task_map[portable] = canonical
     prepared = prepare_bank(
-        args.bank, args.package_root, task_map, allow_pending_audio=args.allow_pending_audio
+        args.bank,
+        args.package_root,
+        task_map,
+        allow_pending_audio=args.allow_pending_audio,
+        allow_pending_images=args.allow_pending_images,
     )
     report = prepared.report
     if not report.valid or not (args.check_database or args.commit):
