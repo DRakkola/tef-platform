@@ -370,6 +370,7 @@ class BankContentService:
                 selectinload(Question.provenance),
                 selectinload(Question.section_associations),
             )
+            .execution_options(populate_existing=True)
         )
         if not question:
             raise AppException("Group question not found", "QUESTION_NOT_FOUND", 422)
@@ -762,6 +763,8 @@ class BankContentService:
                 )
             )
         questions = []
+        from app.modules.assessments.candidate_media import candidate_option_images
+
         for member in snapshot["questions"]:
             data = member["snapshot"]
             source = data.get("bank_payload") or {}
@@ -769,12 +772,16 @@ class BankContentService:
                 "option_ids", {}
             )
             source_options = {o["option_id"]: o for o in source.get("options", [])}
+            images = candidate_option_images(
+                data.get("options", []), source, data.get("scoring_payload") or {}
+            )
             options = [
                 PublicGroupOption.model_validate(
                     {
                         "id": str(o["id"]),
                         "content": o["content"],
                         "order_index": o["order_index"],
+                        "image": images.get(str(o["id"])),
                         "stimulus_target": source_options.get(option_ids.get(str(o["id"])), {}).get(
                             "stimulus_target"
                         ),

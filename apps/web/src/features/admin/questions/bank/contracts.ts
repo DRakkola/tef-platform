@@ -8,6 +8,11 @@ export const referenceSchema = z.object({
   id: code,
   revision: z.number().int().positive(),
 });
+export const candidateImageSchema = z.object({
+  asset: referenceSchema,
+  alt: z.string(),
+  caption: z.string().nullish(),
+});
 export const documentTypes = [
   "EMAIL",
   "E_TICKET",
@@ -203,6 +208,7 @@ export const publicPreviewSchema = z.object({
           content: z.string(),
           order_index: z.number(),
           stimulus_target: selectorSchema.nullable().optional(),
+          image: candidateImageSchema.nullish(),
         }),
       ),
     }),

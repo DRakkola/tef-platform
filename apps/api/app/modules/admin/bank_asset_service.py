@@ -41,16 +41,21 @@ async def resolve_stimulus_assets(db, storage, stimulus_id: uuid.UUID, version, 
     references = StudentPresentation.model_validate(presentation).asset_refs if presentation else []
     from app.modules.assessments.bank_schemas import AssetReference
 
-    references.extend(
+    audio = [
         AssetReference.model_validate(block["asset"])
         for block in blocks
         if block.get("type") == "audio" and block.get("audience") == "CANDIDATE"
+    ]
+    return await resolve_candidate_assets(
+        db, storage, [*references, *audio], page, page_size, optional_references=audio
     )
-    return await resolve_candidate_assets(db, storage, references, page, page_size)
 
 
-async def resolve_candidate_assets(db, storage, references, page, page_size):
+async def resolve_candidate_assets(
+    db, storage, references, page, page_size, *, allow_missing=False, optional_references=()
+):
     references = list({(ref.id, ref.revision): ref for ref in references}.values())
+    optional = {(ref.id, ref.revision) for ref in optional_references}
     selected = references[(page - 1) * page_size : page * page_size]
     result = []
     if selected:
@@ -78,6 +83,8 @@ async def resolve_candidate_assets(db, storage, references, page, page_size):
         for ref in selected:
             entry = lookup.get((ref.id, ref.revision))
             if not entry or entry[0].is_public:
+                if allow_missing or (not entry and (ref.id, ref.revision) in optional):
+                    continue
                 raise AppException(
                     "Declared private asset is unavailable", "ASSET_UNAVAILABLE", 409
                 )
@@ -114,5 +121,8 @@ async def resolve_document_assets(db, storage, question, page, page_size):
         if document.student_presentation:
             references.extend(document.student_presentation.asset_refs)
         references.extend(image.asset for image in document.images)
-        references.extend(document.audio_assets)
-    return await resolve_candidate_assets(db, storage, references, page, page_size)
+    references.extend(option.image.asset for option in public.options if option.image)
+    audio = [asset for document in documents for asset in document.audio_assets]
+    return await resolve_candidate_assets(
+        db, storage, [*references, *audio], page, page_size, optional_references=audio
+    )

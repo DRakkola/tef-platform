@@ -222,6 +222,7 @@ export function DiagnosticReadingPage() {
                                 }))
                               }
                               disabled={disabled || saved}
+                              assetEndpoint={attemptId ? `/guest/diagnostic/attempts/${attemptId}/questions/${item.id}/assets` : undefined}
                             />
                           </CardContent>
                           <CardFooter className="flex flex-col items-stretch gap-3">

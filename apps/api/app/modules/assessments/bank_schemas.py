@@ -425,11 +425,18 @@ class GroupListResponse(StrictModel):
     page_size: int
 
 
+class CandidateImage(StrictModel):
+    asset: AssetReference
+    alt: str
+    caption: str | None = None
+
+
 class PublicGroupOption(StrictModel):
     id: str
     content: str
     order_index: int
     stimulus_target: StimulusSelector | None = None
+    image: CandidateImage | None = None
 
 
 class ResolvedBankAsset(StrictModel):

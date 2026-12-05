@@ -145,6 +145,11 @@ export function DiagnosticDocument({
       (assets.data.length !== referenceKeys.size ||
         assets.data.some((asset) => !safeMediaUrl(asset.url))),
     );
+  const missingRecording = Boolean(
+    stimulus.audio_assets?.some((ref) => assets.data && !assets.data.some(
+      (asset) => asset.asset?.id === ref.id && asset.asset.revision === ref.revision,
+    )),
+  );
   useEffect(() => onReady(ready), [onReady, ready]);
   const byPath = new Map(
     assets.data?.map((asset) => [asset.path, asset.url]) ?? [],
@@ -178,22 +183,26 @@ export function DiagnosticDocument({
           )}
         {unavailable && (
           <Alert className="mb-4">
-            <AlertTitle>Illustration indisponible</AlertTitle>
+            <AlertTitle>{includeAudio ? "Audio indisponible" : "Illustration indisponible"}</AlertTitle>
             <AlertDescription>
-              Attendez le chargement du document avant de répondre.
+              {missingRecording
+                ? "Aucun enregistrement n’est associé à ce document."
+                : "Attendez le chargement du document avant de répondre."}
+              {!missingRecording && (
+                <Button
+                  variant="outline"
+                  className="mt-3 flex min-h-11"
+                  onClick={() => {
+                    setImageFailed(false);
+                    setLoadedImages([]);
+                    setImageAttempt((previous) => previous + 1);
+                    if (needsAssets) void assets.refetch();
+                  }}
+                >
+                  Réessayer
+                </Button>
+              )}
             </AlertDescription>
-            <Button
-              variant="outline"
-              className="mt-3 min-h-11"
-              onClick={() => {
-                setImageFailed(false);
-                setLoadedImages([]);
-                setImageAttempt((previous) => previous + 1);
-                if (needsAssets) void assets.refetch();
-              }}
-            >
-              Réessayer
-            </Button>
           </Alert>
         )}
         <article

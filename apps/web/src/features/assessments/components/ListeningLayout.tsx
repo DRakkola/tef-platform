@@ -54,6 +54,12 @@ export const ListeningLayout: React.FC<ListeningLayoutProps> = ({
   disabled = false,
 }) => {
   const currentQuestion = currentQuestionItem.question;
+  const hasQuestionAudio = Boolean(
+    currentQuestion.stimulus || currentQuestion.documents?.some(
+      (document) => document.audio_assets?.length ||
+        (document.modality === "listening" && document.media_url),
+    ),
+  );
 
   // Compute shared audio range if multiple questions reference this media
   const sharedQuestionRange = useMemo(() => {
@@ -85,16 +91,12 @@ export const ListeningLayout: React.FC<ListeningLayoutProps> = ({
           questionNumber={activeQuestionIndex + 1}
           totalQuestions={totalQuestions}
           sharedQuestionRange={sharedQuestionRange}
-          replayAllowed={
-            currentQuestion.stimulus
-              ? true
-              : (playbackRules?.allow_replay ?? false)
-          }
+          replayAllowed={hasQuestionAudio || (playbackRules?.allow_replay ?? false)}
           maxPlays={playbackRules?.max_replays ?? 1}
         />
 
         {/* 2. Prominent Listening Audio Player */}
-        {!currentQuestion.stimulus && (
+        {!hasQuestionAudio && (
           <ListeningPlayer
             mediaUrl={currentQuestionItem.mediaUrl}
             title={

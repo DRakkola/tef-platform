@@ -12,6 +12,7 @@ from app.modules.admin.bank_import_mapping import public_text
 from app.modules.admin.bank_service import student_stimulus
 from app.modules.admin.models import QuestionVersion
 from app.modules.assessments.bank_models import QuestionGroupQuestion, QuestionGroupVersion
+from app.modules.assessments.candidate_media import candidate_option_images
 from app.modules.assessments.schemas import QuestionStudentResponse
 
 TAG_REVISION_FIELDS = (
@@ -194,7 +195,20 @@ def candidate_document(snapshot, label=None):
 def question_context(question, bundle=None, snapshot=None):
     """Explicit public projection; bank payloads and answer keys stay private."""
     data = QuestionStudentResponse.model_validate(question).model_dump(mode="json")
-    bank = (snapshot or {}).get("bank_payload") or getattr(question, "bank_payload", None) or {}
+    bank = (
+        snapshot.get("bank_payload")
+        if snapshot is not None
+        else getattr(question, "bank_payload", None)
+    ) or {}
+    scoring = (
+        snapshot.get("scoring_payload")
+        if snapshot is not None
+        else getattr(question, "scoring_payload", None)
+    ) or {}
+    option_images = candidate_option_images(data["options"], bank, scoring)
+    for option in data["options"]:
+        if image := option_images.get(option["id"]):
+            option["image"] = image
     data["question_set_id"] = gap_question_set(bank, bundle)
     if data["question_set_id"]:
         gap_id = (bank.get("targets") or [{}])[0].get("gap_id", "")
@@ -231,11 +245,14 @@ def question_context(question, bundle=None, snapshot=None):
             )
         if stimulus:
             data["documents"] = [candidate_document(stimulus)]
-    # Prompt and option-local charts are documents too, with candidate labels.
+    # Legacy option blocks without an option-ID mapping remain visible as documents.
     local_sources = [("prompt", "Illustration de la question", bank.get("prompt", []))]
+    option_ids = (scoring.get("portable_bank_v2") or {}).get("option_ids", {})
+    inline_ids = {option_ids[option_id] for option_id in option_images if option_id in option_ids}
     local_sources.extend(
         (f"option:{index}", option.get("source_label") or chr(65 + index), option.get("blocks", []))
         for index, option in enumerate(bank.get("options", []))
+        if option.get("option_id") not in inline_ids
     )
     for identity, label, blocks in local_sources:
         images = [

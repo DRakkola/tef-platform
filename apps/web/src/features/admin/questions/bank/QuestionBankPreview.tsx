@@ -59,6 +59,7 @@ export function QuestionBankPreview({
       order_index: i,
       stimulus_target: current.options.find((old) => old.id === o.id)
         ?.stimulus_target,
+      image: current.options.find((old) => old.id === o.id)?.image,
     })),
   };
   return (

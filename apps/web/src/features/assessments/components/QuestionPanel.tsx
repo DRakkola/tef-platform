@@ -132,6 +132,7 @@ export const QuestionPanel: React.FC<QuestionPanelProps> = ({
           value={selectedAnswer}
           onChange={onSelectAnswer}
           disabled={disabled || documentPending}
+          assetEndpoint={attemptId ? `/attempts/${attemptId}/questions/${question.id}/assets` : undefined}
         />
       </CardContent>
     </Card>

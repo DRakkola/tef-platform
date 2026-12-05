@@ -1,7 +1,6 @@
 ﻿import React from "react"
 import { AlertCircle } from "lucide-react"
 import { AnswerGroup } from "./AnswerGroup"
-import { AnswerOption } from "./AnswerOption"
 import { Textarea } from "@/components/ui/textarea"
 import type { QuestionStudent } from "../types"
 
@@ -10,6 +9,7 @@ export interface QuestionRendererProps {
   value?: string | string[] | null
   onChange: (val: string) => void
   disabled?: boolean
+  assetEndpoint?: string
 }
 
 export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
@@ -17,6 +17,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   value,
   onChange,
   disabled = false,
+  assetEndpoint,
 }) => {
   const qType = question.question_type || "single_choice"
 
@@ -31,6 +32,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         selectedOptionId={selectedId}
         onSelect={onChange}
         disabled={disabled}
+        assetEndpoint={assetEndpoint}
       />
     )
   }
@@ -49,25 +51,16 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
     }
 
     return (
-      <div role="group" aria-label={question.prompt} className="space-y-3">
-        {question.options.map((option, idx) => {
-          const letter = String.fromCharCode(65 + idx)
-          const isSelected = selectedIds.includes(option.id)
-
-          return (
-            <AnswerOption
-              key={option.id}
-              id={option.id}
-              label={letter}
-              content={option.content}
-              isSelected={isSelected}
-              onSelect={() => handleToggle(option.id)}
-              disabled={disabled}
-              type="checkbox"
-            />
-          )
-        })}
-      </div>
+      <AnswerGroup
+        questionId={question.id}
+        prompt={question.prompt}
+        options={question.options}
+        selectedOptionIds={selectedIds}
+        onSelect={handleToggle}
+        disabled={disabled}
+        assetEndpoint={assetEndpoint}
+        multiple
+      />
     )
   }
 

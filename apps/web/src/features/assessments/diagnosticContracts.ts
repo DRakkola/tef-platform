@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { presentationSchema } from "@/features/admin/questions/bank/contracts";
+import { candidateImageSchema, presentationSchema } from "@/features/admin/questions/bank/contracts";
 
 const id = z.string().min(1);
+export type CandidateImage = z.infer<typeof candidateImageSchema>;
 export const diagnosticOverviewSchema = z.object({
   assessment_id: id,
   title: z.string(),
@@ -25,13 +26,7 @@ export const diagnosticStimulusSchema = z.object({
   display_label: z.string().nullish(),
   audio_assets: z.array(z.object({ id, revision: z.number().int().positive() })).optional(),
   images: z
-    .array(
-      z.object({
-        asset: z.object({ id, revision: z.number().int().positive() }),
-        alt: z.string(),
-        caption: z.string().nullish(),
-      }),
-    )
+    .array(candidateImageSchema)
     .optional(),
 });
 export const diagnosticQuestionSchema = z.object({
@@ -44,7 +39,10 @@ export const diagnosticQuestionSchema = z.object({
   question_set_id: z.string().nullish(),
   group_instruction: z.string().nullish(),
   options: z
-    .array(z.object({ id, content: z.string(), order_index: z.number().int() }))
+    .array(z.object({
+      id, content: z.string(), order_index: z.number().int(),
+      image: candidateImageSchema.nullish(),
+    }))
     .min(1),
 });
 export const diagnosticNextSchema = z.object({

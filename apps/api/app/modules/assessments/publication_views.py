@@ -104,6 +104,7 @@ async def section_views(db, assessment, *, student=False):
                         if question.stimulus
                         else None,
                         "bank_payload": question.bank_payload,
+                        "scoring_payload": question.scoring_payload,
                     }
                 )
                 view = question_context(public, context, snapshot)

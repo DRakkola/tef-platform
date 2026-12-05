@@ -9,10 +9,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.exceptions import AppException
 from app.core.storage import StorageService, get_storage
-from app.modules.admin.bank_asset_service import resolve_stimulus_assets
+from app.modules.admin.bank_asset_service import resolve_candidate_assets, resolve_stimulus_assets
 from app.modules.admin.bank_service import BankContentService
+from app.modules.admin.models import QuestionVersion
 from app.modules.admin.schemas import AdminStimulusResponse
+from app.modules.admin.service import AdminContentService
 from app.modules.assessments.bank_models import QuestionGroupVersion, StimulusVersion
 from app.modules.assessments.bank_schemas import (
     GroupListResponse,
@@ -23,6 +26,8 @@ from app.modules.assessments.bank_schemas import (
     ResolvedBankAssetList,
     StimulusPatch,
 )
+from app.modules.assessments.candidate_media import candidate_option_images
+from app.modules.assessments.question_serializer import QuestionSerializer
 from app.modules.auth.dependencies import require_role
 from app.modules.users.models import User, UserRole
 
@@ -132,6 +137,35 @@ async def stimulus_assets(
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> ResolvedBankAssetList:
     return await resolve_stimulus_assets(db, storage, stimulus_id, version, page, page_size)
+
+
+@router.get("/questions/{question_id}/option-images", response_model=ResolvedBankAssetList)
+async def question_option_images(
+    question_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    storage: Annotated[StorageService, Depends(get_storage)],
+    _: Annotated[User, Depends(require_role(UserRole.ADMIN))],
+    version: Annotated[int | None, Query(ge=1)] = None,
+    page: Page = 1,
+    page_size: PageSize = 20,
+) -> ResolvedBankAssetList:
+    if version is None:
+        question = await AdminContentService.get_question(db, question_id)
+        data = QuestionSerializer.to_frozen_snapshot(question)
+    else:
+        row = await db.scalar(
+            select(QuestionVersion).where(
+                QuestionVersion.question_id == question_id, QuestionVersion.version == version
+            )
+        )
+        if not row or not row.snapshot_payload:
+            raise AppException("Question revision not found", "NOT_FOUND", 404)
+        data = row.snapshot_payload
+    images = candidate_option_images(
+        data.get("options", []), data.get("bank_payload") or {}, data.get("scoring_payload") or {}
+    )
+    refs = [image.asset for image in images.values()]
+    return await resolve_candidate_assets(db, storage, refs, page, page_size, allow_missing=True)
 
 
 @router.post(

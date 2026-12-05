@@ -2,6 +2,7 @@
 import { Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 
 export interface AnswerOptionProps {
   id: string
@@ -12,6 +13,14 @@ export interface AnswerOptionProps {
   disabled?: boolean
   type?: "radio" | "checkbox"
   className?: string
+  image?: {
+    src?: string
+    alt: string
+    caption?: string | null
+    retryCount: number
+    onLoad: () => void
+    onError: () => void
+  }
 }
 
 export const AnswerOption: React.FC<AnswerOptionProps> = ({
@@ -23,7 +32,13 @@ export const AnswerOption: React.FC<AnswerOptionProps> = ({
   disabled = false,
   type = "radio",
   className,
+  image,
 }) => {
+  const text = content.trim()
+  const showText = !image || (
+    text && text !== "[Image]" && text !== image.caption && text !== `Image ${label}`
+  )
+
   return (
     <Button
       variant="outline"
@@ -39,6 +54,7 @@ export const AnswerOption: React.FC<AnswerOptionProps> = ({
           ? "border-primary bg-primary/10 text-foreground font-medium shadow-2xs ring-1 ring-primary/30"
           : "border-border/80 bg-card text-foreground/90 hover:border-border hover:bg-muted/40",
         disabled && "opacity-60 cursor-not-allowed pointer-events-none",
+        image && "items-start disabled:opacity-100",
         className
       )}
     >
@@ -54,9 +70,22 @@ export const AnswerOption: React.FC<AnswerOptionProps> = ({
         {isSelected && type === "checkbox" ? <Check className="size-3.5 stroke-[3]" /> : label}
       </div>
 
-      {/* Option Text Content */}
-      <span className="text-sm sm:text-base font-normal leading-relaxed flex-1 select-text">
-        {content}
+      <span className="min-w-0 flex-1 space-y-2 text-sm font-normal leading-relaxed sm:text-base">
+        {image?.src ? (
+          <img
+            key={image.retryCount}
+            src={image.src}
+            alt={image.alt}
+            onLoad={image.onLoad}
+            onError={image.onError}
+            referrerPolicy="no-referrer"
+            className="aspect-[4/3] w-full rounded-lg bg-surface-muted object-contain"
+          />
+        ) : image ? (
+          <Skeleton className="aspect-[4/3] w-full rounded-lg" aria-label="Image du choix" />
+        ) : null}
+        {image?.caption && <span className="block">{image.caption}</span>}
+        {showText && <span className="block">{content}</span>}
       </span>
     </Button>
   )

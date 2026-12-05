@@ -1016,3 +1016,96 @@ def test_inline_prompt_and_option_graphs_are_projected_without_private_blocks():
         for doc in result["documents"]
     )
     assert "SECRET" not in json.dumps(result)
+
+
+@pytest.mark.asyncio
+async def test_candidate_choice_image_resolves_even_with_missing_audio(db_session):
+    from app.modules.admin.bank_asset_service import resolve_document_assets
+    from app.modules.assessments.bank_models import QuestionBankRevision
+    from app.modules.assessments.candidate_context import question_context
+    from app.modules.assessments.schemas import QuestionStudentResponse
+
+    image_ref = {"id": "CO:IMAGE:A", "revision": 2}
+    audio_ref = {"id": "CO:AUDIO:PENDING", "revision": 1}
+    option_id = uuid.uuid4()
+    question = QuestionStudentResponse(
+        id=uuid.uuid4(),
+        prompt="Quel dessin correspond à la conversation ?",
+        question_type=QuestionType.SINGLE_CHOICE,
+        order_index=0,
+        level="B1",
+        difficulty=3,
+        points=1,
+        options=[{"id": option_id, "order_index": 0, "content": "[Image]"}],
+    )
+    snapshot = {
+        "stimulus": {
+            "id": str(uuid.uuid4()),
+            "modality": "listening",
+            "content_blocks": [
+                {"type": "audio", "audience": "CANDIDATE", "asset": audio_ref},
+                {"type": "paragraph", "audience": "REVIEW_ONLY", "text": "PRIVATE_TRANSCRIPT"},
+            ],
+        },
+        "bank_payload": {
+            "options": [
+                {
+                    "option_id": "OPTION_A",
+                    "blocks": [
+                        {
+                            "type": "image",
+                            "audience": "CANDIDATE",
+                            "asset": image_ref,
+                            "alternative_text": "PRIVATE_REVIEW",
+                            "alternative_text_policy": "REVIEW_ONLY",
+                        }
+                    ],
+                }
+            ],
+            "answer_key": {"SECRET": True},
+        },
+        "scoring_payload": {"portable_bank_v2": {"option_ids": {str(option_id): "OPTION_A"}}},
+    }
+    candidate = question_context(question, snapshot=snapshot)
+    assert len(candidate.documents) == 1
+    assert candidate.options[0].image.model_dump() == {
+        "asset": image_ref,
+        "alt": "Illustration du choix",
+        "caption": None,
+    }
+    assert "PRIVATE" not in candidate.model_dump_json()
+    assert "SECRET" not in candidate.model_dump_json()
+
+    media = MediaAsset(
+        title="Private answer",
+        filename="answer.png",
+        content_type="image/png",
+        file_size=100,
+        storage_object_key="private/answer.png",
+        is_public=False,
+    )
+    db_session.add(media)
+    await db_session.flush()
+    binding = QuestionBankAsset(
+        external_id=image_ref["id"], source_revision=2, media_asset_id=media.id
+    )
+    db_session.add(binding)
+    await db_session.flush()
+    db_session.add(
+        QuestionBankRevision(
+            entity_kind="assets",
+            external_id=image_ref["id"],
+            source_revision=2,
+            content_hash="a" * 64,
+            target_id=binding.id,
+            canonical_payload={
+                "record": {"locator": {"kind": "PACKAGE", "path": "assets/answer.png"}}
+            },
+        )
+    )
+    await db_session.flush()
+    storage = Mock()
+    storage.generate_presigned_url.return_value = "https://storage.example/signed-answer"
+    response = await resolve_document_assets(db_session, storage, candidate, 1, 100)
+    assert [a.asset.model_dump() for a in response.items] == [image_ref]
+    storage.generate_presigned_url.assert_called_once_with(media.storage_object_key, 300)

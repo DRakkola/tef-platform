@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.modules.assessments.bank_schemas import AssetReference, StudentPresentation
+from app.modules.assessments.bank_schemas import AssetReference, CandidateImage, StudentPresentation
 from app.modules.assessments.enums import (
     AssessmentType,
     AttemptStatus,
@@ -83,12 +83,7 @@ class QuestionOptionStudentResponse(BaseModel):
     id: uuid.UUID
     content: str
     order_index: int
-
-
-class CandidateImage(BaseModel):
-    asset: AssetReference
-    alt: str
-    caption: str | None = None
+    image: CandidateImage | None = None
 
 
 class StimulusStudentResponse(BaseModel):

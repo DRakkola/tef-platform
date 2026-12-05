@@ -16,6 +16,7 @@ import type { QuestionStudent } from "@/features/assessments/types";
 function show(
   stimulus: QuestionStudent["stimulus"],
   documents?: QuestionStudent["documents"],
+  options?: QuestionStudent["options"],
 ) {
   const question: QuestionStudent = {
     id: "question-1",
@@ -26,7 +27,7 @@ function show(
     level: "B1",
     difficulty: 3,
     points: 1,
-    options: [{ id: "option-1", content: "Premier choix", order_index: 0 }],
+    options: options ?? [{ id: "option-1", content: "Premier choix", order_index: 0 }],
     stimulus,
     documents,
   };
@@ -132,6 +133,46 @@ it("offers native listening audio and waits until its metadata is readable", asy
   await waitFor(() =>
     expect(screen.getByRole("radio", { name: /Premier choix/ })).toBeEnabled(),
   );
+});
+
+it.each([true, false])("loads answer images separately from listening audio (audio available: %s)", async (hasAudio) => {
+  const audio = { id: "recording", revision: 1 };
+  const picture = { id: "train", revision: 1 };
+  const items = [
+    { asset: picture, path: "assets/train.png", url: "https://assets.example.test/train.png", media_type: "image/png" },
+    ...(hasAudio ? [{
+      asset: audio, path: "assets/audio.wav", url: "https://assets.example.test/audio.wav", media_type: "audio/wav",
+    }] : []),
+  ];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    new Response(JSON.stringify({ items, total: 2 }), {
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  show({
+    id: "listening",
+    title: "",
+    modality: "listening",
+    audio_assets: [audio],
+  }, undefined, [{
+    id: "option-1", content: "[Image]", order_index: 0,
+    image: { asset: picture, alt: "Un train" },
+  }]);
+  const image = await screen.findByRole("img", { name: "Un train" });
+  const answer = screen.getByRole("radio", { name: /Un train/ });
+  expect(answer).toContainElement(image);
+  expect(answer).not.toHaveTextContent("[Image]");
+  expect(answer).toBeDisabled();
+  if (hasAudio) {
+    fireEvent.loadedMetadata(await screen.findByLabelText("Document sonore"));
+    expect(answer).toBeDisabled();
+    fireEvent.load(image);
+    await waitFor(() => expect(answer).toBeEnabled());
+  } else {
+    fireEvent.load(image);
+    expect(await screen.findByText("Audio indisponible")).toBeVisible();
+    expect(answer).toBeDisabled();
+  }
 });
 
 it("shows all comparison documents and waits for a graph in a non-primary document", async () => {

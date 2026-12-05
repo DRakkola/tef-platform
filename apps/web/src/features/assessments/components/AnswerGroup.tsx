@@ -1,6 +1,10 @@
 import React, { useRef } from "react"
 import { AnswerOption } from "./AnswerOption"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import type { QuestionOptionStudent } from "../types"
+import { useOptionImages } from "../useOptionImages"
 
 export interface AnswerGroupProps {
   questionId: string
@@ -10,6 +14,9 @@ export interface AnswerGroupProps {
   onSelect: (optionId: string) => void
   disabled?: boolean
   className?: string
+  assetEndpoint?: string
+  multiple?: boolean
+  selectedOptionIds?: string[]
 }
 
 export const AnswerGroup: React.FC<AnswerGroupProps> = ({
@@ -20,12 +27,17 @@ export const AnswerGroup: React.FC<AnswerGroupProps> = ({
   onSelect,
   disabled = false,
   className,
+  assetEndpoint,
+  multiple = false,
+  selectedOptionIds = [],
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
+  const media = useOptionImages(options, assetEndpoint)
+  const choicesDisabled = disabled || media.pending
 
   // Keyboard navigation for radio group
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (disabled || options.length === 0) return
+    if (choicesDisabled || multiple || options.length === 0) return
 
     const currentIndex = options.findIndex((o) => o.id === selectedOptionId)
 
@@ -49,31 +61,47 @@ export const AnswerGroup: React.FC<AnswerGroupProps> = ({
   }
 
   return (
-    <div
-      id={`question-options-${questionId}`}
-      ref={containerRef}
-      role="radiogroup"
-      aria-label={prompt}
-      onKeyDown={handleKeyDown}
-      className={className || "space-y-3"}
-    >
-      {options.map((option, idx) => {
-        const letter = String.fromCharCode(65 + idx)
-        const isSelected = selectedOptionId === option.id
+    <>
+      {media.unavailable && (
+        <Alert className="mb-3" variant="destructive">
+          <AlertTitle>Images des choix indisponibles</AlertTitle>
+          <AlertDescription>
+            Réessayez pour charger toutes les images avant de répondre.
+            {assetEndpoint && (
+              <Button type="button" variant="outline" className="mt-2 flex min-h-11" onClick={media.retry}>
+                Réessayer
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      <div
+        id={`question-options-${questionId}`}
+        ref={containerRef}
+        role={multiple ? "group" : "radiogroup"}
+        aria-label={prompt}
+        onKeyDown={handleKeyDown}
+        className={cn(media.images.size ? "grid gap-3 sm:grid-cols-2" : "space-y-3", className)}
+      >
+        {options.map((option, idx) => {
+          const letter = String.fromCharCode(65 + idx)
+          const isSelected = multiple ? selectedOptionIds.includes(option.id) : selectedOptionId === option.id
 
-        return (
-          <AnswerOption
-            key={option.id}
-            id={option.id}
-            label={letter}
-            content={option.content}
-            isSelected={isSelected}
-            onSelect={() => onSelect(option.id)}
-            disabled={disabled}
-            type="radio"
-          />
-        )
-      })}
-    </div>
+          return (
+            <AnswerOption
+              key={option.id}
+              id={option.id}
+              label={letter}
+              content={option.content}
+              isSelected={isSelected}
+              onSelect={() => onSelect(option.id)}
+              disabled={choicesDisabled}
+              type={multiple ? "checkbox" : "radio"}
+              image={media.images.get(option.id)}
+            />
+          )
+        })}
+      </div>
+    </>
   )
 }

@@ -27,6 +27,7 @@ import { BankError } from "./BankFeedback";
 import { RichStimulus } from "./RichStimulus";
 import type { PublicPreview } from "./contracts";
 import { records } from "./documentSource";
+import { AnswerGroup } from "@/features/assessments/components/AnswerGroup";
 
 type Document = PublicPreview["stimuli"][number];
 function DocumentView({ document }: { document: Document }) {
@@ -37,31 +38,28 @@ function DocumentView({ document }: { document: Document }) {
     staleTime: 120000,
     refetchInterval: document.audio_assets?.length ? 240000 : false,
   });
-  return document.student_presentation ? (
-    <RichStimulus
-      presentation={document.student_presentation}
-      stimulusId={document.id}
-      version={document.version}
-    />
-  ) : (
+  const audioAssets = audio.data?.items.filter(
+    (asset) => asset.media_type.startsWith("audio/") && safeMediaUrl(asset.url),
+  ) ?? [];
+  return (
     <article
       className="bank-source-document whitespace-pre-wrap"
       aria-label="Document candidat"
     >
-      {document.content_text}
+      {document.student_presentation ? (
+        <RichStimulus
+          presentation={document.student_presentation}
+          stimulusId={document.id}
+          version={document.version}
+        />
+      ) : document.content_text}
       {document.audio_assets?.length ? (
         audio.isPending ? (
           <Skeleton className="h-12" />
         ) : audio.isError ? (
           <BankError error={audio.error} onRetry={() => void audio.refetch()} />
-        ) : (
-          audio.data?.items
-            .filter(
-              (asset) =>
-                asset.media_type.startsWith("audio/") &&
-                safeMediaUrl(asset.url),
-            )
-            .map((asset) => (
+        ) : audioAssets.length ? (
+          audioAssets.map((asset) => (
               <audio
                 key={asset.path}
                 controls
@@ -71,6 +69,11 @@ function DocumentView({ document }: { document: Document }) {
                 aria-label="Document d’écoute"
               />
             ))
+        ) : (
+          <Alert>
+            <AlertTitle>Audio indisponible</AlertTitle>
+            <AlertDescription>Aucun enregistrement n’est associé à ce document.</AlertDescription>
+          </Alert>
         )
       ) : null}
     </article>
@@ -180,6 +183,11 @@ function CandidateQuestion({
       return next;
     });
   const label = `Réponse à la question ${index + 1}`;
+  const imageChoices = question.options.some((option) => option.image);
+  const multiple = question.response_type === "multiple_choice";
+  const choose = (id: string) => setSelected((previous) => multiple
+    ? previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id]
+    : [id]);
   return (
     <Card className="rounded-2xl shadow-none">
       <CardHeader>
@@ -214,7 +222,18 @@ function CandidateQuestion({
         )}
         {["single_choice", "multiple_choice"].includes(
           question.response_type,
-        ) && (
+        ) && (imageChoices ? (
+          <AnswerGroup
+            questionId={question.id}
+            prompt={question.prompt}
+            options={question.options}
+            selectedOptionId={selected[0]}
+            selectedOptionIds={selected}
+            multiple={multiple}
+            onSelect={choose}
+            assetEndpoint={`/admin/content/questions/${question.id}/option-images?version=${question.version}&page_size=100`}
+          />
+        ) : (
           <div
             role="group"
             aria-label={label}
@@ -233,15 +252,7 @@ function CandidateQuestion({
                     }
                     aria-pressed={selected.includes(option.id)}
                     className="min-h-11 h-auto w-full justify-start whitespace-normal px-4 py-3 text-left"
-                    onClick={() =>
-                      setSelected((previous) =>
-                        question.response_type === "multiple_choice"
-                          ? previous.includes(option.id)
-                            ? previous.filter((v) => v !== option.id)
-                            : [...previous, option.id]
-                          : [option.id],
-                      )
-                    }
+                    onClick={() => choose(option.id)}
                   >
                     {String.fromCharCode(65 + i)}. {option.content}
                   </Button>
@@ -250,7 +261,7 @@ function CandidateQuestion({
               );
             })}
           </div>
-        )}
+        ))}
         {question.response_type === "short_text" && (
           <div className="space-y-2">
             <Label htmlFor={`response-${question.id}`}>{label}</Label>

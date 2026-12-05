@@ -1,3 +1,5 @@
+import type { CandidateImage } from "./diagnosticContracts";
+
 export type AssessmentType = "reading" | "listening" | "mixed";
 export type AttemptStatus =
   "created" | "started" | "submitted" | "expired" | "abandoned";
@@ -6,6 +8,7 @@ export interface QuestionOptionStudent {
   id: string;
   content: string;
   order_index: number;
+  image?: CandidateImage | null;
 }
 
 export interface QuestionStudent {
