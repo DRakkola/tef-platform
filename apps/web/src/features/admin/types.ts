@@ -105,6 +105,11 @@ export interface SkillItem {
   usage_counts?: Record<string, any>;
 }
 
+export interface QuestionOptionImageEdit {
+  media_asset_id?: string;
+  alternative_text: string;
+}
+
 export interface QuestionOption {
   id?: string;
   question_id?: string;
@@ -115,6 +120,7 @@ export interface QuestionOption {
   misconception_type?: string | null;
   distractor_rationale?: string | null;
   weight?: number;
+  image?: QuestionOptionImageEdit | null;
 }
 
 export interface QuestionSkillTag {
@@ -187,6 +193,7 @@ export interface QuestionItem {
   penalty_points: number;
   status: ContentStatus;
   version: number;
+  can_edit?: boolean | null;
   validation_status?: QuestionValidationStatus;
   validation_issues?: QuestionValidationIssue[];
   validations?: Array<{

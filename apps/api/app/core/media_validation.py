@@ -42,6 +42,12 @@ def validate_magic_bytes(file_obj: BinaryIO, content_type: str) -> None:
         if len(sample) < 12 or sample[4:8] != b"ftyp":
             raise AppException("File is not an MP4 container", "MIME_SPOOFING_DETECTED", 415)
         return
+    if normalized == "image/webp":
+        sample = file_obj.read(12)
+        file_obj.seek(0)
+        if not sample.startswith(b"RIFF") or sample[8:] != b"WEBP":
+            raise AppException("File is not a WebP image", "MIME_SPOOFING_DETECTED", 415)
+        return
     if normalized == "image/svg+xml":
         from app.core.svg import validate_svg
 

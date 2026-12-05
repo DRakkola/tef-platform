@@ -84,13 +84,29 @@ These override defaults and convenience:
 
 - Feature-based structure under `src/features/` — no monolithic `App.tsx`.
 - Server state: TanStack Query. Forms: React Hook Form + Zod.
-- **Migrate each page you touch** to the current `design.md` in the same change, covering the page and its visible states. See `.agents/rules/ui.md` for the rollout and verification rule.
-- **UI work must follow `.agents/rules/ui.md`**: compose shadcn components from all applicable sub-primitives (never raw `<button>`/`<input>`/div-as-header stand-ins), **`design.md` is the visual source of truth** for all UI work. Read it before designing or changing a screen; do not apply the `apple-ui-designer` skill or substitute Apple/iOS styling.
+
+### UI design system
+
+Before every UI task, read all of these references and inspect the existing page and shared components.
+
+- [design.md](design.md) defines the visual identity, typography, color, and geometry.
+- [UI rules](.agents/rules/ui.md) govern shadcn/ui composition and page migration.
+- [Design principles](docs/design-system/DESIGN_PRINCIPLES.md)
+- [Design tokens](docs/design-system/DESIGN_TOKENS.md)
+- [Component guidelines](docs/design-system/COMPONENT_GUIDELINES.md)
+- [UX decision matrix](docs/design-system/UX_DECISION_MATRIX.md)
+- [Page patterns](docs/design-system/PAGE_PATTERNS.md)
+- [Accessibility](docs/design-system/ACCESSIBILITY.md)
+- [Visual QA checklist](docs/design-system/VISUAL_QA_CHECKLIST.md)
+
+**Choose the UX pattern for the task and data.** Reuse shared tokens and shadcn/ui components with every applicable sub-primitive. Document the reason for any design-pattern exception and record reusable exceptions in the design decision log. Do not apply the `apple-ui-designer` skill or substitute Apple/iOS styling.
+
+**Migrate every page you touch to the current design system in the same change.** Apply this to the whole page and its visible states and overlays, including when a feature or fix changes only one part of the screen. Follow the rollout rule in [UI rules](.agents/rules/ui.md) and preserve existing product behavior.
+
+**Inspect the rendered result before reporting completion.** Open each affected route, capture and inspect screenshots at representative viewport widths, and exercise the relevant interactions, visible states, and accessibility checks from the [visual QA checklist](docs/design-system/VISUAL_QA_CHECKLIST.md). Report the checks actually performed and flag any checks that remain unverified.
 
 ## Reference docs
 
-- `design.md` — binding visual design system (colors, typography, geometry, layout)
-- `.agents/rules/ui.md` — binding UI/component rules
 - `docs/DEPLOYMENT.md`, `docs/RENDER_DEPLOYMENT.md`, `docs/VERCEL_DEPLOYMENT.md` — deploy flows
 - `docs/LEARNING_ENGINE.md`, `TEF_SKILL_SYSTEM_REFERENCE.md` — skill/assessment domain model
 - `RELEASE_CHECKLIST.md` — release process

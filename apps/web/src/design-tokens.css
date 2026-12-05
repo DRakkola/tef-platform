@@ -1,4 +1,4 @@
-/* Shared design tokens documented in design.md. The public landing uses the light theme. */
+/* Shared tokens for design.md and docs/design-system/DESIGN_TOKENS.md. */
 :root,
 .tef-landing,
 .landing-navigation-menu {
@@ -26,7 +26,7 @@
   --accent-foreground: var(--primary-deep);
   --border: #e5e5e5;
   --border-subtle: #f0f0f0;
-  --input: #949494;
+  --input: #8b8b8b;
   --ring: var(--primary);
   --focus: var(--ring);
   --link: var(--primary-text);
@@ -62,6 +62,7 @@
   --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
   --font-display: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-h3-size: 1.75rem;
   --brand-bright: #e11d38;
   --brand-highlight: #ff4d6d;
   --brand-gradient: linear-gradient(
@@ -88,7 +89,13 @@
   --marketing-section: 5rem;
   --marketing-section-wide: 7rem;
   --marketing-header: 5rem;
+  --page-gutter: 1rem;
+  --touch-target: 2.75rem;
   --radius: 0.5rem;
+  --radius-panel: 1rem;
+  --radius-feature: 1.5rem;
+  --radius-pill: 9999px;
+  --transition-duration: 150ms;
 
   /* Compatibility for workspace pages that still use the older token names. */
   --teal: var(--primary);
@@ -99,7 +106,7 @@
   --student-rose: #fde0ec;
   --student-lavender: #e6e0f5;
   --student-yellow: #f9e79f;
-  --student-tint-ink: #262626;
+  --student-tint-strength: 100%;
 }
 
 .dark {
@@ -116,7 +123,7 @@
   --accent-foreground: #ffd9e1;
   --border: #443942;
   --border-subtle: #322a32;
-  --input: #86757f;
+  --input: #8e7e87;
   --ring: #fda4af;
   --chart-1: var(--brand-highlight);
   --chart-2: #86efac;
@@ -131,5 +138,24 @@
   --warning-foreground: #121013;
   --info: #93c5fd;
   --info-foreground: #121013;
+  --student-tint-strength: 16%;
   color-scheme: dark;
+}
+
+@media (width >= 40rem) {
+  :root {
+    --page-gutter: 1.5rem;
+  }
+}
+
+@media (width >= 64rem) {
+  :root {
+    --page-gutter: 2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-duration: 0ms;
+  }
 }

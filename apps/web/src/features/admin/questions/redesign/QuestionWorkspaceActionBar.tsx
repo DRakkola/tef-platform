@@ -12,6 +12,7 @@ import {
   Copy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import type { QuestionItem } from "../../types";
 
 interface QuestionWorkspaceActionBarProps {
@@ -20,6 +21,7 @@ interface QuestionWorkspaceActionBarProps {
   isSaving: boolean;
   isValidating: boolean;
   isDirty: boolean;
+  canEdit: boolean;
   onSave: () => void;
   onValidate: () => void;
   onSubmitReview?: () => void;
@@ -37,6 +39,7 @@ export const QuestionWorkspaceActionBar: React.FC<
   isSaving,
   isValidating,
   isDirty,
+  canEdit,
   onSave,
   onValidate,
   onSubmitReview,
@@ -69,13 +72,13 @@ export const QuestionWorkspaceActionBar: React.FC<
   };
 
   const currentStatus = question.status || "draft";
-  const isReadOnly =
-    currentStatus === "published" || currentStatus === "archived";
+  const canCreateDraft =
+    currentStatus === "archived" || (currentStatus === "published" && !canEdit);
 
   return (
     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-4 rounded-2xl border border-border bg-card shadow-xs">
       {/* Left: Navigation and Identity */}
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         <Link
           to="/admin/questions"
           className="min-h-11 min-w-11 rounded-xl border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition shrink-0"
@@ -84,26 +87,27 @@ export const QuestionWorkspaceActionBar: React.FC<
           <ArrowLeft className="h-4 w-4" />
         </Link>
 
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-base font-bold text-foreground">
               {isNew
                 ? "Nouvelle question"
                 : `Question #${question.id?.slice(0, 8)}`}
             </h1>
-            <span
+            <Badge
+              variant="outline"
               className={`text-2xs font-bold px-2 py-0.5 rounded-full border ${
                 statusColors[currentStatus] || statusColors.draft
               }`}
             >
               {statusLabels[currentStatus] || currentStatus}
-            </span>
+            </Badge>
             {question.version && question.version > 1 && (
               <span className="text-2xs font-mono font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                 v{question.version}
               </span>
             )}
-            {isDirty && !isReadOnly && (
+            {isDirty && canEdit && (
               <span className="text-2xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1">
                 ● Modifié non enregistré
               </span>
@@ -198,7 +202,7 @@ export const QuestionWorkspaceActionBar: React.FC<
           </Button>
         )}
 
-        {!isNew && isReadOnly && onCreateDraftVersion && (
+        {!isNew && canCreateDraft && onCreateDraftVersion && (
           <Button
             type="button"
             variant="outline"
@@ -206,15 +210,15 @@ export const QuestionWorkspaceActionBar: React.FC<
             onClick={onCreateDraftVersion}
             disabled={isSaving || isValidating}
             className="text-xs min-h-11 gap-1.5 font-semibold"
-            title="Créer une version brouillon pour modifier cet item sans impacter les sessions actives"
+            title="Créer une version brouillon en conservant la version utilisée"
           >
             <Copy className="h-3.5 w-3.5 text-primary" />
-            Créer version brouillon
+            Créer une version brouillon
           </Button>
         )}
 
         {/* Save / Create Button (Only if writable or new) */}
-        {(!isReadOnly || isNew) && (
+        {canEdit && (
           <Button
             type="button"
             size="sm"

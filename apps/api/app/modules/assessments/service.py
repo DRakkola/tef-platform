@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import structlog
-from sqlalchemy import ColumnElement, and_, desc, func, or_, select
+from sqlalchemy import ColumnElement, and_, desc, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -1347,14 +1347,28 @@ class AssessmentService:
             await db.scalars(
                 select(Question)
                 .where(Question.id.in_([row.id for row in unit]))
+                .order_by(Question.id)
+                .with_for_update(of=Question)
                 .options(
                     selectinload(Question.options),
                     selectinload(Question.skill_tags),
                     selectinload(Question.stimulus),
                 )
+                .execution_options(populate_existing=True)
             )
         ).all()
         selected = {question.id: question for question in full_questions}
+        if any(
+            row.id not in selected
+            or selected[row.id].version != row.version
+            or selected[row.id].status != "published"
+            for row in unit
+        ):
+            raise AppException(
+                "Le contenu a changé. Réessayez pour charger la question suivante.",
+                "DIAGNOSTIC_CONTENT_CHANGED",
+                409,
+            )
         for candidate in unit:
             question = selected[candidate.id]
             delivered_question = question_context(question, contexts.get(str(question.id)))
@@ -1673,9 +1687,19 @@ class AssessmentService:
             )
             db.add(answer)
 
-        # Mark question as live delivered to permanently freeze this version
+        # A late answer to an older revision must not mark the current draft as delivered.
         if not target_question.is_live_delivered:
-            target_question.is_live_delivered = True
+            current_delivery = select(QuestionVersion.version).where(
+                QuestionVersion.id == delivered_version_id
+            ).scalar_subquery()
+            await db.execute(
+                update(Question)
+                .where(
+                    Question.id == target_question.id,
+                    Question.version == (current_delivery if delivered_version_id else target_question.version),
+                )
+                .values(is_live_delivered=True)
+            )
 
         if delivered_row is not None:
             delivered_row.answered_at = now

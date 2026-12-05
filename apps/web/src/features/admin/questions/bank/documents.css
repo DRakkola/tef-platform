@@ -1,14 +1,9 @@
 .bank-source-document {
-  font-family:
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-  background: #fff;
-  color: #252d34;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.75rem;
+  font-family: var(--font-sans);
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
   padding: clamp(1rem, 3vw, 2rem);
   font-size: 0.9375rem;
   line-height: 1.8;
@@ -51,7 +46,7 @@
 .bank-source-document td {
   padding: 0.625rem;
   text-align: left;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--border);
 }
 .bank-source-document img {
   display: block;
@@ -59,37 +54,38 @@
   height: auto;
 }
 .bank-source-document blockquote {
-  border-left: 2px solid #cad2da;
+  border-left: 2px solid var(--border);
   padding-left: 1rem;
 }
 .bank-source-document a {
+  color: var(--link);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .bank-doc-EMAIL {
-  border-top: 0.625rem solid #f0f3f5;
+  border-top: 0.625rem solid var(--surface-muted);
   padding-top: 2rem;
 }
 .bank-doc-E_TICKET,
 .bank-doc-EVENT_TICKET {
-  border-top: 4px solid #496474;
-  border-bottom: 2px dashed #d0d7dc;
+  border-top: 4px solid var(--input);
+  border-bottom: 2px dashed var(--border);
 }
 .bank-doc-E_TICKET strong,
 .bank-doc-EVENT_TICKET strong {
   display: inline-block;
   min-width: 8rem;
-  color: #56616d;
+  color: var(--muted-foreground);
 }
 .bank-doc-SERVICE_NOTICE,
 .bank-doc-DELIVERY_NOTICE,
 .bank-doc-APPOINTMENT_NOTICE,
 .bank-doc-ENROLMENT_NOTICE {
-  border-left: 3px solid #698b9f;
+  border-left: 4px solid var(--input);
 }
 .bank-doc-NOTICE_SIGN {
   text-align: center;
-  border: 2px solid #4b5563;
+  border: 2px solid var(--input);
   padding: 2rem;
 }
 .bank-doc-NOTICE_SIGN h2 {
@@ -98,7 +94,7 @@
 }
 .bank-doc-PUBLIC_NOTICE {
   text-align: center;
-  border-top: 4px solid #536b77;
+  border-top: 4px solid var(--input);
 }
 .bank-doc-REGULATIONS,
 .bank-doc-PROCEDURE,
@@ -115,11 +111,11 @@
   font-size: 1.0625rem;
 }
 .bank-doc-INTERNAL_MEMO {
-  border-top: 3px solid #66737e;
+  border-top: 4px solid var(--input);
 }
 .bank-doc-INTERNAL_MEMO p:first-child {
   padding-bottom: 1rem;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--border);
 }
 .bank-doc-PROPERTY_LISTING,
 .bank-doc-CLASSIFIED_AD,
@@ -130,17 +126,16 @@
 .bank-doc-RESTAURANT_LISTING,
 .bank-doc-BOOK_LISTING,
 .bank-doc-PET_AD {
-  background: #fffefb;
-  border-color: #e5e0d8;
+  background: var(--surface-muted);
 }
 .bank-doc-JOB_AD h2,
 .bank-doc-PROPERTY_LISTING h2,
 .bank-doc-TRAVEL_OFFER h2 {
-  border-bottom: 1px solid #e5e0d8;
+  border-bottom: 1px solid var(--border);
   padding-bottom: 1rem;
 }
 .bank-doc-PUBLIC_BULLETIN {
-  border-top: 4px solid #77877b;
+  border-top: 4px solid var(--input);
 }
 .bank-doc-CLOZE_SENTENCE {
   font-size: 1.125rem;
@@ -152,7 +147,7 @@
 }
 .bank-doc-REPORT_INTRO {
   border: 0;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--border);
   border-radius: 0;
   background: transparent;
 }
@@ -162,11 +157,11 @@
 }
 .bank-doc-CHART h2 {
   font-size: 0.9375rem;
-  color: #65717b;
+  color: var(--muted-foreground);
 }
 .bank-doc-CHART p:has(em) {
   font-size: 0.75rem;
-  color: #68717b;
+  color: var(--muted-foreground);
 }
 @media (prefers-reduced-motion: reduce) {
   .bank-source-document * {

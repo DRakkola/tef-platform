@@ -2,7 +2,7 @@
   width: 100%;
   max-width: var(--marketing-container);
   margin-inline: auto;
-  padding-inline: 1rem;
+  padding-inline: var(--page-gutter);
 }
 
 .tef-landing :is(section[id], #parcours, #contenu) {
@@ -65,7 +65,7 @@
   box-shadow: var(--shadow-brand);
 }
 
-.landing-primary[data-slot="button"]:hover {
+.landing-primary[data-slot="button"]:is(:hover, :active) {
   background: linear-gradient(
     105deg,
     var(--primary-pressed),
@@ -125,7 +125,7 @@
 }
 
 .landing-playback-track span {
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: currentColor;
 }
 
@@ -152,7 +152,7 @@
   inset-block: 0;
   right: 0;
   width: 2px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: var(--primary-deep);
 }
 
@@ -252,10 +252,6 @@
 }
 
 @media (width >= 40rem) {
-  .landing-container {
-    padding-inline: 1.5rem;
-  }
-
   .landing-hero-grid {
     gap: 3rem;
   }
@@ -274,10 +270,6 @@
 }
 
 @media (width >= 64rem) {
-  .landing-container {
-    padding-inline: 2rem;
-  }
-
   .landing-hero {
     padding-block: 5rem 6rem;
   }
@@ -298,7 +290,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tef-landing *,
-  .landing-navigation-menu {
+  .landing-navigation-menu,
+  .landing-navigation-menu * {
     animation-duration: 0s !important;
     transition-duration: 0s !important;
   }

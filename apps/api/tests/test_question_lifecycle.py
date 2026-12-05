@@ -7,10 +7,10 @@ Verifies:
    - invalid transitions rejected (draft -> published, approved -> draft, published -> draft, archived -> published)
 2. Editing Guards:
    - draft and rejected questions are editable
-   - approved, published, and archived questions cannot be modified in-place (400 CANNOT_EDIT_NON_DRAFT_QUESTION)
+   - unused published questions remain editable until their revision is assigned
    - optimistic concurrency conflict check (409 CONCURRENT_MODIFICATION_CONFLICT)
 3. Versioning & Immutability:
-   - publishing creates an immutable QuestionVersion snapshot
+   - publishing records a QuestionVersion snapshot that becomes immutable when used
    - create_draft_version branches a new draft (v2) while keeping v1 snapshot intact
    - mutating v2 does not mutate v1 snapshot
 4. Delivered Version Tracking:
@@ -245,6 +245,24 @@ async def test_bulk_publication_preserves_pinned_revision_and_is_idempotent(db_s
     old = await BankContentService._question_version(
         db_session, SimpleNamespace(question_id=q.id, version=q.version), admin.id
     )
+    assessment = Assessment(
+        title="Test de version publiée",
+        assessment_type=AssessmentType.READING,
+        duration_seconds=600,
+    )
+    db_session.add(assessment)
+    await db_session.flush()
+    section = AssessmentSection(assessment_id=assessment.id, title="Compréhension", order_index=0)
+    db_session.add(section)
+    await db_session.flush()
+    db_session.add(
+        AssessmentSectionQuestion(
+            assessment_section_id=section.id,
+            question_id=q.id,
+            question_version_id=old.id,
+            order_index=0,
+        )
+    )
     before = await _digest(db_session, QuestionVersion.__table__, QuestionVersion.id == old.id)
     await db_session.commit()
     published = await validate_and_publish(db_session, q.id, admin.id)
@@ -384,7 +402,7 @@ async def test_canonical_lifecycle_happy_path(db_session: AsyncSession) -> None:
         db_session, q.id, actor_id=admin_id, changelog="Initial release"
     )
     assert q.status == ContentStatus.PUBLISHED.value
-    assert q.is_live_delivered is True
+    assert q.is_live_delivered is False
 
     # Verify QuestionVersion snapshot was created
     ver = await QuestionLifecycleService.get_published_version(db_session, q.id)
@@ -481,10 +499,13 @@ async def test_forbidden_lifecycle_state_transitions(db_session: AsyncSession) -
 
 
 @pytest.mark.asyncio
-async def test_approved_and_published_questions_cannot_be_mutated_in_place(
+async def test_published_question_can_be_edited_in_place_until_assigned(
     db_session: AsyncSession,
+    client: AsyncClient,
+    admin_auth_headers: dict[str, str],
 ) -> None:
-    """Verify immutability: approved or published questions reject update_question calls."""
+    from app.modules.admin.assessment_management import attach_questions
+
     tt, stim, sk_rea, sk_lang = await _make_test_fixtures(db_session)
     admin_id = uuid.uuid4()
     q = await _create_valid_draft_question(db_session, tt, stim, sk_rea, sk_lang, actor_id=admin_id)
@@ -500,24 +521,72 @@ async def test_approved_and_published_questions_cannot_be_mutated_in_place(
     assert exc_appr.value.status_code == 400
     assert exc_appr.value.code == "CANNOT_EDIT_NON_DRAFT_QUESTION"
 
-    # Move to published
-    await QuestionLifecycleService.publish_question(db_session, q.id, actor_id=admin_id)
+    q = await QuestionLifecycleService.publish_question(db_session, q.id, actor_id=admin_id)
+    snapshot = await QuestionLifecycleService.get_version(db_session, q.id, 1)
+    snapshot_id = snapshot.id
+    # Older releases set this flag on publication, even without delivery.
+    q.is_live_delivered = True
+    await db_session.flush()
+    route = f"/api/v1/admin/content/questions/{q.id}"
+    initial = (await client.get(route, headers=admin_auth_headers)).json()
+    assert initial["can_edit"] is True
 
-    # Attempt to edit published question
-    with pytest.raises(AppException) as exc_pub:
-        await AdminContentService.update_question(db_session, q.id, payload, actor_id=admin_id)
-    assert exc_pub.value.status_code == 400
-    assert exc_pub.value.code == "CANNOT_EDIT_NON_DRAFT_QUESTION"
+    edit = {
+        "prompt": "Quel est le but principal de ce message professionnel ?",
+        "expected_version": 1,
+        "expected_updated_at": initial["updated_at"],
+    }
+    saved = await client.put(route, headers=admin_auth_headers, json=edit)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["status"] == "published"
+    assert saved.json()["version"] == 1
+    assert saved.json()["can_edit"] is True
+    versions = await QuestionLifecycleService.list_versions(db_session, q.id)
+    assert [v.id for v in versions] == [snapshot_id]
+    assert versions[0].snapshot_payload["prompt"] == edit["prompt"]
+
+    stale = await client.put(route, headers=admin_auth_headers, json=edit)
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "CONCURRENT_MODIFICATION_CONFLICT"
+
+    assessment = Assessment(
+        title="Évaluation de compréhension",
+        assessment_type=AssessmentType.READING,
+        duration_seconds=600,
+        status="draft",
+        is_published=False,
+    )
+    db_session.add(assessment)
+    await db_session.flush()
+    section = AssessmentSection(assessment_id=assessment.id, title="Compréhension", order_index=0)
+    db_session.add(section)
+    await db_session.flush()
+    await attach_questions(db_session, assessment.id, section.id, [q.id], admin_id)
+
+    attached = (await client.get(route, headers=admin_auth_headers)).json()
+    assert attached["can_edit"] is False
+    rejected = await client.put(
+        route, headers=admin_auth_headers, json={"prompt": "Le texte de la version assignée"}
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "DELIVERED_QUESTION_IMMUTABLE"
+    draft = await QuestionLifecycleService.create_draft_version(db_session, q.id)
+    assert draft.version == 2
+    assert (await QuestionLifecycleService.get_version(db_session, q.id, 1)).prompt == edit["prompt"]
 
 
 @pytest.mark.asyncio
 async def test_optimistic_concurrency_conflict_detection(db_session: AsyncSession) -> None:
     """Verify that expected_version mismatch triggers 409 CONCURRENT_MODIFICATION_CONFLICT."""
+    from app.modules.admin.question_versioning import write_snapshot
+
     tt, stim, sk_rea, sk_lang = await _make_test_fixtures(db_session)
     admin_id = uuid.uuid4()
     q = await _create_valid_draft_question(db_session, tt, stim, sk_rea, sk_lang, actor_id=admin_id)
 
     assert q.version == 1
+    snapshot = write_snapshot(db_session, q, None, admin_id)
+    await db_session.flush()
 
     # Update with correct expected_version succeeds
     payload_ok = AdminStandaloneQuestionUpdate(prompt="Correct version edit", expected_version=1)
@@ -525,6 +594,8 @@ async def test_optimistic_concurrency_conflict_detection(db_session: AsyncSessio
         db_session, q.id, payload_ok, actor_id=admin_id
     )
     assert q_updated.prompt == "Correct version edit"
+    assert q_updated.version == 1
+    assert snapshot.prompt == q_updated.prompt
 
     # Update with stale expected_version (e.g. 0 or 2) fails with 409
     payload_conflict = AdminStandaloneQuestionUpdate(prompt="Stale edit", expected_version=2)

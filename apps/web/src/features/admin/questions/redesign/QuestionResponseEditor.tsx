@@ -7,17 +7,23 @@ import {
   ChevronUp,
   RotateCcw,
   Loader2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { regenerateDraftComponent } from "@/features/admin/api";
 import { GapFillEditor } from "../GapFillEditor";
 import { MatchingEditor } from "../MatchingEditor";
 import { ShortTextEditor } from "../ShortTextEditor";
 import { WritingTaskEditor } from "../WritingTaskEditor";
 import { SpeakingTaskEditor } from "../SpeakingTaskEditor";
-import type { QuestionOption } from "../../types";
+import type { QuestionItem, QuestionOption } from "../../types";
+import { QuestionOptionImageField, type OptionImageUpdate } from "./QuestionOptionImageField";
+import { useQuestionOptionImages } from "./questionOptionImages";
 
 export const MISCONCEPTION_TYPES = [
   { value: "overgeneralization", label: "Sur-généralisation / Conclusion hâtive" },
@@ -33,6 +39,7 @@ export const MISCONCEPTION_TYPES = [
 
 interface QuestionResponseEditorProps {
   questionId?: string;
+  question?: Partial<QuestionItem>;
   questionPrompt?: string;
   stimulusText?: string;
   responseType: string;
@@ -41,10 +48,28 @@ interface QuestionResponseEditorProps {
   onOptionsChange: (options: QuestionOption[]) => void;
   onScoringPayloadChange: (payload: Record<string, any>) => void;
   disabled?: boolean;
+  onOptionImageChange?: (index: number, id: string | undefined, update: OptionImageUpdate) => void;
+  optionUploadPending?: boolean;
+  onOptionUploadChange?: (busy: boolean) => void;
 }
 
-export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
+export function QuestionResponseEditor(props: QuestionResponseEditorProps) {
+  if (props.question?.id && props.onOptionImageChange) {
+    return <QuestionResponseEditorWithImages {...props} />;
+  }
+  return <ResponseEditor {...props} />;
+}
+
+function QuestionResponseEditorWithImages(props: QuestionResponseEditorProps) {
+  const optionImages = useQuestionOptionImages(props.question!);
+  return <ResponseEditor {...props} optionImages={optionImages} />;
+}
+
+const ResponseEditor: React.FC<QuestionResponseEditorProps & {
+  optionImages?: ReturnType<typeof useQuestionOptionImages>;
+}> = ({
   questionId,
+  question,
   questionPrompt,
   stimulusText,
   responseType,
@@ -53,6 +78,10 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
   onOptionsChange,
   onScoringPayloadChange,
   disabled = false,
+  onOptionImageChange,
+  optionUploadPending,
+  onOptionUploadChange,
+  optionImages,
 }) => {
   const [expandedOptionIndex, setExpandedOptionIndex] = useState<number | null>(null);
   const [previousOptions, setPreviousOptions] = useState<QuestionOption[] | null>(null);
@@ -218,16 +247,24 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
     responseType === "cloze" ||
     (Array.isArray(scoringPayload?.gaps) && scoringPayload.gaps.length > 0) ||
     (Array.isArray(options) && options.some((o) => /^\[\d+\]\s*/.test(o.content)));
+  const illustratedChoices = question?.bank_payload?.format_code === "CO_AUDIO_IMAGE_MC4";
+  const hasImages = illustratedChoices || options.some((option) =>
+    option.image !== null && Boolean(option.image || (option.id && optionImages?.options.has(option.id))),
+  );
 
   return (
-    <div className="p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border/50 pb-3">
+    <Card className="min-w-0">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-            Configuration des réponses ({isGapFill ? "Texte à trous" : responseType})
-          </h3>
-          <p className="text-2xs text-muted-foreground">
-            {isGapFill
+          <CardTitle>
+            {illustratedChoices
+              ? "Configuration des réponses"
+              : `Configuration des réponses (${isGapFill ? "Texte à trous" : responseType})`}
+          </CardTitle>
+          <CardDescription className="mt-1">
+            {illustratedChoices
+              ? "Associez une image à chacun des quatre choix et désignez la bonne réponse."
+              : isGapFill
               ? "Configurez les 4 propositions pour chaque lacune et désignez la bonne réponse."
               : responseType === "single_choice"
               ? "Précisez les choix de réponse et cochez l'unique bonne réponse."
@@ -242,19 +279,19 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
               : responseType === "spoken_response"
               ? "Configurez le scénario du jeu de rôle officiel TEF, les temps de parole et la grille d'évaluation."
               : "Précisez la ou les réponses exactes tolérées avec les règles de tolérance."}
-          </p>
+          </CardDescription>
         </div>
 
         {/* AI Distractor Generator and Undo Bar */}
-        {(responseType === "single_choice" || responseType === "multiple_choice") && !isGapFill && (
-          <div className="flex items-center gap-2">
+        {(responseType === "single_choice" || responseType === "multiple_choice") && !isGapFill && !hasImages && (
+          <div className="flex flex-wrap items-center gap-2">
             {previousOptions && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={handleUndoAiGeneration}
-                className="text-2xs h-8 gap-1.5 font-semibold text-muted-foreground hover:text-foreground"
+                className="min-h-11"
               >
                 <RotateCcw className="h-3 w-3" /> Annuler IA
               </Button>
@@ -264,8 +301,8 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
               variant="outline"
               size="sm"
               onClick={handleGenerateAiDistractors}
-              disabled={disabled || isGeneratingAi}
-              className="text-2xs h-8 gap-1.5 font-semibold border-primary/40 text-primary hover:bg-primary/5"
+              disabled={disabled || isGeneratingAi || optionUploadPending}
+              className="min-h-11"
             >
               {isGeneratingAi ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -276,15 +313,17 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
             </Button>
           </div>
         )}
-      </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
 
       {aiNotice && (
-        <div className="p-3 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary flex items-center justify-between">
-          <span>{aiNotice}</span>
-          <button onClick={() => setAiNotice(null)} className="text-2xs font-bold hover:underline">
-            ✕
-          </button>
-        </div>
+        <Alert className="relative pr-14">
+          <AlertTitle>Génération des distracteurs</AlertTitle>
+          <AlertDescription>{aiNotice}</AlertDescription>
+          <Button type="button" variant="ghost" size="icon" aria-label="Fermer le message" className="absolute right-1 top-1 min-h-11 min-w-11" onClick={() => setAiNotice(null)}>
+            <X className="size-4" />
+          </Button>
+        </Alert>
       )}
 
       {/* Choice Options (Single / Multiple) */}
@@ -292,39 +331,43 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
         <div className="space-y-3">
           <div className="space-y-2.5">
             {options.map((opt, idx) => {
+              const optionId = opt.id;
+              const letter = String.fromCharCode(65 + idx);
               const isExpanded = expandedOptionIndex === idx;
               const hasDidacticInfo = !!(opt.misconception_type || opt.distractor_rationale);
               return (
                 <div
-                  key={idx}
-                  className={`rounded-xl border transition ${
+                  key={optionId || idx}
+                  className={`min-w-0 rounded-2xl border transition-colors motion-reduce:transition-none ${
                     opt.is_correct
-                      ? "border-emerald-500/40 bg-emerald-500/5 dark:bg-emerald-950/10"
-                      : "border-border/60 bg-background"
+                      ? "border-primary/40 bg-accent"
+                      : "border-border bg-background"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 p-2.5">
-                    <button
+                  <div className="flex flex-wrap items-center gap-2 p-3 sm:flex-nowrap">
+                    <Button
                       type="button"
+                      variant={opt.is_correct ? "default" : "outline"}
+                      size="icon"
                       onClick={() => handleToggleCorrect(idx)}
                       disabled={disabled}
-                      className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 transition font-bold text-xs ${
-                        opt.is_correct
-                          ? "bg-emerald-500 text-white shadow-xs"
-                          : "border border-border text-muted-foreground hover:bg-muted"
-                      }`}
-                      title={opt.is_correct ? "Réponse correcte" : "Cliquer pour marquer comme correcte"}
+                      className="min-h-11 min-w-11 shrink-0"
+                      aria-pressed={opt.is_correct}
+                      aria-label={`Option ${letter} : bonne réponse`}
                     >
-                      {String.fromCharCode(65 + idx)}
-                    </button>
+                      {letter}
+                    </Button>
 
-                    <Input
+                    {illustratedChoices ? (
+                      <span className="flex-1 text-sm font-semibold">Choix {letter}</span>
+                    ) : <Input
                       value={opt.content}
                       onChange={(e) => handleOptionContentChange(idx, e.target.value)}
-                      placeholder={`Contenu de l'option ${String.fromCharCode(65 + idx)}`}
+                      aria-label={`Contenu de l’option ${letter}`}
+                      placeholder={`Contenu de l'option ${letter}`}
                       disabled={disabled}
-                      className="text-xs h-9 flex-1"
-                    />
+                      className="min-h-11 min-w-0 basis-[calc(100%-3.25rem)] sm:basis-auto sm:flex-1"
+                    />}
 
                     {/* Didactic Details Toggle Button */}
                     <Button
@@ -332,9 +375,10 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
                       variant="ghost"
                       size="sm"
                       onClick={() => setExpandedOptionIndex(isExpanded ? null : idx)}
-                      className={`h-8 px-2 text-2xs font-semibold gap-1 ${
+                      aria-expanded={isExpanded}
+                      className={`min-h-11 font-semibold ${
                         hasDidacticInfo
-                          ? "text-primary bg-primary/10 hover:bg-primary/20"
+                          ? "text-primary-text"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                       title="Éditer le type d'erreur, piège didactique et justification"
@@ -350,18 +394,34 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
                       )}
                     </Button>
 
-                    <Button
+                    {!illustratedChoices && <Button
                       type="button"
                       variant="ghost"
                       size="sm"
                       onClick={() => handleRemoveOption(idx)}
-                      disabled={disabled || options.length <= 2}
-                      className="h-8 w-8 p-0 text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10"
+                      disabled={disabled || optionUploadPending || options.length <= 2}
+                      className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
                       title="Retirer cette option"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    </Button>}
                   </div>
+                  {onOptionImageChange && optionImages && (!disabled || (optionId && optionImages.options.has(optionId))) && (
+                    <div className="px-3 pb-3">
+                      <QuestionOptionImageField
+                        letter={letter}
+                        saved={optionId ? optionImages.options.get(optionId) : undefined}
+                        current={opt.image}
+                        required={illustratedChoices}
+                        disabled={disabled || isGeneratingAi}
+                        loading={optionImages.isPending}
+                        loadError={optionImages.isError}
+                        retry={optionImages.retry}
+                        onChange={(update) => onOptionImageChange(idx, optionId, update)}
+                        onUploadChange={onOptionUploadChange}
+                      />
+                    </div>
+                  )}
 
                   {/* Expandable Didactic Drawer */}
                   {isExpanded && (
@@ -369,28 +429,30 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
                       {!opt.is_correct ? (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            <Label className="text-2xs font-semibold text-foreground">
+                            <Label htmlFor={`misconception-${idx}`}>
                               Typologie d'erreur didactique (Piège TEF)
                             </Label>
-                            <select
-                              value={opt.misconception_type || ""}
-                              onChange={(e) =>
+                            <Select
+                              value={opt.misconception_type || "__none__"}
+                              onValueChange={(value) =>
                                 handleUpdateOptionField(
                                   idx,
                                   "misconception_type",
-                                  e.target.value || null
+                                  value === "__none__" ? null : value
                                 )
                               }
                               disabled={disabled}
-                              className="w-full rounded-md border border-border bg-background p-1.5 text-2xs font-medium text-foreground"
                             >
-                              <option value="">-- Sélectionner le type de piège --</option>
+                              <SelectTrigger id={`misconception-${idx}`} className="min-h-11 w-full"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                              <SelectItem value="__none__">Aucun piège défini</SelectItem>
                               {MISCONCEPTION_TYPES.map((m) => (
-                                <option key={m.value} value={m.value}>
+                                <SelectItem key={m.value} value={m.value}>
                                   {m.label}
-                                </option>
+                                </SelectItem>
                               ))}
-                            </select>
+                              </SelectContent>
+                            </Select>
                           </div>
 
                           <div className="space-y-1">
@@ -414,8 +476,8 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-1">
-                          <span className="text-2xs font-bold text-emerald-600 dark:text-emerald-400">
-                            ✓ Option définie comme réponse correcte
+                          <span className="text-sm font-semibold text-primary-text">
+                            Bonne réponse
                           </span>
                         </div>
                       )}
@@ -441,16 +503,16 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
             })}
           </div>
 
-          <Button
+          {!illustratedChoices && <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={handleAddOption}
             disabled={disabled || options.length >= 6}
-            className="text-xs h-8 gap-1.5 font-semibold"
+            className="min-h-11"
           >
             <Plus className="h-3.5 w-3.5" /> Ajouter une option
-          </Button>
+          </Button>}
         </div>
       )}
 
@@ -572,6 +634,7 @@ export const QuestionResponseEditor: React.FC<QuestionResponseEditorProps> = ({
           disabled={disabled}
         />
       )}
-    </div>
+      </CardContent>
+    </Card>
   );
 };

@@ -94,11 +94,12 @@ Customize appearance via `className`, not by replacing the primitive.
 
 ## Design Language — design.md
 
-**Read the repository-root `design.md` before every UI task. It is the sole
-visual reference for landing pages, student pages, shared layouts, and future
-UI changes.** It replaces the previous Apple/iOS direction. Do not load or
-apply `apple-ui-designer`, Apple Human Interface Guidelines, or an unrelated
-visual design skill as the design source.
+**Before every UI task, read the references listed in the [UI design system
+section of AGENTS.md](../../AGENTS.md#ui-design-system).** The repository-root
+[design.md](../../design.md) defines the visual identity for all routes. The
+guides in `docs/design-system/` extend it with UX patterns, component guidance,
+accessibility, and verification. Do not load or apply `apple-ui-designer`, Apple
+Human Interface Guidelines, or an unrelated visual design skill as the design source.
 
 The shadcn composition requirements above remain binding. `design.md` controls
 visual choices; it does not replace accessibility, authentication, exam timing,
@@ -106,9 +107,10 @@ or other engineering requirements in AGENTS.md.
 
 ### Migrate each page you touch
 
-- **Whenever a route or screen is changed, migrate its visible UI to `design.md`
-  in the same change.** This applies to public, student, teacher, and admin
-  pages, including feature work and fixes that touch a page's UI. Review the
+- **Whenever a route or screen is changed, migrate the whole page to `design.md`
+  and the guides in `docs/design-system/` in the same change.** This applies to
+  public, student, teacher, and admin pages, including feature work and fixes
+  that touch a page's UI. Review the
   whole page for legacy styling, including empty, loading, error, and disabled
   states and any menus, dialogs, or sheets it owns.
 - Replace page-specific legacy colors, typography, spacing, and shapes with
@@ -119,8 +121,11 @@ or other engineering requirements in AGENTS.md.
   Plus Jakarta Sans from `design.md`. Apply geometry to fit the surface, with
   pill actions on marketing pages and compact controls in workspaces. Respect
   the user's theme choice on application routes.
-- Check the migrated page at narrow and wide widths, verify keyboard focus and
-  contrast, and check that its existing data, routing, and actions still work.
+- Before reporting completion, open the migrated route in a browser and capture
+  and inspect screenshots at narrow and wide widths. Use the [visual QA
+  checklist](../../docs/design-system/VISUAL_QA_CHECKLIST.md) to verify relevant
+  states, interactions, keyboard focus, contrast, and existing behavior. Report
+  any checks that remain unverified.
 
 ### Content and interaction
 
@@ -138,7 +143,7 @@ or other engineering requirements in AGENTS.md.
 
 ### Review checklist
 
-1. Each touched page follows `design.md` across its visible states.
+1. Each touched page follows `design.md` and `docs/design-system/` across its visible states.
 2. Components use every applicable shadcn sub-primitive.
 3. Navigation, page headers, cards, forms, and overlays use consistent tokens.
 4. Mobile layouts have no horizontal overflow; primary controls are reachable.

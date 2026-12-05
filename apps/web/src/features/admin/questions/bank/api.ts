@@ -4,6 +4,7 @@ import {
   groupVersionSchema,
   pageSchema,
   publicPreviewSchema,
+  referenceSchema,
   stimulusSchema,
   type GroupWrite,
 } from "./contracts";
@@ -100,6 +101,14 @@ export async function documentAssets(id: string, version?: number) {
   return pageSchema(assetSchema).parse(
     await apiClient<unknown>(
       `/admin/content/stimuli/${id}/assets?${query({ version, page_size: 100 })}`,
+    ),
+  );
+}
+
+export async function questionOptionAssets(id: string) {
+  return pageSchema(assetSchema.extend({ asset: referenceSchema })).parse(
+    await apiClient<unknown>(
+      `/admin/content/questions/${id}/option-images?page_size=50`,
     ),
   );
 }

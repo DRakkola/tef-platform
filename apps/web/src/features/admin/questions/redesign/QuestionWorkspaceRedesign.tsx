@@ -14,6 +14,8 @@ import {
 import { AdminLayout } from "../../AdminLayout";
 import { QuestionWorkspaceActionBar } from "./QuestionWorkspaceActionBar";
 import { QuestionMainEditorTab } from "./QuestionMainEditorTab";
+import type { OptionImageUpdate } from "./QuestionOptionImageField";
+import { optionImageEditSchema } from "./questionOptionImages";
 import { QuestionStudentSimulatorTab } from "./QuestionStudentSimulatorTab";
 import { QuestionMetadataQualityTab } from "./QuestionMetadataQualityTab";
 import { QuestionSettingsTab } from "./QuestionSettingsTab";
@@ -100,6 +102,7 @@ export const QuestionWorkspaceRedesign: React.FC<
     useState<Partial<QuestionItem>>(DEFAULT_NEW_QUESTION);
   const [isLoading, setIsLoading] = useState(mode === "edit");
   const [isSaving, setIsSaving] = useState(false);
+  const [optionUploads, setOptionUploads] = useState(0);
   const [isValidating, setIsValidating] = useState(false);
   const [alertMsg, setAlertMsg] = useState<{
     type: "success" | "error";
@@ -143,6 +146,17 @@ export const QuestionWorkspaceRedesign: React.FC<
     setValidationReport(null);
   };
 
+  const handleOptionImageChange = (index: number, id: string | undefined, update: OptionImageUpdate) => {
+    setQuestion((current) => ({
+      ...current,
+      options: current.options?.map((option, position) =>
+        (id ? option.id === id : position === index && !option.id)
+          ? { ...option, image: update(option.image) } : option,
+      ),
+    }));
+    setValidationReport(null);
+  };
+
   const handleSharedDocumentSaved = (doc: BankStimulus) => {
     const patch = (previous: Partial<QuestionItem>): Partial<QuestionItem> => ({
       ...previous,
@@ -168,10 +182,25 @@ export const QuestionWorkspaceRedesign: React.FC<
 
   // SAVE ACTION
   const handleSave = async () => {
+    if (optionUploads > 0) {
+      setAlertMsg({ type: "error", text: "Attendez la fin du téléversement des images." });
+      return;
+    }
     if (!question.prompt?.trim()) {
       setAlertMsg({
         type: "error",
         text: "Veuillez renseigner l'énoncé de la question.",
+      });
+      handleTabChange("editor");
+      return;
+    }
+    const missingImageDescription = question.options?.findIndex(
+      (option) => option.image && !optionImageEditSchema.safeParse(option.image).success,
+    ) ?? -1;
+    if (missingImageDescription >= 0) {
+      setAlertMsg({
+        type: "error",
+        text: `Renseignez le texte alternatif de l’option ${String.fromCharCode(65 + missingImageDescription)}.`,
       });
       handleTabChange("editor");
       return;
@@ -397,8 +426,9 @@ export const QuestionWorkspaceRedesign: React.FC<
     );
   }
 
-  const isReadOnly =
-    question.status === "published" || question.status === "archived";
+  const canEdit = mode === "create" || (
+    question.can_edit ?? (question.status === "draft" || question.status === "rejected")
+  );
 
   const tabsConfig = [
     { key: "editor", label: "Question", icon: FileEdit },
@@ -418,6 +448,7 @@ export const QuestionWorkspaceRedesign: React.FC<
           isSaving={isSaving}
           isValidating={isValidating}
           isDirty={isDirty}
+          canEdit={canEdit}
           onSave={handleSave}
           onValidate={handleValidate}
           onSubmitReview={handleSubmitReview}
@@ -501,8 +532,11 @@ export const QuestionWorkspaceRedesign: React.FC<
             <QuestionMainEditorTab
               question={question}
               onPatch={handlePatch}
+              onOptionImageChange={handleOptionImageChange}
+              optionUploadPending={optionUploads > 0}
+              onOptionUploadChange={(busy) => setOptionUploads((count) => count + (busy ? 1 : -1))}
               onSharedDocumentSaved={handleSharedDocumentSaved}
-              disabled={isReadOnly || isSaving}
+              disabled={!canEdit || isSaving}
             />
           </TabsContent>
           <TabsContent value="simulator">
@@ -516,14 +550,14 @@ export const QuestionWorkspaceRedesign: React.FC<
             <QuestionMetadataQualityTab
               question={question}
               onPatch={handlePatch}
-              disabled={isReadOnly || isSaving}
+              disabled={!canEdit || isSaving}
             />
           </TabsContent>
           <TabsContent value="settings">
             <QuestionSettingsTab
               question={question}
               onPatch={handlePatch}
-              disabled={isReadOnly || isSaving}
+              disabled={!canEdit || isSaving}
             />
           </TabsContent>
           <TabsContent value="quality">

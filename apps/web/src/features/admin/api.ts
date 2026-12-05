@@ -312,7 +312,7 @@ export async function createQuestion(payload: QuestionCreatePayload): Promise<Qu
 
 export async function updateQuestion(
   id: string,
-  payload: Partial<QuestionItem> & { expected_version?: number }
+  payload: Partial<QuestionItem> & { expected_version?: number; expected_updated_at?: string }
 ): Promise<QuestionItem> {
   return apiClient<QuestionItem>(`/admin/content/questions/${id}`, {
     method: "PUT",

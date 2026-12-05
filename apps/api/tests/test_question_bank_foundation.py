@@ -1,5 +1,6 @@
 """Shared material revisions, ordered groups, admin access and public data boundaries."""
 
+import base64
 import json
 import uuid
 from unittest.mock import Mock
@@ -96,6 +97,97 @@ async def question(db, stimulus, prompt="À quelle heure le musée ouvre-t-il ?"
     await db.flush()
 
     return item
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("illustrated", [True, False])
+async def test_editor_saves_private_option_image_with_stable_answer(
+    db_session, client, admin_auth_headers, student_auth_headers, illustrated
+):
+    from app.modules.admin.bank_question_edits import option_image_blocks
+
+    stimulus = await BankContentService.create_stimulus(
+        db_session, AdminStimulusCreate(**stimulus_payload())
+    )
+    row = await question(db_session, stimulus)
+    row = await AdminContentService.get_question(db_session, row.id)
+    route = f"/api/v1/admin/content/questions/{row.id}"
+    options = [
+        {"id": str(option.id), "content": option.content, "is_correct": option.is_correct}
+        for option in sorted(row.options, key=lambda choice: choice.order_index)
+    ]
+    if illustrated:
+        source_options = [
+            {
+                "option_id": str(index),
+                "source_label": chr(65 + index),
+                "stimulus_target": None,
+                "blocks": [
+                    {
+                        "type": "image",
+                        "block_id": "IMAGE",
+                        "audience": "CANDIDATE",
+                        "asset": {"id": f"IMAGE:PENDING:{index}", "revision": 1},
+                        "alternative_text": "Image en préparation",
+                        "alternative_text_policy": "REVIEW_ONLY",
+                    }
+                ],
+            }
+            for index in range(4)
+        ]
+        row.bank_payload = {"format_code": "CO_AUDIO_IMAGE_MC4", "options": source_options}
+        row.scoring_payload = {
+            "portable_bank_v2": {
+                "option_ids": {option["id"]: str(index) for index, option in enumerate(options)},
+                "answer_key": {"correct_option_ids": ["0"]},
+                "response_type": "SINGLE_CHOICE",
+            }
+        }
+        await db_session.flush()
+    else:
+        row.bank_payload = None
+        await db_session.flush()
+
+    empty = await client.get(f"{route}/option-images", headers=admin_auth_headers)
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["items"] == []
+    assert (
+        await client.get(f"{route}/option-images", headers=student_auth_headers)
+    ).status_code == 403
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL9sAAAAASUVORK5CYII="
+    )
+    upload = await client.post(
+        "/api/v1/admin/media/upload",
+        files={"file": ("choice.png", png, "image/png")},
+        data={"title": "Image de réponse", "media_type": "image"},
+        headers=admin_auth_headers,
+    )
+    assert upload.status_code == 201, upload.text
+    assert upload.json()["checksum"]
+    options[0]["image"] = {
+        "media_asset_id": upload.json()["id"],
+        "alternative_text": "Une horloge indiquant neuf heures",
+    }
+    saved = await client.put(
+        route,
+        headers=admin_auth_headers,
+        json={"options": options, "expected_version": row.version},
+    )
+    assert saved.status_code == 200, saved.text
+    assert [o["id"] for o in saved.json()["options"]] == [o["id"] for o in options]
+    assert saved.json()["options"][0]["is_correct"] is True
+    refreshed = await AdminContentService.get_question(db_session, row.id)
+    image = option_image_blocks(refreshed)[options[0]["id"]]
+    assert image["alternative_text"] == options[0]["image"]["alternative_text"]
+    if illustrated:
+        assert image["alternative_text_policy"] == "REVIEW_ONLY"
+        assert refreshed.bank_payload["answer_key"] == {"correct_option_ids": ["0"]}
+        assert len(option_image_blocks(refreshed)) == 4
+    previews = await client.get(f"{route}/option-images", headers=admin_auth_headers)
+    assert previews.status_code == 200, previews.text
+    assert [entry["asset"] for entry in previews.json()["items"]] == [image["asset"]]
 
 
 def group_payload(stimulus, questions):

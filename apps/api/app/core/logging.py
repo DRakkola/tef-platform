@@ -84,6 +84,9 @@ def setup_logging() -> None:
     # Silence overly verbose external loggers
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
     logging.getLogger("asyncio").setLevel(logging.WARNING)
+    # AWS SDK debug messages can include signed request headers.
+    for logger_name in ("boto3", "botocore", "s3transfer"):
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
 
 
 logger = structlog.get_logger("tef-api")

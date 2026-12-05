@@ -32,7 +32,11 @@ from app.modules.admin.bulk_question_schemas import (
     BulkParseResponse,
 )
 from app.modules.admin.enums import AuditAction, ContentStatus, SkillTagRole
-from app.modules.admin.models import QuestionVersion
+from app.modules.admin.question_versioning import (
+    current_snapshot,
+    revision_is_pinned,
+    write_snapshot,
+)
 from app.modules.admin.service import AdminContentService, AuditService
 from app.modules.assessments.enums import QuestionAuthorType, QuestionType
 from app.modules.assessments.item_hash import compute_item_hash
@@ -66,6 +70,8 @@ class BulkQuestionService:
         stmt = (
             select(Question)
             .where(Question.id.in_(payload.question_ids))
+            .order_by(Question.id)
+            .with_for_update(of=Question)
             .options(
                 selectinload(Question.options),
                 selectinload(Question.skill_tags),
@@ -113,36 +119,12 @@ class BulkQuestionService:
 
                     old_status = q.status
                     q.status = ContentStatus.PUBLISHED.value
-                    q.is_live_delivered = True
                     q.updated_by_user_id = actor_id
                     q.updated_at = now
 
-                    # Save version snapshot
-                    snap = QuestionVersion(
-                        question_id=q.id,
-                        version=q.version,
-                        prompt=q.prompt,
-                        explanation=q.explanation,
-                        question_type=q.question_type.value if hasattr(q.question_type, "value") else str(q.question_type),
-                        difficulty=q.difficulty,
-                        level=q.level,
-                        points=q.points,
-                        options_snapshot=[
-                            {
-                                "id": str(opt.id),
-                                "content": opt.content,
-                                "is_correct": opt.is_correct,
-                                "order_index": opt.order_index,
-                                "explanation": opt.explanation,
-                            }
-                            for opt in q.options
-                        ],
-                        snapshot_payload={"published_at": now.isoformat(), "notes": payload.notes},
-                        changelog=payload.notes or "Bulk published via question bank table",
-                        created_by_user_id=actor_id,
-                        created_at=now,
-                    )
-                    db.add(snap)
+                    snapshot = await current_snapshot(db, q)
+                    if snapshot is None or not await revision_is_pinned(db, q, snapshot):
+                        write_snapshot(db, q, snapshot, actor_id, payload.notes)
 
                     await AuditService.log_event(
                         db=db,

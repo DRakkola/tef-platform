@@ -478,7 +478,7 @@ class AssessmentVersion(UUIDModel):
 
 
 class QuestionVersion(UUIDModel):
-    """Immutable historical snapshot of a question."""
+    """Question revision snapshot, fixed once referenced by assignment or delivery."""
 
     __tablename__ = "question_versions"
     __table_args__ = (

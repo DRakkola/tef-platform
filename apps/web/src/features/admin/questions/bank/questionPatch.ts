@@ -25,12 +25,18 @@ export function questionPatch(
     "skill_tags",
     "scoring_payload",
   ] as const;
-  const patch: Record<string, unknown> = { expected_version: current.version };
+  const patch: Record<string, unknown> = {
+    expected_version: original.version,
+    expected_updated_at: original.updated_at,
+  };
   for (const key of keys)
     if (
       current[key] !== undefined &&
       JSON.stringify(current[key]) !== JSON.stringify(original[key])
     )
       patch[key] = current[key];
-  return patch as Partial<QuestionItem> & { expected_version?: number };
+  return patch as Partial<QuestionItem> & {
+    expected_version?: number;
+    expected_updated_at?: string;
+  };
 }

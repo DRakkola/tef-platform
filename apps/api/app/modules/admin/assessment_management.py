@@ -503,6 +503,12 @@ async def bank_questions(db, assessment_id, *, q=None, modality=None, page=1, pa
 
 async def attach_questions(db, assessment_id, section_id, question_ids, actor_id):
     row, _section = await section_record(db, assessment_id, section_id, edit=True)
+    await db.execute(
+        select(Question.id)
+        .where(Question.id.in_(question_ids))
+        .order_by(Question.id)
+        .with_for_update()
+    )
     records = (await db.execute(bank_query().where(Question.id.in_(question_ids)))).all()
     by_id = {q.id: (q, m, v) for q, m, _t, v in records}
     if len(by_id) != len(question_ids):

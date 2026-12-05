@@ -2,6 +2,8 @@
 
 import asyncio
 import datetime
+import hashlib
+import io
 import os
 import re
 import uuid
@@ -13,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
+from app.core.media_validation import validate_magic_bytes
 from app.core.storage import StorageService
 from app.modules.admin.enums import AuditAction, ContentStatus, MediaType, ReviewStatus
 from app.modules.admin.listening_schemas import LISTENING_REMOVED_AT
@@ -24,6 +27,12 @@ from app.modules.admin.models import (
     MediaAsset,
     QuestionVersion,
     WritingTaskVersion,
+)
+from app.modules.admin.question_versioning import (
+    EDITABLE_DRAFT_STATUSES,
+    current_snapshot,
+    revision_is_pinned,
+    write_snapshot,
 )
 from app.modules.admin.schemas import (
     AdminAssessmentCreate,
@@ -45,6 +54,7 @@ from app.modules.admin.schemas import (
     ValidationIssue,
 )
 from app.modules.assessments.enums import AssessmentType, QuestionType
+from app.modules.assessments.diagnostic_policy import as_utc
 from app.modules.assessments.models import (
     Assessment,
     AssessmentSection,
@@ -200,11 +210,16 @@ class MediaAssetService:
                     code="FILE_TOO_LARGE",
                     status_code=400,
                 )
+            if content_type == "image/jpg":
+                content_type = "image/jpeg"
+            validate_magic_bytes(io.BytesIO(file_bytes), content_type)
 
         # Upload private object to MinIO via storage service
-        import io
-
         file_ext = os.path.splitext(clean_name)[1]
+        if media_type == MediaType.IMAGE:
+            file_ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}[
+                content_type
+            ]
         object_key = storage.upload_file(
             file_obj=io.BytesIO(file_bytes),
             content_type=content_type,
@@ -218,6 +233,7 @@ class MediaAssetService:
             filename=clean_name,
             content_type=content_type,
             file_size=len(file_bytes),
+            checksum=hashlib.sha256(file_bytes).hexdigest(),
             storage_object_key=object_key,
             bucket="tef-private",
             media_type=media_type,
@@ -1315,44 +1331,58 @@ class AdminContentService:
         actor_id: uuid.UUID | None = None,
     ) -> Question:
         q = await AdminContentService.get_question(db, question_id, for_update=True)
-
-        # Immutability guard: Only draft or rejected questions can be modified in-place
-        if q.status not in (ContentStatus.DRAFT.value, ContentStatus.REJECTED.value):
+        published = q.status == ContentStatus.PUBLISHED.value
+        if not published and q.status not in EDITABLE_DRAFT_STATUSES:
             raise AppException(
                 message=(
-                    f"Cannot edit question in '{q.status}' status. Only draft or rejected questions can be edited. "
-                    "Create a new draft version or fork to propose changes."
+                    f"Cannot edit question in '{q.status}' status. "
+                    "Return it to draft to make changes."
                 ),
                 code="CANNOT_EDIT_NON_DRAFT_QUESTION",
                 status_code=400,
             )
 
-        if q.is_live_delivered:
+        if not published and q.is_live_delivered:
             raise AppException(
                 message="Cannot edit a delivered question in-place. Create a new draft version or fork to propose changes.",
                 code="DELIVERED_QUESTION_IMMUTABLE",
                 status_code=400,
             )
 
-        # Optimistic concurrency check
-        expected_ver = getattr(payload, "expected_version", None)
+        expected_ver = payload.expected_version
         if expected_ver is not None and q.version != expected_ver:
             raise AppException(
                 message=f"Question version conflict: current version is {q.version}, but request expected {expected_ver}.",
                 code="CONCURRENT_MODIFICATION_CONFLICT",
                 status_code=409,
             )
-
-        if payload.model_fields_set - {"expected_version"}:
-            frozen = await db.scalar(
-                select(QuestionVersion.id)
-                .where(QuestionVersion.question_id == q.id, QuestionVersion.version == q.version)
-                .limit(1)
+        if payload.expected_updated_at and as_utc(q.updated_at) != as_utc(payload.expected_updated_at):
+            raise AppException(
+                "Cette question a été modifiée. Rechargez-la avant de réessayer.",
+                "CONCURRENT_MODIFICATION_CONFLICT",
+                409,
             )
-            if frozen:
-                # Existing edit screens may still edit a draft after a group pins it.
-                # Move the working revision forward instead of overwriting that snapshot.
-                q.version += 1
+
+        if not (payload.model_fields_set - {"expected_version", "expected_updated_at"}):
+            return q
+        snapshot = await current_snapshot(db, q)
+        pinned = await revision_is_pinned(db, q, snapshot)
+        if pinned and (published or snapshot is None):
+            raise AppException(
+                "Cette version est déjà utilisée. Créez une version brouillon pour la modifier.",
+                "DELIVERED_QUESTION_IMMUTABLE",
+                409,
+            )
+        if published and payload.status not in (None, ContentStatus.PUBLISHED):
+            raise AppException(
+                "Utilisez les actions du cycle de publication pour modifier le statut.",
+                "LIFECYCLE_STATE_CONFLICT",
+                409,
+            )
+        if pinned:
+            # A draft may be referenced by a bank group. Keep that revision intact.
+            q.version += 1
+            snapshot = None
 
         if payload.prompt is not None:
             q.prompt = payload.prompt
@@ -1441,7 +1471,7 @@ class AdminContentService:
         if payload.options is not None:
             from app.modules.admin.bank_question_edits import update_options
 
-            update_options(q, payload.options)
+            await update_options(db, q, payload.options, actor_id)
 
         if payload.task_type_id is not None:
             q.task_type_id = payload.task_type_id
@@ -1479,15 +1509,30 @@ class AdminContentService:
         q.updated_at = datetime.datetime.now(datetime.UTC)
         await db.flush()
 
-        try:
-            from app.modules.assessments.question_validation import QuestionValidationEngine
+        # Reload relationships changed by foreign-key updates and bulk tag replacement.
+        q = await AdminContentService.get_question(db, question_id, for_update=True)
+        from app.modules.assessments.question_validation import QuestionValidationEngine
 
-            await QuestionValidationEngine.validate_and_persist(
-                db=db,
-                question=q,
-                actor_id=actor_id,
-                check_duplication=False,
+        if published:
+            result = await QuestionValidationEngine.validate_and_persist(
+                db=db, question=q, actor_id=actor_id, check_duplication=False
             )
+            if result.blocking_error_count:
+                raise AppException(
+                    "Cette question publiée contient des erreurs bloquantes.",
+                    "QUESTION_VALIDATION_FAILED",
+                    422,
+                    details={"issues": result.to_payload()},
+                )
+            write_snapshot(db, q, snapshot, actor_id, snapshot.changelog if snapshot else None)
+        elif snapshot:
+            write_snapshot(db, q, snapshot, actor_id, snapshot.changelog)
+
+        try:
+            if not published:
+                await QuestionValidationEngine.validate_and_persist(
+                    db=db, question=q, actor_id=actor_id, check_duplication=False
+                )
         except Exception:
             pass
 

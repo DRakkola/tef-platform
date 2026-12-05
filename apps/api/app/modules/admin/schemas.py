@@ -4,7 +4,7 @@ import datetime
 import uuid
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.admin.enums import ContentStatus, MediaType, ReviewStatus
 from app.modules.assessments.bank_schemas import QuestionBankFields, StimulusBankFields
@@ -143,6 +143,20 @@ class AdminSkillMetricsSummary(BaseModel):
 
 
 # --- Question & Option Admin Schemas ---
+class AdminOptionImageEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_asset_id: uuid.UUID | None = None
+    alternative_text: str = Field(max_length=1000)
+
+    @field_validator("alternative_text")
+    @classmethod
+    def validate_alternative_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("An image option requires alternative text")
+        return value.strip()
+
+
 class AdminOptionCreate(BaseModel):
     id: uuid.UUID | None = None
     content: str
@@ -151,6 +165,7 @@ class AdminOptionCreate(BaseModel):
     explanation: str | None = None
     misconception_type: str | None = None
     distractor_rationale: str | None = None
+    image: AdminOptionImageEdit | None = None
 
 
 class AdminOptionResponse(BaseModel):
@@ -373,6 +388,7 @@ class AdminStandaloneQuestionCreate(QuestionBankFields):
 
 class AdminStandaloneQuestionUpdate(QuestionBankFields):
     expected_version: int | None = None
+    expected_updated_at: datetime.datetime | None = None
     section_id: uuid.UUID | None = None
     stimulus_id: uuid.UUID | None = None
     stimulus_text: str | None = None
@@ -495,6 +511,7 @@ class AdminQuestionResponse(QuestionBankFields):
     status: str = "published"
     version: int = 1
     is_live_delivered: bool = False
+    can_edit: bool | None = None
     item_hash: str | None = None
     task_type_id: uuid.UUID | None = None
     task_type: AdminTaskTypeResponse | None = None

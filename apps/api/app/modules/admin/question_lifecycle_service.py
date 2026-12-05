@@ -6,7 +6,7 @@ Enforces:
                 |
                 v
              REJECTED -> DRAFT
-2. Immutability of approved, published, and archived items.
+2. Immutability of approved, archived, and pinned published items.
 3. Explicit version branching (create_draft_version for published questions).
 4. Safe question forking with provenance attribution.
 5. Automated validation gates at state transition boundaries.
@@ -20,21 +20,27 @@ import datetime
 import uuid
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
 from app.modules.admin.enums import ContentAuditEventType, ContentStatus
 from app.modules.admin.models import AuditEvent, QuestionVersion
+from app.modules.admin.question_versioning import (
+    current_snapshot,
+    revision_is_pinned,
+    unversioned_assignments,
+    write_snapshot,
+)
 from app.modules.admin.service import AuditService
 from app.modules.assessments.models import (
+    AssessmentSectionQuestion,
     Question,
     QuestionOption,
     QuestionProvenance,
     QuestionSkillTag,
 )
-from app.modules.assessments.question_serializer import QuestionSerializer
 from app.modules.assessments.question_validation import QuestionValidationEngine
 
 logger = structlog.get_logger("tef-api.admin.question_lifecycle")
@@ -48,6 +54,8 @@ class QuestionLifecycleService:
         cls,
         db: AsyncSession,
         question_id: uuid.UUID,
+        *,
+        for_update: bool = False,
     ) -> Question:
         """Fetch question with all relationships populated."""
         stmt = (
@@ -62,6 +70,8 @@ class QuestionLifecycleService:
                 selectinload(Question.versions),
             )
         )
+        if for_update:
+            stmt = stmt.with_for_update(of=Question).execution_options(populate_existing=True)
         q = (await db.execute(stmt)).scalar_one_or_none()
         if not q:
             raise AppException(message="Question not found", code="NOT_FOUND", status_code=404)
@@ -333,14 +343,14 @@ class QuestionLifecycleService:
         actor_id: uuid.UUID | None = None,
         changelog: str | None = None,
     ) -> Question:
-        """Publish an approved question, freezing its immutable historical snapshot.
+        """Publish an approved question and make its current revision available for assignment.
 
         Pre-conditions:
         - Current status must be 'approved'.
         - Final validation check must pass.
-        - Creates a permanent immutable QuestionVersion row capturing full reproducible state.
+        - Records the full revision for future assignment and delivery.
         """
-        q = await cls.get_question_with_relations(db, question_id)
+        q = await cls.get_question_with_relations(db, question_id, for_update=True)
 
         if q.status != ContentStatus.APPROVED.value:
             raise AppException(
@@ -369,59 +379,12 @@ class QuestionLifecycleService:
 
         now = datetime.datetime.now(datetime.UTC)
         q.status = ContentStatus.PUBLISHED.value
-        q.is_live_delivered = True
         q.updated_by_user_id = actor_id
         q.updated_at = now
 
-        # Create/freeze snapshot in QuestionVersion
-        snapshot = QuestionSerializer.to_frozen_snapshot(q, changelog=changelog)
-        options_snap = [
-            {
-                "id": str(o.id),
-                "content": o.content,
-                "order_index": o.order_index,
-                "is_correct": o.is_correct,
-                "explanation": o.explanation,
-                "misconception_type": o.misconception_type,
-                "distractor_rationale": o.distractor_rationale,
-            }
-            for o in sorted(q.options, key=lambda o: o.order_index)
-        ]
-        q_type_str = q.question_type.value if hasattr(q.question_type, "value") else str(q.question_type)
-
-        existing_ver = await db.scalar(
-            select(QuestionVersion).where(
-                QuestionVersion.question_id == q.id,
-                QuestionVersion.version == q.version,
-            )
-        )
-        if existing_ver:
-            existing_ver.prompt = q.prompt
-            existing_ver.explanation = q.explanation
-            existing_ver.question_type = q_type_str
-            existing_ver.difficulty = q.difficulty
-            existing_ver.level = q.level
-            existing_ver.points = q.points
-            existing_ver.options_snapshot = options_snap
-            existing_ver.snapshot_payload = snapshot
-            existing_ver.changelog = changelog
-        else:
-            ver = QuestionVersion(
-                question_id=q.id,
-                version=q.version,
-                prompt=q.prompt,
-                explanation=q.explanation,
-                question_type=q_type_str,
-                difficulty=q.difficulty,
-                level=q.level,
-                points=q.points,
-                options_snapshot=options_snap,
-                snapshot_payload=snapshot,
-                changelog=changelog,
-                created_by_user_id=actor_id,
-                created_at=now,
-            )
-            db.add(ver)
+        existing_ver = await current_snapshot(db, q)
+        if existing_ver is None or not await revision_is_pinned(db, q, existing_ver):
+            write_snapshot(db, q, existing_ver, actor_id, changelog)
 
         await AuditService.log_event(
             db=db,
@@ -459,7 +422,7 @@ class QuestionLifecycleService:
         Guarantees that the prior version remains completely frozen in QuestionVersion,
         while incrementing the version counter and resetting status to 'draft'.
         """
-        q = await cls.get_question_with_relations(db, question_id)
+        q = await cls.get_question_with_relations(db, question_id, for_update=True)
 
         if q.status not in (
             ContentStatus.PUBLISHED.value,
@@ -477,44 +440,16 @@ class QuestionLifecycleService:
 
         now = datetime.datetime.now(datetime.UTC)
 
-        # 1. Ensure the prior version snapshot exists
-        existing_ver = await db.scalar(
-            select(QuestionVersion).where(
-                QuestionVersion.question_id == q.id,
-                QuestionVersion.version == q.version,
-            )
+        prior = await current_snapshot(db, q)
+        if prior is None:
+            prior = write_snapshot(db, q, None, actor_id, changelog or "Auto-frozen prior version")
+            await db.flush()
+        # Legacy published assessments can still reference the working question.
+        await db.execute(
+            update(AssessmentSectionQuestion)
+            .where(AssessmentSectionQuestion.id.in_(unversioned_assignments(q.id)))
+            .values(question_version_id=prior.id)
         )
-        if not existing_ver:
-            snapshot = QuestionSerializer.to_frozen_snapshot(q, changelog=changelog or "Auto-frozen prior version")
-            options_snap = [
-                {
-                    "id": str(o.id),
-                    "content": o.content,
-                    "order_index": o.order_index,
-                    "is_correct": o.is_correct,
-                    "explanation": o.explanation,
-                    "misconception_type": o.misconception_type,
-                    "distractor_rationale": o.distractor_rationale,
-                }
-                for o in sorted(q.options, key=lambda o: o.order_index)
-            ]
-            q_type_str = q.question_type.value if hasattr(q.question_type, "value") else str(q.question_type)
-            ver = QuestionVersion(
-                question_id=q.id,
-                version=q.version,
-                prompt=q.prompt,
-                explanation=q.explanation,
-                question_type=q_type_str,
-                difficulty=q.difficulty,
-                level=q.level,
-                points=q.points,
-                options_snapshot=options_snap,
-                snapshot_payload=snapshot,
-                changelog=changelog,
-                created_by_user_id=actor_id,
-                created_at=now,
-            )
-            db.add(ver)
 
         # 2. Advance to new draft version
         prev_version = q.version
@@ -753,17 +688,16 @@ class QuestionLifecycleService:
         question_id: uuid.UUID,
     ) -> QuestionVersion:
         """Fetch the latest frozen version corresponding to live published delivery."""
-        q = await cls.get_question_with_relations(db, question_id)
+        q = await cls.get_question_with_relations(db, question_id, for_update=True)
         stmt = (
             select(QuestionVersion)
             .where(QuestionVersion.question_id == question_id)
             .order_by(QuestionVersion.version.desc())
         )
         ver = (await db.execute(stmt)).scalars().first()
-        # If question is published but no snapshot was saved yet, snapshot now
         if not ver and q.status == ContentStatus.PUBLISHED.value:
-            await cls.publish_question(db, question_id, actor_id=q.updated_by_user_id)
-            ver = (await db.execute(stmt)).scalars().first()
+            ver = write_snapshot(db, q, None, q.updated_by_user_id)
+            await db.flush()
 
         if not ver:
             raise AppException(

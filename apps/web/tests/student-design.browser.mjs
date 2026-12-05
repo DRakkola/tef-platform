@@ -13,7 +13,12 @@ const { journey, access } = await import(
   `data:text/javascript;base64,${Buffer.from(ts.transpile(source, { module: ts.ModuleKind.ESNext })).toString("base64")}`
 );
 const base = process.env.STUDENT_DESIGN_QA_URL || "http://localhost:5173";
-const output = path.resolve("test-results/student-design");
+const colorScheme =
+  process.env.STUDENT_DESIGN_QA_THEME === "dark" ? "dark" : "light";
+const output = path.resolve(
+  process.env.STUDENT_DESIGN_QA_OUTPUT || "test-results/student-design",
+  colorScheme,
+);
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   headless: true,
@@ -23,14 +28,18 @@ try {
   for (const width of [1440, 390, 320]) {
     const context = await browser.newContext({
       viewport: { width, height: 1000 },
-      colorScheme: "light",
+      colorScheme,
     });
     const page = await context.newPage();
+    page.setDefaultTimeout(12000);
     const errors = [];
     const fontRequests = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("request", (request) => {
-      if (request.url().includes("inter-") && request.url().includes("woff2"))
+      if (
+        request.url().includes("plus-jakarta-sans-") &&
+        request.url().includes("woff2")
+      )
         fontRequests.push(request.url());
     });
     await page.route("**/api/v1/**", async (route) => {
@@ -114,7 +123,7 @@ try {
       ["/speaking", "Expression orale"],
       ["/onboarding", "Votre objectif et votre rythme"],
       ["/practice/reviews", "Revoir mes erreurs"],
-      ["/pricing", "Votre accès à l’apprentissage"],
+      ["/pricing", "Les formules TEF"],
     ]) {
       await page.goto(`${base}${route}`, { waitUntil: "networkidle" });
       await page
@@ -135,8 +144,17 @@ try {
         geometry.content <= width + 1,
         `${route} overflow at ${width}: ${JSON.stringify(geometry)}`,
       );
-      assert.equal(geometry.primary, "#5645d4");
-      assert.match(geometry.font, /Inter Variable/);
+      assert.equal(geometry.primary, "#c8102e");
+      assert.match(geometry.font, /Plus Jakarta Sans Variable/);
+      if (route === "/dashboard") {
+        const nextAction = page.locator(".student-next-action");
+        const primary = nextAction.getByRole("link", { name: /Continuer/ });
+        assert.ok((await primary.boundingBox()).height >= 44);
+        assert.equal(
+          await nextAction.evaluate((card) => getComputedStyle(card).backgroundColor),
+          colorScheme === "dark" ? "rgb(63, 29, 41)" : "rgb(252, 235, 239)",
+        );
+      }
       if (route === "/speaking")
         assert.equal(
           await page
@@ -175,13 +193,13 @@ try {
       await page
         .getByRole("dialog")
         .evaluate((element) => getComputedStyle(element).backgroundColor),
-      "rgb(255, 255, 255)",
+      colorScheme === "dark" ? "rgb(43, 37, 44)" : "rgb(255, 255, 255)",
     );
     await page.keyboard.press("Escape");
     await page.evaluate(() => document.fonts.ready);
     assert.ok(
       fontRequests.length > 0,
-      "Inter must load from self-hosted files",
+      "Plus Jakarta Sans must load from self-hosted files",
     );
     assert.ok(
       fontRequests.every((url) => new URL(url).origin === new URL(base).origin),
@@ -190,9 +208,10 @@ try {
     console.log(
       JSON.stringify({
         width,
+        colorScheme,
         pages: 8,
         noOverflow: true,
-        font: "Inter Variable, self-hosted",
+        font: "Plus Jakarta Sans Variable, self-hosted",
         unavailableSpeakingDisabled: true,
         unsentFeedbackPreserved: true,
         browserErrors: errors,

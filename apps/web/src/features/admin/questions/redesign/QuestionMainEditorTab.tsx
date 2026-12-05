@@ -6,10 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { QuestionStimulusEditor } from "./QuestionStimulusEditor";
 import { SharedQuestionDocument } from "../bank/QuestionBankContext";
 import type { BankStimulus } from "../bank/contracts";
 import { QuestionResponseEditor } from "./QuestionResponseEditor";
+import type { OptionImageUpdate } from "./QuestionOptionImageField";
 import { QuestionExplanationEditor } from "./QuestionExplanationEditor";
 import type { QuestionItem, QuestionOption, QuestionResponseType } from "../../types";
 
@@ -18,6 +20,9 @@ interface QuestionMainEditorTabProps {
   onPatch: (patch: Partial<QuestionItem>) => void;
   disabled?: boolean;
   onSharedDocumentSaved?: (doc: BankStimulus) => void;
+  onOptionImageChange?: (index: number, id: string | undefined, update: OptionImageUpdate) => void;
+  optionUploadPending?: boolean;
+  onOptionUploadChange?: (busy: boolean) => void;
 }
 
 export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
@@ -25,6 +30,9 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
   onPatch,
   disabled = false,
   onSharedDocumentSaved,
+  onOptionImageChange,
+  optionUploadPending,
+  onOptionUploadChange,
 }) => {
   const effectiveType =
     question.response_type ||
@@ -73,31 +81,27 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
       />}
 
       {/* 2. Prompt Stem & Question Type */}
-      <div className="p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-        <div className="flex items-center gap-2 border-b border-border/50 pb-3">
-          <HelpCircle className="h-4 w-4 text-primary shrink-0" />
-          <div>
-            <h3 className="text-sm font-bold text-foreground">
-              Consigne & Énoncé de la question
-            </h3>
-            <p className="text-2xs text-muted-foreground">
-              Formulez la question posée au candidat de manière claire, concise et sans ambiguïté.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <HelpCircle className="size-4 text-primary" aria-hidden />
+            Consigne &amp; Énoncé de la question
+          </CardTitle>
+          <CardDescription>Formulez la question posée au candidat.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-4">
           {/* Prompt text (3 cols) */}
           <div className="md:col-span-3 space-y-1.5">
-            <Label className="text-xs font-semibold text-foreground">
+            <Label htmlFor="question-stem">
               Énoncé de la question *
             </Label>
             <Input
+              id="question-stem"
               value={question.prompt || ""}
               onChange={(e) => onPatch({ prompt: e.target.value })}
               placeholder="ex: Quel est l'objectif principal de ce message ?"
               disabled={disabled}
-              className="text-xs font-medium"
+              className="min-h-11"
             />
           </div>
 
@@ -254,8 +258,8 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
               </SelectContent>
             </Select>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* 3. Response Configuration */}
       {question.bank_payload && !["single_choice", "multiple_choice"].includes(effectiveType) ? <Alert><AlertTitle>Configuration importée conservée</AlertTitle><AlertDescription>Consultez les champs de réponse dans l’aperçu candidat. L’énoncé, l’explication et les documents restent modifiables ici.</AlertDescription></Alert> : <QuestionResponseEditor
@@ -264,6 +268,10 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
         stimulusText={stimText}
         responseType={effectiveType}
         options={options}
+        question={question}
+        onOptionImageChange={onOptionImageChange}
+        optionUploadPending={optionUploadPending}
+        onOptionUploadChange={onOptionUploadChange}
         scoringPayload={question.scoring_payload}
         onOptionsChange={(newOptions: QuestionOption[]) => onPatch({ options: newOptions })}
         onScoringPayloadChange={(payload) => onPatch({ scoring_payload: payload })}

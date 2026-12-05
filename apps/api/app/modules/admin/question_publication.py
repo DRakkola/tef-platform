@@ -9,6 +9,7 @@ from app.modules.admin.diagnostic_proposals import fingerprint
 from app.modules.admin.diagnostic_staging import _digest
 from app.modules.admin.models import QuestionVersion
 from app.modules.admin.question_lifecycle_service import QuestionLifecycleService
+from app.modules.admin.question_versioning import current_snapshot, revision_is_pinned
 from app.modules.admin.service import AuditService
 from app.modules.assessments.models import Question, Stimulus
 from app.modules.assessments.question_validation import QuestionValidationEngine
@@ -71,7 +72,9 @@ async def validate_and_publish(db, question_id, actor_id):
             )
         )
     ).all()
-    old_ids = [v.id for v in frozen]
+    working = await current_snapshot(db, q)
+    pinned = await revision_is_pinned(db, q, working)
+    old_ids = [v.id for v in frozen if v.version != q.version or pinned]
     old_versions = await _digest(db, QuestionVersion.__table__, QuestionVersion.id.in_(old_ids))
     result = await QuestionValidationEngine.validate_and_persist(
         db, q, actor_id, check_duplication=True
@@ -100,7 +103,7 @@ async def validate_and_publish(db, question_id, actor_id):
         report["outcome"] = "archived_preserved"
     else:
         # Imported groups may already pin the working revision. Never rewrite it.
-        if any(v.version == q.version for v in frozen):
+        if working and pinned:
             previous = q.version
             q.version = max([v.version for v in frozen] + [q.version]) + 1
             await db.flush()

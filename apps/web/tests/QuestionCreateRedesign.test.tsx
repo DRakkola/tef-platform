@@ -11,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QuestionWorkspacePage } from "@/features/admin";
 import * as adminApi from "@/features/admin/api";
@@ -180,5 +181,60 @@ describe("Question Create Redesign Suite (/admin/questions/new)", () => {
     expect(
       await screen.findByText("Questions Table Page Redirected"),
     ).toBeInTheDocument();
+  });
+
+  it.each([true, false])("uses server editability for a published question (%s)", async (canEdit) => {
+    const question = {
+      id: "published-question",
+      prompt: "Quel est l'horaire de départ ?",
+      question_type: "single_choice" as const,
+      order_index: 0,
+      difficulty: 3,
+      level: "B1",
+      points: 1,
+      penalty_points: 0,
+      status: "published" as const,
+      version: 1,
+      can_edit: canEdit,
+      options: [],
+      created_at: "2026-12-05T09:00:00Z",
+      updated_at: "2026-12-05T09:30:00Z",
+    };
+    const updatedPrompt = "À quelle heure le train part-il ?";
+    vi.spyOn(adminApi, "getQuestion").mockResolvedValue(question);
+    const save = vi.spyOn(adminApi, "updateQuestion").mockResolvedValue({
+      ...question,
+      prompt: updatedPrompt,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/admin/questions/published-question"]}>
+          <Routes>
+            <Route path="/admin/questions/:id" element={<QuestionWorkspacePage mode="edit" />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const prompt = await screen.findByDisplayValue(question.prompt);
+    if (canEdit) {
+      expect(prompt).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Créer une version brouillon" })).toBeNull();
+      fireEvent.change(prompt, { target: { value: updatedPrompt } });
+      fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+      await waitFor(() =>
+        expect(save).toHaveBeenCalledWith(question.id, {
+          prompt: updatedPrompt,
+          expected_version: 1,
+          expected_updated_at: question.updated_at,
+        }),
+      );
+      expect(await screen.findByText("Modifications enregistrées avec succès.")).toBeInTheDocument();
+      expect(screen.getByText("Publié")).toBeInTheDocument();
+    } else {
+      expect(prompt).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Enregistrer" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Créer une version brouillon" })).toBeEnabled();
+    }
   });
 });

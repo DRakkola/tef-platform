@@ -1,0 +1,1408 @@
+{
+  "taxonomy_release": "v2-diagnostic",
+  "taxonomy_version_id": "f8f352b8-f56f-4ed3-bf7d-e74c2fb8a8b1",
+  "questions": [
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:01",
+      "source_revision": 1,
+      "source_record_sha256": "3145b8ed11ff3752ca1970042faf12cce6202cdc08255ffb45cc0970252af8bf",
+      "tag": {
+        "skill_code": "understand_context.offer_object",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier le produit, le service ou l'événement proposé. Les expressions « prendre mon avion » et « je m'envole pour Montréal » permettent d'identifier le transport aérien. Le restaurant est mentionné, mais il ne correspond pas au déplacement prévu.",
+          "evidence_quote": "Je dois prendre mon avion à 20 heures.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:02",
+      "source_revision": 1,
+      "source_record_sha256": "ebcc23e231a048889dfdc529377c882c46e2a1bdec84a455ef2f717be6c8f141",
+      "tag": {
+        "skill_code": "identify_specific_detail.procedure_action",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Repérer la démarche demandée et le canal à utiliser. La personne a déjà signé le bail et doit récupérer les clés lundi. Le camion de déménagement est un distracteur plausible, mais il n'est pas mentionné comme objet à récupérer.",
+          "evidence_quote": "Je dois juste récupérer les clés lundi.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:03",
+      "source_revision": 1,
+      "source_record_sha256": "4a8a6a18e95599d5ace307ce31a5c80f0cbb69221e076213e0dea0cb19f4142c",
+      "tag": {
+        "skill_code": "understand_context.communication_situation",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconstituer la situation de communication. L'appel concerne un rendez-vous chez le médecin. Le téléphone est utilisé pour communiquer, mais le stéthoscope représente le domaine médical.",
+          "evidence_quote": "Je vous appelle au sujet de mon rendez-vous chez le médecin.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:04",
+      "source_revision": 1,
+      "source_record_sha256": "85c8a057ea0bd129df5d28f8b3312fa67f71fed6e1b845483e95d2312585b500",
+      "tag": {
+        "skill_code": "understand_context.communication_situation",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconstituer la situation de communication. L'expression « réserver une table pour deux personnes » indique clairement une réservation au restaurant. L'horaire demandé n'étant pas disponible, la réservation est finalement fixée à 21 h.",
+          "evidence_quote": "Bonjour, je voudrais réserver une table pour deux personnes.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:05",
+      "source_revision": 1,
+      "source_record_sha256": "7e59ea08d75765aabdc8adbcd9bee1379c1e3b7cda34dc87418256272dc972bf",
+      "tag": {
+        "skill_code": "identify_specific_detail.procedure_action",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Repérer la démarche demandée et le canal à utiliser. La personne annonce explicitement qu'elle prendra ses livres et ses cahiers pour réviser à la bibliothèque.",
+          "evidence_quote": "Je prends mes livres et mes cahiers et je te rejoins là-bas.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:06",
+      "source_revision": 1,
+      "source_record_sha256": "7200072dde8af791d37eb949da1a65a1e17f2f47c88fe95213b07ea368b18bae",
+      "tag": {
+        "skill_code": "understand_context.offer_object",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier le produit, le service ou l'événement proposé. Le client cherche une chemise bleue. La taille M n'est plus disponible, mais le vendeur propose la taille L.",
+          "evidence_quote": "Oui, je cherche une chemise bleue en taille M.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:07",
+      "source_revision": 1,
+      "source_record_sha256": "a4346459417fb7fd45b559b1a693faa7365d617878dcec4da5d416d5aad3520c",
+      "tag": {
+        "skill_code": "vocabulary_in_context.clothing_weather",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Comprendre le lexique des vêtements et des conditions météorologiques. La pluie est annoncée pour toute la journée. Le parapluie représente les conditions météorologiques décrites.",
+          "evidence_quote": "Oui, il va pleuvoir toute la journée.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:08",
+      "source_revision": 1,
+      "source_record_sha256": "c362ad3e14befab9db4f526b5c4f8569894793c3181e2586fbda9502ee702f7f",
+      "tag": {
+        "skill_code": "understand_context.offer_object",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier le produit, le service ou l'événement proposé. La personne souhaite expédier un colis au Canada. Elle choisit un envoi express et demande le délai de livraison.",
+          "evidence_quote": "Bonjour, je voudrais envoyer ce colis au Canada.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:09",
+      "source_revision": 1,
+      "source_record_sha256": "9c178927d9ad7927fb903e9bc44a982fac6bf302e2f26ca6952b9d32ba87bda0",
+      "tag": {
+        "skill_code": "vocabulary_in_context.transport_travel",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Comprendre le lexique des déplacements et du séjour. La personne demande explicitement à emprunter une voiture pour se rendre chez ses parents. Le train est mentionné uniquement pour expliquer pourquoi elle en a besoin.",
+          "evidence_quote": "Est-ce que tu peux me prêter ta voiture ce week-end ?",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S01:QUESTION:10",
+      "source_revision": 1,
+      "source_record_sha256": "df781c2a9dccefa4176431d0fc86987ecb29d1008948dbbafde79f34e526f34b",
+      "tag": {
+        "skill_code": "understand_context.offer_object",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier le produit, le service ou l'événement proposé. Les interlocuteurs parlent de billets de concert et conviennent de se retrouver devant la salle une heure avant le début.",
+          "evidence_quote": "Tu as acheté les billets pour le concert ?",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:01",
+      "source_revision": 1,
+      "source_record_sha256": "c45f9f71b266931718e301d2e6d62d08fd29b30f055d1b6b799d81e139986266",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. Le train est maintenu, mais son départ est retardé d'environ trente minutes.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:02",
+      "source_revision": 1,
+      "source_record_sha256": "8fed6fbded2af013db7ae3508a524a1aa2adcf01590deadc1fafb454bdd497b0",
+      "tag": {
+        "skill_code": "identify_specific_detail.deadline_duration",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer un délai, une durée et une date limite. Les passagers doivent rejoindre rapidement la porte C42, car l'embarquement se termine dans dix minutes.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:03",
+      "source_revision": 1,
+      "source_record_sha256": "e96411eede4b5ebbf90d72c21fd33c7ed75240eb53a7d0a4b51b0a60bb9e1c87",
+      "tag": {
+        "skill_code": "identify_specific_detail.scope_restriction",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Déterminer à qui et à quoi une règle s'applique. La fermeture anticipée ne concerne que la journée en cours. Les horaires habituels reprendront dès le lendemain.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:04",
+      "source_revision": 1,
+      "source_record_sha256": "b9ea440007b6fd074f2fc985408a1f4a9b9de5b50e4344c455b99419c3764767",
+      "tag": {
+        "skill_code": "identify_specific_detail.scope_restriction",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Déterminer à qui et à quoi une règle s'applique. L'annonce précise que l'ascenseur ne fonctionnera pas entre 8 heures et 17 heures le lendemain.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:05",
+      "source_revision": 1,
+      "source_record_sha256": "f1e51ba68a080913994e850b4407735672eeedb14c53d4178174e282f6492684",
+      "tag": {
+        "skill_code": "identify_specific_detail.obligation_prohibition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer une obligation, une autorisation et une interdiction. Le message annonce une réunion urgente et précise que tous les membres du département marketing doivent y participer.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:06",
+      "source_revision": 1,
+      "source_record_sha256": "0f51f6abbf2c9dd895c97c8793c471446c4f43c19786dd2bc3de527c22094dcc",
+      "tag": {
+        "skill_code": "identify_specific_detail.scope_restriction",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Déterminer à qui et à quoi une règle s'applique. Le métro continuera à fonctionner, mais avec une fréquence ou une offre de transport réduite.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:07",
+      "source_revision": 1,
+      "source_record_sha256": "ce487b2f2d95ab758d52ad513705cf2b95a5702693f6618e05dd3b9ae4ae598f",
+      "tag": {
+        "skill_code": "identify_specific_detail.obligation_prohibition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer une obligation, une autorisation et une interdiction. Les spectateurs doivent rejoindre leurs places avant le commencement de la représentation.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:08",
+      "source_revision": 1,
+      "source_record_sha256": "c8534f444640d3a98be192633432af926ba6ab94301341011b636ef333c89905",
+      "tag": {
+        "skill_code": "identify_specific_detail.condition_exception",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une condition nécessaire et ses exceptions. La bibliothèque ouvre pour permettre les révisions, mais le service de prêt ne sera pas disponible.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:09",
+      "source_revision": 1,
+      "source_record_sha256": "9929b426e4a3251ce65dc2c7d48970e15f8a7df19a24c7b5d6806d7c6f93c6aa",
+      "tag": {
+        "skill_code": "vocabulary_in_context.local_meaning",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Choisir le sens d'un mot à partir des indices immédiats du contexte. La pharmacie n'a plus de stock disponible pour le moment. Elle recommande de se renseigner auprès d'autres officines.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:10",
+      "source_revision": 1,
+      "source_record_sha256": "80685763097fa9b042b2607b172a953beb93546fa26793cdeb4b0c9d7dbe3856",
+      "tag": {
+        "skill_code": "understand_cause_consequence.explicit_cause",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la cause explicitement donnée. La banque a pris une mesure de sécurité après avoir repéré des opérations inhabituelles sur le compte.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:11",
+      "source_revision": 1,
+      "source_record_sha256": "336c4c7fab4a6e038498d165d36c0f75b9b2e2221fac4e08d74549712fea2757",
+      "tag": {
+        "skill_code": "identify_specific_detail.inclusion_exclusion",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer une prestation incluse, facultative ou exclue. Les paiements par carte bancaire sont indisponibles, mais les règlements en espèces et par chèque restent possibles.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:12",
+      "source_revision": 1,
+      "source_record_sha256": "88a5a9831d2e70ee1af43f14511b9dbe276ef316d283c3d9fafdc6d32c5e1a17",
+      "tag": {
+        "skill_code": "locate_information.places_contacts",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Repérer un lieu, une adresse ou un contact. La réunion se déroulera dans une autre salle. L'ordre du jour reste identique, et les participants doivent apporter leur ordinateur.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:13",
+      "source_revision": 1,
+      "source_record_sha256": "5a64b753ac30f2f71c1865607f40876162eb0a2a06b6037ba39d6e0f136a84db",
+      "tag": {
+        "skill_code": "locate_information.dates_times",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Repérer une date, une heure ou un jour sans les confondre. Le départ passe de 15 heures à 18 h 30, soit un report de trois heures et demie.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:14",
+      "source_revision": 1,
+      "source_record_sha256": "4d0d6330b48e7d95384cd832e791cb32ee8b1da01487d5de631ef40bd963ca40",
+      "tag": {
+        "skill_code": "synthesize_information.combine_passages",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Réunir des informations réparties dans plusieurs passages. Seul le service de radiologie est concerné par la fermeture du matin. Les urgences fonctionneront normalement.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:15",
+      "source_revision": 1,
+      "source_record_sha256": "c6952253e93d0817645ab00b64c3e13e1cef2be653b7a2e687ba428c60fd45da",
+      "tag": {
+        "skill_code": "identify_specific_detail.condition_exception",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une condition nécessaire et ses exceptions. L'inscription en ligne est obligatoire et une échéance est fixée. Une exception est prévue pour les situations médicales validées.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:16",
+      "source_revision": 1,
+      "source_record_sha256": "41f3e7ade4ef8ef16f5f36381bf19fba1eb5eb1b20428ca29df1feb5640aa214",
+      "tag": {
+        "skill_code": "identify_specific_detail.obligation_prohibition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer une obligation, une autorisation et une interdiction. Les balcons sont interdits d'accès pendant toute la période des travaux, et les fenêtres donnant sur la façade doivent rester fermées entre 8 heures et 17 heures.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:17",
+      "source_revision": 1,
+      "source_record_sha256": "2c285cbb6b9cc6f12ae3eb50ba03bcbe288f84950dc4dcfa1707783f1d3126f3",
+      "tag": {
+        "skill_code": "identify_specific_detail.condition_exception",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une condition nécessaire et ses exceptions. La procédure numérique devient la règle, mais un accueil au guichet reste prévu pour les personnes qui n'ont pas accès à Internet.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:18",
+      "source_revision": 1,
+      "source_record_sha256": "f850f003410fc10b438a2a4f2d03f4dfd70b5838675838d20caf1c82d8d0b93e",
+      "tag": {
+        "skill_code": "identify_specific_detail.condition_exception",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une condition nécessaire et ses exceptions. Les portes ferment au début du spectacle et les retardataires ne peuvent accéder à la salle qu'à l'entracte.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:19",
+      "source_revision": 1,
+      "source_record_sha256": "9543693fcd5d7b5873ee196c71b88caa78b09830e22b5adc498e8fb3fade88e4",
+      "tag": {
+        "skill_code": "identify_specific_detail.condition_exception",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une condition nécessaire et ses exceptions. Le télétravail est limité à deux jours par semaine, nécessite une validation et doit respecter les jours de présence obligatoire.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S02:QUESTION:20",
+      "source_revision": 1,
+      "source_record_sha256": "025435b4e329baa8d683eb3bf698ae7840965682b019b94bbdccfed0f0a68cd8",
+      "tag": {
+        "skill_code": "identify_communicative_intention.persuade_warn",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer convaincre, avertir, conseiller et rappeler une règle. L'affluence entraîne des temps d'attente plus longs. Il est conseillé d'arriver au moins trois heures avant le vol. Les passagers dont le départ est imminent peuvent demander un passage prioritaire.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S03:QUESTION:01",
+      "source_revision": 1,
+      "source_record_sha256": "ee438010daf5feca1669a35bc941fd6234ac69173f6eea2b32de9e061bb36187",
+      "tag": {
+        "skill_code": "identify_communicative_intention.main_purpose",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Déterminer la visée principale malgré des informations secondaires. La candidature a été reçue et retenue pour un examen complémentaire. Aucun entretien n'est encore fixé et l'embauche n'est pas confirmée.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S03:QUESTION:02",
+      "source_revision": 1,
+      "source_record_sha256": "768c6bcf7225607ecccfd8b737a48388650fd3c168094b3ac9a3d0af20be44ec",
+      "tag": {
+        "skill_code": "identify_communicative_intention.inform_request",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer une information d'une demande d'action. Le médecin souhaite discuter des résultats avec sa patiente. Le secrétariat lui demande de rappeler pour organiser une consultation.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S03:QUESTION:03",
+      "source_revision": 1,
+      "source_record_sha256": "8a345529c560a49574b039d0799f88c7869aef6df2726e4eeed62956ab331cbd",
+      "tag": {
+        "skill_code": "identify_communicative_intention.main_purpose",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Déterminer la visée principale malgré des informations secondaires. Le modèle initial n'est plus disponible. L'agence propose un véhicule de catégorie supérieure sans supplément et attend une confirmation.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S03:QUESTION:04",
+      "source_revision": 1,
+      "source_record_sha256": "92bd33d0d01c1a3d032edc6248b0ecbe3608c59c59fa18691f8e3cc8fba21edb",
+      "tag": {
+        "skill_code": "identify_communicative_intention.main_purpose",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Déterminer la visée principale malgré des informations secondaires. Les billets et l'hébergement sont confirmés. Les excursions et assurances sont des possibilités complémentaires, non l'objet principal du message.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S03:QUESTION:05",
+      "source_revision": 1,
+      "source_record_sha256": "ca98af51a05fb767f223af1362a73fc2e2fdc9ef2ad5394287d580a687b11129",
+      "tag": {
+        "skill_code": "identify_communicative_intention.inform_request",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer une information d'une demande d'action. L'agence réclame des justificatifs financiers pour compléter le dossier. Elle ne confirme pas encore l'acceptation définitive de l'offre.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S03:QUESTION:06",
+      "source_revision": 1,
+      "source_record_sha256": "32c3eddd3e2b1fa15a2b0644438964cd6a6a7fcd832da7575f9ce02dcef2c0c4",
+      "tag": {
+        "skill_code": "understand_context.offer_object",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier le produit, le service ou l'événement proposé. Le service technique estime que la panne provient de la box et prévoit l'envoi d'un nouvel appareil.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S03:QUESTION:07",
+      "source_revision": 1,
+      "source_record_sha256": "0ac32a9fa9a3e71288ebb85e6f1f3cc2139ddd32093ba3a4f86683b28741902a",
+      "tag": {
+        "skill_code": "synthesize_information.combine_passages",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Réunir des informations réparties dans plusieurs passages. Le message comporte deux informations : un carnet oublié à récupérer et un rappel concernant la réunion parents-professeurs.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S03:QUESTION:08",
+      "source_revision": 1,
+      "source_record_sha256": "a24089f75a7e4211d4bac86542a8af4ac697cd69fc5ec03c277f98c8b036b935",
+      "tag": {
+        "skill_code": "identify_communicative_intention.main_purpose",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Déterminer la visée principale malgré des informations secondaires. La banque a bloqué la carte à titre préventif après avoir détecté une activité inhabituelle. Elle souhaite vérifier les opérations avec le client.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:01",
+      "source_revision": 1,
+      "source_record_sha256": "22f96435041d2cbc184b293fa471febb048d6923f4d2d9abfefe012895ca2f81",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. La personne s'oppose au télétravail généralisé à temps plein, sans nécessairement rejeter le télétravail occasionnel.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:02",
+      "source_revision": 1,
+      "source_record_sha256": "a0536b4efd08a8db16cf6025db5f9cbd79ada38e3ddaee052cf2311a1b47293c",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. Elle reconnaît les avantages du télétravail, mais souhaite conserver des possibilités d'échanges en présentiel.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:03",
+      "source_revision": 1,
+      "source_record_sha256": "f3386cf87cb097555a6dc10e5c30a68e2f530a0f1c843e94f19de542fb656b65",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.proposed_solution",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la solution effectivement préconisée par l'auteur. La personne défend une organisation presque entièrement à distance et envisage de fermer la majorité des bureaux.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:04",
+      "source_revision": 1,
+      "source_record_sha256": "d62ccd52a73f84cafa7253dc6eeddc4ce49ac8770bfd585a3d3fc16ebcd7ee49",
+      "tag": {
+        "skill_code": "identify_tone.evaluative_tone",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une attitude critique, favorable ou réservée à partir d'indices. La personne soutient explicitement une interdiction stricte des voitures particulières.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:05",
+      "source_revision": 1,
+      "source_record_sha256": "562487773b2b19a93b7e0132d04f122581fc77811b015aa1036670e65a9ca7bc",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. Elle reconnaît l'objectif écologique, mais refuse une interdiction générale en raison de ses conséquences pratiques et économiques.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:06",
+      "source_revision": 1,
+      "source_record_sha256": "e64b19b75c24f95dd40004cf225c484ee785aa6c142794ff4a3a78e754f7641c",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.proposed_solution",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la solution effectivement préconisée par l'auteur. Elle souhaite réduire la circulation, mais estime qu'une interdiction sans exceptions serait inadaptée.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:07",
+      "source_revision": 1,
+      "source_record_sha256": "9861f0f587f584085cec1d39ea3ba200a8084ee477a2d9e862810de9ced2a425",
+      "tag": {
+        "skill_code": "identify_tone.evaluative_tone",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une attitude critique, favorable ou réservée à partir d'indices. La personne souhaite bloquer l'accès aux réseaux sociaux sur les ordinateurs professionnels.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:08",
+      "source_revision": 1,
+      "source_record_sha256": "4f77e6ab6dee2237b2b0eb1d1c08723ddd58a7d0baae5061730c5b79aa888543",
+      "tag": {
+        "skill_code": "identify_tone.evaluative_tone",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une attitude critique, favorable ou réservée à partir d'indices. Elle privilégie la confiance et la liberté d'utilisation, sans proposer de restrictions particulières.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:09",
+      "source_revision": 1,
+      "source_record_sha256": "8478a91e5085a915fa53b7b38e854d3f27afd0fed99f42741f0d96b6447eec55",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. La personne propose une solution intermédiaire entre interdiction complète et liberté sans restrictions.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:10",
+      "source_revision": 1,
+      "source_record_sha256": "e3c925feee484b45559f7d7079d50a5cf61d57c39d0f3a73097c29d4d32f8124",
+      "tag": {
+        "skill_code": "identify_tone.evaluative_tone",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une attitude critique, favorable ou réservée à partir d'indices. Elle défend l'apprentissage précoce de deux langues et souhaite lui accorder une place prioritaire.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:11",
+      "source_revision": 1,
+      "source_record_sha256": "fc1dd6c96d47cebbaa1a7d7942e2ba43f538220db84fa8d470c1851ba0f390fa",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. Elle s'oppose à l'ajout d'une deuxième langue obligatoire dès le primaire, en invoquant la surcharge des élèves.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:12",
+      "source_revision": 1,
+      "source_record_sha256": "eee41b955c3c777ab0060b02ca7be48d7a11c0ce16771868be9a2eced0d6dd4e",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. La personne adhère au principe, mais subordonne sa mise en œuvre aux moyens humains et pédagogiques disponibles.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:13",
+      "source_revision": 1,
+      "source_record_sha256": "e3e62cad99bf92e5eca06e5587ae4002446defced78bc855f7e7f13bc6b51244",
+      "tag": {
+        "skill_code": "identify_tone.evaluative_tone",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une attitude critique, favorable ou réservée à partir d'indices. La personne rejette les devoirs à domicile et invoque le repos des enfants ainsi que les inégalités entre familles.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:14",
+      "source_revision": 1,
+      "source_record_sha256": "8c93a484517bf169893d5eb8bd642389e0f77d73f40cc27792ed2317fdf06c67",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. La personne défend clairement l'utilité des devoirs. Elle propose seulement d'adapter leur durée à l'âge des élèves.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S04:QUESTION:15",
+      "source_revision": 1,
+      "source_record_sha256": "5cb57dcbb96f7933a54f8a9989b88a9bdfb357b111744fa3be645277dc1a0bfe",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. La personne reconnaît les avantages de certains devoirs, mais limite leur intérêt à des activités courtes, adaptées et non stressantes.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S05:QUESTION:01",
+      "source_revision": 1,
+      "source_record_sha256": "16cafac10cf0f3fdee942a6a8696bb81c4b4c6a71b52d944e9d13f053ea384e4",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. La chronique présente le télétravail comme une évolution du rapport au temps, à l'espace et à la présence physique. La réduction des déplacements n'en constitue qu'un avantage possible.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S05:QUESTION:02",
+      "source_revision": 1,
+      "source_record_sha256": "d9649465bc5a14384d6db7e347c229dc894949a6ed13754b4a191aa469e0b6c0",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. La chronique insiste sur les dimensions éthiques, environnementales et culturelles des choix alimentaires. L'option C décrit plutôt le végétalisme, qui exclut l'ensemble des produits d'origine animale.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S05:QUESTION:03",
+      "source_revision": 1,
+      "source_record_sha256": "e7541baa74a83ab13a44ddf7d45e5999b28126c3380ffdf04f35e9243dc245b4",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. Le mouvement ne consiste pas simplement à ralentir ses activités. Il remet en question une conception de la vie centrée sur la productivité permanente.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S05:QUESTION:04",
+      "source_revision": 1,
+      "source_record_sha256": "23db5ab2edc99953e73cef66dabedc92e8f93a460dfaf00eb8904d288dd89913",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. Le chroniqueur présente le zéro déchet comme une transformation des pratiques de consommation, au-delà du simple recyclage.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S05:QUESTION:05",
+      "source_revision": 1,
+      "source_record_sha256": "15ed2805c72db982700aa902f3ef7909c4a52e7ceedc86bd9ced55529efd55eb",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. Le développement personnel est présenté comme une réflexion sur les difficultés, les transformations et le sens donné à sa vie, sans être considéré comme une solution universelle.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:01",
+      "source_revision": 1,
+      "source_record_sha256": "f9301b7baca0e6542672e7cef34e6629b81ac23df7ac015da8459365bb898c91",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. L'invitée décrit un usage massif de l'IA et souligne son potentiel pédagogique. Elle refuse de réduire le phénomène à la fraude scolaire.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:02",
+      "source_revision": 1,
+      "source_record_sha256": "d267b90a54e09d95410b4feaf0f219203ea8489849aded879e8f829ea7e5f2ee",
+      "tag": {
+        "skill_code": "identify_specific_detail.condition_exception",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une condition nécessaire et ses exceptions. L'invitée défend l'intégration de l'IA, mais insiste sur la formation à son usage critique et sur le maintien du rôle des enseignants.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:03",
+      "source_revision": 1,
+      "source_record_sha256": "efde18756f907e1f06367410e98a5f68bc79ad83d0ac133155f9320f0aa2a070",
+      "tag": {
+        "skill_code": "understand_cause_consequence.explicit_cause",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la cause explicitement donnée. L'invité insiste sur la concentration simultanée des touristes dans certains lieux, plutôt que sur leur nombre total uniquement.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:04",
+      "source_revision": 1,
+      "source_record_sha256": "a49ff275c98235ec37f131b9f0991edbf0e1aad6c7f59aeb2f78f84a1115549d",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.proposed_solution",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la solution effectivement préconisée par l'auteur. Il préconise une meilleure répartition géographique et saisonnière des flux, avec des quotas ciblés uniquement lorsque cela est nécessaire.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:05",
+      "source_revision": 1,
+      "source_record_sha256": "4d3b84a5c90ad9b4600d4ec0b28095274289b46f9265679621d27df467e23cd7",
+      "tag": {
+        "skill_code": "handle_counterargument.rebuttal",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier une objection et la réponse qui lui est apportée. L'invitée remet en cause l'idée d'un déclin général de la lecture en rappelant que les pratiques ont changé.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:06",
+      "source_revision": 1,
+      "source_record_sha256": "c50238e7056f7129aa5e291b97ea366a639454cdc8c3ad0d984ad9a5bf1227ae",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. L'invitée reconnaît la valeur de la lecture numérique, tout en maintenant l'importance d'un accès à des œuvres littéraires exigeantes.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:07",
+      "source_revision": 1,
+      "source_record_sha256": "27cc9a3190ba3706ae4c969965f5bac55eadde1c2ef7d283b008791f32d377dc",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. L'invité évoque des résultats encourageants, sans prétendre qu'ils sont universels.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:08",
+      "source_revision": 1,
+      "source_record_sha256": "9351a7f5a1f0daff2b2734b8780978cd77a66d9960e8b8ad66536b3811f219ce",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.proposed_solution",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la solution effectivement préconisée par l'auteur. L'invité privilégie la négociation et l'adaptation sectorielle plutôt qu'une généralisation uniforme imposée par la loi.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:09",
+      "source_revision": 1,
+      "source_record_sha256": "17229313831101dc8310ede25f553c109fbfc9321146e18886d5d54d5750163d",
+      "tag": {
+        "skill_code": "understand_cause_consequence.explicit_cause",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la cause explicitement donnée. L'invitée identifie l'inflation et la baisse du pouvoir d'achat comme les facteurs principaux, tout en mentionnant les doutes sur certains labels.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S06:QUESTION:10",
+      "source_revision": 1,
+      "source_record_sha256": "9fdde19b3fb75e6d629996f55adcda1540e30c39b8d2f648e1899800602ed9a2",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.proposed_solution",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la solution effectivement préconisée par l'auteur. L'invitée propose d'agir simultanément sur les coûts de production et la transparence des labels.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S07:QUESTION:01",
+      "source_revision": 1,
+      "source_record_sha256": "027ee3f89c950b44c876e3721b0637d2a989a7032e91a988e7c42c4cdcfb0e06",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. Les entreprises ne renoncent pas au modèle. Elles souhaitent mieux préparer et encadrer son adoption pour préserver leur fonctionnement.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S07:QUESTION:02",
+      "source_revision": 1,
+      "source_record_sha256": "a4db6ae4c37550fe7bfa0d413e519d48b196d365676cff54bfb8755082e803cf",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.distinguish_voices",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer la position de l'auteur d'une opinion rapportée. Le salarié indique que certains employés ont l'impression de devoir accomplir davantage de travail pendant les jours restants. Cette question remplace l'ancienne, dont la réponse répétait presque celle de la question 1.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S07:QUESTION:03",
+      "source_revision": 1,
+      "source_record_sha256": "85cae51e43d466bf39fafadf8b97d9ad98109fc402c38940cc60f8d94108aac7",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. Le responsable décrit une démarche d'assistance et de complémentarité plutôt qu'un remplacement systématique.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S07:QUESTION:04",
+      "source_revision": 1,
+      "source_record_sha256": "5aa73612e2a102321c78c2f8d8cb4ce2ba0ba9b3b7e6a9491d3742584038667e",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.distinguish_voices",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer la position de l'auteur d'une opinion rapportée. L'employé reconnaît les avantages de l'IA, mais évoque la pression liée à l'actualisation permanente de ses compétences.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S07:QUESTION:05",
+      "source_revision": 1,
+      "source_record_sha256": "4c7324aac48574531af8949ff37d8b6030f98742f893a8977649fb181b8dcae5",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.proposed_solution",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la solution effectivement préconisée par l'auteur. Les collectivités cherchent à réduire la pression sur les zones saturées sans supprimer l'activité touristique.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S07:QUESTION:06",
+      "source_revision": 1,
+      "source_record_sha256": "74e6945933434f3d5f3cfc8beaa3f65799d40b853af92356588e2191dab87dcc",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.distinguish_voices",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer la position de l'auteur d'une opinion rapportée. Le touriste comprend les préoccupations environnementales, mais souligne que certains vacanciers ont le sentiment d'être personnellement accusés.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S07:QUESTION:07",
+      "source_revision": 1,
+      "source_record_sha256": "2c97a26f161c770f2c10e79b6055cec54b49ffa61fef717d9fe7459636ae47b4",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. Les enseignes cherchent à optimiser les trajets grâce aux points relais et au regroupement des expéditions.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S07:QUESTION:08",
+      "source_revision": 1,
+      "source_record_sha256": "61144c8d321521fbd0be52506679a7a04d7840ad079758e738503c6ff9c6fec1",
+      "tag": {
+        "skill_code": "understand_cause_consequence.consequence",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Déduire la conséquence étayée par une relation causale. La consommatrice comprend l'objectif environnemental, mais souligne que les acheteurs peuvent devoir renoncer à une livraison aussi rapide.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:01",
+      "source_revision": 1,
+      "source_record_sha256": "31009113a9570ae02bbc9e88904605e6e57f6ec8aa7febe1ab650e11ad013d8d",
+      "tag": {
+        "skill_code": "identify_main_idea.main_proposition",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Résumer l'idée directrice sans la réduire à un détail. L'intervenant décrit une diversification des attentes. La flexibilité et la recherche de sens gagnent en importance pour certains travailleurs, tandis que d'autres continuent de privilégier la sécurité de l'emploi.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:02",
+      "source_revision": 1,
+      "source_record_sha256": "59ac15d670c9f9af8a30a01cabba12080c37f3c8d39ad15379bdce87651ee963",
+      "tag": {
+        "skill_code": "identify_claim.argumentative_contrast",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier l'opposition ou le paradoxe qui organise le raisonnement. L'intervenant souligne que certains économistes proposent de transformer l'activité économique plutôt que de considérer toute croissance comme nécessairement incompatible avec la protection de l'environnement.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:03",
+      "source_revision": 1,
+      "source_record_sha256": "c310be69b1f18f8ca98a18554806a8b655a7b41e5ac8051630d82a27ec77a6f5",
+      "tag": {
+        "skill_code": "identify_claim.argumentative_contrast",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier l'opposition ou le paradoxe qui organise le raisonnement. Les outils numériques permettent des réponses rapides et adaptées en apparence, mais leur standardisation peut affaiblir la véritable individualisation de la relation client.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:04",
+      "source_revision": 1,
+      "source_record_sha256": "ca1743f74937a1020708cf378ed53b8a9095cadd111fafad86f9b49231e62da8",
+      "tag": {
+        "skill_code": "identify_supporting_reason.evidence_limits",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Distinguer corrélation, causalité et portée d'une preuve. L'intervenant critique la place excessive accordée aux données quantifiables, qui ne permettent pas toujours de saisir les dimensions qualitatives de la performance.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:05",
+      "source_revision": 1,
+      "source_record_sha256": "0fac39f170d8e02f4dc49b19b967bcc6e1d7efc63548ec469a1cbfe5afcaa83c",
+      "tag": {
+        "skill_code": "identify_claim.argumentative_contrast",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier l'opposition ou le paradoxe qui organise le raisonnement. Le document oppose les exigences de transparence et de protection individuelle aux intérêts commerciaux fondés sur l'exploitation des données.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:06",
+      "source_revision": 1,
+      "source_record_sha256": "71e32367aea3e2efa32fe7dd9ca504af96615f2aa07cfb46f5a53f2bb6088eef",
+      "tag": {
+        "skill_code": "identify_claim.argumentative_contrast",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier l'opposition ou le paradoxe qui organise le raisonnement. Le problème central n'est plus le manque d'informations, mais la difficulté de sélectionner, d'organiser et de rendre compréhensibles les informations pertinentes. L'option A est trompeuse, car elle reprend la question de l'urgence sans identifier la véritable thèse.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:07",
+      "source_revision": 1,
+      "source_record_sha256": "55fc7d3b9e9697a4e4c2b7e5aa5b1366b8791e9480b2f2e4f3c08e4dd04216b7",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.qualified_position",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Reconnaître une position nuancée plutôt qu'un accord total. L'auteur reconnaît l'influence des techniques marketing, mais refuse de considérer le consommateur comme entièrement passif. L'option A est particulièrement trompeuse : elle reconnaît l'existence de résistances, mais maintient une domination qui ne correspond pas à la conclusion du texte.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:08",
+      "source_revision": 1,
+      "source_record_sha256": "93642b3e217e168e75172c0358e5efad435f0f35caa85d5d9dfde58dde8c2fe0",
+      "tag": {
+        "skill_code": "identify_main_idea.document_topic",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier le sujet central d'un document. L'auteur déplace le débat de la qualité du résultat vers l'intentionnalité et le statut de l'auteur. La question ne porte pas principalement sur la beauté des œuvres, mais sur ce qui permet de qualifier un processus de création artistique.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:09",
+      "source_revision": 1,
+      "source_record_sha256": "2f7b1c2434ee129fb7864eeb4e125f12c400ed0689f82abf1b8b278718633452",
+      "tag": {
+        "skill_code": "identify_claim.argumentative_contrast",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier l'opposition ou le paradoxe qui organise le raisonnement. L'auteur ne rejette pas toute innovation urbaine. Il souligne que la recherche d'efficacité maximale peut réduire les possibilités d'appropriation spontanée de l'espace par les habitants.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:10",
+      "source_revision": 1,
+      "source_record_sha256": "631a91754347bac83543188292de451028fc5fbfd0ed8c1e6c0f0a8de78643a3",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.proposed_solution",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la solution effectivement préconisée par l'auteur. L'auteur ne propose pas la disparition des évaluations. Il défend une transformation de leur fonction : plutôt que de classer les élèves, elles devraient contribuer à leur apprentissage et à leur progression.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    },
+    {
+      "question_external_id": "CO:20261204:S08:QUESTION:11",
+      "source_revision": 1,
+      "source_record_sha256": "be91072fc6e3db3bff40816e8017fa62c172f645311358d49e891d0c293cfe83",
+      "tag": {
+        "skill_code": "identify_stance_and_perspective.proposed_solution",
+        "role": "primary",
+        "weight": 1.0,
+        "context": {
+          "weighting_model": "question_diagnostic_v1",
+          "evidence_type": "DIRECT",
+          "rationale": "Identifier la solution effectivement préconisée par l'auteur. L'auteur invite à distinguer les engagements réels des opérations de communication. Il ne condamne pas toutes les initiatives environnementales, mais privilégie la transparence et l'évaluation indépendante.",
+          "basis": "EDITORIAL_PROPOSAL"
+        }
+      }
+    }
+  ]
+}

@@ -3,10 +3,11 @@
 from types import SimpleNamespace
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.modules.admin.models import QuestionVersion
 from app.modules.assessments.diagnostic_report import frozen_result_question
-from app.modules.assessments.models import AssessmentSection, AssessmentSectionQuestion
+from app.modules.assessments.models import AssessmentSection, AssessmentSectionQuestion, Question
 from app.modules.assessments.schemas import QuestionStudentResponse
 
 
@@ -139,9 +140,23 @@ async def freeze_sections(db, assessment, actor_id=None):
             )
         ).all()
     )
-    for association in associations:
-        if association.question_version_id:
-            continue
+    pending = [a for a in associations if a.question_version_id is None]
+    if pending:
+        locked = await db.scalars(
+            select(Question)
+            .where(Question.id.in_([a.question_id for a in pending]))
+            .order_by(Question.id)
+            .with_for_update()
+            .options(
+                selectinload(Question.options),
+                selectinload(Question.skill_tags),
+                selectinload(Question.stimulus),
+                selectinload(Question.provenance),
+            )
+            .execution_options(populate_existing=True)
+        )
+        questions.update((question.id, question) for question in locked)
+    for association in pending:
         question = questions[association.question_id]
         version = await db.scalar(
             select(QuestionVersion).where(

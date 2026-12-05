@@ -234,7 +234,14 @@ async def upload_media_asset(
 
     await BetaLimitsService.check_and_increment(current_admin.id, "file_upload")
 
-    content_bytes = await file.read()
+    limit = (
+        MediaAssetService.MAX_IMAGE_SIZE
+        if media_type == MediaType.IMAGE
+        else MediaAssetService.MAX_AUDIO_SIZE
+    )
+    content_bytes = await file.read(limit + 1)
+    if len(content_bytes) > limit:
+        raise AppException("Media file exceeds the upload limit", "FILE_TOO_LARGE", 413)
     asset = await MediaAssetService.upload_asset(
         db=db,
         title=title,
@@ -802,8 +809,12 @@ async def get_question_detail(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> AdminQuestionResponse:
+    from app.modules.admin.question_versioning import can_edit_question
+
     q = await AdminContentService.get_question(db, question_id)
-    return AdminQuestionResponse.model_validate(q)
+    response = AdminQuestionResponse.model_validate(q)
+    response.can_edit = await can_edit_question(db, q)
+    return response
 
 
 @router.put(
@@ -817,13 +828,17 @@ async def update_question(
     db: AsyncSession = Depends(get_db),
     current_admin: User = Depends(require_role(UserRole.ADMIN)),
 ) -> AdminQuestionResponse:
+    from app.modules.admin.question_versioning import can_edit_question
+
     q = await AdminContentService.update_question(
         db=db,
         question_id=question_id,
         payload=payload,
         actor_id=current_admin.id,
     )
-    return AdminQuestionResponse.model_validate(q)
+    response = AdminQuestionResponse.model_validate(q)
+    response.can_edit = await can_edit_question(db, q)
+    return response
 
 
 @router.post(
@@ -927,7 +942,7 @@ async def revert_question_to_draft(
 @router.post(
     "/content/questions/{question_id}/publish",
     response_model=AdminQuestionResponse,
-    summary="Publish approved question and freeze immutable historical version snapshot",
+    summary="Publish an approved question and record its current revision",
 )
 async def publish_question(
     question_id: uuid.UUID,
@@ -935,13 +950,17 @@ async def publish_question(
     db: AsyncSession = Depends(get_db),
     current_admin: User = Depends(require_role(UserRole.ADMIN)),
 ) -> AdminQuestionResponse:
+    from app.modules.admin.question_versioning import can_edit_question
+
     q = await AdminContentService.publish_question(
         db=db,
         question_id=question_id,
         actor_id=current_admin.id,
         changelog=payload.changelog if payload else None,
     )
-    return AdminQuestionResponse.model_validate(q)
+    response = AdminQuestionResponse.model_validate(q)
+    response.can_edit = await can_edit_question(db, q)
+    return response
 
 
 @router.post(

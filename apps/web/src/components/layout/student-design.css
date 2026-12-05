@@ -26,8 +26,8 @@
   letter-spacing: 0.07em;
 }
 .student-workspace [data-slot="sidebar-menu-button"] {
-  min-height: 2.75rem;
-  border-radius: 0.5rem;
+  min-height: var(--touch-target);
+  border-radius: var(--radius);
   font-size: 0.875rem;
 }
 .student-workspace [data-slot="sidebar-menu-button"][data-active="true"] svg {
@@ -40,14 +40,14 @@
   min-height: 4.5rem;
   background: var(--card);
   backdrop-filter: none;
-  padding-inline: 1.5rem;
+  padding-inline: var(--page-gutter);
 }
 .student-workspace .student-app-header [data-slot="breadcrumb-list"] {
   font-size: 0.875rem;
 }
 .student-workspace .student-app-header [data-slot="sidebar-trigger"] {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--touch-target);
+  height: var(--touch-target);
 }
 .student-workspace [data-slot="page-shell"] {
   padding-block: 2.5rem;
@@ -57,20 +57,8 @@
   padding-bottom: 0;
   margin-bottom: 2rem;
 }
-.student-workspace [data-slot="page-header"] h1 {
-  font-size: 2.25rem;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-}
-.student-workspace #main-content h1 {
-  font-size: 2.25rem;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-}
 .student-workspace .student-app-header [data-slot="button"] {
-  min-width: 2.75rem;
+  min-width: var(--touch-target);
 }
 .student-workspace .student-weekly [data-slot="button"] {
   white-space: normal;
@@ -78,25 +66,21 @@
   padding-block: 0.75rem;
   text-align: center;
 }
-.student-workspace [data-slot="page-header"] p {
-  font-size: 1rem;
-  line-height: 1.6;
-}
 :root[data-student-design] [data-slot="card"],
 .student-workspace [data-slot="card"] {
-  border-radius: 0.75rem;
+  border-radius: var(--radius-panel);
   box-shadow: none;
 }
 :root[data-student-design] [data-slot="button"],
 .student-workspace [data-slot="button"] {
-  border-radius: 0.5rem;
-  min-height: 2.75rem;
+  border-radius: var(--radius);
+  min-height: var(--touch-target);
 }
 :root[data-student-design]
   :is([data-slot="input"], [data-slot="select-trigger"]),
 .student-workspace :is([data-slot="input"], [data-slot="select-trigger"]) {
-  min-height: 2.75rem;
-  border-radius: 0.5rem;
+  min-height: var(--touch-target);
+  border-radius: var(--radius);
 }
 :root[data-student-design] [data-slot="tabs-list"],
 .student-workspace [data-slot="tabs-list"] {
@@ -106,8 +90,8 @@
 }
 :root[data-student-design] [data-slot="tabs-trigger"],
 .student-workspace [data-slot="tabs-trigger"] {
-  min-height: 2.75rem;
-  border-radius: 0.375rem;
+  min-height: var(--touch-target);
+  border-radius: var(--radius);
 }
 .student-workspace [data-slot="card-title"] {
   font-weight: 600;
@@ -139,60 +123,45 @@
   color: var(--muted-foreground);
 }
 .student-tint-reading {
-  background: var(--student-sky);
-  color: var(--student-tint-ink);
+  --student-skill-tint: var(--student-sky);
 }
 .student-tint-listening {
-  background: var(--student-peach);
-  color: var(--student-tint-ink);
+  --student-skill-tint: var(--student-peach);
 }
 .student-tint-writing {
-  background: var(--student-mint);
-  color: var(--student-tint-ink);
+  --student-skill-tint: var(--student-mint);
 }
 .student-tint-speaking {
-  background: var(--student-rose);
-  color: var(--student-tint-ink);
+  --student-skill-tint: var(--student-rose);
 }
 .student-tint-review {
-  background: var(--student-lavender);
-  color: var(--student-tint-ink);
+  --student-skill-tint: var(--student-lavender);
 }
-.student-workspace
-  .student-tint
-  :is([data-slot="card-title"], [data-slot="card-description"]) {
-  color: inherit;
+.student-tint {
+  background: color-mix(
+    in srgb,
+    var(--student-skill-tint, var(--surface-muted)) var(--student-tint-strength),
+    var(--surface)
+  );
+  color: var(--foreground);
 }
 .student-workspace .student-tint [data-slot="badge"] {
-  border-color: #37352f26;
-  background: #ffffff80;
-  color: #37352f;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--foreground);
 }
 .student-workspace .student-next-action {
-  overflow: hidden;
-  border: 0;
-  background: #0a1530;
-  color: #fff;
-}
-.student-workspace
-  .student-next-action
-  :is([data-slot="card-title"], [data-slot="card-description"]) {
-  color: #fff;
+  border: 1px solid var(--border);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 .student-workspace .student-next-action [data-slot="card-description"] {
-  color: #dcecfa;
+  color: var(--muted-foreground);
 }
 .student-workspace .student-next-action [data-slot="card-title"] {
   max-width: 36rem;
-  font-size: 1.75rem;
-}
-.student-workspace .student-next-action [data-slot="card-footer"] {
-  flex-wrap: wrap;
-}
-.student-workspace .student-next-action .student-hero-secondary {
-  background: transparent;
-  color: white;
-  border: 1px solid #ffffff60;
+  font-size: var(--text-h3-size);
+  color: inherit;
 }
 .student-workspace .student-plan-grid {
   display: grid;
@@ -208,22 +177,11 @@
 .student-workspace .student-task-card [data-slot="card-footer"] {
   margin-top: auto;
 }
-.student-workspace .student-task-card [data-slot="button"] {
-  background: #ffffffdb;
-  color: #37352f;
-  border-color: #37352f26;
-}
 .student-workspace .student-task-card [data-slot="card-title"] {
   font-size: 1rem;
 }
 .student-workspace .student-coverage-card {
   border: 0;
-}
-.student-workspace .student-coverage-card [data-slot="card-description"] {
-  color: #37352f;
-}
-.student-workspace .student-coverage-card p {
-  color: #37352f;
 }
 .student-workspace .student-weekly {
   background: var(--muted);
@@ -237,6 +195,7 @@
   font-size: 2rem;
   line-height: 1;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .student-workspace .student-weekly dt {
   margin-bottom: 0.5rem;
@@ -253,16 +212,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.student-workspace .student-speaking-card {
-  background: var(--student-lavender);
-  color: #391c57;
-  border: 0;
-}
-.student-workspace
-  .student-speaking-card
-  :is([data-slot="card-title"], [data-slot="card-description"]) {
-  color: inherit;
-}
 .student-workspace .student-journey-grid {
   display: grid;
   gap: 1.5rem;
@@ -274,7 +223,7 @@
 }
 .student-workspace .student-surface-note {
   padding: 1rem 1.25rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-panel);
   background: var(--muted);
   font-size: 0.8125rem;
   line-height: 1.6;
@@ -287,20 +236,11 @@
   }
 }
 @media (max-width: 47.999rem) {
-  .student-workspace .student-app-header {
-    padding-inline: 1rem;
-  }
   .student-workspace [data-slot="page-shell"] {
     padding-block: 1.5rem;
   }
-  .student-workspace #main-content h1 {
-    font-size: 1.875rem;
-  }
   .student-workspace .student-stat-grid {
     grid-template-columns: 1fr;
-  }
-  .student-workspace .student-next-action [data-slot="card-title"] {
-    font-size: 1.5rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
