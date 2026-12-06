@@ -1,4 +1,4 @@
-# TEF Préparation — Component Guidelines
+# Prep Your TEF — Component Guidelines
 
 ## General rules
 
@@ -20,6 +20,7 @@
 
 ## Forms and field groups
 
+- Use the shared field surface in `apps/web/src/index.css` for inputs, textareas and select triggers. Use the shared pill radius for single-line fields and segmented tabs. Textareas use the panel radius. Underlined tabs can use square corners and wrapped tab trays can use the panel radius.
 - Associate every input with a visible label. Use helper text for format constraints or non-obvious requirements and place validation errors close to the relevant field.
 - Mark required fields consistently and explain conditional requirements where users encounter them.
 - Group related fields under a meaningful heading. Use fieldsets or suitable form sections rather than wrapping every field in a card.

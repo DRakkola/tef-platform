@@ -30,11 +30,7 @@ export type OrderStatus =
   | "cancelled";
 
 export type TeacherEarningStatus =
-  | "pending"
-  | "available"
-  | "paid"
-  | "refunded"
-  | "reversed";
+  "pending" | "available" | "paid" | "refunded" | "reversed";
 
 export interface ProductEntitlement {
   id: string;
@@ -80,6 +76,9 @@ export interface Subscription {
   provider_subscription_id?: string | null;
   cancelled_at?: string | null;
   product_name?: string | null;
+  product_sku?: string | null;
+  price?: ProductPrice | null;
+  payment_method_management_available?: boolean;
 }
 
 export interface OrderItem {
@@ -123,11 +122,13 @@ export interface Invoice {
 
 export interface CreditGrant {
   id: string;
+  allowed_features?: string[] | null;
   initial_credits?: number;
   remaining_credits?: number;
   amount?: number;
   source?: string | null;
   grant_type: string;
+  is_referral?: boolean;
   reason?: string | null;
   expires_at?: string | null;
   created_at: string;
@@ -139,6 +140,8 @@ export interface CreditConsumption {
   amount?: number;
   feature?: string;
   feature_key?: string;
+  grant_type?: string | null;
+  is_referral?: boolean;
   reference_id?: string | null;
   reference_type?: string | null;
   created_at: string;

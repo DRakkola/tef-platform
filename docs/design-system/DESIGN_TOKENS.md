@@ -1,4 +1,4 @@
-# TEF Préparation — Design Tokens
+# Prep Your TEF — Design Tokens
 
 ## Source of truth
 
@@ -36,7 +36,8 @@ Use these values through semantic CSS variables. Components should consume `--pr
 - **Borders and inputs:** use `--border`, `--border-subtle`, and `--input` according to their semantic purpose. Do not use a low-contrast hairline as the only indication of an essential input boundary.
 - **Feedback:** use `--success`, `--warning`, `--destructive`, and `--info` and their foreground pairs. Brand red and destructive/error semantics are not interchangeable, even where their hues are similar.
 - **Charts and media:** use chart or brand-highlight tokens intentionally. Labels, symbols, or line styles must still make information understandable without color alone.
-- **Gradients:** reserve `--feature-gradient`, `--brand-gradient`, and `--brand-cta-gradient` for the documented public marketing areas and other explicitly approved uses. Do not use large decorative gradients as a substitute for hierarchy in forms, tables, or dense admin workspaces.
+- **Gradients and public surfaces.** Reuse `public-hero-surface` and `public-primary` from `apps/web/src/index.css` for landing and account-access pages. Use `--feature-gradient` with its foreground tokens for the landing instructor band and desktop account context panel. Keep the form itself on `--card`. Reserve `--brand-cta-gradient` for the closing call to action.
+- **Overlays.** Use `--overlay` for dialogs and `--overlay-subtle` for sheets. Pair elevated surfaces with their foreground tokens so portaled components follow the active theme.
 
 ## Themes
 
@@ -83,14 +84,14 @@ Use a 4px base unit. Prefer values on this scale:
 
 | Token/role | Value or rule |
 |---|---|
-| Control radius | 8px |
+| Compact navigation radius | 8px |
 | Panel radius | 16px |
 | Feature card radius | 24px |
 | Pill radius | 9999px |
 | Primary touch target | At least 44px high/wide where practical |
 | Compact desktop controls | Follow the established component library sizing; preserve adequate target size and keyboard usability |
 
-- Use 8px corners for form fields and compact controls, 16px for inset panels, and 24px for prominent feature cards.
+- Use the pill radius for single-line inputs, select triggers, buttons, badges and both parts of a segmented tab control. Use the 16px panel radius for textareas, default cards, menus and dialogs, and 24px for prominent feature cards. Use 8px for compact navigation and menu items. Radio indicators are circular.
 - Do not use pill shapes for every surface. Pill radii are for actions, chips, and components whose semantics support a fully rounded shape.
 - Use elevation sparingly. Prefer layout, borders, and surface contrast first. Use stronger elevation for overlays or genuinely floating content rather than every card.
 - Shadows and transitions must come from existing tokens or shared component styles.

@@ -52,16 +52,14 @@ describe("Authentication Flow & Session Management", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Retrouvez votre préparation." }),
+      screen.getByRole("heading", { name: "Se connecter", level: 1 }),
     ).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Connexion" })).toBeInTheDocument();
     expect(
       screen.getByRole("tab", { name: "Créer un compte" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByPlaceholderText("candidat@exemple.com"),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Adresse courriel")).toBeInTheDocument();
+    expect(screen.getByLabelText("Adresse courriel")).toHaveValue("");
+    expect(screen.getByLabelText("Mot de passe")).toHaveValue("");
     expect(
       screen.queryByRole("button", { name: "Étudiant Démo" }),
     ).not.toBeInTheDocument();
@@ -92,7 +90,7 @@ describe("Authentication Flow & Session Management", () => {
     expect(password).toHaveAttribute("type", "password");
   });
 
-  it("switches to registration tab and displays target exam & level selectors", async () => {
+  it("switches to the TEF Canada registration form with one target level selector", async () => {
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={["/login"]}>
@@ -104,8 +102,10 @@ describe("Authentication Flow & Session Management", () => {
     const registerTabBtn = screen.getByRole("tab", { name: "Créer un compte" });
     await userEvent.click(registerTabBtn);
 
-    expect(screen.getByText("Épreuve visée")).toBeInTheDocument();
-    expect(screen.getByText("Niveau cible")).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Niveau cible" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
     expect(
       screen.getByRole("button", { name: "Créer mon compte" }),
     ).toBeInTheDocument();
@@ -193,10 +193,10 @@ describe("Authentication Flow & Session Management", () => {
       </AuthProvider>,
     );
 
-    fireEvent.change(screen.getByPlaceholderText("candidat@exemple.com"), {
+    fireEvent.change(screen.getByLabelText("Adresse courriel"), {
       target: { value: "wrong@test.com" },
     });
-    fireEvent.change(screen.getByPlaceholderText("••••••••••••"), {
+    fireEvent.change(screen.getByLabelText("Mot de passe"), {
       target: { value: "WrongPass123!" },
     });
 

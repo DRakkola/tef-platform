@@ -6,17 +6,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  font-family: var(--font-sans);
-  font-size: 1rem;
-  line-height: 1.55;
-  letter-spacing: normal;
-  color: var(--foreground);
-  background-color: var(--background);
-}
-
 :where(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -80,6 +69,8 @@ body {
 
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
+  --color-overlay: var(--overlay);
+  --color-overlay-subtle: var(--overlay-subtle);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-surface: var(--surface);
@@ -91,14 +82,60 @@ body {
   --color-workspace: var(--workspace);
   --color-workspace-foreground: var(--workspace-foreground);
 
-  --radius-xs: 0.25rem;
-  --radius-sm: 0.375rem;
+  --radius-xs: calc(var(--radius) / 2);
+  --radius-sm: calc(var(--radius) - 0.125rem);
   --radius-md: var(--radius);
-  --radius-lg: 0.75rem;
+  --radius-lg: calc(var(--radius) + 0.25rem);
   --radius-xl: var(--radius-panel);
-  --radius-2xl: 1.25rem;
+  --radius-2xl: calc(var(--radius-panel) + 0.25rem);
   --radius-3xl: var(--radius-feature);
   --radius-full: var(--radius-pill);
+}
+
+@layer components {
+  :where(
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    [data-slot="tabs-list"],
+    [data-slot="tabs-trigger"]
+  ) {
+    border-radius: var(--radius-pill);
+  }
+
+  :where([data-slot="textarea"]) {
+    border-radius: var(--radius-panel);
+  }
+
+  :where([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+    @apply border border-input bg-card;
+  }
+
+  :where([data-slot="tabs-trigger"][data-state="active"]) {
+    @apply bg-accent text-accent-foreground shadow-xs;
+  }
+}
+
+.public-hero-surface {
+  background:
+    radial-gradient(
+      ellipse at 90% 8%,
+      color-mix(in srgb, var(--primary) 7%, transparent),
+      transparent 55%
+    ),
+    linear-gradient(var(--background), var(--surface-muted), var(--background));
+}
+
+.public-primary {
+  background: var(--brand-gradient);
+  color: var(--primary-foreground);
+}
+
+.public-primary[data-slot="button"] {
+  box-shadow: var(--shadow-brand);
+}
+
+.public-primary[data-slot="button"]:is(:hover, :active) {
+  background: linear-gradient(105deg, var(--primary-pressed), var(--primary-deep));
 }
 
 /* Centralized Contrast & Typography Scale Classes */
@@ -224,6 +261,8 @@ body {
 
   body {
     @apply bg-background text-foreground;
+    min-height: 100vh;
+    line-height: 1.55;
   }
 
   html {

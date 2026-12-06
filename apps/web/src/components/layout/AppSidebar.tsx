@@ -104,6 +104,7 @@ const secondaryNavigation = [
     url: "/bookings",
     icon: Calendar,
   },
+  { title: "Facturation", url: "/billing", icon: CreditCard },
   { title: "Inviter des amis", url: "/referrals", icon: Users },
   {
     title: "Centre d'aide",
@@ -383,7 +384,7 @@ export function AppSidebar({
       {...props}
     >
       {/* 1. Header: Brand + Exam Target */}
-      <SidebarHeader className=" p-3">
+      <SidebarHeader className="p-3 group-data-[collapsible=icon]:p-2">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -392,13 +393,7 @@ export function AppSidebar({
               className="hover:bg-sidebar-muted/60 data-[state=open]:bg-sidebar-muted"
             >
               <Link to={isAdminView ? "/admin" : isTeacherView ? "/teacher" : "/dashboard"} className="flex items-center gap-3">
-                <div className={`flex aspect-square size-8 items-center justify-center rounded-lg font-bold shadow-xs ${
-                  isAdminView
-                    ? "bg-teal text-teal-foreground"
-                    : "bg-primary text-primary-foreground"
-                }`}>
-                  {isAdminView ? "ADM" : "TEF"}
-                </div>
+                <img src="/brand/mark.png" width={64} height={64} alt="" className="size-8 shrink-0" />
                 <div className="grid flex-1 text-left text-xs leading-tight">
                   <span className="truncate font-semibold text-sidebar-foreground text-sm">
                     {isAdminView ? "Content Studio & Ops" : isTeacherView ? "Portail Enseignant" : "Portail TEF"}

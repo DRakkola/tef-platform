@@ -511,7 +511,7 @@ export const QuestionWorkspaceRedesign: React.FC<
             </Select>
           </div>
           <TabsList
-            className="hidden h-auto w-full grid-cols-5 rounded-xl p-1 sm:grid"
+            className="hidden h-auto w-full grid-cols-5 p-1 sm:grid"
             aria-label="Rubriques de la question"
           >
             {tabsConfig.map((tab) => {
@@ -520,7 +520,7 @@ export const QuestionWorkspaceRedesign: React.FC<
                 <TabsTrigger
                   key={tab.key}
                   value={tab.key}
-                  className="min-h-11 gap-2 rounded-lg"
+                  className="min-h-11 gap-2"
                 >
                   <Icon className="size-4" />
                   {tab.label}

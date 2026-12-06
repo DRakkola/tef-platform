@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/sheet";
 import { apiClient } from "@/core/api";
 import { telemetry } from "@/features/analytics/telemetry";
+import { cn } from "@/lib/utils";
 
 const categories = [
   ["general", "Général"],
@@ -54,7 +55,7 @@ const feedbackSchema = z.object({
 });
 type Feedback = z.infer<typeof feedbackSchema>;
 
-export function MicroFeedbackWidget() {
+export function MicroFeedbackWidget({ inline = false }: { inline?: boolean }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const form = useForm<Feedback>({
@@ -95,7 +96,10 @@ export function MicroFeedbackWidget() {
       <SheetTrigger asChild>
         <Button
           variant="outline"
-          className="fixed right-4 bottom-4 z-40 min-h-11 gap-2 rounded-lg bg-card px-4 text-sm shadow-sm"
+          className={cn(
+            "min-h-11 gap-2 bg-card px-4 text-sm",
+            !inline && "fixed right-4 bottom-4 z-40 rounded-lg shadow-sm",
+          )}
         >
           <MessageSquare className="size-4" aria-hidden="true" />
           Donner votre avis

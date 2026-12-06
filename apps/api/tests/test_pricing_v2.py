@@ -19,9 +19,16 @@ from app.integrations.payments.base import (
     SubscriptionResult,
 )
 from app.integrations.payments.stripe_adapter import StripePaymentProvider
-from app.modules.billing.enums import BillingInterval, ProductType, SubscriptionStatus
+from app.modules.billing.enums import BillingInterval, OrderStatus, ProductType, SubscriptionStatus
 from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess, utc
-from app.modules.billing.models import Product, ProductEntitlement, ProductPrice, Subscription
+from app.modules.billing.learning_catalog import URGENCY_PACK_SKU
+from app.modules.billing.models import (
+    Order,
+    Product,
+    ProductEntitlement,
+    ProductPrice,
+    Subscription,
+)
 from app.modules.billing.service import BillingService
 from tests.test_assessment_management import auth
 
@@ -54,6 +61,184 @@ def configure_rollout(monkeypatch):
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-ai")
     monkeypatch.setattr(settings, "AI_WRITING_ENABLED", True)
     monkeypatch.setattr(settings, "AI_SPEAKING_ENABLED", True)
+
+
+@pytest.mark.asyncio
+async def test_urgency_pack_checkout_and_usage_lifecycle(
+    client, db_session, test_student, monkeypatch
+):
+    configure_rollout(monkeypatch)
+    monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "stripe")
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_pack_unit")
+    secret = "whsec_pack_unit"
+    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", secret)
+    adapter = StripePaymentProvider("sk_test_pack_unit", secret)
+    hosted = CheckoutSessionResult(
+        session_id="cs_pack_unit",
+        checkout_url="https://checkout.stripe.com/unit",
+        provider="stripe",
+        status="open",
+        amount_total=1200,
+        currency="eur",
+    )
+    create_session = AsyncMock(return_value=hosted)
+    monkeypatch.setattr(adapter, "create_checkout_session", create_session)
+    monkeypatch.setattr("app.modules.billing.service.get_payment_provider", lambda: adapter)
+    pack = Product(sku=URGENCY_PACK_SKU, name="Pack Urgence IA", product_type=ProductType.ONE_TIME)
+    db_session.add(pack)
+    await db_session.flush()
+    price = ProductPrice(
+        product_id=pack.id,
+        currency="EUR",
+        amount_cents=1200,
+        billing_interval=BillingInterval.ONE_TIME,
+    )
+    db_session.add(price)
+    plan_price = await create_plan(db_session)
+    headers = auth(test_student)
+    path = "/api/v1/billing/urgency-pack"
+    checkout_endpoint = "/api/v1/billing/checkout"
+    payload = {"price_id": str(price.id)}
+    free = await client.get(path, headers=headers)
+    assert free.status_code == 200 and not free.json()["available_for_purchase"]
+    blocked = await client.post(checkout_endpoint, headers=headers, json=payload)
+    assert blocked.status_code == 409
+    create_session.assert_not_awaited()
+
+    now = datetime.now(UTC)
+    subscription = Subscription(
+        user_id=test_student.id,
+        price_id=plan_price.id,
+        product_id=plan_price.product_id,
+        provider="stripe",
+        provider_subscription_id="sub_pack_test",
+        status=SubscriptionStatus.ACTIVE,
+        current_period_start=now - timedelta(days=1),
+        current_period_end=now + timedelta(days=29),
+    )
+    db_session.add(subscription)
+    await db_session.commit()
+    assert (await client.get(path, headers=headers)).json()["available_for_purchase"]
+    assert (
+        await client.post(
+            checkout_endpoint, headers=headers, json={**payload, "coupon_code": "PROMO"}
+        )
+    ).status_code == 422
+    response = await client.post(checkout_endpoint, headers=headers, json=payload)
+    assert response.status_code == 201, response.text
+    params = create_session.await_args.args[0]
+    assert params.mode == "payment" and params.amount_cents == 1200 and params.fixed_currency
+
+    async def send(event_id, status, amount=1200):
+        timestamp = int(datetime.now(UTC).timestamp())
+        raw = json.dumps(
+            {
+                "object": "event",
+                "created": timestamp,
+                "id": event_id,
+                "type": "checkout.session.async_payment_succeeded"
+                if status == "paid"
+                else "checkout.session.completed",
+                "data": {
+                    "object": {
+                        "id": hosted.session_id,
+                        "payment_status": status,
+                        "amount_total": amount,
+                        "currency": "eur",
+                        "metadata": {"order_id": response.json()["order_id"]},
+                    }
+                },
+            }
+        ).encode()
+        signature = hmac.new(
+            secret.encode(), f"{timestamp}.".encode() + raw, hashlib.sha256
+        ).hexdigest()
+        return await BillingService.process_webhook(
+            db_session, "stripe", raw, f"t={timestamp},v1={signature}"
+        )
+
+    async def overview():
+        result = await client.get(path, headers=headers)
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    await send("evt_pack_unpaid", "unpaid")
+    await send("evt_pack_wrong_amount", "paid", 11)
+    assert (await overview())["oral_seconds_remaining"] == 0
+    await send("evt_pack_paid", "paid")
+    assert (await send("evt_pack_paid", "paid"))["status"] == "duplicate_ignored"
+    await send("evt_pack_another_event", "paid")
+    balance = await overview()
+    assert (
+        balance["oral_seconds_remaining"] == 2700 and balance["writing_corrections_remaining"] == 10
+    )
+    assert (await client.get("/api/v1/billing/credits", headers=headers)).json()["balance"] == 0
+    assert subscription.status == SubscriptionStatus.ACTIVE and utc(
+        subscription.current_period_end
+    ) == now + timedelta(days=29)
+
+    for ref, seconds in (("oral-plan-first", 1500), ("oral-plan-second", 270), ("oral-mixed", 120)):
+        assert (
+            await LearningAccess.reserve_oral_connection(
+                db_session, test_student, uuid.uuid4(), ref, seconds
+            )
+            == seconds
+        )
+        if ref == "oral-mixed":
+            with pytest.raises(AppException) as denied:
+                await LearningAccess.reserve_oral_connection(
+                    db_session, test_student, uuid.uuid4(), "parallel", 10
+                )
+            assert denied.value.code == "ORAL_ALREADY_ACTIVE"
+        await LearningAccess.settle_oral_connection(
+            db_session, test_student.id, ref, 70 if ref == "oral-mixed" else seconds
+        )
+    assert (await overview())["oral_seconds_remaining"] == 2660
+    assert (await LearningAccess.decision(db_session, test_student, ORAL_PRACTICE))[
+        "remaining"
+    ] == 0
+
+    for index in range(5):
+        await LearningAccess.consume(db_session, test_student, "ai_writing", f"writing-{index}")
+    await LearningAccess.consume(
+        db_session, test_student, "ai_writing", "pack-writing", reserve=True
+    )
+    await db_session.commit()
+    assert (await overview())["writing_corrections_remaining"] == 9
+    await LearningAccess.release(db_session, test_student.id, "ai_writing", "pack-writing")
+    await db_session.commit()
+    assert (await overview())["writing_corrections_remaining"] == 10
+    await LearningAccess.consume(db_session, test_student, "ai_writing", "pack-writing")
+    await db_session.commit()
+    assert (await overview())["writing_corrections_remaining"] == 9
+
+    subscription.status = SubscriptionStatus.CANCELLED
+    await db_session.commit()
+    paused = await overview()
+    assert not paused["subscription_active"] and paused["oral_seconds_remaining"] == 2660
+    assert (await LearningAccess.decision(db_session, test_student, ORAL_PRACTICE))[
+        "pack_remaining"
+    ] == 0
+    db_session.add(
+        Subscription(
+            user_id=test_student.id,
+            price_id=plan_price.id,
+            product_id=plan_price.product_id,
+            provider="stripe",
+            provider_subscription_id="sub_pack_resumed",
+            status=SubscriptionStatus.ACTIVE,
+            current_period_start=now,
+            current_period_end=now + timedelta(days=30),
+        )
+    )
+    await db_session.commit()
+    assert (await LearningAccess.decision(db_session, test_student, ORAL_PRACTICE))[
+        "pack_remaining"
+    ] == 2660
+    order = await db_session.get(Order, uuid.UUID(response.json()["order_id"]))
+    order.status = OrderStatus.REFUNDED
+    await db_session.commit()
+    assert (await overview())["oral_seconds_remaining"] == 0
 
 
 @pytest.mark.asyncio

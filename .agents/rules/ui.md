@@ -119,7 +119,7 @@ or other engineering requirements in AGENTS.md.
   Keep route-specific treatments scoped to the pages they serve.
 - Use the crimson and burgundy brand palette, neutral surfaces, and self-hosted
   Plus Jakarta Sans from `design.md`. Apply geometry to fit the surface, with
-  pill actions on marketing pages and compact controls in workspaces. Respect
+  shared pill controls on public and workspace pages. Respect
   the user's theme choice on application routes.
 - Before reporting completion, open the migrated route in a browser and capture
   and inspect screenshots at narrow and wide widths. Use the [visual QA

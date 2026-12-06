@@ -1,162 +1,202 @@
-import React from "react";
-import { ShoppingBag, CheckCircle2, AlertCircle, Clock, RotateCcw } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Pager } from "@/features/learning/Shared";
 import { formatBillingDate } from "./CurrentPlanHero";
-import { formatPriceCents } from "./PlanCatalogSection";
-import type { Order } from "../types";
+import { formatPriceCents } from "../formatPrice";
+import type { Order, OrderStatus } from "../types";
 
-interface PaymentHistorySectionProps {
-  orders: Order[];
-}
+const paymentStatus = {
+  paid: { label: "Payé", variant: "success" },
+  pending: { label: "En attente", variant: "warning" },
+  failed: { label: "Échec", variant: "destructive" },
+  refunded: { label: "Remboursé", variant: "secondary" },
+  partially_refunded: { label: "Remboursement partiel", variant: "secondary" },
+  cancelled: { label: "Annulé", variant: "secondary" },
+} as const satisfies Record<OrderStatus, { label: string; variant: string }>;
 
-export const PaymentHistorySection: React.FC<PaymentHistorySectionProps> = ({ orders }) => {
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "paid":
-        return (
-          <Badge variant="outline" className="text-[10px] text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10">
-            <CheckCircle2 className="size-3 mr-1" />
-            Payé
-          </Badge>
-        );
-      case "pending":
-        return (
-          <Badge variant="outline" className="text-[10px] text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10">
-            <Clock className="size-3 mr-1" />
-            En attente
-          </Badge>
-        );
-      case "failed":
-        return (
-          <Badge variant="outline" className="text-[10px] text-destructive border-destructive/30 bg-destructive/10">
-            <AlertCircle className="size-3 mr-1" />
-            Échec
-          </Badge>
-        );
-      case "refunded":
-      case "partially_refunded":
-        return (
-          <Badge variant="outline" className="text-[10px] text-purple-600 dark:text-purple-400 border-purple-500/30 bg-purple-500/10">
-            <RotateCcw className="size-3 mr-1" />
-            Remboursé
-          </Badge>
-        );
-      case "canceled":
-      case "cancelled":
-        return (
-          <Badge variant="secondary" className="text-[10px]">
-            Annulé
-          </Badge>
-        );
-      default:
-        return (
-          <Badge variant="secondary" className="text-[10px]">
-            {status}
-          </Badge>
-        );
-    }
-  };
+const pageSize = 10;
 
+export function PaymentHistorySection({ orders }: { orders: Order[] }) {
+  const [page, setPage] = useState(1);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
+  const [selected, setSelected] = useState<Order | null>(null);
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(orders.length / pageSize)),
+  );
   return (
-    <Card className="border border-border/80 shadow-xs bg-card">
+    <Card>
       <CardHeader>
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-primary/10 text-primary">
-            <ShoppingBag className="size-5" />
-          </div>
-          <div>
-            <CardTitle className="text-lg font-semibold text-foreground">
-              Historique des paiements
-            </CardTitle>
-            <CardDescription className="text-sm text-muted-foreground">
-              Relevé de vos commandes, abonnements et recharges de crédits.
-            </CardDescription>
-          </div>
-        </div>
+        <CardTitle as="h2">Historique des paiements</CardTitle>
+        <CardDescription>
+          Vos commandes, renouvellements et recharges.
+        </CardDescription>
       </CardHeader>
-
-      <CardContent>
+      <CardContent className="space-y-4">
         {orders.length === 0 ? (
-          <div className="p-8 text-center text-xs text-muted-foreground bg-muted/20 rounded-lg border border-dashed border-border">
+          <p className="text-sm text-muted-foreground">
             Aucun paiement enregistré.
-          </div>
+          </p>
         ) : (
           <>
-            {/* Desktop Table (≥ 768px) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-border/80 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4">Description</th>
-                    <th className="py-3 px-4">Montant</th>
-                    <th className="py-3 px-4">Statut</th>
-                    <th className="py-3 px-4 text-right">Référence</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {orders.map((order) => {
-                    const description =
-                      order.items?.map((it) => it.product_name).filter(Boolean).join(", ") ||
-                      "Abonnement / Crédits TEF";
-
+            <Table className="whitespace-normal">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Commande</TableHead>
+                  <TableHead className="text-right">Montant</TableHead>
+                  <TableHead className="text-right">
+                    <span className="sr-only">Détails</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {orders
+                  .slice((currentPage - 1) * pageSize, currentPage * pageSize)
+                  .map((order) => {
+                    const status = paymentStatus[order.status];
                     return (
-                      <tr key={order.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="py-3 px-4 text-muted-foreground whitespace-nowrap">
-                          {formatBillingDate(order.created_at)}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-foreground">
-                          {description}
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-foreground whitespace-nowrap">
+                      <TableRow key={order.id}>
+                        <TableCell className="space-y-1 py-3 whitespace-normal">
+                          <p className="font-semibold [overflow-wrap:anywhere]">
+                            {order.order_number}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatBillingDate(
+                              order.paid_at ?? order.created_at,
+                            )}
+                          </p>
+                          <Badge
+                            variant={status?.variant ?? "secondary"}
+                            className="whitespace-normal"
+                          >
+                            {status?.label ?? "Statut indisponible"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">
                           {formatPriceCents(order.total_cents, order.currency)}
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          {getStatusBadge(order.status)}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-[11px] text-muted-foreground">
-                          {order.order_number}
-                        </td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            className="min-h-11"
+                            aria-label={`Détails de la commande ${order.order_number}`}
+                            onClick={(event) => {
+                              detailTrigger.current = event.currentTarget;
+                              setSelected(order);
+                            }}
+                          >
+                            Détails
+                          </Button>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Cards (< 768px) */}
-            <div className="md:hidden space-y-3">
-              {orders.map((order) => {
-                const description =
-                  order.items?.map((it) => it.product_name).filter(Boolean).join(", ") ||
-                  "Abonnement / Crédits TEF";
-
-                return (
-                  <div
-                    key={order.id}
-                    className="p-3.5 rounded-lg border border-border/70 bg-card space-y-2 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-foreground">{description}</span>
-                      {getStatusBadge(order.status)}
-                    </div>
-                    <div className="flex items-center justify-between text-muted-foreground pt-1 border-t border-border/60">
-                      <span>{formatBillingDate(order.created_at)}</span>
-                      <span className="font-bold text-foreground text-sm">
-                        {formatPriceCents(order.total_cents, order.currency)}
-                      </span>
-                    </div>
-                    <div className="text-[11px] font-mono text-muted-foreground text-right">
-                      Réf. {order.order_number}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+              </TableBody>
+            </Table>
+            <Pager
+              page={currentPage}
+              total={orders.length}
+              size={pageSize}
+              onPage={setPage}
+            />
           </>
         )}
       </CardContent>
+      <Dialog
+        open={selected !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+      >
+        {selected && (
+          <DialogContent
+            className="max-h-[90dvh] max-w-lg overflow-y-auto"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              detailTrigger.current?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Commande {selected.order_number}</DialogTitle>
+              <DialogDescription>
+                {paymentStatus[selected.status]?.label} ·{" "}
+                {formatBillingDate(selected.paid_at ?? selected.created_at)}
+              </DialogDescription>
+            </DialogHeader>
+            <ul className="space-y-2 text-sm">
+              {selected.items.map((item) => (
+                <li key={item.id} className="flex justify-between gap-4">
+                  <span>
+                    {item.quantity} × {item.product_name ?? "Produit"}
+                  </span>
+                  <span className="shrink-0 tabular-nums">
+                    {formatPriceCents(
+                      item.total_price_cents,
+                      selected.currency,
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <Separator />
+            <dl className="space-y-2 text-sm tabular-nums">
+              <div className="flex justify-between gap-4">
+                <dt>Sous-total</dt>
+                <dd>
+                  {formatPriceCents(selected.subtotal_cents, selected.currency)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt>Taxes</dt>
+                <dd>
+                  {formatPriceCents(selected.tax_cents, selected.currency)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4 font-semibold">
+                <dt>Total</dt>
+                <dd>
+                  {formatPriceCents(selected.total_cents, selected.currency)}
+                </dd>
+              </div>
+              {selected.refunded_amount_cents > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt>Montant remboursé</dt>
+                  <dd>
+                    {formatPriceCents(
+                      selected.refunded_amount_cents,
+                      selected.currency,
+                    )}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </DialogContent>
+        )}
+      </Dialog>
     </Card>
   );
-};
+}

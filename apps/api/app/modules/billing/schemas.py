@@ -81,6 +81,13 @@ class SubscriptionResponse(BaseModel):
     provider_subscription_id: str | None = None
     cancelled_at: datetime | None = None
     product_name: str | None = None
+    product_sku: str | None = None
+    price: ProductPriceResponse | None = None
+    payment_method_management_available: bool = False
+
+
+class BillingPortalResponse(BaseModel):
+    url: str
 
 
 class SubscriptionActionResponse(BaseModel):
@@ -163,6 +170,18 @@ class CheckoutResponse(BaseModel):
     status: str
 
 
+class UrgencyPackResponse(BaseModel):
+    price_id: uuid.UUID | None = None
+    amount_cents: int
+    currency: str
+    oral_seconds_added: int
+    writing_corrections_added: int
+    oral_seconds_remaining: int
+    writing_corrections_remaining: int
+    subscription_active: bool
+    available_for_purchase: bool
+
+
 class ReservationCreateRequest(BaseModel):
     teacher_id: uuid.UUID
     start_time: datetime
@@ -197,6 +216,7 @@ class CreditGrantResponse(BaseModel):
     initial_credits: int
     remaining_credits: int
     grant_type: CreditGrantType
+    is_referral: bool = False
     reason: str | None = None
     expires_at: datetime | None = None
     created_at: datetime
@@ -208,6 +228,8 @@ class CreditConsumptionResponse(BaseModel):
     id: uuid.UUID
     credits_consumed: int
     feature_key: str
+    grant_type: CreditGrantType | None = None
+    is_referral: bool = False
     reference_id: str | None = None
     reference_type: str | None = None
     created_at: datetime

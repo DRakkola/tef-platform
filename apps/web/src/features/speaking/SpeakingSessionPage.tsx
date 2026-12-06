@@ -1,4 +1,5 @@
 import { FeedbackCard } from "@/features/learning/FeedbackCard"
+import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget"
 import React, { useState, useEffect } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import {
@@ -414,6 +415,9 @@ export const SpeakingSessionPage: React.FC = () => {
           onRestart={() => navigate("/speaking")}
         />
         {!evaluation&&sessionId&&session.session_type==="ai"&&<FeedbackCard sessionId={sessionId}/>}
+        <div className="mx-auto flex w-full max-w-2xl justify-end px-4 py-3 sm:px-0">
+          <MicroFeedbackWidget inline />
+        </div>
         </>
       </FocusedSpeakingShell>
     )

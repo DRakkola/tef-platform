@@ -22,7 +22,7 @@ export const HelpSearchHeader: React.FC<HelpSearchHeaderProps> = ({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Rechercher dans l'aide (ex. annulation, NCLC, chronomètre)..."
-          className="pl-10 pr-10 h-11 text-sm bg-card border-border/80 shadow-2xs rounded-xl focus-visible:ring-primary/20"
+          className="pl-10 pr-10 h-11 text-sm bg-card border-border/80 shadow-2xs focus-visible:ring-primary/20"
           aria-label="Rechercher dans l'aide"
         />
         {value && (

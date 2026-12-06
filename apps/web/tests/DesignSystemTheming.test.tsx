@@ -1,4 +1,5 @@
 import React from "react";
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -191,7 +192,7 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
   // 4. Card Component System Tests
   // =========================================================================
   describe("Card Design Tokens & Variants", () => {
-    it("renders default card with the design.md 12px radius and subtle border", () => {
+    it("renders a default card with the shared panel radius and neutral border", () => {
       render(
         <Card variant="default">
           <CardHeader>
@@ -205,7 +206,7 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
         .getByText("Compréhension Écrite")
         .closest('[data-slot="card"]');
       expect(card).toBeInTheDocument();
-      expect(card?.className).toContain("rounded-lg");
+      expect(card).toHaveClass("rounded-xl");
       expect(card?.className).toContain("bg-card");
       expect(card?.className).toContain("border-border/70");
     });
@@ -254,16 +255,19 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
       expect(badge.className).toContain("text-teal-foreground");
     });
 
-    it("renders semantic badges for success, warning, destructive", () => {
+    it("renders badges with the shared success, warning, info and destructive tokens", () => {
       const { rerender } = render(<Badge variant="success">Réussi</Badge>);
       expect(screen.getByText("Réussi").className).toContain(
-        "bg-emerald-500/15",
+        "bg-success/15",
       );
 
       rerender(<Badge variant="warning">À consolider</Badge>);
       expect(screen.getByText("À consolider").className).toContain(
-        "bg-amber-500/15",
+        "bg-warning/15",
       );
+
+      rerender(<Badge variant="info">Information</Badge>);
+      expect(screen.getByText("Information")).toHaveClass("bg-info/15", "text-info");
 
       rerender(<Badge variant="destructive">Expiré</Badge>);
       expect(screen.getByText("Expiré").className).toContain(
@@ -276,12 +280,17 @@ describe("PAGE 24 — GLOBAL VISUAL DESIGN SYSTEM, THEMING & TYPOGRAPHY FOUNDATI
   // 6. Input Component System Tests
   // =========================================================================
   describe("Input Design Tokens", () => {
-    it("renders input with the design.md 8px radius, crisp card background, and subtle border", () => {
+    it("shares the landing page’s pill radius between fields and segmented tabs", () => {
       render(<Input placeholder="Rechercher..." />);
       const input = screen.getByPlaceholderText("Rechercher...");
-      expect(input.className).toContain("rounded-md");
-      expect(input.className).toContain("bg-card");
-      expect(input.className).toContain("border-input");
+      const themeCss = readFileSync("src/index.css", "utf8");
+      expect(input).toHaveAttribute("data-slot", "input");
+      expect(themeCss).toMatch(
+        /:where\(\[data-slot="input"\][^)]*\)\s*\{\s*@apply border border-input bg-card;/,
+      );
+      expect(themeCss).toMatch(
+        /:where\([^)]*\[data-slot="input"\][^)]*\[data-slot="tabs-list"\][^)]*\)\s*\{\s*border-radius: var\(--radius-pill\);/,
+      );
     });
   });
 

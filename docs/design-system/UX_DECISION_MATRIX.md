@@ -1,4 +1,4 @@
-# TEF Préparation — UX Decision Matrix
+# Prep Your TEF — UX Decision Matrix
 
 ## How to use this matrix
 

@@ -12,6 +12,8 @@ from app.core.security import hash_token
 from app.core.storage import get_storage
 from app.main import app
 from app.modules.auth.models import AuthRefreshSession
+from app.modules.billing.credits_service import CreditsService
+from app.modules.billing.enums import CreditGrantType
 from app.modules.billing.learning_access import LearningAccess
 from app.modules.learning.journey_models import ProductionFeedbackJob
 from app.modules.learning.production_feedback import FeedbackService
@@ -176,6 +178,12 @@ async def test_speaking_worker_survives_core_session_refresh_and_consumes_reserv
     job_response = await client.get(
         f"/api/v1/speaking/sessions/{session_id}/automated-feedback", headers=headers
     )
+    access = await client.get(
+        f"/api/v1/speaking/sessions/{session_id}/automated-feedback/access", headers=headers
+    )
+    assert access.status_code == 200
+    assert access.json()["covered_by_session"]
+    assert access.json()["credit_cost"] == 0
     job_id = uuid.UUID(job_response.json()["id"])
     result_id = uuid.uuid4()
 
@@ -198,3 +206,63 @@ async def test_speaking_worker_survives_core_session_refresh_and_consumes_reserv
         json={"confirmed": False},
     )
     assert repeated.status_code == 202 and repeated.json()["id"] == str(job_id)
+
+
+@pytest.mark.asyncio
+async def test_live_practice_and_feedback_leave_the_wallet_untouched(
+    client, db_session, test_student, test_admin, monkeypatch
+):
+    monkeypatch.setattr(settings, "LEARNING_PAID_PACKAGES_ENABLED", True)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-configured-provider")
+    headers = auth(test_student)
+    await LearningAccess.consume(db_session, test_student, "ai_speaking", "included-evaluation")
+    await CreditsService.grant_credits(db_session, test_student.id, 10, CreditGrantType.PURCHASE)
+    await db_session.commit()
+
+    practice = await client.get("/api/v1/students/me/access/ai_oral_practice", headers=headers)
+    assert practice.json()["included_limit"] == 180
+    assert practice.json()["wallet_credit_cost"] == practice.json()["credit_balance"] == 0
+    evaluation = await client.get("/api/v1/students/me/access/ai_speaking", headers=headers)
+    assert evaluation.json()["wallet_credit_cost"] == evaluation.json()["credit_cost"] == 2
+
+    created = await client.post(
+        "/api/v1/speaking/sessions",
+        headers=headers,
+        json={"session_type": "ai", "request_key": "live-practice", "topic": "Voyage"},
+    )
+    assert created.status_code == 201, created.text
+    session_id = uuid.UUID(created.json()["id"])
+    reserved = await LearningAccess.reserve_oral_connection(
+        db_session, test_student, session_id, "metered-connection", 200
+    )
+    assert reserved == 180
+    await LearningAccess.settle_oral_connection(
+        db_session, test_student.id, "metered-connection", elapsed_seconds=180
+    )
+    session = f"/api/v1/speaking/sessions/{session_id}"
+    completed = await client.post(f"{session}/complete", headers=headers)
+    assert completed.status_code == 200, completed.text
+    feedback = f"{session}/automated-feedback"
+    assert (await client.get(f"{feedback}/access", headers=auth(test_admin))).status_code == 404
+    covered = await client.get(f"{feedback}/access", headers=headers)
+    assert covered.status_code == 200
+    assert covered.json()["covered_by_session"] and covered.json()["allowed"]
+    assert covered.json()["credit_cost"] == 0
+    assert not covered.json()["requires_confirmation"]
+    requested = await client.post(feedback, headers=headers, json={"confirmed": False})
+    assert requested.status_code == 202, requested.text
+    exhausted = await client.get("/api/v1/students/me/access/ai_oral_practice", headers=headers)
+    assert exhausted.json()["remaining"] == 0
+    assert not exhausted.json()["allowed"]
+    denied = await client.post(
+        "/api/v1/speaking/sessions",
+        headers=headers,
+        json={
+            "session_type": "ai",
+            "request_key": "expired-quota",
+            "topic": "Voyage",
+            "confirm_credit_spend": True,
+        },
+    )
+    assert denied.status_code == 402
+    assert await CreditsService.get_balance(db_session, test_student.id) == 10

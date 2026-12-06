@@ -1,8 +1,8 @@
-# TEF Préparation — Design Principles
+# Prep Your TEF — Design Principles
 
 ## Purpose
 
-These principles govern every student-facing and administration-facing interface in TEF Préparation. The product should feel like one coherent platform even when different pages solve different problems.
+These principles govern every student-facing and administration-facing interface in Prep Your TEF. The product should feel like one coherent platform even when different pages solve different problems.
 
 Use `design.md` as the high-level visual identity and `DESIGN_TOKENS.md` as the implementation reference for visual values. Use the other documents in this directory for pattern selection, component behavior, accessibility, and verification.
 
@@ -53,7 +53,7 @@ Use `design.md` as the high-level visual identity and `DESIGN_TOKENS.md` as the 
 - Admin and student experiences may have different information density and task flows, but they share the same brand, typography, semantic color roles, spacing logic, interaction feedback, and component conventions.
 - A consistent table should remain a table wherever the data and task are equivalent. A media gallery should remain preview-first wherever users inspect assets.
 - Use explicit, documented exceptions when a page has a genuine different requirement.
-- Document a durable new pattern or exception in `DESIGN_DECISIONS.md` (create it if the repository does not already have an equivalent decision log).
+- Document a durable new pattern or exception in [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md).
 
 ### 7. Make every state understandable
 

@@ -13,7 +13,7 @@ const alertVariants = cva(
         success:
           "border-success/30 bg-success/10 text-success [&>svg]:text-success",
         warning:
-          "border-warning/30 bg-warning/10 text-warning-foreground [&>svg]:text-warning",
+          "border-warning/30 bg-warning/10 text-warning [&>svg]:text-warning",
         info:
           "border-info/30 bg-info/10 text-info [&>svg]:text-info",
       },

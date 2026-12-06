@@ -21,7 +21,6 @@ from app.modules.billing.enums import (
     CreditGrantType,
     LedgerEntryType,
     OrderStatus,
-    PlanTier,
     ProductType,
     ReservationStatus,
     SubscriptionStatus,
@@ -39,7 +38,6 @@ from app.modules.billing.models import (
     ProductEntitlement,
     ProductPrice,
     Subscription,
-    TeacherEarning,
 )
 from app.modules.billing.credits_service import CreditsService
 from app.modules.billing.teacher_billing import TeacherBillingService
@@ -93,7 +91,7 @@ async def seed_catalog(db_session: AsyncSession) -> dict[str, Product | ProductP
     # 2. TEF Premium
     prod_premium = Product(
         sku="tef-premium",
-        name="TEF Premium",
+        name="TEF Réussite Pro",
         description="Accès illimité aux simulations TEF et évaluations IA",
         product_type=ProductType.SUBSCRIPTION,
         is_active=True,
@@ -200,15 +198,38 @@ def generate_mock_webhook_signature(payload_bytes: bytes, secret: str = "whsec_m
 async def test_catalog_query(
     client: AsyncClient,
     seed_catalog: dict[str, Product | ProductPrice],
+    db_session: AsyncSession,
 ) -> None:
-    """Verify catalog endpoint returns active products and their prices."""
+    """The retired subscription stays out of the catalog even when seeded as active."""
+    current_plan = Product(
+        sku="tef-essentiel", name="Essentiel", product_type=ProductType.SUBSCRIPTION
+    )
+    db_session.add(current_plan)
+    await db_session.commit()
+
     resp = await client.get("/api/v1/billing/products")
     assert resp.status_code == 200
-    products = resp.json()
-    assert len(products) >= 4
-    skus = [p["sku"] for p in products]
-    assert "tef-premium" in skus
-    assert "credit-pack-medium" in skus
+    assert {p["sku"] for p in resp.json()} == {
+        "tef-free", "tef-essentiel", "credit-pack-medium", "teacher-lesson-1h",
+    }
+    resp = await client.get(f"/api/v1/billing/products/{seed_catalog['premium'].id}")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_retired_subscription_cannot_be_purchased(
+    client: AsyncClient,
+    student_auth_headers: dict[str, str],
+    seed_catalog: dict[str, Product | ProductPrice],
+) -> None:
+    for key in ("price_prem_m", "price_prem_a"):
+        resp = await client.post(
+            "/api/v1/billing/checkout",
+            json={"price_id": str(seed_catalog[key].id)},
+            headers=student_auth_headers,
+        )
+        assert resp.status_code == 404
+        assert resp.json()["error"]["code"] == "PRICE_NOT_FOUND"
 
 
 @pytest.mark.asyncio
@@ -220,7 +241,7 @@ async def test_create_checkout_session(
     db_session: AsyncSession,
 ) -> None:
     """Verify checkout session creation creates a pending order and hosted URL."""
-    price = seed_catalog["price_prem_m"]
+    price = seed_catalog["price_pack_med"]
 
     payload = {
         "price_id": str(price.id),
@@ -232,7 +253,7 @@ async def test_create_checkout_session(
     data = resp.json()
     assert data["status"] == "pending"
     assert "ORD-" in data["order_number"]
-    assert data["amount_total"] == 2900
+    assert data["amount_total"] == 3000
     assert "checkout_url" in data
 
     # Verify pending order exists in DB
@@ -242,7 +263,7 @@ async def test_create_checkout_session(
     assert order is not None
     assert order.status == OrderStatus.PENDING
     assert order.user_id == test_student.id
-    assert order.total_cents == 2900
+    assert order.total_cents == 3000
 
 
 @pytest.mark.asyncio
@@ -264,7 +285,7 @@ async def test_checkout_with_coupon_discount(
     db_session.add(coupon)
     await db_session.commit()
 
-    price = seed_catalog["price_prem_m"]
+    price = seed_catalog["price_pack_med"]
 
     payload = {
         "price_id": str(price.id),
@@ -274,8 +295,7 @@ async def test_checkout_with_coupon_discount(
     assert resp.status_code == 201
     data = resp.json()
 
-    # 2900 cents * 20% discount = 580 cents discount -> 2320 subtotal + tax
-    assert data["amount_total"] < 2900
+    assert data["amount_total"] == 2400
 
 
 # ==============================================================================
@@ -478,6 +498,9 @@ async def test_subscription_cancel_at_period_end_and_resume(
     resp = await client.get("/api/v1/billing/subscription", headers=student_auth_headers)
     assert resp.status_code == 200
     assert resp.json()["plan_tier"] == "pro_monthly"
+    assert resp.json()["product_sku"] == "tef-premium"
+    assert resp.json()["product_name"] == "TEF Réussite Pro"
+    assert resp.json()["price"]["amount_cents"] == 2900
     assert resp.json()["cancel_at_period_end"] is False
 
     # 2. Cancel at period end
@@ -491,6 +514,60 @@ async def test_subscription_cancel_at_period_end_and_resume(
     resp = await client.post("/api/v1/billing/subscription/resume", headers=student_auth_headers)
     assert resp.status_code == 200
     assert resp.json()["cancel_at_period_end"] is False
+
+
+@pytest.mark.asyncio
+async def test_payment_method_portal_uses_owned_customer_and_trusted_origin(
+    client: AsyncClient,
+    test_student: User,
+    student_auth_headers: dict[str, str],
+    seed_catalog: dict[str, Product | ProductPrice],
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from app.integrations.payments.stripe_adapter import StripePaymentProvider
+    from app.modules.billing import service
+
+    provider = StripePaymentProvider(api_key="sk_test_fixture", webhook_secret="fixture")
+    create_session = AsyncMock(return_value="https://billing.stripe.com/p/session/fixture")
+    monkeypatch.setattr(provider, "create_payment_method_session", create_session)
+    monkeypatch.setattr(service, "get_payment_provider", lambda: provider)
+    monkeypatch.setattr(service.settings, "CHECKOUT_ALLOWED_ORIGINS", ["https://student.example.test"])
+    valid_headers = {**student_auth_headers, "Origin": "https://student.example.test"}
+    path = "/api/v1/billing/portal"
+
+    response = await client.post(path, headers={"Origin": "https://student.example.test"})
+    assert response.status_code == 401
+    response = await client.post(path, headers=valid_headers)
+    assert response.status_code == 409
+    create_session.assert_not_awaited()
+
+    now = datetime.now(UTC)
+    db_session.add(Subscription(
+        user_id=test_student.id,
+        product_id=seed_catalog["premium"].id,
+        price_id=seed_catalog["price_prem_m"].id,
+        status=SubscriptionStatus.ACTIVE,
+        current_period_start=now,
+        current_period_end=now + timedelta(days=30),
+        provider="stripe",
+        provider_subscription_id="sub_portal_fixture",
+        provider_customer_id="cus_student_fixture",
+    ))
+    await db_session.commit()
+
+    response = await client.post(path, headers={**student_auth_headers, "Origin": "https://other.example.test"})
+    assert response.status_code == 422
+    create_session.assert_not_awaited()
+    response = await client.post(path, headers=valid_headers)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"url": "https://billing.stripe.com/p/session/fixture"}
+    create_session.assert_awaited_once_with(
+        "cus_student_fixture", "https://student.example.test/billing?section=payments"
+    )
 
 
 # ==============================================================================

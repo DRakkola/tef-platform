@@ -198,12 +198,11 @@ class FeedbackService:
             submission.status = WritingSubmissionStatus.SUBMITTED
         await db.flush()
 
-    @classmethod
-    async def request_speaking(cls, db, user, session_id, confirmed=False):
+    @staticmethod
+    async def validate_speaking_session(db, user, session_id):
         from app.modules.speaking.enums import SpeakingSessionState, SpeakingSessionType
         from app.modules.speaking.models import SpeakingSession
 
-        await JourneyService.lock_user(db, user.id)
         session = await db.scalar(
             select(SpeakingSession).where(
                 SpeakingSession.id == session_id, SpeakingSession.created_by_user_id == user.id
@@ -223,6 +222,45 @@ class FeedbackService:
                 "SESSION_NOT_COMPLETED",
                 409,
             )
+
+    @staticmethod
+    async def speaking_feedback_usage(db, user_id, session_id):
+        rows = await db.scalars(
+            select(LearningUsage)
+            .where(
+                LearningUsage.user_id == user_id,
+                LearningUsage.target_id == session_id,
+                LearningUsage.feature.in_(("oral_practice_session", "ai_speaking")),
+            )
+            .order_by(LearningUsage.created_at.desc())
+        )
+        usage_by_feature = {}
+        for row in rows:
+            usage_by_feature.setdefault(row.feature, row)
+        evaluation = usage_by_feature.get("ai_speaking")
+        covered = "oral_practice_session" in usage_by_feature or (
+            evaluation is not None and evaluation.status in ("reserved", "consumed")
+        )
+        return covered, evaluation
+
+    @classmethod
+    async def speaking_access(cls, db, user, session_id):
+        await cls.validate_speaking_session(db, user, session_id)
+        covered, _ = await cls.speaking_feedback_usage(db, user.id, session_id)
+        decision = await LearningAccess.decision(db, user, "ai_speaking")
+        if covered:
+            decision.update(
+                covered_by_session=True,
+                allowed=decision["enabled"],
+                credit_cost=0,
+                requires_confirmation=False,
+            )
+        return decision
+
+    @classmethod
+    async def request_speaking(cls, db, user, session_id, confirmed=False):
+        await JourneyService.lock_user(db, user.id)
+        await cls.validate_speaking_session(db, user, session_id)
         job = await db.scalar(
             select(ProductionFeedbackJob).where(
                 ProductionFeedbackJob.user_id == user.id,
@@ -254,21 +292,8 @@ class FeedbackService:
             job.error_code = None
             await db.flush()
             return cls.response(job)
-        usage = await db.scalar(
-            select(LearningUsage).where(
-                LearningUsage.user_id == user.id,
-                LearningUsage.feature == "ai_speaking",
-                LearningUsage.target_id == session_id,
-            )
-        )
-        practice = await db.scalar(
-            select(LearningUsage.id).where(
-                LearningUsage.user_id == user.id,
-                LearningUsage.target_id == session_id,
-                LearningUsage.feature == "oral_practice_session",
-            )
-        )
-        if not practice:
+        covered, usage = await cls.speaking_feedback_usage(db, user.id, session_id)
+        if not covered:
             reference = usage.reference if usage else f"speaking-feedback:{session_id}"
             debit = await LearningAccess.consume(
                 db, user, "ai_speaking", reference, confirmed=confirmed, reserve=True

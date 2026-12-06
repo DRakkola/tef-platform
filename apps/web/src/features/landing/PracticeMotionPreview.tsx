@@ -118,7 +118,7 @@ function PreviewControl({
     <Button
       type="button"
       size="icon"
-      className="landing-primary size-11 rounded-full"
+      className="public-primary size-11 rounded-full"
       aria-label={`${action} ${label}`}
       onClick={onClick}
     >
@@ -156,7 +156,7 @@ export function ListeningPlaybackPreview() {
     >
       <div className="flex items-center gap-3 text-left">
         {playback.reducedMotion ? (
-          <span className="landing-primary flex size-11 shrink-0 items-center justify-center rounded-full">
+          <span className="public-primary flex size-11 shrink-0 items-center justify-center rounded-full">
             <Headphones className="size-5" aria-hidden="true" />
           </span>
         ) : (

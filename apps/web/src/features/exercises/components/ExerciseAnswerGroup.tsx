@@ -67,7 +67,7 @@ export const ExerciseAnswerGroup: React.FC<ExerciseAnswerGroupProps> = ({
             disabled={disabled}
             placeholder="Tapez votre réponse ici..."
             className={cn(
-              "h-12 text-base px-4 rounded-xl border transition-all",
+              "h-12 text-base px-4 border transition-all",
               result && (result.is_correct ? "border-emerald-500 bg-emerald-500/5 text-emerald-950 dark:text-emerald-200" : "border-amber-500 bg-amber-500/5 text-amber-950 dark:text-amber-200")
             )}
             autoComplete="off"

@@ -16,6 +16,7 @@
 import React from "react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
@@ -422,7 +423,7 @@ describe("Student Writing Result & Correction Experience (/writing/:id/result)",
         strengths: ["Bonne tenue du registre formel"],
         weaknesses: ["Attention aux connecteurs"],
         comments: "Très bonne copie d'ensemble.",
-        corrected_content: null,
+        corrected_content: "Je me permets de solliciter votre aide au sujet du bruit nocturne.",
         recommendations: ["Travaillez les connecteurs."],
         items: [
           {
@@ -531,17 +532,19 @@ describe("Student Writing Result & Correction Experience (/writing/:id/result)",
       expect(screen.getByText("Très bonne copie d'ensemble.")).toBeInTheDocument()
 
       // Switch to "Corrections détaillées" tab
-      const correctionsTab = screen.getByRole("button", { name: /Corrections détaillées/i })
-      fireEvent.click(correctionsTab)
+      const correctionsTab = screen.getByRole("tab", { name: /Corrections détaillées/i })
+      await userEvent.click(correctionsTab)
 
       await waitFor(() => {
         expect(screen.getByText("je vous écris")).toBeInTheDocument()
         expect(screen.getByText("je me permets de vous écrire")).toBeInTheDocument()
+        expect(screen.getByRole("heading", { name: "Reformulation proposée" })).toBeInTheDocument()
+        expect(screen.getByText(/solliciter votre aide/)).toBeInTheDocument()
       })
 
       // Switch to "Votre copie" tab
-      const responseTab = screen.getByRole("button", { name: /Votre copie/i })
-      fireEvent.click(responseTab)
+      const responseTab = screen.getByRole("tab", { name: /Votre copie/i })
+      await userEvent.click(responseTab)
 
       await waitFor(() => {
         expect(screen.getByText("Votre copie soumise")).toBeInTheDocument()
@@ -549,8 +552,8 @@ describe("Student Writing Result & Correction Experience (/writing/:id/result)",
       })
 
       // Switch to "Recommandations" tab
-      const recsTab = screen.getByRole("button", { name: /Recommandations/i })
-      fireEvent.click(recsTab)
+      const recsTab = screen.getByRole("tab", { name: /Recommandations/i })
+      await userEvent.click(recsTab)
 
       await waitFor(() => {
         expect(screen.getByText("Exercices ciblés")).toBeInTheDocument()

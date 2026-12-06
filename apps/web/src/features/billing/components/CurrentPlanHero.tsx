@@ -1,168 +1,178 @@
-import React from "react";
-import { CreditCard, Sparkles, Calendar, ArrowRight, RotateCw } from "lucide-react";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CalendarDays, CreditCard } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardFooter,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import type { Subscription, CreditBalance } from "../types";
-
-interface CurrentPlanHeroProps {
-  subscription?: Subscription;
-  credits?: CreditBalance;
-  onOpenCancelDialog: () => void;
-  onResumeSubscription: () => void;
-  isResuming?: boolean;
-  onScrollToPlans: () => void;
-}
+import { formatPriceCents } from "../formatPrice";
+import type { ProductPrice, Subscription } from "../types";
 
 export function formatBillingDate(isoString?: string | null): string {
-  if (!isoString) return "—";
-  try {
-    return new Intl.DateTimeFormat("fr-CA", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    }).format(new Date(isoString));
-  } catch {
-    return isoString;
-  }
+  const date = isoString ? new Date(isoString) : null;
+  return date && Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat("fr-CA", { dateStyle: "long" }).format(date)
+    : "—";
 }
 
-export const CurrentPlanHero: React.FC<CurrentPlanHeroProps> = ({
+export function hasPaidSubscription(subscription: Subscription | undefined) {
+  return Boolean(
+    subscription &&
+    subscription.plan_tier !== "free" &&
+    (subscription.status === "active" ||
+      subscription.status === "trialing" ||
+      subscription.status === "past_due" ||
+      subscription.status === "paused" ||
+      subscription.status === "incomplete"),
+  );
+}
+
+const statuses = {
+  active: { label: "Actif", variant: "success" },
+  trialing: { label: "En essai", variant: "info" },
+  past_due: { label: "Paiement en retard", variant: "warning" },
+  paused: { label: "En pause", variant: "secondary" },
+  incomplete: { label: "Paiement à finaliser", variant: "warning" },
+} as const;
+
+export function CurrentPlanHero({
   subscription,
-  credits,
-  onOpenCancelDialog,
-  onResumeSubscription,
-  isResuming = false,
-  onScrollToPlans,
-}) => {
-  const isSubActive = subscription?.status === "active";
-  const isCancelling = Boolean(subscription?.cancel_at_period_end);
-
-  const planName =
-    subscription?.plan_tier === "pro"
-      ? "Candidat Pro"
-      : subscription?.plan_tier === "premium"
-        ? "Candidat Élite"
-        : subscription?.plan_tier === "starter"
-          ? "Candidat Starter"
-          : "Formule Découverte (Gratuit)";
-
-  const availableCredits = credits?.available_balance ?? credits?.balance ?? 0;
-
+  currentPrice,
+  onCancel,
+  onResume,
+  onManagePayment,
+  onCompare,
+  isResuming,
+}: {
+  subscription: Subscription;
+  currentPrice?: ProductPrice;
+  onCancel: () => void;
+  onResume: () => void;
+  onManagePayment: () => void;
+  onCompare: () => void;
+  isResuming: boolean;
+}) {
+  const paid = hasPaidSubscription(subscription);
+  const status = statuses[subscription.status as keyof typeof statuses];
+  const canChangeRenewal = paid && subscription.status === "active";
+  const cancelling = paid && subscription.cancel_at_period_end;
+  const plan = paid
+    ? (subscription.product_name ?? "Abonnement Prep Your TEF")
+    : "Gratuit";
   return (
-    <Card className="border border-border/80 shadow-xs bg-card overflow-hidden">
-      <CardHeader className="flex flex-row flex-wrap items-center gap-2.5">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          <CreditCard className="size-4 text-primary" />
-          <span>Votre formule actuelle</span>
+    <Card className="overflow-hidden rounded-3xl border-border bg-card">
+      <CardHeader className="gap-3 bg-accent/35 sm:p-8">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="icon-box icon-box-lg icon-box-accent">
+            <CreditCard className="size-5" aria-hidden="true" />
+          </span>
+          <CardDescription className="font-semibold">
+            Votre formule actuelle
+          </CardDescription>
+          {paid && status && (
+            <Badge variant={cancelling ? "warning" : status.variant}>
+              {cancelling ? "Résiliation programmée" : status.label}
+            </Badge>
+          )}
         </div>
-
-        {isSubActive && !isCancelling && (
-          <Badge variant="outline" className="text-xs text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10">
-            Actif
-          </Badge>
-        )}
-        {isSubActive && isCancelling && (
-          <Badge variant="outline" className="text-xs text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10">
-            Fin de période
-          </Badge>
-        )}
-        {!isSubActive && (
-          <Badge variant="secondary" className="text-xs font-medium">
-            Gratuit
-          </Badge>
+        <CardTitle as="h2" className="text-h2 sm:text-h2">
+          {plan}
+        </CardTitle>
+        {paid ? (
+          <CardDescription>
+            {cancelling
+              ? "Votre accès reste actif jusqu’à la fin de la période en cours."
+              : "Consultez votre échéance et gérez le renouvellement de votre formule."}
+          </CardDescription>
+        ) : (
+          <CardDescription>
+            Votre compte est sur la formule gratuite.
+          </CardDescription>
         )}
       </CardHeader>
-      <CardContent className="p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Plan Info */}
-          <div className="space-y-3 max-w-2xl">
-
-
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                {planName}
-              </h2>
-              <p className="text-sm text-muted-foreground mt-1">
-                {isCancelling ? (
-                  <span className="text-amber-700 dark:text-amber-400 font-medium">
-                    Accès maintenu jusqu'au {formatBillingDate(subscription?.current_period_end)}. Votre abonnement ne sera pas renouvelé.
-                  </span>
-                ) : isSubActive && subscription?.current_period_end ? (
-                  <span>
-                    Prochaine échéance de renouvellement le {formatBillingDate(subscription.current_period_end)}.
-                  </span>
-                ) : (
-                  <span>
-                    Accès aux simulations gratuites et aux exercices de base sans engagement récurrent.
-                  </span>
-                )}
-              </p>
-            </div>
-
-            {/* Quick Stats Line */}
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-muted-foreground">
-              <div className="flex items-center gap-1.5">
-                <Sparkles className="size-3.5 text-primary" />
-                <span>Solde : <strong className="text-foreground">{availableCredits}</strong> crédits disponibles</span>
+      {paid && (
+        <CardContent className="pt-5 sm:px-8 sm:pt-6">
+          <dl className="flex flex-wrap gap-5 text-sm">
+            <div className="flex items-start gap-2">
+              <CalendarDays
+                className="mt-0.5 size-4 text-primary"
+                aria-hidden="true"
+              />
+              <div>
+                <dt className="text-muted-foreground">
+                  {cancelling
+                    ? "Fin de l’accès"
+                    : subscription.status === "active"
+                      ? "Prochain renouvellement"
+                      : "Fin de la période en cours"}
+                </dt>
+                <dd className="font-semibold">
+                  {formatBillingDate(subscription.current_period_end)}
+                </dd>
               </div>
-              {subscription?.current_period_end && (
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="size-3.5" />
-                  <span>Période en cours</span>
-                </div>
-              )}
             </div>
-          </div>
-
-          {/* Action CTAs */}
-          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
-            {isCancelling ? (
-              <Button
-                type="button"
-                size="sm"
-                onClick={onResumeSubscription}
-                disabled={isResuming}
-                className="w-full sm:w-auto"
-              >
-                <RotateCw className={`size-3.5 mr-2 ${isResuming ? "animate-spin" : ""}`} />
-                {isResuming ? "Reprise en cours..." : "Reprendre l'abonnement"}
-              </Button>
-            ) : isSubActive ? (
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={onScrollToPlans}
-                  className="w-full sm:w-auto"
-                >
-                  <span>Modifier mon abonnement</span>
-                  <ArrowRight className="size-3.5 ml-1.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={onOpenCancelDialog}
-                  className="text-xs text-muted-foreground hover:text-destructive w-full sm:w-auto"
-                >
-                  Résilier l'abonnement
-                </Button>
-              </>
-            ) : (
-              <Button
-                type="button"
-                size="sm"
-                onClick={onScrollToPlans}
-                className="w-full sm:w-auto"
-              >
-                <span>Choisir un abonnement</span>
-                <ArrowRight className="size-3.5 ml-1.5" />
-              </Button>
+            {currentPrice && currentPrice.billing_interval !== "one_time" && (
+              <div className="flex items-start gap-2">
+                <CreditCard
+                  className="mt-0.5 size-4 text-primary"
+                  aria-hidden="true"
+                />
+                <div>
+                  <dt className="text-muted-foreground">Tarif de la formule</dt>
+                  <dd className="font-semibold tabular-nums">
+                    {formatPriceCents(
+                      currentPrice.amount_cents,
+                      currentPrice.currency,
+                    )}{" "}
+                    /{" "}
+                    {currentPrice.billing_interval === "annual" ? "an" : "mois"}
+                  </dd>
+                </div>
+              </div>
             )}
-          </div>
-        </div>
-      </CardContent>
+          </dl>
+        </CardContent>
+      )}
+      <CardFooter className="flex-wrap gap-2 pt-4 sm:px-8 sm:pb-7">
+        {canChangeRenewal && cancelling && (
+          <Button
+            className="min-h-11 whitespace-normal"
+            disabled={isResuming}
+            onClick={onResume}
+          >
+            {isResuming ? "Reprise en cours…" : "Reprendre l’abonnement"}
+          </Button>
+        )}
+        {paid && subscription.payment_method_management_available && (
+          <Button
+            variant="outline"
+            className="min-h-11 whitespace-normal"
+            onClick={onManagePayment}
+          >
+            Gérer le moyen de paiement
+          </Button>
+        )}
+        <Button
+          variant={paid ? "outline" : "default"}
+          className="min-h-11"
+          onClick={onCompare}
+        >
+          Comparer les formules
+        </Button>
+        {canChangeRenewal && !cancelling && (
+          <Button
+            variant="ghost"
+            className="min-h-11 text-destructive"
+            onClick={onCancel}
+          >
+            Résilier l’abonnement
+          </Button>
+        )}
+      </CardFooter>
     </Card>
   );
-};
+}

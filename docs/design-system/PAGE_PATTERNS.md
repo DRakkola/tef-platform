@@ -1,4 +1,4 @@
-# TEF Préparation — Page Patterns
+# Prep Your TEF — Page Patterns
 
 These patterns define repeatable page anatomy. They are templates for structure and behavior, not rigid pixel-perfect layouts. Use the current design tokens, navigation shell, and shared components.
 
@@ -174,6 +174,19 @@ A single exam, question, exercise, asset, or item under review.
 - Use a multi-step flow only if sequence, conditional branching, or cognitive load justifies it.
 - For a long single form, use meaningful section headings and an optional table of contents rather than dozens of unrelated cards.
 - Explain consequential configuration changes before they are committed.
+
+### Public account access
+
+- Use one card for sign-in, registration and email confirmation. Put the form heading and task first in document order and retain the diagnostic destination when switching modes.
+- Use the landing page’s shared wordmark, hero surface and gradient primary action. Keep inputs and selectors on the active theme’s neutral card surface with visible boundaries and focus states.
+- Show the diagnostic journey alongside the form when there is room for two columns. Keep the form in one column at smaller widths, with any saved-result state and guest diagnostic link in the card.
+- For TEF Canada registration, collect the target level. Keep the invitation code in an optional disclosure and associate validation messages with their fields.
+
+### Student billing workspace
+
+- Give subscription, credits, payments and referrals their own URL-addressable tabs. Use a two-row tab tray on narrow screens and a segmented row when space allows.
+- Show the current subscription and renewal action first. Show prices and periods from the catalog and payment results from the server.
+- Use a table for payment records, an itemized dialog for a single order, and separate status states for balance, invoices and referrals. Keep an unavailable section from hiding the rest of billing.
 
 ## 9. Overlays
 

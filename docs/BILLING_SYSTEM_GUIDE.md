@@ -94,8 +94,9 @@ Products and prices are maintained in the database catalog:
 ### Product Classifications (`ProductType`)
 
 1. **Subscriptions (`subscription`)**:
-   - **TEF Free (Formule Découverte)**: Free tier with daily/monthly usage caps.
-   - **TEF Prep / Premium** (Monthly @ 29.00 EUR / Annual @ 240.00 EUR): Unlimited practice exercises, unlimited full mock exams, plus a monthly allowance of **20 AI credits**.
+   - **Gratuit** provides the free allowances.
+   - **Essentiel, Intensif, VIP Examen** are the current paid monthly plans, published via `/api/v1/learning/packages`.
+   - **TEF Réussite Pro** remains in historical subscriptions and orders. The public billing catalog and checkout exclude it from new sales.
 2. **Credit Packs (`credit_pack`)**:
    - One-time credit bundles (e.g. 10, 25, 50, or 100 credits) allowing students to purchase à la carte AI corrections, mock evaluations, or human tutor sessions.
 3. **Teacher Lessons (`teacher_lesson`)**:
@@ -279,7 +280,13 @@ Webhooks are processed through a strictly ordered pipeline in `BillingService.pr
 - **Self-Service Resumption**:
   Students can resume a scheduled cancellation at any time before `current_period_end` via `/billing/subscription/resume`.
 - **Stripe Customer Portal**:
-  `POST /billing/portal` generates a secure redirect URL to the Stripe Customer Portal, enabling students to update payment methods, download official Stripe receipts, or manage recurring billing.
+  `POST /billing/portal` creates a short-lived Stripe payment-method update session for the signed-in student's current Stripe customer. Enable payment-method updates in the Stripe Customer Portal configuration. Add the frontend origin to `CHECKOUT_ALLOWED_ORIGINS` or `CORS_ORIGINS`. Subscription cancellation and resumption use the existing application actions.
+- **Student billing workspace**. `/billing` brings subscription controls, credits, payments, and referral progress into one workspace. Existing subscription, order and usage links open the relevant section. Download links appear when an invoice PDF is available.
+- **Referral credits**. The billing portal uses the existing invitation and reward records. Credits are awarded after the invitee verifies their email, finishes the diagnostic and practices on three distinct days. These credits follow the existing AI feature restrictions, monthly cap and expiry.
+- **Included usage**. The Credits tab reads each account’s effective allowances from `/api/v1/students/me/allowances`, including the free tier. Timed oral practice uses seconds. Corrections, tests and exercises use counts. The response includes the current limit, remaining allowance and reset from the same access engine used when starting an activity.
+- **Oral practice and evaluations**. The conversation allowance and its session feedback are included in eligible plans. The wallet covers separate eligible oral evaluations at the server’s per-evaluation rate after included evaluation access is used. The session feedback access endpoint checks that specific session for an existing reservation or included practice before showing a cost.
+- **Pack Urgence IA**. The student Credits tab offers one-time EUR checkout at €12 to active Essentiel, Intensif and VIP Examen subscribers. Each confirmed payment supplies 45 minutes of live conversation and 10 writing corrections. Included plan usage is reserved first. The purchased balance pauses outside an active eligible subscription and becomes usable on resubscription. Fully refunded orders have no usable balance. Checkout return only reports payment state from the server.
+- **Wallet activity**. The wallet shows valid grants by source, their remaining amount and eligible activities, and the source charged for each recent debit. Referral grants are linked through the recorded reward grant. Wallet credits and included allowances are shown independently.
 
 ---
 
@@ -307,13 +314,13 @@ Every movement of currency or credits is permanently logged in `billing_ledger_e
 
 The frontend billing experience is located in `apps/web/src/features/billing/`:
 
-1. **Pricing Page (`/pricing` / `PricingPage.tsx`)**:
-   - Monthly vs. Annual toggle with discount badges (-17% on annual).
-   - Subscription cards (Découverte, TEF Prep/Premium) with detailed feature comparisons.
-   - Credit pack cards and teacher lesson booking triggers.
+1. **Pricing Page (`/pricing` / `features/learning/PricingPage.tsx`)**:
+   - Compares the free plan and the current monthly plans, with purchase availability from the learning catalog.
 2. **Billing Hub (`/billing` / `BillingHubPage.tsx`)**:
    - `CurrentPlanHero`: Displays current plan, renewal date, and cancellation/resume triggers.
-   - `CreditBalanceSection`: Real-time display of available and expiring credits.
+   - `PlanCatalogSection`: Displays the same current monthly offers as the pricing page.
+   - `LearningAccessPanel`: Included free or subscription allowances, usage, and renewal.
+   - `CreditBalanceSection`: Active credit balances by source and activity, expiration, top-ups, and recent credit debits.
    - `EntitlementsSection`: Progress bars for daily/monthly free allowances and subscription limits.
    - `InvoicesSection` & `PaymentHistorySection`: Downloadable receipt history and order status.
 3. **Checkout Page (`/checkout` / `CheckoutPage.tsx`)**:
@@ -347,7 +354,7 @@ The frontend billing experience is located in `apps/web/src/features/billing/`:
 
 ### Frontend (`apps/web/src/features/billing/`)
 - [BillingHubPage.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/BillingHubPage.tsx): Main billing hub with plan details, usage, and invoices.
-- [PricingPage.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/PricingPage.tsx): Plan selection, interval toggle, and credit packs.
+- [PricingPage.tsx](../apps/web/src/features/learning/PricingPage.tsx): Current learning plans and their benefits.
 - [CurrentPlanHero.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/components/CurrentPlanHero.tsx): Current plan overview, renewal dates, and status badges.
 - [CreditBalanceSection.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/components/CreditBalanceSection.tsx): Student credit wallet and grant breakdown.
 - [TeacherEarningsPage.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/TeacherEarningsPage.tsx): Instructor commission summary and payout history.

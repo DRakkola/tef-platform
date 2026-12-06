@@ -41,7 +41,7 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
         role="radiogroup"
         aria-label="Sélection du thème d'affichage"
         className={cn(
-          "inline-flex items-center p-1 rounded-xl bg-muted/60 border border-border/80 gap-1 select-none",
+          "inline-flex items-center p-1 rounded-full bg-muted/60 border border-border/80 gap-1 select-none",
           className
         )}
       >
@@ -49,22 +49,24 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
           const isSelected = theme === opt.value;
           const Icon = opt.icon;
           return (
-            <button
+            <Button
               key={opt.value}
               type="button"
               role="radio"
+              variant="ghost"
+              size="sm"
               aria-checked={isSelected}
               onClick={() => setTheme(opt.value)}
               className={cn(
-                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "gap-1.5 px-2 text-xs sm:px-3",
                 isSelected
-                  ? "bg-card text-foreground shadow-2xs font-semibold border border-border/60"
+                  ? "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground shadow-2xs font-semibold"
                   : "text-muted-foreground hover:text-foreground hover:bg-card/40"
               )}
             >
               <Icon className="size-3.5" aria-hidden="true" />
               <span>{opt.label}</span>
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -105,7 +107,7 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
           size={size === "sm" ? "icon-sm" : "icon"}
           aria-label="Choisir le thème d'affichage"
           className={cn(
-            "text-muted-foreground hover:text-foreground hover:bg-muted/80 cursor-pointer rounded-lg",
+            "text-muted-foreground hover:text-foreground hover:bg-muted/80 cursor-pointer",
             className
           )}
         >

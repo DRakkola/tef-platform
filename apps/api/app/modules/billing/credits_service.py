@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
 from app.modules.billing.enums import CreditGrantType, LedgerEntryType
+from app.modules.billing.learning_access_models import LearningReferral
 from app.modules.billing.models import (
     BillingLedgerEntry,
     CreditAccount,
@@ -23,6 +24,17 @@ logger = structlog.get_logger("tef-api.billing.credits")
 
 class CreditsService:
     """PostgreSQL-authoritative credit management service."""
+
+    @staticmethod
+    def referral_reward():
+        return (
+            select(LearningReferral.id)
+            .where(
+                LearningReferral.reward_grant_id == CreditGrant.id,
+                LearningReferral.inviter_id == CreditGrant.user_id,
+            )
+            .exists()
+        )
 
     @staticmethod
     async def get_or_create_account(

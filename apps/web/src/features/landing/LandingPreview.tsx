@@ -150,13 +150,13 @@ export function PlanPreview() {
         <Tabs defaultValue="30">
           <TabsList
             aria-label="Temps disponible dans cet exemple"
-            className="mb-3 h-auto max-w-full gap-1 rounded-full p-1"
+            className="mb-3 h-auto max-w-full gap-1 p-1"
           >
             {plans.map(({ minutes }) => (
               <TabsTrigger
                 key={minutes}
                 value={String(minutes)}
-                className="min-h-11 rounded-full border-0 px-3 sm:px-4"
+                className="min-h-11 border-0 px-3 sm:px-4"
               >
                 {minutes} min
               </TabsTrigger>
@@ -196,7 +196,7 @@ export function InstructorPreview() {
     <Card className="landing-instructor-preview rounded-3xl">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="landing-primary flex size-11 shrink-0 items-center justify-center rounded-xl">
+          <span className="public-primary flex size-11 shrink-0 items-center justify-center rounded-xl">
             <Mic className="size-5" aria-hidden="true" />
           </span>
           <div>
@@ -224,7 +224,7 @@ export function InstructorPreview() {
           « Pourquoi pensez-vous que le télétravail améliore l’équilibre entre
           vie professionnelle et vie personnelle ? »
         </p>
-        <p className="landing-primary ml-5 rounded-2xl p-4 sm:ml-12">
+        <p className="public-primary ml-5 rounded-2xl p-4 sm:ml-12">
           <span className="mb-1 block text-xs font-bold">Apprenant</span>«
           D’abord, le télétravail réduit le temps de trajet. On peut aussi
           organiser sa journée plus facilement. »

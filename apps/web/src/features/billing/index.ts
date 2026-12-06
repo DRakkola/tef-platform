@@ -14,7 +14,6 @@ export * from "./components/InvoicesSection";
 export * from "./components/CancelSubscriptionDialog";
 export * from "./components/CheckoutReturnBanner";
 export * from "./components/BillingSupportBlock";
-export * from "./PricingPage";
 export * from "./CheckoutPage";
 export * from "./BillingHubPage";
 export * from "./SubscriptionManagePage";

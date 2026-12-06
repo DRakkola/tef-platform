@@ -191,7 +191,7 @@ const ScenariosPageContent: React.FC = () => {
               setEditingScenario(null);
               setIsModalOpen(true);
             }}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer"
           >
             <Plus className="size-3.5" />
             <span>Nouveau Scénario</span>
@@ -207,13 +207,13 @@ const ScenariosPageContent: React.FC = () => {
             placeholder="Rechercher par titre, code, rôle, ou document..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 bg-muted/30 border-border text-foreground rounded-xl placeholder:text-muted-foreground text-xs"
+            className="pl-9 bg-muted/30 border-border text-foreground placeholder:text-muted-foreground text-xs"
           />
         </div>
 
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
           <Select value={sectionFilter} onValueChange={setSectionFilter}>
-            <SelectTrigger className="w-[170px] bg-background border-border text-xs rounded-xl">
+            <SelectTrigger className="w-full sm:w-[170px] bg-background border-border text-xs">
               <SelectValue placeholder="Épreuve" />
             </SelectTrigger>
             <SelectContent>
@@ -224,7 +224,7 @@ const ScenariosPageContent: React.FC = () => {
           </Select>
 
           <Select value={levelFilter} onValueChange={setLevelFilter}>
-            <SelectTrigger className="w-[120px] bg-background border-border text-xs rounded-xl">
+            <SelectTrigger className="w-full sm:w-[120px] bg-background border-border text-xs">
               <SelectValue placeholder="Niveau" />
             </SelectTrigger>
             <SelectContent>
@@ -237,7 +237,7 @@ const ScenariosPageContent: React.FC = () => {
           </Select>
 
           <Select value={activeFilter} onValueChange={setActiveFilter}>
-            <SelectTrigger className="w-[130px] bg-background border-border text-xs rounded-xl">
+            <SelectTrigger className="w-full sm:w-[130px] bg-background border-border text-xs">
               <SelectValue placeholder="Statut" />
             </SelectTrigger>
             <SelectContent>

@@ -82,9 +82,7 @@ export function LandingPage() {
       </a>
       <header className="landing-header">
         <div className="landing-container flex items-center justify-between gap-3">
-          <div className="landing-brand">
-            <PublicBrand />
-          </div>
+          <PublicBrand />
           <nav
             aria-label="Navigation principale"
             className="hidden gap-1 lg:flex"
@@ -110,7 +108,7 @@ export function LandingPage() {
             </Button>
             <Button
               asChild
-              className="landing-primary min-h-11 rounded-full px-5"
+              className="public-primary min-h-11 rounded-full px-5"
             >
               <Link to={startPath}>
                 {isAuthenticated ? "Continuer" : "Commencer gratuitement"}
@@ -154,7 +152,7 @@ export function LandingPage() {
       </header>
 
       <main id="contenu" tabIndex={-1}>
-        <section aria-labelledby="landing-title" className="landing-hero">
+        <section aria-labelledby="landing-title" className="landing-hero public-hero-surface">
           <div className="landing-container landing-hero-grid">
             <div className="min-w-0">
               <Badge
@@ -178,7 +176,7 @@ export function LandingPage() {
                 <Button
                   asChild
                   size="xl"
-                  className="landing-primary rounded-full px-6"
+                  className="public-primary rounded-full px-6"
                 >
                   <Link to={startPath}>
                     {startLabel}
@@ -309,7 +307,7 @@ export function LandingPage() {
                     key={label}
                     className="landing-instructor-item flex items-center gap-3 rounded-2xl px-3 py-2 text-sm font-semibold"
                   >
-                    <span className="landing-primary flex size-9 shrink-0 items-center justify-center rounded-xl">
+                    <span className="public-primary flex size-9 shrink-0 items-center justify-center rounded-xl">
                       <Icon className="size-4" aria-hidden="true" />
                     </span>
                     {label}
@@ -320,7 +318,7 @@ export function LandingPage() {
                 <Button
                   asChild
                   size="xl"
-                  className="landing-primary mt-6 rounded-full"
+                  className="public-primary mt-6 rounded-full"
                 >
                   <Link to={speakingPath}>
                     Découvrir l’entraînement oral
@@ -426,9 +424,7 @@ export function LandingPage() {
       <footer className="border-t py-6">
         <div className="landing-container">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="landing-brand">
-              <PublicBrand />
-            </div>
+            <PublicBrand stacked />
             <nav
               aria-label="Navigation de pied de page"
               className="flex flex-wrap gap-1"

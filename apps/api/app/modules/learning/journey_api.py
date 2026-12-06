@@ -210,6 +210,13 @@ async def evidence(
     }
 
 
+@router.get("/students/me/allowances", response_model=list[AccessDecision])
+async def allowances(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
+    result = await LearningAccess.allowances(db, user)
+    await db.commit()
+    return result
+
+
 @router.get("/students/me/access/{feature}", response_model=AccessDecision)
 async def access(
     feature: Literal["exercises", "mock_tests", "ai_writing", "ai_speaking", "ai_oral_practice"],
@@ -491,6 +498,19 @@ async def request_oral_feedback(
     from app.modules.learning.production_feedback import FeedbackService
 
     result = await FeedbackService.request_speaking(db, user, session_id, body.confirmed)
+    await db.commit()
+    return result
+
+
+@router.get(
+    "/speaking/sessions/{session_id}/automated-feedback/access", response_model=AccessDecision
+)
+async def oral_feedback_access(
+    session_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    from app.modules.learning.production_feedback import FeedbackService
+
+    result = await FeedbackService.speaking_access(db, user, session_id)
     await db.commit()
     return result
 

@@ -24,6 +24,7 @@ class CheckoutSessionParams:
     metadata: dict[str, str] = field(default_factory=dict)
     billing_interval: str = "month"
     provider_price_id: str | None = None
+    fixed_currency: bool = False
 
 
 @dataclass(frozen=True)

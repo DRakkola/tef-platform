@@ -1,4 +1,4 @@
-# TEF Préparation — Visual QA Checklist
+# Prep Your TEF — Visual QA Checklist
 
 ## Purpose
 

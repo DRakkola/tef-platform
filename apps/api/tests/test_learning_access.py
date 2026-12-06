@@ -11,15 +11,142 @@ from app.core.exceptions import AppException
 from app.modules.assessments.enums import AssessmentType, AttemptStatus
 from app.modules.assessments.models import Assessment, Attempt, AttemptAnswer
 from app.modules.billing.credits_service import CreditsService
-from app.modules.billing.enums import CreditGrantType
+from app.modules.billing.enums import (
+    BillingInterval,
+    CreditGrantType,
+    ProductType,
+    SubscriptionStatus,
+)
 from app.modules.billing.learning_access import LearningAccess
 from app.modules.billing.learning_access_models import LearningReferral, LearningUsage
 from app.modules.billing.learning_referrals import ReferralService
-from app.modules.billing.models import CreditGrant
+from app.modules.billing.models import (
+    CreditGrant,
+    Product,
+    ProductEntitlement,
+    ProductPrice,
+    Subscription,
+)
 from app.modules.learning.journey_models import LearningCompletion
 from app.modules.users.models import StudentProfile, User, UserRole
 from tests.test_assessment_management import auth, bank
 from tests.test_learning_journey import exercises
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("new_packages", [False, True])
+async def test_free_allowance_overview_uses_current_access_policy(
+    client, db_session, test_student, monkeypatch, new_packages
+):
+    monkeypatch.setattr(settings, "LEARNING_PAID_PACKAGES_ENABLED", new_packages)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-configured-provider")
+    path = "/api/v1/students/me/allowances"
+    assert (await client.get(path)).status_code == 401
+
+    await LearningAccess.consume(db_session, test_student, "exercises", "question-one")
+    await db_session.commit()
+    response = await client.get(path, headers=auth(test_student))
+    assert response.status_code == 200, response.text
+    items = {item["feature"]: item for item in response.json()}
+    exercise = items["exercises"]
+    mocks = items["mock_tests"]
+    assert (exercise["included_limit"], exercise["remaining"]) == (
+        (15, 14) if new_packages else (10, 9)
+    )
+    assert exercise["included_cycle"] == ("one_time" if new_packages else "day")
+    assert bool(exercise["reset_at"]) is not new_packages
+    assert mocks["included_limit"] == 1
+    assert mocks["included_cycle"] == ("one_time" if new_packages else "calendar_month")
+    assert items["ai_writing"]["included_limit"] == 1
+    assert items["ai_writing"]["included_scope"] == ("section_a" if new_packages else None)
+    assert items["ai_speaking"]["included_limit"] == 1
+    if new_packages:
+        assert items["ai_oral_practice"]["included_limit"] == 180
+        assert items["ai_oral_practice"]["included_cycle"] == "one_time"
+    else:
+        assert "ai_oral_practice" not in items
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("sku", "mocks", "writing", "oral_seconds"),
+    [
+        ("tef-essentiel", 3, 5, 1800),
+        ("tef-intensif", 10, 20, 5400),
+        ("tef-vip-examen", None, 45, 12000),
+    ],
+)
+async def test_paid_allowance_overview_reads_period_and_remaining_from_account(
+    client, db_session, test_student, monkeypatch, sku, mocks, writing, oral_seconds
+):
+    monkeypatch.setattr(settings, "LEARNING_PAID_PACKAGES_ENABLED", True)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-configured-provider")
+    now = dt.datetime.now(dt.UTC)
+    product = Product(sku=sku, name=sku, product_type=ProductType.SUBSCRIPTION)
+    db_session.add(product)
+    await db_session.flush()
+    price = ProductPrice(
+        product_id=product.id,
+        currency="EUR",
+        billing_interval=BillingInterval.MONTHLY,
+        amount_cents=1900,
+    )
+    db_session.add_all(
+        [price]
+        + [
+            ProductEntitlement(
+                product_id=product.id,
+                feature_key=feature,
+                limit_units=limit or 0,
+                is_unlimited=limit is None,
+            )
+            for feature, limit in (
+                ("exercises", None),
+                ("mock_tests", mocks),
+                ("ai_writing", writing),
+                ("ai_oral_practice", oral_seconds),
+            )
+        ]
+    )
+    await db_session.flush()
+    subscription_end = now + dt.timedelta(days=30)
+    db_session.add(
+        Subscription(
+            user_id=test_student.id,
+            product_id=product.id,
+            price_id=price.id,
+            provider="mock",
+            provider_subscription_id=f"sub_{sku}",
+            status=SubscriptionStatus.ACTIVE,
+            current_period_start=now - dt.timedelta(days=1),
+            current_period_end=subscription_end,
+        )
+    )
+    await db_session.flush()
+    await LearningAccess.consume(db_session, test_student, "ai_writing", "writing", reserve=True)
+    assert (
+        await LearningAccess.reserve_oral_connection(
+            db_session, test_student, uuid.uuid4(), "oral-first", 90
+        )
+        == 90
+    )
+    await LearningAccess.settle_oral_connection(db_session, test_student.id, "oral-first", 65)
+
+    response = await client.get("/api/v1/students/me/allowances", headers=auth(test_student))
+    assert response.status_code == 200, response.text
+    items = {item["feature"]: item for item in response.json()}
+    assert items["exercises"]["unlimited"]
+    assert items["mock_tests"]["included_limit"] == mocks
+    assert items["mock_tests"]["unlimited"] is (mocks is None)
+    assert items["ai_writing"]["included_limit"] == writing
+    assert items["ai_writing"]["remaining"] == writing - 1
+    assert items["ai_writing"]["included_scope"] is None
+    oral = items["ai_oral_practice"]
+    assert oral["remaining"] == oral_seconds - 65
+    assert oral["included_limit"] == oral_seconds
+    assert oral["included_cycle"] == "billing_period"
+    assert dt.datetime.fromisoformat(oral["reset_at"]) == subscription_end
+    assert oral["credit_cost"] == 0
 
 
 @pytest.mark.asyncio
@@ -137,7 +264,7 @@ async def baseline(db, user):
 
 @pytest.mark.asyncio
 async def test_referral_requires_three_distinct_days_and_rewards_only_once(
-    db_session, test_student, monkeypatch
+    client, db_session, test_student, monkeypatch
 ):
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-configured-provider")
     monkeypatch.setattr(settings, "LEARNING_REFERRALS_ENABLED", True)
@@ -200,6 +327,21 @@ async def test_referral_requires_three_distinct_days_and_rewards_only_once(
     )
     status = await ReferralService.status(db_session, test_student)
     assert status["credits_earned_this_month"] == 5
+    await CreditsService.grant_credits(db_session, test_student.id, 10, CreditGrantType.PURCHASE)
+    await CreditsService.consume_credits(db_session, test_student.id, 1, "ai_writing")
+    await db_session.commit()
+    headers = auth(test_student)
+    wallet = (await client.get("/api/v1/billing/credits", headers=headers)).json()
+    assert wallet["balance"] == wallet["writing_credits"] == wallet["speaking_credits"] == 14
+    assert wallet["tutoring_hours"] == 1
+    assert [(g["is_referral"], g["remaining_credits"]) for g in wallet["active_grants"]] == [
+        (True, 4),
+        (False, 10),
+    ]
+    activity = (await client.get("/api/v1/billing/usage", headers=headers)).json()
+    assert activity["consumptions"][0]["feature_key"] == "ai_writing"
+    assert activity["consumptions"][0]["is_referral"]
+    assert [g["is_referral"] for g in activity["grants"]] == [False, True]
     existing = User(
         email=uuid.uuid4().hex + "@example.test", role=UserRole.STUDENT, is_verified=True
     )

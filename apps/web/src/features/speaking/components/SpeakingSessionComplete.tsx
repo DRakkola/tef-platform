@@ -31,7 +31,9 @@ export function SpeakingSessionComplete({
           <p className="text-xs text-muted-foreground max-w-md mx-auto">
             {isExpired
               ? "Le temps imparti pour cette session orale est écoulé. Vos flux ont été arrêtés et votre participation enregistrée."
-              : "Votre entretien oral s'est achevé. Les flux audio ont été coupés et l'évaluation a été finalisée."}
+              : evaluation
+                ? "Votre entretien oral est terminé et votre évaluation est prête."
+                : "Votre entretien oral est terminé. Retrouvez le suivi de votre évaluation ci-dessous."}
           </p>
         </CardHeader>
 

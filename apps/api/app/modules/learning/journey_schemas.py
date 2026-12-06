@@ -16,14 +16,20 @@ class AccessDecision(BaseModel):
     allowed: bool
     unlimited: bool
     remaining: int | None
+    included_limit: int | None = None
+    included_cycle: Literal["day", "calendar_month", "billing_period", "one_time"] | None = None
+    included_scope: Literal["section_a"] | None = None
+    pack_remaining: int = 0
     reset_at: dt.datetime | None
     timezone: str
     credit_cost: int
+    wallet_credit_cost: int = 0
     credit_balance: int
     requires_confirmation: bool
     enabled: bool
     upgrade_path: str
     alternative_path: str
+    covered_by_session: bool = False
 
 
 class Action(BaseModel):

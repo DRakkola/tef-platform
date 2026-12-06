@@ -4,10 +4,18 @@
  * Turns submitted writing into an actionable, structured, and pedagogical learning experience.
  */
 
-import React, { useState } from "react";
+import React from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StudentLayout } from "@/features/dashboard/StudentLayout";
 import { PageShell } from "@/components/layout/PageShell";
 import { FeedbackCard } from "@/features/learning/FeedbackCard";
@@ -36,10 +44,6 @@ export const WritingResultPage: React.FC = () => {
     isPending,
     refetch,
   } = useWritingResult(attemptId);
-
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "corrections" | "response" | "recommendations"
-  >("overview");
 
   // 1. Loading State
   if (isLoading) {
@@ -142,6 +146,10 @@ export const WritingResultPage: React.FC = () => {
       navigate("/practice");
     }
   };
+  const reformulation =
+    correction.provider === "ai"
+      ? correction.corrected_content?.trim()
+      : undefined;
 
   return (
     <StudentLayout>
@@ -177,60 +185,37 @@ export const WritingResultPage: React.FC = () => {
             disclaimer={correction.disclaimer}
           />
 
-          {/* Navigation Tabs */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-3">
-            <button
-              type="button"
-              onClick={() => setActiveTab("overview")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer border ${
-                activeTab === "overview"
-                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                  : "bg-muted/30 text-muted-foreground border-border hover:bg-muted/60"
-              }`}
+          <Tabs defaultValue="overview" className="space-y-4">
+            <TabsList
+              aria-label="Résultat de rédaction"
+              className="grid h-auto w-full grid-cols-2 sm:grid-cols-4"
             >
-              Vue d'ensemble
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("corrections")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer border ${
-                activeTab === "corrections"
-                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                  : "bg-muted/30 text-muted-foreground border-border hover:bg-muted/60"
-              }`}
-            >
-              Corrections détaillées ({correction.items?.length || 0})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("response")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer border ${
-                activeTab === "response"
-                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                  : "bg-muted/30 text-muted-foreground border-border hover:bg-muted/60"
-              }`}
-            >
-              Votre copie
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("recommendations")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer border ${
-                activeTab === "recommendations"
-                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                  : "bg-muted/30 text-muted-foreground border-border hover:bg-muted/60"
-              }`}
-            >
-              Recommandations ({recommendations.length})
-            </button>
-          </div>
-
-          {/* Tab 1: Overview */}
-          {activeTab === "overview" && (
-            <div className="space-y-6">
+              <TabsTrigger
+                value="overview"
+                className="min-h-11 whitespace-normal"
+              >
+                Vue d'ensemble
+              </TabsTrigger>
+              <TabsTrigger
+                value="corrections"
+                className="min-h-11 whitespace-normal"
+              >
+                Corrections détaillées
+              </TabsTrigger>
+              <TabsTrigger
+                value="response"
+                className="min-h-11 whitespace-normal"
+              >
+                Votre copie
+              </TabsTrigger>
+              <TabsTrigger
+                value="recommendations"
+                className="min-h-11 whitespace-normal"
+              >
+                Recommandations
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="overview" className="space-y-6">
               {/* Strengths and Improvements */}
               <WritingStrengthsImprovements
                 strengths={correction.strengths || []}
@@ -252,36 +237,48 @@ export const WritingResultPage: React.FC = () => {
                   onActionClick={handleRecommendationAction}
                 />
               )}
-            </div>
-          )}
-
-          {/* Tab 2: Detailed Annotated Corrections */}
-          {activeTab === "corrections" && (
-            <WritingAnnotatedCorrections
-              items={correction.items || []}
-              onSelectSkill={(skillId) =>
-                navigate(`/practice?skill=${skillId}`)
-              }
-            />
-          )}
-
-          {/* Tab 3: Student Response (Read-Only) */}
-          {activeTab === "response" && (
-            <WritingResponseViewer
-              content={content}
-              wordCount={word_count}
-              taskPrompt={task.prompt}
-              stimulusText={task.stimulus_text}
-            />
-          )}
-
-          {/* Tab 4: Full Recommendations */}
-          {activeTab === "recommendations" && (
-            <WritingRecommendationsList
-              recommendations={recommendations}
-              onActionClick={handleRecommendationAction}
-            />
-          )}
+            </TabsContent>
+            <TabsContent value="corrections" className="space-y-4">
+              {reformulation && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle as="h2">Reformulation proposée</CardTitle>
+                    <CardDescription>
+                      Comparez cette version à votre copie pour repérer les
+                      améliorations.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                      {reformulation}
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+              {(!reformulation || !!correction.items?.length) && (
+                <WritingAnnotatedCorrections
+                  items={correction.items || []}
+                  onSelectSkill={(skillId) =>
+                    navigate(`/practice?skill=${skillId}`)
+                  }
+                />
+              )}
+            </TabsContent>
+            <TabsContent value="response">
+              <WritingResponseViewer
+                content={content}
+                wordCount={word_count}
+                taskPrompt={task.prompt}
+                stimulusText={task.stimulus_text}
+              />
+            </TabsContent>
+            <TabsContent value="recommendations">
+              <WritingRecommendationsList
+                recommendations={recommendations}
+                onActionClick={handleRecommendationAction}
+              />
+            </TabsContent>
+          </Tabs>
         </div>
       </PageShell>
     </StudentLayout>

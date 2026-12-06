@@ -7,14 +7,22 @@ export const accessSchema = z.object({
   allowed: z.boolean(),
   unlimited: z.boolean(),
   remaining: z.number().nullable(),
+  included_limit: z.number().nullable().optional(),
+  included_cycle: z
+    .enum(["day", "calendar_month", "billing_period", "one_time"])
+    .nullish(),
+  included_scope: z.literal("section_a").nullish(),
+  pack_remaining: z.number().nonnegative().optional(),
   reset_at: z.string().nullable(),
   timezone: z.string(),
   credit_cost: z.number(),
+  wallet_credit_cost: z.number().nonnegative().optional(),
   credit_balance: z.number(),
   requires_confirmation: z.boolean(),
   enabled: z.boolean(),
   upgrade_path: z.string(),
   alternative_path: z.string(),
+  covered_by_session: z.boolean().optional(),
 });
 export const taskSchema = z.object({
   id,
@@ -206,6 +214,7 @@ export const evidenceSchema = z.object({
   page_size: z.number(),
 });
 export type Journey = z.infer<typeof journeySchema>;
+export type AccessDecision = z.infer<typeof accessSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 export type Plan = z.infer<typeof planSchema>;
 export const modalityLabels: Record<string, string> = {
@@ -236,6 +245,13 @@ export function useJourney() {
     staleTime: 10000,
     refetchInterval: 30000,
     retry: false,
+  });
+}
+
+export function useLearningAllowances() {
+  return useQuery({
+    queryKey: ["learning", "allowances"],
+    queryFn: () => request(z.array(accessSchema), "/students/me/allowances"),
   });
 }
 export function useRefreshLearning() {

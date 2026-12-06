@@ -577,10 +577,10 @@ describe("Public Adaptive Diagnostic Journey", () => {
       </AuthProvider>,
     );
 
-    fireEvent.change(screen.getByPlaceholderText("candidat@exemple.com"), {
+    fireEvent.change(screen.getByLabelText("Adresse courriel"), {
       target: { value: "candidate@example.com" },
     });
-    fireEvent.change(screen.getByPlaceholderText("••••••••••••"), {
+    fireEvent.change(screen.getByLabelText("Mot de passe"), {
       target: { value: "SuperSecret123!" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));

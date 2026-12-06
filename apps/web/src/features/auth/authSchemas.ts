@@ -33,9 +33,11 @@ export function authFormSchema(mode: AuthMode) {
           : "Saisissez votre mot de passe.",
       )
       .max(128, "Utilisez au maximum 128 caractères."),
-    targetExam: z.enum(["TEF Canada", "TEF IRN"]),
     targetLevel: z.enum(["B1", "B2", "C1"]),
-    invitationCode: z.string().trim().max(128, "Ce code est trop long."),
+    invitationCode:
+      mode === "register"
+        ? z.string().trim().max(128, "Ce code est trop long.")
+        : z.string(),
   });
 }
 export type AuthFormValues = z.infer<ReturnType<typeof authFormSchema>>;

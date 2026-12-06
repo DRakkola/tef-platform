@@ -3,18 +3,27 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Header, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
+from app.core.config import settings
 from app.core.exceptions import AppException
 from app.modules.auth.dependencies import get_current_user, require_role
 from app.modules.billing.admin_service import AdminBillingService
 from app.modules.billing.credits_service import CreditsService
 from app.modules.billing.entitlements import EntitlementService
 from app.modules.billing.enums import PlanTier
+from app.modules.billing.learning_catalog import (
+    URGENCY_PACK_CENTS,
+    URGENCY_PACK_ORAL_SECONDS,
+    URGENCY_PACK_WRITING,
+    learning_ai_available,
+    stripe_available,
+)
+from app.modules.billing.learning_pack import pack_balances, pack_price, pack_subscription_end
 from app.modules.billing.models import (
     CreditConsumption,
     CreditGrant,
@@ -28,6 +37,7 @@ from app.modules.billing.schemas import (
     AdminGrantRequest,
     AdminRefundRequest,
     BillingLedgerEntryResponse,
+    BillingPortalResponse,
     CheckoutRequest,
     CheckoutResponse,
     CreditBalanceResponse,
@@ -44,6 +54,7 @@ from app.modules.billing.schemas import (
     SubscriptionResponse,
     TeacherEarningResponse,
     TeacherEarningsSummaryResponse,
+    UrgencyPackResponse,
 )
 from app.modules.billing.service import BillingService
 from app.modules.billing.teacher_billing import TeacherBillingService
@@ -127,6 +138,22 @@ async def get_subscription(
     return await BillingService.get_user_subscription(db=db, user_id=current_user.id)
 
 
+@router.post("/portal", response_model=BillingPortalResponse)
+async def create_payment_method_session(
+    request: Request,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> BillingPortalResponse:
+    """Create a short-lived Stripe session for the authenticated customer's payment method."""
+    response.headers["Cache-Control"] = "no-store"
+    return BillingPortalResponse(
+        url=await BillingService.create_payment_method_session(
+            db, current_user.id, request.headers.get("origin")
+        )
+    )
+
+
 @router.post("/subscription/cancel", response_model=SubscriptionResponse, summary="Cancel subscription at period end")
 async def cancel_subscription(
     current_user: User = Depends(get_current_user),
@@ -204,6 +231,34 @@ async def get_order(
     )
 
 
+@router.get("/urgency-pack", response_model=UrgencyPackResponse)
+async def get_urgency_pack(
+    current_user: User = Depends(require_role(UserRole.STUDENT)),
+    db: AsyncSession = Depends(get_db),
+) -> UrgencyPackResponse:
+    price = await pack_price(db)
+    active = bool(await pack_subscription_end(db, current_user.id))
+    oral = await pack_balances(db, current_user.id, "ai_oral_practice")
+    writing = await pack_balances(db, current_user.id, "ai_writing")
+    return UrgencyPackResponse(
+        price_id=price.id if price else None,
+        amount_cents=price.amount_cents if price else URGENCY_PACK_CENTS,
+        currency="EUR",
+        oral_seconds_added=URGENCY_PACK_ORAL_SECONDS,
+        writing_corrections_added=URGENCY_PACK_WRITING,
+        oral_seconds_remaining=sum(units for _, units in oral),
+        writing_corrections_remaining=sum(units for _, units in writing),
+        subscription_active=active,
+        available_for_purchase=bool(
+            active
+            and price
+            and settings.LEARNING_PAID_PACKAGES_ENABLED
+            and learning_ai_available()
+            and stripe_available()
+        ),
+    )
+
+
 @router.get("/credits", response_model=CreditBalanceResponse, summary="Get practice credits balance")
 async def get_credits(
     current_user: User = Depends(get_current_user),
@@ -222,25 +277,40 @@ async def get_usage(
     balance = await CreditsService.get_balance(db, current_user.id)
 
     cons_stmt = (
-        select(CreditConsumption)
+        select(CreditConsumption, CreditGrant.grant_type, CreditsService.referral_reward())
+        .outerjoin(
+            CreditGrant,
+            (CreditGrant.id == CreditConsumption.grant_id)
+            & (CreditGrant.user_id == CreditConsumption.user_id),
+        )
         .where(CreditConsumption.user_id == current_user.id)
-        .order_by(CreditConsumption.created_at.desc())
+        .order_by(CreditConsumption.created_at.desc(), CreditConsumption.id)
         .limit(50)
     )
-    consumptions = list((await db.execute(cons_stmt)).scalars().all())
+    consumptions = (await db.execute(cons_stmt)).all()
 
     grants_stmt = (
-        select(CreditGrant)
+        select(CreditGrant, CreditsService.referral_reward())
         .where(CreditGrant.user_id == current_user.id)
-        .order_by(CreditGrant.created_at.desc())
+        .order_by(CreditGrant.created_at.desc(), CreditGrant.id)
         .limit(50)
     )
-    grants = list((await db.execute(grants_stmt)).scalars().all())
+    grants = (await db.execute(grants_stmt)).all()
 
     return CreditUsageOverviewResponse(
         balance=balance,
-        consumptions=[CreditConsumptionResponse.model_validate(c) for c in consumptions],
-        grants=[CreditGrantResponse.model_validate(g) for g in grants],
+        consumptions=[
+            CreditConsumptionResponse.model_validate(consumption).model_copy(
+                update={"grant_type": grant_type, "is_referral": is_referral}
+            )
+            for consumption, grant_type, is_referral in consumptions
+        ],
+        grants=[
+            CreditGrantResponse.model_validate(grant).model_copy(
+                update={"is_referral": is_referral}
+            )
+            for grant, is_referral in grants
+        ],
     )
 
 

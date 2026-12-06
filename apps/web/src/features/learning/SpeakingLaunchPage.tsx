@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { Mic, Users, GraduationCap } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget";
 import {
   Card,
   CardHeader,
@@ -21,6 +22,11 @@ import {
   SheetFooter,
 } from "@/components/ui/sheet";
 import { accessSchema, request } from "./api";
+import {
+  formatCreditCount,
+  formatOralTime,
+  oralMinutesRule,
+} from "./usageLabels";
 import { Frame, Pending, Failure } from "./Shared";
 export function SpeakingLaunchPage() {
   const [params] = useSearchParams();
@@ -63,8 +69,15 @@ export function SpeakingLaunchPage() {
         }),
       }),
     onSuccess: (session) => navigate(`/speaking/sessions/${session.id}`),
+    onError: () => {
+      setOpen(false);
+      void access.refetch();
+    },
   });
   const decision = access.data;
+  const usesMinutes = decision?.feature === "ai_oral_practice";
+  const packMinutes = usesMinutes ? (decision.pack_remaining ?? 0) : 0;
+  const timeAvailable = (decision?.remaining ?? 0) + packMinutes;
   return (
     <Frame
       title="Expression orale"
@@ -96,23 +109,46 @@ export function SpeakingLaunchPage() {
                   {scenario.data.document_content}
                 </article>
               )}
-              <p>
-                {!decision.enabled
-                  ? "Le service oral automatique n’est pas encore disponible."
-                  : decision.feature === "ai_oral_practice" &&
-                      decision.remaining !== null
-                    ? `Temps de pratique disponible · ${Math.floor(decision.remaining / 60)} min ${decision.remaining % 60} s`
-                    : decision.credit_cost
-                      ? `${decision.credit_cost} crédits · solde ${decision.credit_balance}`
-                      : "Une session est incluse dans votre accès disponible."}
-              </p>
+              {!decision.enabled ? (
+                <p className="text-sm text-muted-foreground">
+                  Le service oral automatique sera disponible prochainement.
+                </p>
+              ) : usesMinutes ? (
+                <div className="space-y-1 rounded-xl border bg-muted/25 p-4 text-sm">
+                  <p className="font-semibold">
+                    {decision.unlimited
+                      ? "Temps de conversation illimité"
+                      : timeAvailable
+                        ? `${formatOralTime(timeAvailable)} de conversation disponible`
+                        : "Quota de conversation épuisé"}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {packMinutes
+                      ? `${formatOralTime(decision.remaining ?? 0)} incluses dans votre formule · ${formatOralTime(packMinutes)} dans le Pack Urgence IA.`
+                      : oralMinutesRule}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {decision.allowed
+                      ? "Le retour de séance est compris."
+                      : decision.reset_at
+                        ? "Consultez la date de renouvellement de votre quota dans Crédits."
+                        : "Consultez les formules pour obtenir plus de temps."}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm">
+                  {decision.credit_cost
+                    ? `${formatCreditCount(decision.credit_cost)} pour cette séance et son évaluation · solde admissible de ${formatCreditCount(decision.credit_balance)}.`
+                    : "Cette séance est comprise dans votre accès."}
+                </p>
+              )}
             </CardContent>
             <CardFooter className="flex flex-wrap gap-3">
               <Button
                 className="min-h-11"
                 disabled={!decision.allowed || start.isPending}
                 onClick={() =>
-                  decision.requires_confirmation
+                  !usesMinutes && decision.requires_confirmation
                     ? setOpen(true)
                     : start.mutate(false)
                 }
@@ -123,7 +159,9 @@ export function SpeakingLaunchPage() {
                 <Link to="/teachers">Réserver avec un enseignant</Link>
               </Button>
               <Button asChild variant="outline" className="min-h-11">
-                <Link to="/billing">Mon accès</Link>
+                <Link to="/billing?section=credits">
+                  Voir mes quotas et crédits
+                </Link>
               </Button>
             </CardFooter>
           </Card>
@@ -168,40 +206,46 @@ export function SpeakingLaunchPage() {
               message={start.error.message}
             />
           )}
-          <Sheet open={open} onOpenChange={setOpen}>
-            <SheetContent
-              side="bottom"
-              className="mx-auto max-w-xl rounded-t-2xl"
-            >
-              <SheetHeader>
-                <SheetTitle>
-                  Réserver {decision.credit_cost} crédits ?
-                </SheetTitle>
-                <SheetDescription>
-                  Solde disponible : {decision.credit_balance}. Une nouvelle
-                  tentative de cette demande ne sera pas facturée deux fois.
-                </SheetDescription>
-              </SheetHeader>
-              <SheetFooter>
-                <Button
-                  className="min-h-11"
-                  disabled={start.isPending}
-                  onClick={() => start.mutate(true)}
-                >
-                  Confirmer et préparer
-                </Button>
-                <Button
-                  variant="outline"
-                  className="min-h-11"
-                  onClick={() => setOpen(false)}
-                >
-                  Plus tard
-                </Button>
-              </SheetFooter>
-            </SheetContent>
-          </Sheet>
+          {!usesMinutes && (
+            <Sheet open={open} onOpenChange={setOpen}>
+              <SheetContent
+                side="bottom"
+                className="mx-auto max-w-xl rounded-t-2xl"
+              >
+                <SheetHeader>
+                  <SheetTitle>
+                    Utiliser {formatCreditCount(decision.credit_cost)} pour
+                    cette séance ?
+                  </SheetTitle>
+                  <SheetDescription>
+                    Ce montant couvre la séance et son évaluation. Solde
+                    admissible de {formatCreditCount(decision.credit_balance)}.
+                  </SheetDescription>
+                </SheetHeader>
+                <SheetFooter>
+                  <Button
+                    className="min-h-11"
+                    disabled={start.isPending}
+                    onClick={() => start.mutate(true)}
+                  >
+                    Confirmer et préparer
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={() => setOpen(false)}
+                  >
+                    Plus tard
+                  </Button>
+                </SheetFooter>
+              </SheetContent>
+            </Sheet>
+          )}
         </>
       )}
+      <div className="flex justify-end">
+        <MicroFeedbackWidget inline />
+      </div>
     </Frame>
   );
 }

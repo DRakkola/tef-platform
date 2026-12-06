@@ -1,29 +1,40 @@
 import React from "react";
 import { FileText, Download } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatBillingDate } from "./CurrentPlanHero";
-import { formatPriceCents } from "./PlanCatalogSection";
+import { formatPriceCents } from "../formatPrice";
 import type { Invoice } from "../types";
 
 interface InvoicesSectionProps {
   invoices: Invoice[];
 }
 
-export const InvoicesSection: React.FC<InvoicesSectionProps> = ({ invoices }) => {
+export const InvoicesSection: React.FC<InvoicesSectionProps> = ({
+  invoices,
+}) => {
   return (
     <Card className="border border-border/80 shadow-xs bg-card">
       <CardHeader>
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-primary/10 text-primary">
+          <div className="icon-box icon-box-lg icon-box-accent">
             <FileText className="size-5" />
           </div>
           <div>
-            <CardTitle className="text-lg font-semibold text-foreground">
-              Factures & Justificatifs
+            <CardTitle
+              as="h2"
+              className="text-lg font-semibold text-foreground"
+            >
+              Factures et justificatifs
             </CardTitle>
             <CardDescription className="text-sm text-muted-foreground">
-              Téléchargez vos reçus et factures conformes pour vos démarches administratives.
+              Retrouvez les justificatifs disponibles pour vos paiements.
             </CardDescription>
           </div>
         </div>
@@ -39,7 +50,7 @@ export const InvoicesSection: React.FC<InvoicesSectionProps> = ({ invoices }) =>
             {invoices.map((inv) => (
               <div
                 key={inv.id}
-                className="p-3.5 sm:px-4 flex items-center justify-between gap-3 text-xs bg-card hover:bg-muted/30 transition-colors"
+                className="p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 text-xs bg-card hover:bg-muted/30 transition-colors"
               >
                 <div className="flex items-center gap-3">
                   <div className="p-2 rounded-lg bg-muted text-muted-foreground">
@@ -55,7 +66,7 @@ export const InvoicesSection: React.FC<InvoicesSectionProps> = ({ invoices }) =>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                   <span className="font-bold text-foreground">
                     {formatPriceCents(inv.amount_cents, inv.currency)}
                   </span>
@@ -65,7 +76,7 @@ export const InvoicesSection: React.FC<InvoicesSectionProps> = ({ invoices }) =>
                       variant="outline"
                       size="sm"
                       asChild
-                      className="h-8 text-xs"
+                      className="min-h-11 text-xs"
                     >
                       <a href={inv.pdf_url} target="_blank" rel="noreferrer">
                         <Download className="size-3 mr-1" />
@@ -74,7 +85,7 @@ export const InvoicesSection: React.FC<InvoicesSectionProps> = ({ invoices }) =>
                     </Button>
                   ) : (
                     <span className="text-[11px] text-muted-foreground italic">
-                      Reçu enregistré
+                      PDF indisponible
                     </span>
                   )}
                 </div>

@@ -5,7 +5,12 @@ from app.integrations.payments.factory import configured_stripe_key
 
 VIP_PLAN_SKU = "tef-vip-examen"
 LEARNING_PLAN_SKUS = ("tef-essentiel", "tef-intensif", VIP_PLAN_SKU)
+RETIRED_SUBSCRIPTION_SKUS = ("tef-premium",)
 PREP_SKUS = ("prep", "tef-prep", "prep_monthly", "prep-monthly")
+URGENCY_PACK_SKU = "tef-pack-urgence-ia"
+URGENCY_PACK_CENTS = 1200
+URGENCY_PACK_ORAL_SECONDS = 45 * 60
+URGENCY_PACK_WRITING = 10
 
 # Fixed local offers. Stripe Checkout is only enabled for EUR.
 TND_MONTHLY = dict(zip(LEARNING_PLAN_SKUS, (45, 85, 145), strict=True))

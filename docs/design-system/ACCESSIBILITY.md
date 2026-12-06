@@ -1,4 +1,4 @@
-# TEF Préparation — Accessibility Rules
+# Prep Your TEF — Accessibility Rules
 
 ## Standard
 

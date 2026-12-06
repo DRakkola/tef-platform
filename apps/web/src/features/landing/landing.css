@@ -22,11 +22,6 @@
   min-height: var(--marketing-header);
 }
 
-.landing-brand a {
-  color: var(--primary-text);
-  font-weight: 800;
-}
-
 .tef-landing [data-size="xl"] {
   min-height: 3rem;
   height: auto;
@@ -56,32 +51,8 @@
   transform: translateY(0);
 }
 
-.landing-primary {
-  background: var(--brand-gradient);
-  color: var(--primary-foreground);
-}
-
-.landing-primary[data-slot="button"] {
-  box-shadow: var(--shadow-brand);
-}
-
-.landing-primary[data-slot="button"]:is(:hover, :active) {
-  background: linear-gradient(
-    105deg,
-    var(--primary-pressed),
-    var(--primary-deep)
-  );
-}
-
 .landing-hero {
   padding-block: 3rem 4rem;
-  background:
-    radial-gradient(
-      ellipse at 90% 8%,
-      color-mix(in srgb, var(--primary) 7%, transparent),
-      transparent 55%
-    ),
-    linear-gradient(var(--background), var(--surface-muted), var(--background));
 }
 
 .landing-hero-grid {

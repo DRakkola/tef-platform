@@ -95,9 +95,6 @@ import {
 import {
   CheckoutPage,
   BillingHubPage,
-  SubscriptionManagePage,
-  OrderHistoryPage,
-  UsageLedgerPage,
   TeacherEarningsPage,
   AdminBillingPage,
 } from "@/features/billing";
@@ -145,6 +142,9 @@ function RouteFeedbackWidget() {
     [
       "/", "/login", "/register", GOOGLE_CALLBACK_PATH, "/diagnostic", "/admin/diagnostic",
     ].includes(pathname) ||
+    /^\/billing\/?$/.test(pathname) ||
+    /^\/(pricing|speaking)\/?$/.test(pathname) ||
+    /^\/speaking\/(sessions\/)?[^/]+\/?$/.test(pathname) ||
     pathname.startsWith("/diagnostic/") ||
     pathname.startsWith("/admin/assessments") ||
     pathname.startsWith("/assessments") ||
@@ -298,13 +298,13 @@ export const AppRoutes: React.FC = () => {
         <Route path="/pricing" element={<LearningPricingPage />} />
         <Route path="/pricing/score-simulator" element={<ProtectedRoute><ScoreSimulator /></ProtectedRoute>} />
         <Route path="/checkout" element={<CheckoutPage />} />
-        <Route path="/billing" element={<BillingHubPage />} />
+        <Route path="/billing" element={<ProtectedRoute requiredRole="student"><BillingHubPage /></ProtectedRoute>} />
         <Route
           path="/billing/subscription"
-          element={<SubscriptionManagePage />}
+          element={<Navigate to="/billing" replace />}
         />
-        <Route path="/billing/orders" element={<OrderHistoryPage />} />
-        <Route path="/billing/usage" element={<UsageLedgerPage />} />
+        <Route path="/billing/orders" element={<Navigate to="/billing?section=payments" replace />} />
+        <Route path="/billing/usage" element={<Navigate to="/billing?section=credits" replace />} />
         {/* Teacher Portal Routes */}
         <Route path="/teacher" element={<TeacherDashboardPage />} />
         <Route

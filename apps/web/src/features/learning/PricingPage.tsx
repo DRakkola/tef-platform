@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { z } from "zod";
 import { useAuth } from "@/features/auth";
 import { getSubscription } from "@/features/billing/api";
 import { BILLING_SUBSCRIPTION_KEY } from "@/features/billing/hooks/useBillingData";
 import { authPath } from "@/features/auth/authNavigation";
+import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,21 +24,9 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { request } from "./api";
 import { Failure, Pending } from "./Shared";
-
-const packagesSchema = z.object({
-  plans: z.array(
-    z.object({
-      sku: z.string(),
-      name: z.string(),
-      eur_cents: z.number(),
-      tnd_monthly: z.number(),
-      checkout_price_id: z.string().nullable(),
-    }),
-  ),
-  benefits_available: z.boolean(),
-});
+import { useLearningPackages } from "./useLearningPackages";
+import { oralMinutesRule } from "./usageLabels";
 
 const plans = [
   {
@@ -50,7 +38,7 @@ const plans = [
       "15 exercices ciblés en lecture, écoute et lexique",
       "1 test blanc CE + CO avec résultat immédiat",
       "1 correction écrite IA en Section A, avec note estimée",
-      "3 minutes de pratique orale avec l’IA",
+      "3 minutes de conversation IA en direct",
     ],
   },
   {
@@ -62,7 +50,7 @@ const plans = [
       "Accès illimité aux exercices par compétence",
       "3 tests blancs par mois en conditions d’examen",
       "5 corrections écrites IA par mois, Sections A et B",
-      "30 minutes de pratique orale avec l’IA par mois",
+      "30 minutes de conversation IA en direct par mois",
       "Corrections détaillées et explications des erreurs",
     ],
   },
@@ -77,7 +65,7 @@ const plans = [
       "Accès illimité aux exercices par compétence",
       "10 tests blancs par mois",
       "20 corrections écrites IA par mois avec reformulations suggérées",
-      "90 minutes de pratique orale avec l’IA par mois",
+      "90 minutes de conversation IA en direct par mois",
       "Suivi de progression et plan de révision personnalisé",
     ],
   },
@@ -89,7 +77,7 @@ const plans = [
     features: [
       "Accès illimité aux exercices et aux tests blancs",
       "45 corrections écrites IA par mois",
-      "200 minutes de pratique orale avec l’IA par mois",
+      "200 minutes de conversation IA en direct par mois",
       "Simulateur de niveau NCLC et CECRL estimé",
       "Demandes d’assistance traitées en priorité",
     ],
@@ -104,10 +92,7 @@ const euros = new Intl.NumberFormat("fr-FR", {
 
 function PricingCards() {
   const { isAuthenticated } = useAuth();
-  const catalog = useQuery({
-    queryKey: ["learning", "packages"],
-    queryFn: () => request(packagesSchema, "/learning/packages"),
-  });
+  const catalog = useLearningPackages();
 
   const subscription = useQuery({
     queryKey: BILLING_SUBSCRIPTION_KEY,
@@ -124,6 +109,9 @@ function PricingCards() {
 
   return (
     <>
+      <p className="text-sm text-muted-foreground">
+        {oralMinutesRule} Le retour de séance est compris.
+      </p>
       <section
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
         aria-label="Comparer les formules"
@@ -241,11 +229,12 @@ function PricingCards() {
           );
         })}
       </section>
-      <p className="text-sm text-muted-foreground">
-        {catalog.data.benefits_available
-          ? "Les minutes d’oral couvrent les conversations d’entraînement avec l’IA. Les tests blancs ont leur propre quota."
-          : "Ces nouvelles formules sont en préparation. L’accès gratuit actuel est disponible dès maintenant."}
-      </p>
+      {!catalog.data.benefits_available && (
+        <p className="text-sm text-muted-foreground">
+          Ces nouvelles formules sont en préparation. L’accès gratuit actuel
+          est disponible dès maintenant.
+        </p>
+      )}
     </>
   );
 }
@@ -287,6 +276,9 @@ export function LearningPricingPage() {
         </p>
       </header>
       <PricingCards />
+      <div className="flex justify-end">
+        <MicroFeedbackWidget inline />
+      </div>
     </main>
   );
 }

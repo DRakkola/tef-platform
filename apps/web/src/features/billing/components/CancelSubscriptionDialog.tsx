@@ -8,6 +8,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formatBillingDate } from "./CurrentPlanHero";
 import type { Subscription } from "../types";
@@ -18,14 +19,18 @@ interface CancelSubscriptionDialogProps {
   subscription?: Subscription;
   onConfirmCancel: () => Promise<void>;
   isPending: boolean;
+  error?: string;
 }
 
-export const CancelSubscriptionDialog: React.FC<CancelSubscriptionDialogProps> = ({
+export const CancelSubscriptionDialog: React.FC<
+  CancelSubscriptionDialogProps
+> = ({
   open,
   onOpenChange,
   subscription,
   onConfirmCancel,
   isPending,
+  error,
 }) => {
   const endDate = formatBillingDate(subscription?.current_period_end);
 
@@ -40,7 +45,8 @@ export const CancelSubscriptionDialog: React.FC<CancelSubscriptionDialogProps> =
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-muted-foreground pt-1">
-            Êtes-vous certain de vouloir mettre fin au renouvellement automatique de votre formule ?
+            Êtes-vous certain de vouloir mettre fin au renouvellement
+            automatique de votre formule ?
           </DialogDescription>
         </DialogHeader>
 
@@ -51,21 +57,33 @@ export const CancelSubscriptionDialog: React.FC<CancelSubscriptionDialogProps> =
             </p>
             <ul className="list-disc pl-4 space-y-1 leading-relaxed">
               <li>
-                Votre accès reste <strong className="text-foreground">100% actif jusqu'au {endDate}</strong>.
+                Votre accès reste{" "}
+                <strong className="text-foreground">
+                  100% actif jusqu'au {endDate}
+                </strong>
+                .
               </li>
               <li>
-                Aucun prélèvement supplémentaire ne sera effectué après cette date.
+                Aucun prélèvement supplémentaire ne sera effectué après cette
+                date.
               </li>
               <li>
-                Vos simulations complétées, vos notes et vos crédits achetés restent conservés sur votre compte.
+                Vos simulations complétées, vos notes et vos crédits achetés
+                restent conservés sur votre compte.
               </li>
               <li>
-                Vous pouvez réactiver votre abonnement à tout moment avant ou après l'échéance.
+                Vous pouvez rétablir le renouvellement avant cette échéance.
               </li>
             </ul>
           </div>
         </div>
 
+        {error && (
+          <Alert variant="destructive">
+            <AlertTitle>Résiliation indisponible</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
         <DialogFooter className="gap-2 sm:gap-0 pt-2">
           <Button
             type="button"

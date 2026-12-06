@@ -20,11 +20,11 @@ const badgeVariants = cva(
         outline:
           "text-foreground border-border bg-card/60 font-medium",
         success:
-          "border-emerald-500/25 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-medium",
+          "border-success/25 bg-success/15 text-success font-medium",
         warning:
-          "border-amber-500/25 bg-amber-500/15 text-amber-900 dark:text-amber-300 font-medium",
+          "border-warning/25 bg-warning/15 text-warning font-medium",
         info:
-          "border-blue-500/25 bg-blue-500/15 text-blue-900 dark:text-blue-300 font-medium",
+          "border-info/25 bg-info/15 text-info font-medium",
       },
       size: {
         default: "px-2.5 py-0.5 text-xs",

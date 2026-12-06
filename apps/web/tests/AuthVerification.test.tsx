@@ -132,7 +132,14 @@ describe("Account confirmation after the diagnostic", () => {
       data: { session: null },
       error: { code: "email_not_confirmed", message: "Email not confirmed" },
     });
-    const fetch = vi.spyOn(globalThis, "fetch");
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        if (String(input).endsWith("/auth/v1/settings")) {
+          return Response.json({ external: { google: false } });
+        }
+        return Response.json({}, { status: 401 });
+      });
     renderAuth("/login?next=/diagnostic/attempt-1/results");
     fireEvent.change(screen.getByLabelText("Adresse courriel"), {
       target: { value: "student@example.test" },
@@ -148,7 +155,9 @@ describe("Account confirmation after the diagnostic", () => {
       screen.getByRole("button", { name: "Renvoyer le lien" }),
     ).toBeInTheDocument();
     expect(
-      fetch.mock.calls.filter(([input]) => !String(input).endsWith("/auth/me")),
+      fetch.mock.calls.filter(
+        ([input]) => !/\/auth\/(me|v1\/settings)$/.test(String(input)),
+      ),
     ).toHaveLength(0);
   });
   it("keeps an unconfirmed account on the verification step with the diagnostic return URL", async () => {

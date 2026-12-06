@@ -13,6 +13,8 @@
   --card-foreground: var(--foreground);
   --popover: var(--surface-elevated);
   --popover-foreground: var(--foreground);
+  --overlay: rgb(0 0 0 / 60%);
+  --overlay-subtle: rgb(0 0 0 / 10%);
   --primary: #c8102e;
   --primary-foreground: #ffffff;
   --primary-pressed: #9e0b22;

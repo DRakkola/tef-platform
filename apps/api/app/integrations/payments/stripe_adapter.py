@@ -69,7 +69,7 @@ class StripePaymentProvider(PaymentProvider):
                             "managed_payments": {"enabled": False},
                             "adaptive_pricing": {"enabled": False},
                         }
-                        if params.provider_price_id
+                        if params.provider_price_id or params.fixed_currency
                         else {}
                     ),
                     "mode": params.mode,
@@ -108,6 +108,30 @@ class StripePaymentProvider(PaymentProvider):
                 code="PAYMENT_PROVIDER_ERROR",
                 status_code=502,
             ) from err
+
+    async def create_payment_method_session(self, customer_id: str, return_url: str) -> str:
+        try:
+            session = await self.client.v1.billing_portal.sessions.create_async(
+                {
+                    "customer": customer_id,
+                    "return_url": return_url,
+                    "locale": "fr",
+                    "flow_data": {
+                        "type": "payment_method_update",
+                        "after_completion": {
+                            "type": "redirect",
+                            "redirect": {"return_url": return_url},
+                        },
+                    },
+                }
+            )
+        except stripe.StripeError as err:
+            raise AppException(
+                "La gestion du moyen de paiement est temporairement indisponible.",
+                "PAYMENT_PROVIDER_ERROR",
+                502,
+            ) from err
+        return session.url
 
     async def retrieve_checkout_session(self, session_id: str) -> CheckoutSessionResult:
         try:

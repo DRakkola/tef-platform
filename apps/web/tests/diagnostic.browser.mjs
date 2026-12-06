@@ -7,6 +7,15 @@ import { chromium } from "playwright";
 const base = process.env.DIAGNOSTIC_QA_URL || "http://127.0.0.1:5175";
 const output =
   process.env.DIAGNOSTIC_QA_OUTPUT || path.resolve("test-results/diagnostic");
+
+async function assertAccountControlRadius(page) {
+  const radii = await page
+    .locator('[data-slot="tabs-list"], [data-slot="tabs-trigger"], [data-slot="input"], [data-slot="select-trigger"]')
+    .evaluateAll((controls) => controls.map((control) => getComputedStyle(control).borderRadius));
+  assert(radii.length >= 5);
+  assert.deepEqual([...new Set(radii)], ["9999px"]);
+}
+
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   headless: true,
@@ -41,18 +50,28 @@ try {
   await page.route("**/api/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    const authenticated = Boolean(req.headers().authorization);
+    const authenticated = (await req.headerValue("cookie"))?.includes(
+      "diagnostic_fixture=1",
+    );
     let data = {};
     let status = 200;
-    if (url.pathname.endsWith("/auth/me"))
-      data = {
-        id: "browser-student",
-        email: "fixture@example.test",
-        role: "student",
-        is_active: true,
-      };
-    else if (url.pathname.endsWith("/auth/register")) {
+    let headers;
+    if (url.pathname.endsWith("/auth/me")) {
+      if (authenticated) {
+        data = {
+          id: "browser-student",
+          email: "fixture@example.test",
+          role: "student",
+          is_active: true,
+        };
+      } else {
+        status = 401;
+      }
+    } else if (url.pathname.endsWith("/auth/register")) {
       registrations += 1;
+      headers = {
+        "set-cookie": "diagnostic_fixture=1; Path=/; HttpOnly; SameSite=Lax",
+      };
       data = {
         access_token: "diagnostic-browser-fixture",
         user: {
@@ -210,13 +229,14 @@ try {
     }
     await route.fulfill({
       status,
+      headers,
       contentType: "application/json",
       body: JSON.stringify(data),
     });
   });
   await page.goto(base);
   await page
-    .getByRole("heading", { name: "Commencez là où vous en êtes." })
+    .getByRole("heading", { name: /Un objectif TEF\./ })
     .waitFor();
   await page.screenshot({
     path: path.join(output, "landing-desktop.png"),
@@ -233,10 +253,12 @@ try {
     ),
     "Landing page overflows on mobile",
   );
-  await page.getByRole("link", { name: "Se connecter", exact: true }).click();
+  await page.getByRole("button", { name: "Ouvrir le menu" }).click();
+  await page.getByRole("menuitem", { name: "Se connecter", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Retrouvez votre préparation." })
+    .getByRole("heading", { name: "Se connecter", level: 1 })
     .waitFor();
+  await assertAccountControlRadius(page);
   await page.screenshot({
     path: path.join(output, "login-mobile.png"),
     fullPage: true,
@@ -249,7 +271,7 @@ try {
   );
   await page.goBack();
   await page
-    .getByRole("link", { name: "Découvrir mon niveau", exact: true })
+    .getByRole("link", { name: "Commencer mon diagnostic", exact: true })
     .first()
     .click();
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -312,6 +334,7 @@ try {
   });
   await page.getByRole("link", { name: "Créer un compte gratuit" }).click();
   await page.getByText("Diagnostic sauvegardé", { exact: true }).waitFor();
+  await assertAccountControlRadius(page);
   await page.screenshot({
     path: path.join(output, "registration-mobile.png"),
     fullPage: true,

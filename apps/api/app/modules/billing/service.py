@@ -12,11 +12,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
 from app.core.exceptions import AppException
 from app.integrations.payments.base import CheckoutSessionParams, SubscriptionResult
 from app.integrations.payments.factory import get_mock_payment_provider, get_payment_provider
+from app.integrations.payments.stripe_adapter import StripePaymentProvider
 from app.modules.billing.credits_service import CreditsService
 from app.modules.billing.enums import (
+    BillingInterval,
     CreditGrantType,
     LedgerEntryType,
     OrderStatus,
@@ -28,10 +31,14 @@ from app.modules.billing.enums import (
 from app.modules.billing.learning_catalog import (
     LEARNING_PLAN_SKUS,
     PREP_SKUS,
+    RETIRED_SUBSCRIPTION_SKUS,
+    URGENCY_PACK_CENTS,
+    URGENCY_PACK_SKU,
     learning_ai_available,
     learning_stripe_price_id,
     stripe_available,
 )
+from app.modules.billing.learning_pack import pack_subscription_end
 from app.modules.billing.models import (
     BillingLedgerEntry,
     BookingReservation,
@@ -61,7 +68,7 @@ from app.modules.billing.tax_service import TaxService
 from app.modules.billing.teacher_billing import TeacherBillingService
 from app.modules.notifications.schemas import NotificationType
 from app.modules.notifications.service import NotificationService
-from app.modules.users.models import User
+from app.modules.users.models import User, UserRole
 
 logger = structlog.get_logger("tef-api.billing")
 
@@ -87,7 +94,9 @@ class BillingService:
             .order_by(Product.created_at.asc())
         )
         if active_only:
-            stmt = stmt.where(Product.is_active == True)
+            stmt = stmt.where(
+                Product.is_active.is_(True), Product.sku.not_in(RETIRED_SUBSCRIPTION_SKUS)
+            )
 
         products = list((await db.execute(stmt)).scalars().all())
         responses: list[ProductResponse] = []
@@ -127,7 +136,7 @@ class BillingService:
             )
         )
         p = (await db.execute(stmt)).scalar_one_or_none()
-        if not p:
+        if not p or p.sku in RETIRED_SUBSCRIPTION_SKUS:
             raise AppException(
                 message="Produit introuvable",
                 code="PRODUCT_NOT_FOUND",
@@ -165,7 +174,12 @@ class BillingService:
             .options(selectinload(ProductPrice.product))
         )
         price = (await db.execute(price_stmt)).scalar_one_or_none()
-        if not price or not price.product or not price.product.is_active:
+        if (
+            not price
+            or not price.product
+            or not price.product.is_active
+            or price.product.sku in RETIRED_SUBSCRIPTION_SKUS
+        ):
             raise AppException(
                 message="Tarif introuvable ou inactif",
                 code="PRICE_NOT_FOUND",
@@ -173,37 +187,59 @@ class BillingService:
             )
 
         product = price.product
-        from app.core.config import settings
 
         is_learning_plan = product.sku in LEARNING_PLAN_SKUS
+        is_urgency_pack = product.sku == URGENCY_PACK_SKU
         stripe_price_id = (
             learning_stripe_price_id(product.sku, price.provider_price_id)
             if is_learning_plan
             else None
         )
         if (
-            product.sku.lower() in PREP_SKUS or (product.metadata_ or {}).get("learning_package")
+            is_urgency_pack
+            or product.sku.lower() in PREP_SKUS
+            or (product.metadata_ or {}).get("learning_package")
         ) and not (settings.LEARNING_PAID_PACKAGES_ENABLED and learning_ai_available()):
             raise AppException(
                 "Cette offre sera disponible lorsque ses fonctionnalités seront activées.",
                 "LEARNING_PACKAGE_UNAVAILABLE",
                 409,
             )
-        if is_learning_plan:
-            if price.currency.upper() != "EUR" or not stripe_available() or not stripe_price_id:
+        if is_learning_plan or is_urgency_pack:
+            if (
+                price.currency.upper() != "EUR"
+                or not stripe_available()
+                or (is_learning_plan and not stripe_price_id)
+                or (
+                    is_urgency_pack
+                    and (
+                        price.amount_cents != URGENCY_PACK_CENTS
+                        or price.billing_interval != BillingInterval.ONE_TIME
+                        or product.product_type != ProductType.ONE_TIME
+                    )
+                )
+            ):
                 raise AppException(
                     "Ce tarif ne peut pas être encaissé.", "PAYMENT_UNAVAILABLE", 503
                 )
             if payload.coupon_code:
                 raise AppException(
-                    "Ce tarif utilise un abonnement à prix fixe.", "COUPON_UNAVAILABLE", 422
+                    "Cette offre est proposée à prix fixe.", "COUPON_UNAVAILABLE", 422
                 )
             for url in (payload.success_url, payload.cancel_url):
                 if url:
                     parsed = urlsplit(url)
                     origin = f"{parsed.scheme}://{parsed.netloc}"
+                    dev_loopback = (
+                        settings.ENVIRONMENT == "development"
+                        and parsed.scheme in ("http", "https")
+                        and parsed.hostname in ("localhost", "127.0.0.1", "::1")
+                        and parsed.username is None
+                        and parsed.password is None
+                    )
                     if (
-                        origin != base_url
+                        not dev_loopback
+                        and origin != base_url
                         and origin not in settings.CORS_ORIGINS
                         and origin not in settings.CHECKOUT_ALLOWED_ORIGINS
                     ):
@@ -211,6 +247,15 @@ class BillingService:
                             "URL de retour invalide.", "INVALID_CHECKOUT_RETURN", 422
                         )
             await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+        if is_urgency_pack and (
+            user.role != UserRole.STUDENT or not await pack_subscription_end(db, user.id)
+        ):
+            raise AppException(
+                "Un abonnement Essentiel, Intensif ou VIP Examen actif est requis.",
+                "URGENCY_PACK_SUBSCRIPTION_REQUIRED",
+                409,
+            )
+        if is_learning_plan:
             active_subscription = await db.scalar(
                 select(Subscription.id)
                 .join(Product)
@@ -235,6 +280,8 @@ class BillingService:
                     "ACTIVE_SUBSCRIPTION_EXISTS",
                     409,
                 )
+        if is_learning_plan or is_urgency_pack:
+            checkout_skus = LEARNING_PLAN_SKUS if is_learning_plan else (URGENCY_PACK_SKU,)
             pending = await db.scalar(
                 select(Order)
                 .join(OrderItem)
@@ -243,7 +290,7 @@ class BillingService:
                     Order.user_id == user.id,
                     Order.provider == "stripe",
                     Order.status == OrderStatus.PENDING,
-                    Product.sku.in_(LEARNING_PLAN_SKUS),
+                    Product.sku.in_(checkout_skus),
                     Order.provider_order_reference.is_not(None),
                     Order.created_at
                     > datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1),
@@ -297,7 +344,7 @@ class BillingService:
         # 3. Calculate tax
         tax_res = TaxService.calculate_tax(discounted_subtotal)
         total_cents = tax_res.total_cents
-        if is_learning_plan and total_cents != price.amount_cents:
+        if (is_learning_plan or is_urgency_pack) and total_cents != price.amount_cents:
             raise AppException(
                 "Le tarif Stripe doit correspondre au total.", "PAYMENT_UNAVAILABLE", 503
             )
@@ -359,6 +406,7 @@ class BillingService:
             client_reference_id=order_number,
             billing_interval="year" if price.billing_interval.value == "annual" else "month",
             provider_price_id=stripe_price_id,
+            fixed_currency=is_urgency_pack,
             metadata={
                 "order_id": str(order.id),
                 "order_number": order_number,
@@ -474,7 +522,8 @@ class BillingService:
                 order = (await db.execute(order_stmt)).scalar_one_or_none()
                 if is_stripe and order:
                     checkout_paid = (
-                        session_id == order.provider_order_reference
+                        order.provider == provider_name
+                        and session_id == order.provider_order_reference
                         and session_obj.get("payment_status") in ("paid", "no_payment_required")
                         and session_obj.get("amount_total") == order.total_cents
                         and str(session_obj.get("currency", "")).upper() == order.currency.upper()
@@ -694,11 +743,9 @@ class BillingService:
     # ----------------------------------------------------
 
     @classmethod
-    async def get_user_subscription(
+    async def _current_subscription(
         cls, db: AsyncSession, user_id: uuid.UUID
-    ) -> SubscriptionResponse:
-        """Fetch active user subscription or fallback to default Free tier."""
-        now_utc = datetime.datetime.now(datetime.UTC)
+    ) -> Subscription | None:
         stmt = (
             select(Subscription)
             .where(
@@ -716,8 +763,42 @@ class BillingService:
             .order_by(Subscription.current_period_end.desc())
             .options(selectinload(Subscription.product))
         )
-        sub = (await db.execute(stmt)).scalars().first()
+        return await db.scalar(stmt.limit(1))
 
+    @classmethod
+    async def create_payment_method_session(
+        cls, db: AsyncSession, user_id: uuid.UUID, origin: str | None
+    ) -> str:
+        cors_origins = settings.CORS_ORIGINS
+        allowed_origins = [
+            *([cors_origins] if isinstance(cors_origins, str) else cors_origins),
+            *settings.CHECKOUT_ALLOWED_ORIGINS,
+        ]
+        if not origin or origin not in allowed_origins or not origin.startswith(
+            ("https://", "http://")
+        ):
+            raise AppException("Origine de retour invalide.", "INVALID_PORTAL_ORIGIN", 422)
+
+        sub = await cls._current_subscription(db, user_id)
+        if not sub or sub.provider != "stripe" or not sub.provider_customer_id:
+            raise AppException(
+                "Aucun moyen de paiement récurrent à gérer.",
+                "PAYMENT_METHOD_UNAVAILABLE",
+                409,
+            )
+        provider = get_payment_provider()
+        if not isinstance(provider, StripePaymentProvider):
+            raise AppException("Portail Stripe indisponible.", "PAYMENT_UNAVAILABLE", 503)
+        return await provider.create_payment_method_session(
+            sub.provider_customer_id, f"{origin}/billing?section=payments"
+        )
+
+    @classmethod
+    async def get_user_subscription(
+        cls, db: AsyncSession, user_id: uuid.UUID
+    ) -> SubscriptionResponse:
+        """Fetch active user subscription or fallback to default Free tier."""
+        sub = await cls._current_subscription(db, user_id)
         if sub:
             plan_tier = PlanTier.PRO_MONTHLY
             if sub.product and "annual" in sub.product.sku:
@@ -735,10 +816,16 @@ class BillingService:
                 provider=sub.provider,
                 provider_subscription_id=sub.provider_subscription_id,
                 cancelled_at=sub.cancelled_at,
-                product_name=sub.product.name if sub.product else "TEF Réussite Pro",
+                product_name=sub.product.name if sub.product else "Abonnement Prep Your TEF",
+                product_sku=sub.product.sku if sub.product else None,
+                price=ProductPriceResponse.model_validate(sub.price) if sub.price else None,
+                payment_method_management_available=bool(
+                    sub.provider == "stripe" and sub.provider_customer_id and stripe_available()
+                ),
             )
 
         # Default fallback: Free tier
+        now_utc = datetime.datetime.now(datetime.UTC)
         return SubscriptionResponse(
             id=uuid.uuid5(uuid.NAMESPACE_DNS, f"sub-free-{user_id}"),
             user_id=user_id,
@@ -824,27 +911,38 @@ class BillingService:
         cls, db: AsyncSession, user_id: uuid.UUID
     ) -> CreditBalanceResponse:
         """Retrieve student credit balance and active grants."""
-        balance = await CreditsService.get_balance(db, user_id)
         now_utc = datetime.datetime.now(datetime.UTC)
 
         grants_stmt = (
-            select(CreditGrant)
+            select(CreditGrant, CreditsService.referral_reward())
             .where(
                 CreditGrant.user_id == user_id,
                 CreditGrant.remaining_credits > 0,
                 (CreditGrant.expires_at.is_(None) | (CreditGrant.expires_at > now_utc)),
             )
-            .order_by(CreditGrant.created_at.desc())
+            .order_by(CreditGrant.expires_at.asc().nulls_last(), CreditGrant.id)
         )
-        grants = list((await db.execute(grants_stmt)).scalars().all())
+        rows = (await db.execute(grants_stmt)).all()
+
+        def eligible_balance(feature: str) -> int:
+            return sum(
+                grant.remaining_credits
+                for grant, _ in rows
+                if grant.allowed_features is None or feature in grant.allowed_features
+            )
 
         return CreditBalanceResponse(
             user_id=user_id,
-            balance=balance,
-            speaking_credits=balance,
-            writing_credits=balance,
-            tutoring_hours=balance / 10.0,
-            active_grants=[CreditGrantResponse.model_validate(g) for g in grants],
+            balance=sum(grant.remaining_credits for grant, _ in rows),
+            speaking_credits=eligible_balance("ai_speaking"),
+            writing_credits=eligible_balance("ai_writing"),
+            tutoring_hours=eligible_balance("teacher_lesson") / 10.0,
+            active_grants=[
+                CreditGrantResponse.model_validate(grant).model_copy(
+                    update={"is_referral": is_referral}
+                )
+                for grant, is_referral in rows
+            ],
         )
 
     @classmethod

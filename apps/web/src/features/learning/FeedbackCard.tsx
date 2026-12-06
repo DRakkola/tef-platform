@@ -27,6 +27,7 @@ import {
   SheetFooter,
 } from "@/components/ui/sheet";
 import { accessSchema, request, useRefreshLearning } from "./api";
+import { formatCreditCount } from "./usageLabels";
 const jobSchema = z.object({
   id: z.string(),
   feature: z.string(),
@@ -50,8 +51,19 @@ function FeedbackCardInner({
   const [open, setOpen] = useState(false);
   const refresh = useRefreshLearning();
   const access = useQuery({
-    queryKey: ["learning", "access", feature],
-    queryFn: () => request(accessSchema, `/students/me/access/${feature}`),
+    queryKey: [
+      "learning",
+      "access",
+      feature,
+      feature === "ai_speaking" ? submissionId : null,
+    ],
+    queryFn: () =>
+      request(
+        accessSchema,
+        feature === "ai_speaking"
+          ? `${resource}/access`
+          : `/students/me/access/${feature}`,
+      ),
     retry: false,
   });
   const job = useQuery({
@@ -83,7 +95,11 @@ function FeedbackCardInner({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Votre correction automatique</CardTitle>
+        <CardTitle>
+          {feature === "ai_speaking"
+            ? "Votre évaluation orale IA"
+            : "Votre correction automatique"}
+        </CardTitle>
         <CardDescription>
           {pending
             ? "Votre activité est en cours de traitement. Vous pouvez continuer votre plan."
@@ -95,13 +111,33 @@ function FeedbackCardInner({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {decision && !pending && (
+        {access.isError && !pending && job.data?.status !== "completed" && (
+          <Alert variant="destructive">
+            <AlertTitle>Conditions d’accès indisponibles</AlertTitle>
+            <AlertDescription>
+              <Button
+                variant="outline"
+                className="mt-2 min-h-11"
+                onClick={() => void access.refetch()}
+              >
+                Réessayer
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {decision && !pending && job.data?.status !== "completed" && (
           <p className="text-sm text-muted-foreground">
             {!decision.enabled
-              ? "Le fournisseur de correction n’est pas encore disponible. Votre texte reste sauvegardé."
-              : decision.credit_cost
-                ? `${decision.credit_cost} crédit · solde disponible ${decision.credit_balance}`
-                : "Correction incluse dans votre accès disponible."}
+              ? "Le service de correction automatique est indisponible."
+              : decision.covered_by_session
+                ? "Le retour de cette séance est compris."
+                : decision.credit_cost
+                  ? `${formatCreditCount(decision.credit_cost)} pour cette ${feature === "ai_speaking" ? "évaluation orale" : "correction écrite"} · solde admissible de ${formatCreditCount(decision.credit_balance)}.`
+                  : feature === "ai_writing" &&
+                      decision.remaining === 0 &&
+                      (decision.pack_remaining ?? 0) > 0
+                    ? "Cette correction utilise une unité de votre Pack Urgence IA."
+                    : "Correction incluse dans votre accès disponible."}
           </p>
         )}
         {job.data?.status === "failed" && (
@@ -131,7 +167,9 @@ function FeedbackCardInner({
                 : start.mutate(false)
             }
           >
-            Demander la correction
+            {feature === "ai_speaking"
+              ? "Demander l’évaluation"
+              : "Demander la correction"}
           </Button>
         )}
         <Button asChild variant="outline" className="min-h-11">
@@ -144,7 +182,13 @@ function FeedbackCardInner({
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom" className="mx-auto max-w-xl rounded-t-2xl">
           <SheetHeader>
-            <SheetTitle>Utiliser {decision?.credit_cost} crédit ?</SheetTitle>
+            <SheetTitle>
+              Utiliser {formatCreditCount(decision?.credit_cost ?? 0)} pour{" "}
+              {feature === "ai_speaking"
+                ? "cette évaluation"
+                : "cette correction"}{" "}
+              ?
+            </SheetTitle>
             <SheetDescription>
               Votre solde est de {decision?.credit_balance} crédits. Le coût est
               réservé pour cette activité et restauré si le traitement échoue.

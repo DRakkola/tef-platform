@@ -14,6 +14,12 @@ from app.modules.billing.credits_service import CreditsService
 from app.modules.billing.enums import CreditGrantType, SubscriptionStatus
 from app.modules.billing.learning_access_models import LearningUsage
 from app.modules.billing.learning_catalog import LEARNING_PLAN_SKUS
+from app.modules.billing.learning_pack import (
+    PACK_LIMITS,
+    allocate_pack_units,
+    pack_allocations,
+    pack_balances,
+)
 from app.modules.billing.models import (
     CreditConsumption,
     CreditGrant,
@@ -133,14 +139,17 @@ class LearningAccess:
         )
         tz = zone(timezone)
         local = now.astimezone(tz)
+        cycle = "one_time"
         if feature == ORAL_PRACTICE:
             period, limit, reset = "oral-trial", 180, None
         elif settings.LEARNING_PAID_PACKAGES_ENABLED and feature in ("exercises", "mock_tests"):
             period, limit, reset = "included-lifetime", 15 if feature == "exercises" else 1, None
         elif feature == "exercises":
+            cycle = "day"
             period, limit = local.date().isoformat(), 10
             reset = dt.datetime.combine(local.date() + dt.timedelta(days=1), dt.time(), tzinfo=tz)
         elif feature == "mock_tests":
+            cycle = "calendar_month"
             period, limit = local.strftime("%Y-%m"), 1
             reset = dt.datetime(
                 local.year + (local.month == 12), local.month % 12 + 1, 1, tzinfo=tz
@@ -229,16 +238,33 @@ class LearningAccess:
                     )
                     or 0
                 )
-                remaining = max(0, finite - used - old)
+                limit = finite
+                remaining = max(0, limit - used - old)
                 reset = utc(subscription.current_period_end)
+                cycle = "billing_period"
             elif feature in AI_COSTS:
+                limit = 0
                 remaining = 0
         elif prep and feature in AI_COSTS:
+            limit = 0
             remaining = 0
         if prep and feature in AI_COSTS:
             await cls.allowance(db, user)
-        balance = await CreditsService.get_balance(db, user.id, feature_key=feature)
-        cost = AI_COSTS.get(feature, 0) if not unlimited and not remaining else 0
+        pack_remaining = 0
+        if (
+            feature in PACK_LIMITS
+            and settings.LEARNING_PAID_PACKAGES_ENABLED
+            and subscription
+            and subscription.product.sku in LEARNING_PLAN_SKUS
+        ):
+            pack_remaining = sum(
+                available for _, available in await pack_balances(db, user.id, feature)
+            )
+        wallet_cost = AI_COSTS.get(feature, 0)
+        balance = (
+            await CreditsService.get_balance(db, user.id, feature_key=feature) if wallet_cost else 0
+        )
+        cost = wallet_cost if not unlimited and not remaining and not pack_remaining else 0
         enabled = feature not in (*AI_COSTS, ORAL_PRACTICE) or bool(
             settings.GEMINI_API_KEY
             and getattr(
@@ -249,12 +275,25 @@ class LearningAccess:
         )
         return {
             "feature": feature,
-            "allowed": enabled and (unlimited or remaining > 0 or (cost > 0 and balance >= cost)),
+            "allowed": enabled
+            and (
+                unlimited or remaining > 0 or pack_remaining > 0 or (cost > 0 and balance >= cost)
+            ),
             "unlimited": unlimited,
             "remaining": None if unlimited else remaining,
+            "pack_remaining": pack_remaining,
+            "included_limit": None if unlimited else limit,
+            "included_cycle": cycle if limit and not unlimited else None,
+            "included_scope": "section_a"
+            if feature == "ai_writing"
+            and settings.LEARNING_PAID_PACKAGES_ENABLED
+            and subscription is None
+            and not unlimited
+            else None,
             "reset_at": reset,
             "timezone": str(tz),
             "credit_cost": cost,
+            "wallet_credit_cost": wallet_cost,
             "credit_balance": balance,
             "requires_confirmation": cost > 0,
             "period": period,
@@ -262,6 +301,13 @@ class LearningAccess:
             "upgrade_path": "/billing",
             "alternative_path": "/progress",
         }
+
+    @classmethod
+    async def allowances(cls, db: AsyncSession, user: User):
+        features = ("exercises", "mock_tests", "ai_writing", "ai_speaking")
+        if await cls.uses_oral_minutes(db, user):
+            features += (ORAL_PRACTICE,)
+        return [await cls.decision(db, user, feature) for feature in features]
 
     @classmethod
     async def uses_oral_minutes(cls, db: AsyncSession, user: User) -> bool:
@@ -288,31 +334,40 @@ class LearningAccess:
                 )
             )
         ).all()
+        reservations = await pack_allocations(db, pending)
         if any(
-            utc(record.created_at) + dt.timedelta(seconds=record.units) > now for record in pending
+            utc(record.created_at)
+            + dt.timedelta(
+                seconds=record.units + sum(row.units for row in reservations.get(record.id, []))
+            )
+            > now
+            for record in pending
         ):
             raise AppException("Une pratique orale est déjà en cours.", "ORAL_ALREADY_ACTIVE", 409)
 
         decision = await cls.decision(db, user, ORAL_PRACTICE)
         seconds = max_seconds
         if not decision["unlimited"]:
-            seconds = min(seconds, decision["remaining"])
+            seconds = min(seconds, decision["remaining"] + decision["pack_remaining"])
         if decision["reset_at"]:
             seconds = min(seconds, math.floor((decision["reset_at"] - now).total_seconds()))
         if not decision["allowed"] or seconds <= 0:
             raise AppException("Temps de pratique orale épuisé.", "LEARNING_LIMIT_REACHED", 402)
-        db.add(
-            LearningUsage(
-                user_id=user.id,
-                feature=ORAL_PRACTICE,
-                reference=reference,
-                target_id=session_id,
-                period=decision["period"],
-                status="reserved",
-                units=seconds,
-                created_at=now,
-            )
+        included = seconds if decision["unlimited"] else min(seconds, decision["remaining"])
+        record = LearningUsage(
+            user_id=user.id,
+            feature=ORAL_PRACTICE,
+            reference=reference,
+            target_id=session_id,
+            period=decision["period"],
+            status="reserved",
+            units=included,
+            created_at=now,
         )
+        db.add(record)
+        if seconds > included:
+            await db.flush()
+            await allocate_pack_units(db, record, seconds - included)
         await db.commit()
         return seconds
 
@@ -331,6 +386,11 @@ class LearningAccess:
         )
         if record:
             record.units = min(record.units, max(0, elapsed_seconds))
+            pack_elapsed = max(0, elapsed_seconds - record.units)
+            allocations = (await pack_allocations(db, [record])).get(record.id, [])
+            for allocation in allocations:
+                allocation.units = min(allocation.units, pack_elapsed)
+                pack_elapsed -= allocation.units
             record.status = "consumed"
         await db.commit()
 
@@ -383,11 +443,18 @@ class LearningAccess:
         )
         record.generation = generation
         record.period = decision["period"]
-        record.units = 0 if decision["unlimited"] or decision["credit_cost"] else 1
+        use_pack = (
+            not decision["unlimited"]
+            and not decision["remaining"]
+            and decision["pack_remaining"] > 0
+        )
+        record.units = 0 if decision["unlimited"] or decision["credit_cost"] or use_pack else 1
         record.credits = decision["credit_cost"]
         record.status = "reserved" if reserve else "consumed"
         db.add(record)
         await db.flush()
+        if use_pack:
+            await allocate_pack_units(db, record, 1)
         return record
 
     @classmethod

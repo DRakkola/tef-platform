@@ -40,9 +40,7 @@ export async function createCheckoutSession(payload: {
   });
 }
 
-export async function getCheckoutSessionStatus(
-  sessionId: string
-): Promise<{
+export async function getCheckoutSessionStatus(sessionId: string): Promise<{
   session_id: string;
   order_id: string;
   order_number: string;
@@ -59,11 +57,22 @@ export async function getCheckoutSessionStatus(
     paid: boolean;
     total_cents: number;
     currency: string;
-  }>(`/billing/checkout/${sessionId}`);
+  }>(`/billing/checkout/${encodeURIComponent(sessionId)}`);
 }
 
 export async function getSubscription(): Promise<Subscription> {
   return apiClient<Subscription>("/billing/subscription");
+}
+
+export async function openPaymentMethodSession() {
+  const { url } = await apiClient<{ url: string }>("/billing/portal", {
+    method: "POST",
+  });
+  const destination = new URL(url);
+  if (destination.protocol !== "https:") {
+    throw new Error("Le lien de paiement est indisponible.");
+  }
+  return destination.href;
 }
 
 export async function cancelSubscription(): Promise<Subscription> {

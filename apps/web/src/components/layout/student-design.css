@@ -68,19 +68,16 @@
 }
 :root[data-student-design] [data-slot="card"],
 .student-workspace [data-slot="card"] {
-  border-radius: var(--radius-panel);
   box-shadow: none;
 }
 :root[data-student-design] [data-slot="button"],
 .student-workspace [data-slot="button"] {
-  border-radius: var(--radius);
   min-height: var(--touch-target);
 }
 :root[data-student-design]
   :is([data-slot="input"], [data-slot="select-trigger"]),
 .student-workspace :is([data-slot="input"], [data-slot="select-trigger"]) {
   min-height: var(--touch-target);
-  border-radius: var(--radius);
 }
 :root[data-student-design] [data-slot="tabs-list"],
 .student-workspace [data-slot="tabs-list"] {
@@ -91,7 +88,6 @@
 :root[data-student-design] [data-slot="tabs-trigger"],
 .student-workspace [data-slot="tabs-trigger"] {
   min-height: var(--touch-target);
-  border-radius: var(--radius);
 }
 .student-workspace [data-slot="card-title"] {
   font-weight: 600;
