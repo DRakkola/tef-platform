@@ -51,19 +51,8 @@ function FeedbackCardInner({
   const [open, setOpen] = useState(false);
   const refresh = useRefreshLearning();
   const access = useQuery({
-    queryKey: [
-      "learning",
-      "access",
-      feature,
-      feature === "ai_speaking" ? submissionId : null,
-    ],
-    queryFn: () =>
-      request(
-        accessSchema,
-        feature === "ai_speaking"
-          ? `${resource}/access`
-          : `/students/me/access/${feature}`,
-      ),
+    queryKey: ["learning", "access", feature, submissionId],
+    queryFn: () => request(accessSchema, `${resource}/access`),
     retry: false,
   });
   const job = useQuery({
@@ -137,7 +126,12 @@ function FeedbackCardInner({
                       decision.remaining === 0 &&
                       (decision.pack_remaining ?? 0) > 0
                     ? "Cette correction utilise une unité de votre Pack Urgence IA."
-                    : "Correction incluse dans votre accès disponible."}
+                    : !decision.remaining &&
+                        (decision.referral_remaining ?? 0) > 0
+                      ? "Cette activité utilise un accès obtenu par parrainage."
+                      : decision.allowed
+                        ? "Correction incluse dans votre accès disponible."
+                        : "Aucune correction disponible pour cette activité."}
           </p>
         )}
         {job.data?.status === "failed" && (

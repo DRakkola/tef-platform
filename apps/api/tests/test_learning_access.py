@@ -27,6 +27,7 @@ from app.modules.billing.models import (
     ProductPrice,
     Subscription,
 )
+from app.modules.billing.referral_catalog import REFERRAL_REDEMPTION
 from app.modules.learning.journey_models import LearningCompletion
 from app.modules.users.models import StudentProfile, User, UserRole
 from tests.test_assessment_management import auth, bank
@@ -301,6 +302,7 @@ async def test_referral_requires_three_distinct_days_and_rewards_only_once(
     await db_session.flush()
     await ReferralService.qualify(db_session, invitee.id)
     assert referral.reward_grant_id is None
+    invitee.is_verified = False
     db_session.add(
         LearningCompletion(
             user_id=invitee.id,
@@ -313,10 +315,17 @@ async def test_referral_requires_three_distinct_days_and_rewards_only_once(
     )
     await db_session.flush()
     await ReferralService.qualify(db_session, invitee.id)
+    assert referral.reward_grant_id is None and referral.invitee_reward_grant_id is None
+    invitee.is_verified = True
+    await db_session.flush()
+    await ReferralService.qualify(db_session, invitee.id)
     await ReferralService.qualify(db_session, invitee.id)
     assert referral.status == "credited"
     grant = await db_session.get(CreditGrant, referral.reward_grant_id)
-    assert grant.initial_credits == 5 and grant.allowed_features == ["ai_writing", "ai_speaking"]
+    welcome = await db_session.get(CreditGrant, referral.invitee_reward_grant_id)
+    assert grant.initial_credits == welcome.initial_credits == 5
+    assert grant.allowed_features == welcome.allowed_features == [REFERRAL_REDEMPTION]
+    assert welcome.user_id == invitee.id
     assert (
         await db_session.scalar(
             select(func.count())
@@ -327,20 +336,21 @@ async def test_referral_requires_three_distinct_days_and_rewards_only_once(
     )
     status = await ReferralService.status(db_session, test_student)
     assert status["credits_earned_this_month"] == 5
+    assert status["balance"] == 5
     await CreditsService.grant_credits(db_session, test_student.id, 10, CreditGrantType.PURCHASE)
     await CreditsService.consume_credits(db_session, test_student.id, 1, "ai_writing")
     await db_session.commit()
     headers = auth(test_student)
     wallet = (await client.get("/api/v1/billing/credits", headers=headers)).json()
-    assert wallet["balance"] == wallet["writing_credits"] == wallet["speaking_credits"] == 14
-    assert wallet["tutoring_hours"] == 1
+    assert wallet["balance"] == 14
+    assert wallet["writing_credits"] == wallet["speaking_credits"] == 9
     assert [(g["is_referral"], g["remaining_credits"]) for g in wallet["active_grants"]] == [
-        (True, 4),
-        (False, 10),
+        (True, 5),
+        (False, 9),
     ]
     activity = (await client.get("/api/v1/billing/usage", headers=headers)).json()
     assert activity["consumptions"][0]["feature_key"] == "ai_writing"
-    assert activity["consumptions"][0]["is_referral"]
+    assert not activity["consumptions"][0]["is_referral"]
     assert [g["is_referral"] for g in activity["grants"]] == [False, True]
     existing = User(
         email=uuid.uuid4().hex + "@example.test", role=UserRole.STUDENT, is_verified=True
@@ -354,6 +364,155 @@ async def test_referral_requires_three_distinct_days_and_rewards_only_once(
         )
         is None
     )
+
+
+@pytest.mark.asyncio
+async def test_latest_valid_invitation_locks_at_signup(
+    client, db_session, test_student, monkeypatch
+):
+    monkeypatch.setattr(settings, "LEARNING_REFERRALS_ENABLED", True)
+    second = User(email="second-referrer@example.test", role=UserRole.STUDENT, is_verified=True)
+    db_session.add(second)
+    await db_session.flush()
+    original = await ReferralService.status(db_session, test_student)
+    latest = await ReferralService.status(db_session, second)
+    await db_session.commit()
+
+    for path in (original["share_path"], latest["share_path"], "/api/v1/referrals/r/unknown123"):
+        response = await client.get(path, follow_redirects=False)
+        assert response.status_code == 303
+        assert response.headers["location"] == "/register"
+        if path == latest["share_path"]:
+            assert any("HttpOnly" in cookie for cookie in response.headers.get_list("set-cookie"))
+        if path.endswith("/unknown123"):
+            assert "set-cookie" not in response.headers
+
+    signup = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "new-referral@example.com",
+            "password": "StrongPass!2026",
+            "role": "student",
+        },
+    )
+    assert signup.status_code == 201, signup.text
+    user = await db_session.scalar(select(User).where(User.email == "new-referral@example.com"))
+    referral = await db_session.scalar(
+        select(LearningReferral).where(LearningReferral.invitee_id == user.id)
+    )
+    assert referral.inviter_id == second.id
+    await client.get(original["share_path"], follow_redirects=False)
+    await ReferralService.claim(db_session, user, client.cookies.get("learning_referral"))
+    assert referral.inviter_id == second.id
+
+
+@pytest.mark.asyncio
+async def test_referral_cap_still_rewards_the_new_student(db_session, test_student, monkeypatch):
+    monkeypatch.setattr(settings, "LEARNING_REFERRALS_ENABLED", True)
+
+    async def qualified(*_args):
+        return True, True, 3
+
+    monkeypatch.setattr(ReferralService, "milestones", staticmethod(qualified))
+    referrals = []
+    for _ in range(5):
+        invitee = User(email=f"{uuid.uuid4()}@example.com", role=UserRole.STUDENT)
+        db_session.add(invitee)
+        await db_session.flush()
+        row = LearningReferral(inviter_id=test_student.id, invitee_id=invitee.id)
+        db_session.add(row)
+        await db_session.flush()
+        await ReferralService.qualify(db_session, invitee.id)
+        referrals.append(row)
+    assert [row.status for row in referrals] == ["credited"] * 4 + ["cap_reached"]
+    assert all(row.invitee_reward_grant_id for row in referrals)
+    assert referrals[-1].reward_grant_id is None
+    assert await CreditsService.get_balance(db_session, test_student.id, REFERRAL_REDEMPTION) == 20
+
+
+@pytest.mark.asyncio
+async def test_referral_mock_formats_use_independent_section_allowances(
+    client, db_session, test_student, monkeypatch
+):
+    monkeypatch.setattr(settings, "LEARNING_REFERRALS_ENABLED", True)
+    monkeypatch.setattr(settings, "LEARNING_PAID_PACKAGES_ENABLED", True)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-configured-provider")
+    monkeypatch.setattr(settings, "AI_WRITING_ENABLED", True)
+    monkeypatch.setattr(settings, "AI_SPEAKING_ENABLED", True)
+    await CreditsService.grant_credits(
+        db_session,
+        test_student.id,
+        7,
+        CreditGrantType.PROMOTIONAL_GRANT,
+        expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(days=90),
+        allowed_features=[REFERRAL_REDEMPTION],
+    )
+    await CreditsService.grant_credits(db_session, test_student.id, 10, CreditGrantType.PURCHASE)
+    await db_session.commit()
+    headers = auth(test_student)
+    base = "/api/v1/students/me/referrals"
+    assert {
+        row["feature"]: (row["cost"], row["units"])
+        for row in (await client.get(base, headers=headers)).json()["rates"]
+    } == {
+        "exercises": (1, 5),
+        "mock_tests": (2, 1),
+        "full_mock_tests": (5, 1),
+        "ai_writing": (2, 1),
+        "ai_speaking": (3, 1),
+    }
+    for feature, cost in (("mock_tests", 2), ("full_mock_tests", 5)):
+        body = {"feature": feature, "request_id": str(uuid.uuid4())}
+        result = await client.post(base + "/redeem", headers=headers, json=body)
+        assert result.status_code == 201, result.text
+        assert result.json()["credits"] == cost
+        retry = await client.post(base + "/redeem", headers=headers, json=body)
+        assert retry.json() == result.json()
+    status = (await client.get(base, headers=headers)).json()
+    assert status["balance"] == 0
+    assert {row["feature"]: row["units"] for row in status["allowances"]} == {
+        "mock_tests": 2,
+        "ai_writing": 2,
+        "ai_speaking": 1,
+    }
+    denied = await client.post(
+        base + "/redeem",
+        headers=headers,
+        json={
+            "feature": "exercises",
+            "request_id": str(uuid.uuid4()),
+        },
+    )
+    assert denied.status_code == 402
+
+    included = await LearningAccess.consume(db_session, test_student, "mock_tests", "included")
+    assert included.referral_redemption_id is None
+    with pytest.raises(AppException, match="allocation"):
+        await LearningAccess.consume(
+            db_session, test_student, "mock_tests", "reading-only", allow_referral=False
+        )
+    first = await LearningAccess.consume(db_session, test_student, "mock_tests", "short-mock")
+    second = await LearningAccess.consume(db_session, test_student, "mock_tests", "full-mock")
+    assert first.referral_redemption_id != second.referral_redemption_id
+    for scope in ("section_a", "section_b"):
+        used = await LearningAccess.consume(
+            db_session, test_student, "ai_writing", scope, referral_scope=scope, referral_only=True
+        )
+        assert used.referral_redemption_id == second.referral_redemption_id
+        writing = await LearningAccess.decision(
+            db_session, test_student, "ai_writing", referral_scope=scope
+        )
+        assert writing["referral_remaining"] == 0
+    for index in range(2):
+        oral = await LearningAccess.consume(db_session, test_student, "ai_speaking", str(index))
+    assert oral.referral_redemption_id == second.referral_redemption_id
+    legacy = await LearningAccess.decision(
+        db_session, test_student, "ai_speaking", allow_referral=False
+    )
+    assert legacy["referral_remaining"] == 0
+    assert (await LearningAccess.decision(db_session, test_student, "ai_oral_practice"))[
+        "remaining"
+    ] == 180
 
 
 @pytest.mark.asyncio

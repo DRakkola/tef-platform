@@ -1,10 +1,12 @@
 """Authenticated student journey, practice, review and referral contracts."""
 
 import datetime as dt
+import re
 import uuid
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +16,13 @@ from app.core.exceptions import AppException
 from app.modules.auth.dependencies import require_role
 from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess
 from app.modules.billing.learning_access_models import LearningReferralCode
-from app.modules.billing.learning_referrals import COOKIE, ReferralService
+from app.modules.billing.learning_referrals import (
+    COOKIE,
+    COOKIE_TTL,
+    PENDING_COOKIE,
+    ReferralService,
+)
+from app.modules.billing.referral_redemptions import redeem
 from app.modules.learning.journey_schemas import (
     AccessDecision,
     CreditConfirmation,
@@ -26,6 +34,8 @@ from app.modules.learning.journey_schemas import (
     PracticeItem,
     ReferralCapture,
     ReferralPage,
+    ReferralRedemptionRequest,
+    ReferralRedemptionResponse,
     ReviewPage,
     ReviewRequest,
     ScoreEstimate,
@@ -45,10 +55,7 @@ Size = Annotated[int, Query(ge=1, le=100)]
 
 
 @router.get("/students/me/journey", response_model=JourneyResponse)
-async def journey(
-    request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(student)
-):
-    await ReferralService.claim(db, user, request.cookies.get(COOKIE))
+async def journey(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
     result = await JourneyService.journey(db, user)
     await db.commit()
     return result
@@ -228,7 +235,9 @@ async def access(
         if feature == ORAL_PRACTICE and not await LearningAccess.uses_oral_minutes(db, user)
         else feature
     )
-    result = await LearningAccess.decision(db, user, canonical)
+    result = await LearningAccess.decision(
+        db, user, canonical, allow_referral=feature != ORAL_PRACTICE
+    )
     await db.commit()
     return result
 
@@ -237,23 +246,38 @@ async def access(
 async def capture_referral(
     body: ReferralCapture, request: Request, response: Response, db: AsyncSession = Depends(get_db)
 ):
+    await set_referral_cookies(body.code, request, response, db)
+
+
+async def set_referral_cookies(
+    code_value: str, request: Request, response: Response, db: AsyncSession
+) -> None:
     if not ReferralService.enabled():
         return
     code = await db.scalar(
-        select(LearningReferralCode).where(LearningReferralCode.code == body.code)
+        select(LearningReferralCode).where(LearningReferralCode.code == code_value)
     )
     if not code:
         return
-    if not ReferralService.decode(request.cookies.get(COOKIE, "")):
-        response.set_cookie(
-            COOKIE,
-            ReferralService.token(code.code),
-            max_age=30 * 86400,
-            httponly=True,
-            secure=settings.cookie_secure,
-            samesite="lax",
-            path="/",
-        )
+    response.set_cookie(
+        COOKIE,
+        ReferralService.token(code.code, request.cookies.get(COOKIE)),
+        max_age=COOKIE_TTL,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+    )
+    response.set_cookie(
+        PENDING_COOKIE, "1", max_age=COOKIE_TTL, secure=settings.cookie_secure, samesite="lax"
+    )
+
+
+@router.get("/referrals/r/{code}", include_in_schema=False)
+async def referral_link(code: str, request: Request, db: AsyncSession = Depends(get_db)):
+    response = RedirectResponse("/register", status_code=303, headers={"Cache-Control": "no-store"})
+    if re.fullmatch(r"[A-Za-z0-9_-]{8,40}", code):
+        await set_referral_cookies(code, request, response, db)
+    return response
 
 
 @router.get("/students/me/referrals", response_model=ReferralPage)
@@ -266,6 +290,34 @@ async def referral_status(
     result = await ReferralService.status(db, user, page, page_size)
     await db.commit()
     return result
+
+
+@router.post(
+    "/students/me/referrals/redeem", response_model=ReferralRedemptionResponse, status_code=201
+)
+async def redeem_referral_credits(
+    body: ReferralRedemptionRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_role(UserRole.STUDENT)),
+):
+    result = await redeem(db, user.id, body.feature, body.request_id)
+    await db.commit()
+    return result
+
+
+@router.get(
+    "/writing/submissions/{submission_id}/automated-feedback/access",
+    response_model=AccessDecision,
+)
+async def writing_feedback_access(
+    submission_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    from app.modules.learning.production_feedback import FeedbackService
+
+    decision, _, _ = await FeedbackService.writing_access(db, user, submission_id)
+    return decision
 
 
 @router.post(

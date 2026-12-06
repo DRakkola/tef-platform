@@ -865,7 +865,13 @@ class AssessmentService:
                     "FREE_MIXED_MOCK_REQUIRED",
                     402,
                 )
-            await LearningAccess.consume(db, learner, "mock_tests", str(uuid.uuid4()))
+            await LearningAccess.consume(
+                db,
+                learner,
+                "mock_tests",
+                str(uuid.uuid4()),
+                allow_referral=assessment.assessment_type == AssessmentType.MIXED,
+            )
 
         # Identify authoritative published AssessmentVersion snapshot
         latest_version = await db.scalar(
@@ -1689,14 +1695,17 @@ class AssessmentService:
 
         # A late answer to an older revision must not mark the current draft as delivered.
         if not target_question.is_live_delivered:
-            current_delivery = select(QuestionVersion.version).where(
-                QuestionVersion.id == delivered_version_id
-            ).scalar_subquery()
+            current_delivery = (
+                select(QuestionVersion.version)
+                .where(QuestionVersion.id == delivered_version_id)
+                .scalar_subquery()
+            )
             await db.execute(
                 update(Question)
                 .where(
                     Question.id == target_question.id,
-                    Question.version == (current_delivery if delivered_version_id else target_question.version),
+                    Question.version
+                    == (current_delivery if delivered_version_id else target_question.version),
                 )
                 .values(is_live_delivered=True)
             )

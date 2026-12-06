@@ -388,7 +388,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     try {
       // 1. Attempt Supabase Auth GoTrue registration if configured
-      if (isSupabaseConfigured && !payload.invitation_code) {
+      const hasReferral =
+        typeof document !== "undefined" &&
+        /(?:^|;\s*)learning_referral_pending=1(?:;|$)/.test(document.cookie);
+      if (isSupabaseConfigured && !payload.invitation_code && !hasReferral) {
         let providerRegistered = false;
         try {
           const { data: supaData, error: supaError } =

@@ -64,7 +64,7 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
     ? "Compréhension orale"
     : isReading
       ? "Compréhension écrite"
-      : "Simulation complète";
+      : "Test blanc CE + CO";
 
   const durationMins =
     assessment.estimated_completion_time_minutes ||

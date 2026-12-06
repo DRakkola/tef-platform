@@ -20,6 +20,7 @@ class AccessDecision(BaseModel):
     included_cycle: Literal["day", "calendar_month", "billing_period", "one_time"] | None = None
     included_scope: Literal["section_a"] | None = None
     pack_remaining: int = 0
+    referral_remaining: int = 0
     reset_at: dt.datetime | None
     timezone: str
     credit_cost: int
@@ -208,7 +209,39 @@ class ReferralStatus(BaseModel):
     diagnostic_completed: bool
     practice_days: int
     reward_credits: int
+    invitee_reward_credits: int = 0
     rewarded_at: dt.datetime | None
+
+
+ReferralFeature = Literal["exercises", "mock_tests", "full_mock_tests", "ai_writing", "ai_speaking"]
+
+
+class ReferralRate(BaseModel):
+    feature: ReferralFeature
+    cost: int
+    units: int
+    available: bool
+
+
+class ReferralAllowance(BaseModel):
+    feature: ReferralFeature
+    units: int
+    next_expiry: dt.datetime
+
+
+class ReferralRedemptionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    feature: ReferralFeature
+    request_id: uuid.UUID
+
+
+class ReferralRedemptionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    feature: ReferralFeature
+    units: int
+    credits: int
+    expires_at: dt.datetime
 
 
 class ReferralPage(BaseModel):
@@ -218,6 +251,11 @@ class ReferralPage(BaseModel):
     monthly_cap: int = 20
     reward_per_referral: int = 5
     credits_earned_this_month: int
+    balance: int
+    reward_days: int
+    rates: list[ReferralRate]
+    allowances: list[ReferralAllowance]
+    welcome_rewarded: bool
     items: list[ReferralStatus]
     total: int
     page: int

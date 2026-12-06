@@ -73,6 +73,7 @@ async def get_current_user(
         options=[selectinload(User.student_profile), selectinload(User.teacher_profile)],
     )
     if not user and payload.get("email"):
+        request.state.provider_profile_provisioned = True
         # Just-in-Time provisioning from verified Supabase token
         email = str(payload.get("email")).strip().lower()
         user_metadata = payload.get("user_metadata") or {}

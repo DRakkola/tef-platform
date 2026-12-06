@@ -29,13 +29,16 @@ class LearningUsage(TimeStampedUUIDModel):
     referral_redemption_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("learning_referral_redemptions.id", ondelete="SET NULL"), index=True
     )
+    referral_scope: Mapped[str | None] = mapped_column(String(20))
 
 
 class LearningReferralRedemption(TimeStampedUUIDModel):
     __tablename__ = "learning_referral_redemptions"
     __table_args__ = (
         UniqueConstraint("user_id", "request_id", name="uq_learning_referral_redemption_request"),
-        CheckConstraint("credits > 0 AND units > 0", name="ck_learning_referral_redemption_positive"),
+        CheckConstraint(
+            "credits > 0 AND units > 0", name="ck_learning_referral_redemption_positive"
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))

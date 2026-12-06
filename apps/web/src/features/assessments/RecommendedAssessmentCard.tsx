@@ -87,7 +87,7 @@ export const RecommendedAssessmentCard: React.FC<
     ? "Compréhension orale"
     : isReading
       ? "Compréhension écrite"
-      : "Simulation complète";
+      : "Test blanc CE + CO";
 
   const durationMins =
     recommendation.estimated_completion_time_minutes ||

@@ -23,7 +23,7 @@ import type { AssessmentFiltersState } from "./types";
 
 const TYPES = [
   { id: "all", label: "Tous types" },
-  { id: "mixed", label: "Simulation complète" },
+  { id: "mixed", label: "Test blanc CE + CO" },
   { id: "reading", label: "Compréhension écrite" },
   { id: "listening", label: "Compréhension orale" },
 ];

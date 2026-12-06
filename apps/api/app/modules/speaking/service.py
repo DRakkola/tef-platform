@@ -101,6 +101,7 @@ class SpeakingService:
                     reference,
                     confirmed=payload.confirm_credit_spend,
                     reserve=True,
+                    allow_referral=False,
                 )
         if payload.scenario_id:
             from app.modules.admin.speaking_scenario_models import SpeakingScenario

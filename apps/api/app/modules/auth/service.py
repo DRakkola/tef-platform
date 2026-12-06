@@ -62,6 +62,7 @@ class AuthService:
         beta_cohort_id: uuid.UUID | None,
         ip_address: str | None,
         user_agent: str | None,
+        referral_token: str | None = None,
     ) -> tuple[User, str, str] | VerificationRequiredResponse:
         """Use public signup so the configured email-verification policy is enforced."""
         import asyncio
@@ -126,6 +127,12 @@ class AuthService:
         provider_user = data.get("user") or data
         # A verification-required signup never receives a native session.
         if not data.get("access_token"):
+            if referral_token and provider_user.get("id"):
+                from app.modules.billing.learning_referrals import ReferralService
+
+                pending_user = await db.get(User, uuid.UUID(provider_user["id"]))
+                if pending_user and pending_user.email == clean_email:
+                    await ReferralService.claim(db, pending_user, referral_token)
             return VerificationRequiredResponse(email=clean_email)
         if not provider_user.get("email_confirmed_at"):
             raise AppException(
@@ -155,6 +162,10 @@ class AuthService:
             new_user.is_beta_user = is_beta_user
             new_user.beta_cohort_id = beta_cohort_id
         new_user.is_verified = True
+        if referral_token:
+            from app.modules.billing.learning_referrals import ReferralService
+
+            await ReferralService.claim(db, new_user, referral_token)
         access_token, refresh_token = await AuthService._create_session(
             db, new_user, ip_address, user_agent
         )
@@ -245,6 +256,7 @@ class AuthService:
         req: RegisterRequest,
         ip_address: str | None = None,
         user_agent: str | None = None,
+        referral_token: str | None = None,
     ) -> tuple[User, str, str] | VerificationRequiredResponse:
         """Register a new student or teacher account with corresponding profile.
 
@@ -344,19 +356,24 @@ class AuthService:
                 beta_cohort_id=beta_cohort_id,
                 ip_address=ip_address,
                 user_agent=user_agent,
+                referral_token=referral_token,
             )
-        else:
-            return await AuthService._register_local(
-                db=db,
-                clean_email=clean_email,
-                password=req.password,
-                role=role,
-                req=req,
-                is_beta_user=is_beta_user,
-                beta_cohort_id=beta_cohort_id,
-                ip_address=ip_address,
-                user_agent=user_agent,
-            )
+        result = await AuthService._register_local(
+            db=db,
+            clean_email=clean_email,
+            password=req.password,
+            role=role,
+            req=req,
+            is_beta_user=is_beta_user,
+            beta_cohort_id=beta_cohort_id,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        if referral_token:
+            from app.modules.billing.learning_referrals import ReferralService
+
+            await ReferralService.claim(db, result[0], referral_token)
+        return result
 
     @staticmethod
     async def login(

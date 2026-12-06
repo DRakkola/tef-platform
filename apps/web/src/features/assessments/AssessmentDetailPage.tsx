@@ -179,7 +179,7 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
     ? "Compréhension orale"
     : isReading
       ? "Compréhension écrite"
-      : "Simulation complète";
+      : "Test blanc CE + CO";
 
   return (
     <StudentLayout>

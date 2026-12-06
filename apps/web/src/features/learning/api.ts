@@ -13,6 +13,7 @@ export const accessSchema = z.object({
     .nullish(),
   included_scope: z.literal("section_a").nullish(),
   pack_remaining: z.number().nonnegative().optional(),
+  referral_remaining: z.number().nonnegative().optional(),
   reset_at: z.string().nullable(),
   timezone: z.string(),
   credit_cost: z.number(),
@@ -171,6 +172,27 @@ export const reviewsSchema = z.object({
   page: z.number(),
   page_size: z.number(),
 });
+const referralFeature = z.enum([
+  "exercises",
+  "mock_tests",
+  "full_mock_tests",
+  "ai_writing",
+  "ai_speaking",
+]);
+const referralRate = z.object({
+  feature: referralFeature,
+  cost: z.number().int().positive(),
+  units: z.number().int().positive(),
+  available: z.boolean(),
+});
+export type ReferralRate = z.infer<typeof referralRate>;
+export const referralRedemptionSchema = z.object({
+  id,
+  feature: referralFeature,
+  units: z.number().int().positive(),
+  credits: z.number().int().positive(),
+  expires_at: z.string(),
+});
 export const referralsSchema = z.object({
   enabled: z.boolean(),
   code: id.nullable(),
@@ -178,6 +200,19 @@ export const referralsSchema = z.object({
   monthly_cap: z.number(),
   reward_per_referral: z.number(),
   credits_earned_this_month: z.number(),
+  balance: z.number().default(0),
+  reward_days: z.number().default(90),
+  rates: z.array(referralRate).default([]),
+  allowances: z
+    .array(
+      z.object({
+        feature: referralFeature,
+        units: z.number().int().positive(),
+        next_expiry: z.string(),
+      }),
+    )
+    .default([]),
+  welcome_rewarded: z.boolean().default(false),
   items: z.array(
     z.object({
       id,
@@ -186,6 +221,7 @@ export const referralsSchema = z.object({
       diagnostic_completed: z.boolean(),
       practice_days: z.number(),
       reward_credits: z.number(),
+      invitee_reward_credits: z.number().default(0),
       rewarded_at: z.string().nullable(),
     }),
   ),

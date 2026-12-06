@@ -42,7 +42,9 @@ Writing and speaking feedback are durable queued jobs. The worker uses saved tex
 
 ## Referrals and retention
 
-Referral attribution uses a signed first-touch cookie and one immutable inviter per new account. Rewards require verified email, a claimed complete diagnostic, and graded practice on three distinct server-recorded days. The inviter receives five AI-only credits, capped at twenty per UTC calendar month, expiring after ninety days. Self-referrals and existing-account attribution are rejected. Shared IP addresses are not grounds for rejection. The student sees anonymous qualification milestones.
+Students can share their invitation link or download its QR code. A signed 30-day cookie records valid visits. The latest valid visit before account creation determines the inviter, and attribution is fixed at signup. Rewards require a verified email, a completed diagnostic, and graded practice on three distinct server-recorded days. Each student receives five referral credits that expire after ninety days. The inviter can earn twenty credits per UTC calendar month. The invitee’s welcome reward is independent of that cap. Self-referrals and existing-account attribution are rejected. Students see anonymous qualification milestones.
+
+Students can redeem referral credits for five practice questions (1 credit), a CE + CO mock (2), an AI writing correction (2), an AI oral evaluation (3), or a full mock (5). The full mock unlocks a CE + CO test, one writing correction for each of Sections A and B, and the structured oral evaluation. The activities open in their existing workspaces. Referral credits are separate from wallet credits, paid add-ons, and live conversation minutes. Redeemed access inherits the earliest expiration of the credits used. Included allowances and applicable pack units take priority.
 
 Weekly summaries are shown in-app by default. Email summaries require a verified active account, an explicit preference, SMTP configuration, and the reminder release flag. Delivery records deduplicate weekly sends. Inactivity offers a shorter return plan; a passed exam date links back to goal editing or maintenance mode.
 
@@ -55,7 +57,7 @@ Run the API, Celery worker **and Celery Beat**. Compose and Render run Beat with
 Release settings default to disabled:
 
 - `LEARNING_PAID_PACKAGES_ENABLED`: requires active Prep catalog prices and enabled/configured advertised AI capabilities before checkout is offered.
-- `LEARNING_REFERRALS_ENABLED`: also requires enabled/configured AI redemption.
+- `LEARNING_REFERRALS_ENABLED`: enables sharing and qualification after Alembic revision `0061_referral_writing_scopes`. The catalog lists AI redemptions as unavailable when their providers or flags are disabled. Keep this flag aligned on the API and worker.
 - `LEARNING_REMINDERS_ENABLED`: requires `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, and optional SMTP credentials.
 
 AI feedback also requires `GEMINI_API_KEY` and the existing `AI_WRITING_ENABLED`/`AI_SPEAKING_ENABLED` flags. No price or currency is invented by the student screens. External AI responses, payment checkout and email delivery need configured-service acceptance testing before enabling their release gates.

@@ -28,6 +28,8 @@ from app.modules.billing.models import (
     Subscription,
     UserEntitlementGrant,
 )
+from app.modules.billing.referral_catalog import RATES
+from app.modules.billing.referral_redemptions import allowances as referral_allowances
 from app.modules.users.models import StudentProfile, User, UserRole
 
 ORAL_PRACTICE = "ai_oral_practice"
@@ -126,7 +128,15 @@ class LearningAccess:
         await db.flush()
 
     @classmethod
-    async def decision(cls, db: AsyncSession, user: User, feature: str):
+    async def decision(
+        cls,
+        db: AsyncSession,
+        user: User,
+        feature: str,
+        *,
+        allow_referral: bool = True,
+        referral_scope: str | None = None,
+    ):
         feature = ALIASES.get(feature, feature)
         if feature not in ("exercises", "mock_tests", ORAL_PRACTICE, *AI_COSTS):
             raise AppException("Fonctionnalité inconnue.", "INVALID_FEATURE", 422)
@@ -260,11 +270,21 @@ class LearningAccess:
             pack_remaining = sum(
                 available for _, available in await pack_balances(db, user.id, feature)
             )
+        redeemed = (
+            await referral_allowances(db, user.id, feature, referral_scope)
+            if allow_referral and feature in RATES
+            else []
+        )
+        referral_remaining = sum(units for _, units in redeemed)
         wallet_cost = AI_COSTS.get(feature, 0)
         balance = (
             await CreditsService.get_balance(db, user.id, feature_key=feature) if wallet_cost else 0
         )
-        cost = wallet_cost if not unlimited and not remaining and not pack_remaining else 0
+        cost = (
+            wallet_cost
+            if not (unlimited or remaining or pack_remaining or referral_remaining)
+            else 0
+        )
         enabled = feature not in (*AI_COSTS, ORAL_PRACTICE) or bool(
             settings.GEMINI_API_KEY
             and getattr(
@@ -277,11 +297,17 @@ class LearningAccess:
             "feature": feature,
             "allowed": enabled
             and (
-                unlimited or remaining > 0 or pack_remaining > 0 or (cost > 0 and balance >= cost)
+                unlimited
+                or remaining > 0
+                or pack_remaining > 0
+                or referral_remaining > 0
+                or (cost > 0 and balance >= cost)
             ),
             "unlimited": unlimited,
             "remaining": None if unlimited else remaining,
             "pack_remaining": pack_remaining,
+            "referral_remaining": referral_remaining,
+            "referral_redemption_id": redeemed[0][0].id if redeemed else None,
             "included_limit": None if unlimited else limit,
             "included_cycle": cycle if limit and not unlimited else None,
             "included_scope": "section_a"
@@ -395,7 +421,19 @@ class LearningAccess:
         await db.commit()
 
     @classmethod
-    async def consume(cls, db, user, feature, reference, *, confirmed=False, reserve=False):
+    async def consume(
+        cls,
+        db,
+        user,
+        feature,
+        reference,
+        *,
+        confirmed=False,
+        reserve=False,
+        allow_referral=True,
+        referral_only=False,
+        referral_scope=None,
+    ):
         await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
         feature = ALIASES.get(feature, feature)
         existing = await db.scalar(
@@ -408,8 +446,12 @@ class LearningAccess:
         if existing and existing.status != "released":
             return existing
         await cls.allowance(db, user)
-        decision = await cls.decision(db, user, feature)
-        if not decision["allowed"]:
+        if feature == "ai_writing" and referral_scope is None:
+            referral_scope = "general"
+        decision = await cls.decision(
+            db, user, feature, allow_referral=allow_referral, referral_scope=referral_scope
+        )
+        if not decision["allowed"] or (referral_only and not decision["referral_remaining"]):
             metrics.inc("learning_quota_denied_total", labels={"feature": feature})
             raise AppException(
                 "Votre allocation est épuisée. Consultez la prochaine remise à zéro ou les options disponibles.",
@@ -444,11 +486,22 @@ class LearningAccess:
         record.generation = generation
         record.period = decision["period"]
         use_pack = (
-            not decision["unlimited"]
+            not referral_only
+            and not decision["unlimited"]
             and not decision["remaining"]
             and decision["pack_remaining"] > 0
         )
-        record.units = 0 if decision["unlimited"] or decision["credit_cost"] or use_pack else 1
+        use_referral = referral_only or (
+            not decision["unlimited"]
+            and not decision["remaining"]
+            and not use_pack
+            and decision["referral_remaining"] > 0
+        )
+        record.referral_redemption_id = decision["referral_redemption_id"] if use_referral else None
+        record.referral_scope = referral_scope if use_referral else None
+        record.units = (
+            0 if decision["unlimited"] or decision["credit_cost"] or use_pack or use_referral else 1
+        )
         record.credits = decision["credit_cost"]
         record.status = "reserved" if reserve else "consumed"
         db.add(record)

@@ -9,11 +9,31 @@ from app.modules.billing.learning_access import LearningAccess
 from app.modules.billing.learning_access_models import LearningUsage
 from app.modules.learning.journey_models import ProductionFeedbackJob
 from app.modules.learning.journey_service import JourneyService
-from app.modules.writing.enums import WritingSubmissionStatus
-from app.modules.writing.models import WritingCorrection, WritingSubmission
+from app.modules.writing.enums import WritingSubmissionStatus, WritingTaskType
+from app.modules.writing.models import WritingCorrection, WritingSubmission, WritingTask
 
 
 class FeedbackService:
+    @staticmethod
+    async def writing_access(db, user, submission_id):
+        scope = await db.scalar(
+            select(WritingTask.task_type)
+            .join(WritingSubmission, WritingSubmission.task_id == WritingTask.id)
+            .where(WritingSubmission.id == submission_id, WritingSubmission.user_id == user.id)
+        )
+        if scope is None:
+            raise AppException("Copie introuvable.", "SUBMISSION_NOT_FOUND", 404)
+        decision = await LearningAccess.decision(db, user, "ai_writing", referral_scope=scope)
+        section_a_only = (
+            decision["included_scope"] == "section_a"
+            and decision["remaining"]
+            and scope != WritingTaskType.SECTION_A
+        )
+        if section_a_only:
+            decision["remaining"] = 0
+            decision["allowed"] = decision["enabled"] and decision["referral_remaining"] > 0
+        return decision, scope, bool(section_a_only)
+
     @staticmethod
     def response(job):
         return {
@@ -70,26 +90,13 @@ class FeedbackService:
                 "AI_PROVIDER_NOT_CONFIGURED",
                 503,
             )
-        if settings.LEARNING_PAID_PACKAGES_ENABLED:
-            from app.modules.writing.enums import WritingTaskType
-            from app.modules.writing.models import WritingTask
-
-            membership = await LearningAccess.membership(db, user.id, "ai_writing")
-            decision = await LearningAccess.decision(db, user, "ai_writing")
-            task_type = await db.scalar(
-                select(WritingTask.task_type).where(WritingTask.id == submission.task_id)
+        decision, scope, referral_only = await cls.writing_access(db, user, submission_id)
+        if referral_only and not decision["allowed"]:
+            raise AppException(
+                "La correction incluse avec Gratuit couvre la Section A.",
+                "FREE_WRITING_SECTION_REQUIRED",
+                402,
             )
-            if (
-                not membership
-                and not decision["unlimited"]
-                and decision["remaining"]
-                and (task_type != WritingTaskType.SECTION_A)
-            ):
-                raise AppException(
-                    "La correction incluse avec Gratuit couvre la Section A.",
-                    "FREE_WRITING_SECTION_REQUIRED",
-                    402,
-                )
         if job is None:
             job = ProductionFeedbackJob(
                 user_id=user.id, feature="ai_writing", entity_id=submission_id
@@ -97,7 +104,14 @@ class FeedbackService:
             db.add(job)
             await db.flush()
         await LearningAccess.consume(
-            db, user, "ai_writing", str(job.id), confirmed=confirmed, reserve=True
+            db,
+            user,
+            "ai_writing",
+            str(job.id),
+            confirmed=confirmed,
+            reserve=True,
+            referral_only=referral_only,
+            referral_scope=scope,
         )
         job.status = "queued"
         job.error_code = None

@@ -1,5 +1,5 @@
 import React, { useState, useContext, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   QueryClient,
   QueryClientProvider,
@@ -24,11 +24,12 @@ import type { AssessmentFiltersState } from "./types";
 
 const AssessmentsListPageInner: React.FC = () => {
   const navigate = useNavigate();
+  const [search] = useSearchParams();
 
   const [page, setPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
   const [filters, updateFilters] = useState<AssessmentFiltersState>({
-    type: "all",
+    type: search.get("type") === "mixed" ? "mixed" : "all",
     level: "all",
     duration: "all",
     search: "",

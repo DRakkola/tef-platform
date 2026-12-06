@@ -138,6 +138,11 @@ export function LearningAccessPanel() {
                       Pack Urgence IA · {format(item.pack_remaining)} en plus
                     </p>
                   )}
+                  {!!item.referral_remaining && (
+                    <p className="text-xs font-semibold text-primary">
+                      Parrainage · {format(item.referral_remaining)} en plus
+                    </p>
+                  )}
                   {isOralEvaluation && !item.unlimited && oralPrice > 0 && (
                     <p className="text-xs text-muted-foreground">
                       {formatCreditCount(oralPrice)} par évaluation admissible

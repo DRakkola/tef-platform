@@ -4,7 +4,7 @@ import datetime
 import uuid
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
@@ -16,6 +16,7 @@ from app.modules.billing.models import (
     CreditConsumption,
     CreditGrant,
 )
+from app.modules.billing.referral_catalog import REFERRAL_REDEMPTION
 from app.modules.notifications.schemas import NotificationType
 from app.modules.notifications.service import NotificationService
 
@@ -30,11 +31,27 @@ class CreditsService:
         return (
             select(LearningReferral.id)
             .where(
-                LearningReferral.reward_grant_id == CreditGrant.id,
-                LearningReferral.inviter_id == CreditGrant.user_id,
+                or_(
+                    and_(
+                        LearningReferral.reward_grant_id == CreditGrant.id,
+                        LearningReferral.inviter_id == CreditGrant.user_id,
+                    ),
+                    and_(
+                        LearningReferral.invitee_reward_grant_id == CreditGrant.id,
+                        LearningReferral.invitee_id == CreditGrant.user_id,
+                    ),
+                )
             )
             .exists()
         )
+
+    @staticmethod
+    def eligible(grant: CreditGrant, feature_key: str) -> bool:
+        if feature_key == REFERRAL_REDEMPTION:
+            return grant.expires_at is not None and REFERRAL_REDEMPTION in (
+                grant.allowed_features or ()
+            )
+        return grant.allowed_features is None or feature_key in grant.allowed_features
 
     @staticmethod
     async def get_or_create_account(
@@ -117,18 +134,28 @@ class CreditsService:
         await db.flush()
 
         # 5. Emit user notification
+        referral = cls.eligible(grant, REFERRAL_REDEMPTION)
+        message = (
+            f"Vous avez reçu {amount} crédits de parrainage. Consultez les conversions dans Parrainage."
+            if referral
+            else f"Vous avez reçu {amount} crédits d'entraînement. Nouveau solde : {account.balance}."
+        )
         try:
             await NotificationService.create_notification(
                 db=db,
                 user_id=user_id,
                 title="Crédits ajoutés à votre compte",
-                message=f"Vous avez reçu {amount} crédits d'entraînement. Nouveau solde : {account.balance}.",
+                message=message,
                 notification_type=NotificationType.CREDITS_GRANTED
                 if hasattr(NotificationType, "CREDITS_GRANTED")
                 else NotificationType.SYSTEM_ANNOUNCEMENT,
                 data={
                     "credits_added": amount,
-                    "new_balance": account.balance,
+                    **(
+                        {"activity_path": "/referrals"}
+                        if referral
+                        else {"new_balance": account.balance}
+                    ),
                     "grant_id": str(grant.id),
                 },
             )
@@ -185,11 +212,7 @@ class CreditsService:
             .with_for_update()
         )
         all_grants = list((await db.execute(grants_stmt)).scalars().all())
-        active_grants = [
-            grant
-            for grant in all_grants
-            if grant.allowed_features is None or feature_key in grant.allowed_features
-        ]
+        active_grants = [grant for grant in all_grants if cls.eligible(grant, feature_key)]
 
         total_available = sum(g.remaining_credits for g in active_grants)
         if total_available < amount:
@@ -243,7 +266,7 @@ class CreditsService:
         await db.flush()
 
         # 6. Low credit balance notification if balance <= 2
-        if account.balance <= 2:
+        if account.balance <= 2 and feature_key != REFERRAL_REDEMPTION:
             try:
                 await NotificationService.create_notification(
                     db=db,
@@ -282,9 +305,7 @@ class CreditsService:
                 )
             ).all()
             return sum(
-                grant.remaining_credits
-                for grant in grants
-                if grant.allowed_features is None or feature_key in grant.allowed_features
+                grant.remaining_credits for grant in grants if cls.eligible(grant, feature_key)
             )
         balance = (await db.execute(stmt)).scalar() or 0
         return int(balance)

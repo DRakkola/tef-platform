@@ -20,4 +20,5 @@ export const learningFeatureNames: Record<string, string> = {
   human_writing: "Correction écrite par un enseignant",
   teacher_lesson: "Cours particulier",
   mock_test: "Tests blancs",
+  referral_redemption: "Conversion dans Parrainage",
 };

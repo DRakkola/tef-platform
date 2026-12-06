@@ -124,9 +124,7 @@ export function CreditBalanceSection({
             Mes crédits
           </CardTitle>
           <CardDescription>
-            Le portefeuille couvre les activités facturées à l’unité, comme une
-            évaluation orale admissible. Les crédits admissibles qui expirent le
-            plus tôt sont utilisés en premier.
+            Le solde regroupe vos crédits par origine. Convertissez les crédits de parrainage dans l’onglet Parrainage pour obtenir des accès.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">

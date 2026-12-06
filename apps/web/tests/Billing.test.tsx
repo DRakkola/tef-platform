@@ -13,6 +13,9 @@ vi.mock("../src/features/analytics/telemetry", () => ({
     track: vi.fn(),
   },
 }));
+vi.mock("qrcode", () => ({
+  toDataURL: vi.fn(async () => "data:image/png;base64,cXI="),
+}));
 
 const mockActiveSubscription = {
   id: "sub-123",
@@ -701,6 +704,12 @@ describe("Page 21 — Student Billing & Subscription (/billing)", () => {
     expect(link).toHaveValue(
       new URL("/?ref=test-ref", window.location.origin).href,
     );
+    expect(
+      await screen.findByRole("img", { name: "QR code du lien d’invitation" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Télécharger le QR code" }),
+    ).toHaveAttribute("download", "prep-your-tef-parrainage.png");
     await user.click(screen.getByRole("button", { name: "Copier le lien" }));
     expect(
       await screen.findByText("Lien d’invitation copié."),

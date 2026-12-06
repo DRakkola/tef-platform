@@ -20,6 +20,7 @@ from app.modules.auth.schemas import (
     VerificationRequiredResponse,
 )
 from app.modules.auth.service import AuthService
+from app.modules.billing.learning_referrals import COOKIE, ReferralService
 from app.modules.users.models import User
 from app.modules.users.schemas import UserResponse
 
@@ -99,6 +100,7 @@ async def register(
         req=req,
         ip_address=ip_address,
         user_agent=user_agent,
+        referral_token=request.cookies.get(COOKIE),
     )
 
     await db.commit()
@@ -139,6 +141,7 @@ async def login(
         ip_address=ip_address,
         user_agent=user_agent,
     )
+    await ReferralService.claim(db, user, request.cookies.get(COOKIE))
 
     _set_auth_cookies(response, access_token, refresh_token)
 
@@ -275,6 +278,8 @@ async def exchange_cookie_session(
     await check_rate_limit(
         request, key_prefix="auth_session", limit=settings.RATE_LIMIT_AUTH_PER_MINUTE
     )
+    if not getattr(request.state, "provider_profile_provisioned", False):
+        await ReferralService.claim(db, user, request.cookies.get(COOKIE))
     access, refresh = await AuthService._create_session(
         db, user, request.client.host if request.client else None, request.headers.get("User-Agent")
     )

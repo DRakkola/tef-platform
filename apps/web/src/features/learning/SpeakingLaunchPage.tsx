@@ -30,7 +30,11 @@ import {
 import { Frame, Pending, Failure } from "./Shared";
 export function SpeakingLaunchPage() {
   const [params] = useSearchParams();
-  const scenarioId = z.string().uuid().catch("").parse(params.get("scenario"));
+  const evaluation = params.get("mode") === "evaluation";
+  const feature = evaluation ? "ai_speaking" : "ai_oral_practice";
+  const scenarioId = evaluation
+    ? ""
+    : z.string().uuid().catch("").parse(params.get("scenario"));
   const scenario = useQuery({
     queryKey: ["learning", "scenario", scenarioId],
     queryFn: () =>
@@ -47,28 +51,48 @@ export function SpeakingLaunchPage() {
     retry: false,
   });
   const navigate = useNavigate();
-  const key = useRef(crypto.randomUUID());
+  const conversationKey = useRef(crypto.randomUUID());
+  const evaluationKey = useRef(crypto.randomUUID());
   const [open, setOpen] = useState(false);
   const access = useQuery({
-    queryKey: ["learning", "access", "ai_oral_practice"],
-    queryFn: () =>
-      request(accessSchema, "/students/me/access/ai_oral_practice"),
+    queryKey: ["learning", "access", feature],
+    queryFn: () => request(accessSchema, `/students/me/access/${feature}`),
     retry: false,
   });
   const start = useMutation({
-    mutationFn: (confirmed: boolean) =>
-      request(z.object({ id: z.string() }), "/speaking/sessions", {
-        method: "POST",
-        body: JSON.stringify({
-          scenario_id: scenarioId || undefined,
-          session_type: "ai",
-          duration_minutes: 25,
-          topic: "Expression orale — entraînement",
-          request_key: key.current,
-          confirm_credit_spend: confirmed,
-        }),
-      }),
-    onSuccess: (session) => navigate(`/speaking/sessions/${session.id}`),
+    mutationFn: async (confirmed: boolean) => {
+      if (evaluation) {
+        const exam = await request(
+          z.object({ session_id: z.string().uuid() }),
+          "/speaking/exams",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              request_key: evaluationKey.current,
+              confirm_credit_spend: confirmed,
+            }),
+          },
+        );
+        return exam.session_id;
+      }
+      const session = await request(
+        z.object({ id: z.string() }),
+        "/speaking/sessions",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            scenario_id: scenarioId || undefined,
+            session_type: "ai",
+            duration_minutes: 25,
+            topic: "Expression orale — entraînement",
+            request_key: conversationKey.current,
+            confirm_credit_spend: confirmed,
+          }),
+        },
+      );
+      return session.id;
+    },
+    onSuccess: (sessionId) => navigate(`/speaking/sessions/${sessionId}`),
     onError: () => {
       setOpen(false);
       void access.refetch();
@@ -80,8 +104,12 @@ export function SpeakingLaunchPage() {
   const timeAvailable = (decision?.remaining ?? 0) + packMinutes;
   return (
     <Frame
-      title="Expression orale"
-      description="Entraînez-vous à parler en français avec un interlocuteur IA."
+      title={evaluation ? "Évaluation orale IA" : "Expression orale"}
+      description={
+        evaluation
+          ? "Simulez les sections A et B de l’expression orale du TEF Canada et recevez une évaluation."
+          : "Entraînez-vous à parler en français avec un interlocuteur IA."
+      }
     >
       {access.isPending ? (
         <Pending />
@@ -93,13 +121,15 @@ export function SpeakingLaunchPage() {
             <CardHeader>
               <Mic className="mb-3 size-7" aria-hidden="true" />
               <CardTitle>
-                {scenario.data?.title ||
-                  "Pratiquer avec un interlocuteur automatique"}
+                {evaluation
+                  ? "Épreuve d’expression orale · EO"
+                  : scenario.data?.title ||
+                    "Pratiquer avec un interlocuteur automatique"}
               </CardTitle>
               <CardDescription>
-                Préparez votre microphone et votre casque. La session utilise
-                une connexion audio en direct. Votre évaluation arrive après la
-                session.
+                {evaluation
+                  ? "Préparez votre microphone et votre casque. Cette simulation utilise un accès d’évaluation orale et suit un quota distinct des minutes de conversation."
+                  : "Préparez votre microphone et votre casque. La session utilise une connexion audio en direct. Votre évaluation arrive après la session."}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -139,7 +169,13 @@ export function SpeakingLaunchPage() {
                 <p className="text-sm">
                   {decision.credit_cost
                     ? `${formatCreditCount(decision.credit_cost)} pour cette séance et son évaluation · solde admissible de ${formatCreditCount(decision.credit_balance)}.`
-                    : "Cette séance est comprise dans votre accès."}
+                    : evaluation &&
+                        !decision.remaining &&
+                        (decision.referral_remaining ?? 0) > 0
+                      ? "Cette évaluation utilise un accès obtenu par parrainage."
+                      : decision.allowed
+                        ? "Cette séance est comprise dans votre accès."
+                        : "Aucun accès disponible pour cette séance."}
                 </p>
               )}
             </CardContent>
@@ -153,7 +189,20 @@ export function SpeakingLaunchPage() {
                     : start.mutate(false)
                 }
               >
-                {start.isPending ? "Préparation…" : "Préparer ma session"}
+                {start.isPending
+                  ? "Préparation…"
+                  : evaluation
+                    ? "Préparer mon évaluation"
+                    : "Préparer ma session"}
+              </Button>
+              <Button asChild variant="outline" className="min-h-11">
+                <Link
+                  to={evaluation ? "/speaking" : "/speaking?mode=evaluation"}
+                >
+                  {evaluation
+                    ? "Pratiquer en conversation"
+                    : "Passer une évaluation orale"}
+                </Link>
               </Button>
               <Button asChild variant="outline" className="min-h-11">
                 <Link to="/teachers">Réserver avec un enseignant</Link>
