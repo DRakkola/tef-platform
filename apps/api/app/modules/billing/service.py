@@ -31,7 +31,7 @@ from app.modules.billing.enums import (
 from app.modules.billing.learning_catalog import (
     LEARNING_PLAN_SKUS,
     PREP_SKUS,
-    RETIRED_SUBSCRIPTION_SKUS,
+    RETIRED_PRODUCT_SKUS,
     URGENCY_PACK_CENTS,
     URGENCY_PACK_SKU,
     learning_ai_available,
@@ -95,7 +95,7 @@ class BillingService:
         )
         if active_only:
             stmt = stmt.where(
-                Product.is_active.is_(True), Product.sku.not_in(RETIRED_SUBSCRIPTION_SKUS)
+                Product.is_active.is_(True), Product.sku.not_in(RETIRED_PRODUCT_SKUS)
             )
 
         products = list((await db.execute(stmt)).scalars().all())
@@ -136,7 +136,7 @@ class BillingService:
             )
         )
         p = (await db.execute(stmt)).scalar_one_or_none()
-        if not p or p.sku in RETIRED_SUBSCRIPTION_SKUS:
+        if not p or p.sku in RETIRED_PRODUCT_SKUS:
             raise AppException(
                 message="Produit introuvable",
                 code="PRODUCT_NOT_FOUND",
@@ -178,7 +178,7 @@ class BillingService:
             not price
             or not price.product
             or not price.product.is_active
-            or price.product.sku in RETIRED_SUBSCRIPTION_SKUS
+            or price.product.sku in RETIRED_PRODUCT_SKUS
         ):
             raise AppException(
                 message="Tarif introuvable ou inactif",
@@ -192,7 +192,7 @@ class BillingService:
         is_urgency_pack = product.sku == URGENCY_PACK_SKU
         stripe_price_id = (
             learning_stripe_price_id(product.sku, price.provider_price_id)
-            if is_learning_plan
+            if is_learning_plan or is_urgency_pack
             else None
         )
         if (

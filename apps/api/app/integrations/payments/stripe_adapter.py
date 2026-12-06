@@ -45,13 +45,19 @@ class StripePaymentProvider(PaymentProvider):
 
             if params.provider_price_id:
                 price = await self.client.v1.prices.retrieve_async(params.provider_price_id)
+                recurring = price.recurring
+                matches_mode = (
+                    recurring is not None
+                    and recurring.interval == params.billing_interval
+                    and recurring.interval_count == 1
+                    if params.mode == "subscription"
+                    else recurring is None
+                )
                 if (
                     not price.active
                     or price.unit_amount != params.amount_cents
                     or price.currency != params.currency.lower()
-                    or price.recurring is None
-                    or price.recurring.interval != params.billing_interval
-                    or price.recurring.interval_count != 1
+                    or not matches_mode
                 ):
                     raise AppException(
                         "Le tarif Stripe ne correspond pas à la formule.",

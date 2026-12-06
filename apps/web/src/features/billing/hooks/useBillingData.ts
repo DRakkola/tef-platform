@@ -8,7 +8,6 @@ import {
   getUsage,
   getOrders,
   getInvoices,
-  getProducts,
 } from "../api";
 
 export const BILLING_SUBSCRIPTION_KEY = ["billing", "subscription"];
@@ -41,13 +40,6 @@ export function useBillingData(section: string) {
     queryFn: getInvoices,
     enabled: section === "payments",
   });
-  const products = useQuery({
-    queryKey: ["billing", "products"],
-    queryFn: getProducts,
-    enabled: section === "credits",
-    staleTime: 5 * 60_000,
-  });
-
   const invalidateAll = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["billing"] });
     void queryClient.invalidateQueries({ queryKey: ["learning"] });
@@ -74,7 +66,6 @@ export function useBillingData(section: string) {
     usage,
     orders,
     invoices,
-    products,
     cancelMutation,
     resumeMutation,
     invalidateAll,

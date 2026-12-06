@@ -251,9 +251,9 @@ const mockProducts = [
   },
   {
     id: "prod-pack-5",
-    sku: "pack_5",
-    name: "Pack 5 Crédits",
-    description: "5 crédits pour corrections et cours particuliers.",
+    sku: "credit-pack-small",
+    name: "Pack Crédits Découverte (10 crédits)",
+    description: "10 crédits de pratique.",
     product_type: "credit_pack",
     is_active: true,
     prices: [
@@ -575,7 +575,7 @@ describe("Page 21 — Student Billing & Subscription (/billing)", () => {
     expect(screen.getByText("Page de paiement sécurisé")).toBeInTheDocument();
   });
 
-  it("opens the credits section and offers a one-time top-up", async () => {
+  it("shows credit usage and the current pack without legacy recharges", async () => {
     const user = userEvent.setup();
     renderBillingPage();
     await user.click(screen.getByRole("tab", { name: "Crédits", exact: true }));
@@ -590,11 +590,18 @@ describe("Page 21 — Student Billing & Subscription (/billing)", () => {
       screen.getByText(/2 crédits par évaluation admissible/),
     ).toBeInTheDocument();
     expect(await screen.findByText(/\+5 crédits/)).toBeInTheDocument();
-    const recharge = await screen.findByRole("button", {
-      name: /Pack 5 Crédits/,
-    });
-    await user.click(recharge);
-    expect(screen.getByText("Page de paiement sécurisé")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Pack Urgence IA" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Recharger mes crédits")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Pack Crédits Découverte/),
+    ).not.toBeInTheDocument();
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(([url]) => String(url).endsWith("/billing/products")),
+    ).toBe(false);
   });
 
   it("shows free allowances and traces wallet debits to referral credits", async () => {

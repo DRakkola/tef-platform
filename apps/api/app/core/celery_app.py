@@ -97,3 +97,10 @@ celery_app.conf.update(
         },
     },
 )
+
+if settings.CELERY_BEAT_TASKS:
+    celery_app.conf.beat_schedule = {
+        name: entry
+        for name, entry in celery_app.conf.beat_schedule.items()
+        if entry["task"] in settings.CELERY_BEAT_TASKS
+    }

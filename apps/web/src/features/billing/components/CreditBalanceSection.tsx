@@ -17,9 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatPriceCents } from "../formatPrice";
 import { formatBillingDate } from "./CurrentPlanHero";
-import type { CreditBalance, CreditUsageOverview, Product } from "../types";
+import type { CreditBalance, CreditUsageOverview } from "../types";
 
 const sources: Record<string, string> = {
   purchase: "Achat",
@@ -47,8 +46,6 @@ interface CreditBalanceSectionProps {
   usagePending: boolean;
   usageUnavailable: boolean;
   onRetryUsage: () => void;
-  creditPackProducts?: Product[];
-  onBuyCredits: (priceId: string) => void;
   onViewReferrals: () => void;
 }
 
@@ -58,8 +55,6 @@ export function CreditBalanceSection({
   usagePending,
   usageUnavailable,
   onRetryUsage,
-  creditPackProducts = [],
-  onBuyCredits,
   onViewReferrals,
 }: CreditBalanceSectionProps) {
   const [page, setPage] = useState(1);
@@ -82,12 +77,6 @@ export function CreditBalanceSection({
   ] as const;
   const showEligible =
     eligible.some(([, amount]) => amount != null) && balance > 0;
-  const purchaseOptions = creditPackProducts.flatMap((pack) => {
-    const price = pack.prices.find(
-      (item) => item.is_active && item.billing_interval === "one_time",
-    );
-    return pack.is_active && price ? [{ pack, price }] : [];
-  });
 
   const activities = [
     ...(usage?.grants ?? []).map((grant) => ({
@@ -124,7 +113,8 @@ export function CreditBalanceSection({
             Mes crédits
           </CardTitle>
           <CardDescription>
-            Le solde regroupe vos crédits par origine. Convertissez les crédits de parrainage dans l’onglet Parrainage pour obtenir des accès.
+            Le solde regroupe vos crédits par origine. Convertissez les crédits
+            de parrainage dans l’onglet Parrainage pour obtenir des accès.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -234,26 +224,6 @@ export function CreditBalanceSection({
           </Button>
         </CardFooter>
       </Card>
-      {purchaseOptions.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle as="h2">Recharger mes crédits</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {purchaseOptions.map(({ pack, price }) => (
-              <Button
-                key={pack.id}
-                variant="outline"
-                className="min-h-11 h-auto whitespace-normal py-2.5 text-left"
-                onClick={() => onBuyCredits(price.id)}
-              >
-                {pack.name} (
-                {formatPriceCents(price.amount_cents, price.currency)})
-              </Button>
-            ))}
-          </CardContent>
-        </Card>
-      )}
       <Card>
         <CardHeader>
           <CardTitle as="h2">Activité récente des crédits</CardTitle>

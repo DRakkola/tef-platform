@@ -61,6 +61,7 @@ def configure_rollout(monkeypatch):
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-ai")
     monkeypatch.setattr(settings, "AI_WRITING_ENABLED", True)
     monkeypatch.setattr(settings, "AI_SPEAKING_ENABLED", True)
+    monkeypatch.setattr(settings, "STRIPE_LEARNING_PRICE_IDS", {})
 
 
 @pytest.mark.asyncio
@@ -70,6 +71,9 @@ async def test_urgency_pack_checkout_and_usage_lifecycle(
     configure_rollout(monkeypatch)
     monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "stripe")
     monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_pack_unit")
+    monkeypatch.setattr(
+        settings, "STRIPE_LEARNING_PRICE_IDS", {URGENCY_PACK_SKU: "price_pack_unit"}
+    )
     secret = "whsec_pack_unit"
     monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", secret)
     adapter = StripePaymentProvider("sk_test_pack_unit", secret)
@@ -128,6 +132,7 @@ async def test_urgency_pack_checkout_and_usage_lifecycle(
     assert response.status_code == 201, response.text
     params = create_session.await_args.args[0]
     assert params.mode == "payment" and params.amount_cents == 1200 and params.fixed_currency
+    assert params.provider_price_id == "price_pack_unit"
 
     async def send(event_id, status, amount=1200):
         timestamp = int(datetime.now(UTC).timestamp())

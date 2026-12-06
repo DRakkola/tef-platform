@@ -1115,14 +1115,25 @@ def weekly_learning_summaries_task():
 @celery_app.task(name="tasks.qualify_learning_referrals")
 def qualify_learning_referrals_task():
     async def qualify():
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        from app.core.config import settings
+        from app.core.database import connect_args
         from app.modules.billing.learning_access_models import LearningReferral
         from app.modules.billing.learning_referrals import ReferralService
+        from app.workers.model_registry import register_domain_models
 
         if not ReferralService.enabled():
             return {"checked": 0}
-        async with async_session_factory() as db:
-            users = list(
-                (
+        register_domain_models()
+        # Each Celery run gets its own event loop. Limit this pool to that run.
+        engine = create_async_engine(
+            settings.DATABASE_URL, connect_args=connect_args, pool_size=1, max_overflow=0
+        )
+        sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+        try:
+            async with sessions() as db:
+                users = (
                     await db.scalars(
                         select(LearningReferral.invitee_id)
                         .where(LearningReferral.status == "qualifying")
@@ -1130,11 +1141,12 @@ def qualify_learning_referrals_task():
                         .limit(200)
                     )
                 ).all()
-            )
-        for user_id in users:
-            async with async_session_factory() as db:
-                await ReferralService.qualify(db, user_id)
-                await db.commit()
-        return {"checked": len(users)}
+            for user_id in users:
+                async with sessions() as db:
+                    await ReferralService.qualify(db, user_id)
+                    await db.commit()
+            return {"checked": len(users)}
+        finally:
+            await engine.dispose()
 
     return run_async(qualify())

@@ -29,6 +29,8 @@ The catalog migration adds Essentiel (€19), Intensif (€39), and VIP Examen (
 3. Register a webhook for `/api/v1/billing/webhooks/stripe` on the target API. Subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and `customer.subscription.deleted`. Store the endpoint's signing secret as `STRIPE_WEBHOOK_SECRET`.
 4. Verify the published CE + CO mock and AI writing and speaking providers in that environment. Enable `LEARNING_PAID_PACKAGES_ENABLED` once checkout and renewal are verified. Existing paid plans keep their current allowance rules and can be managed through the subscription page.
 
+For local sandbox testing, forward Stripe CLI events to `http://localhost:8000/api/v1/billing/webhooks/stripe` and use the signing secret from that listener. Add the one-time €12 Pack Urgence IA price under `tef-pack-urgence-ia` in `STRIPE_LEARNING_PRICE_IDS` when using a named sandbox price. The sandbox customer portal needs payment method updates enabled.
+
 The sandbox checkout uses the fixed EUR amount and standard Stripe Checkout. Confirm production tax handling separately before configuring live prices and collecting payment. Standalone live speaking practice uses its own seconds-based allowance with the billing period. Starting a structured speaking exam uses the existing exam path.
 
 ## 1. Architectural Overview & Core Principles

@@ -200,17 +200,20 @@ async def test_catalog_query(
     seed_catalog: dict[str, Product | ProductPrice],
     db_session: AsyncSession,
 ) -> None:
-    """The retired subscription stays out of the catalog even when seeded as active."""
+    """Retired products stay out of the catalog even when seeded as active."""
     current_plan = Product(
         sku="tef-essentiel", name="Essentiel", product_type=ProductType.SUBSCRIPTION
     )
-    db_session.add(current_plan)
+    urgency_pack = Product(
+        sku="tef-pack-urgence-ia", name="Pack Urgence IA", product_type=ProductType.ONE_TIME
+    )
+    db_session.add_all([current_plan, urgency_pack])
     await db_session.commit()
 
     resp = await client.get("/api/v1/billing/products")
     assert resp.status_code == 200
     assert {p["sku"] for p in resp.json()} == {
-        "tef-free", "tef-essentiel", "credit-pack-medium", "teacher-lesson-1h",
+        "tef-free", "tef-essentiel", "tef-pack-urgence-ia", "teacher-lesson-1h",
     }
     resp = await client.get(f"/api/v1/billing/products/{seed_catalog['premium'].id}")
     assert resp.status_code == 404
@@ -233,6 +236,37 @@ async def test_retired_subscription_cannot_be_purchased(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("sku", ["credit-pack-small", "credit-pack-medium", "credit-pack-large"])
+async def test_retired_credit_packs_are_hidden_and_cannot_be_purchased(
+    client: AsyncClient,
+    student_auth_headers: dict[str, str],
+    db_session: AsyncSession,
+    sku: str,
+) -> None:
+    pack = Product(sku=sku, name="Legacy credit pack", product_type=ProductType.CREDIT_PACK)
+    db_session.add(pack)
+    await db_session.flush()
+    price = ProductPrice(
+        product_id=pack.id,
+        currency="EUR",
+        amount_cents=3000,
+        billing_interval=BillingInterval.ONE_TIME,
+    )
+    db_session.add(price)
+    await db_session.commit()
+
+    detail = await client.get(f"/api/v1/billing/products/{pack.id}")
+    assert detail.status_code == 404
+    checkout = await client.post(
+        "/api/v1/billing/checkout",
+        json={"price_id": str(price.id)},
+        headers=student_auth_headers,
+    )
+    assert checkout.status_code == 404
+    assert checkout.json()["error"]["code"] == "PRICE_NOT_FOUND"
+
+
+@pytest.mark.asyncio
 async def test_create_checkout_session(
     client: AsyncClient,
     test_student: User,
@@ -241,7 +275,7 @@ async def test_create_checkout_session(
     db_session: AsyncSession,
 ) -> None:
     """Verify checkout session creation creates a pending order and hosted URL."""
-    price = seed_catalog["price_pack_med"]
+    price = seed_catalog["price_teacher"]
 
     payload = {
         "price_id": str(price.id),
@@ -253,7 +287,7 @@ async def test_create_checkout_session(
     data = resp.json()
     assert data["status"] == "pending"
     assert "ORD-" in data["order_number"]
-    assert data["amount_total"] == 3000
+    assert data["amount_total"] == 4000
     assert "checkout_url" in data
 
     # Verify pending order exists in DB
@@ -263,7 +297,7 @@ async def test_create_checkout_session(
     assert order is not None
     assert order.status == OrderStatus.PENDING
     assert order.user_id == test_student.id
-    assert order.total_cents == 3000
+    assert order.total_cents == 4000
 
 
 @pytest.mark.asyncio
@@ -285,7 +319,7 @@ async def test_checkout_with_coupon_discount(
     db_session.add(coupon)
     await db_session.commit()
 
-    price = seed_catalog["price_pack_med"]
+    price = seed_catalog["price_teacher"]
 
     payload = {
         "price_id": str(price.id),
@@ -295,7 +329,7 @@ async def test_checkout_with_coupon_discount(
     assert resp.status_code == 201
     data = resp.json()
 
-    assert data["amount_total"] == 2400
+    assert data["amount_total"] == 3200
 
 
 # ==============================================================================

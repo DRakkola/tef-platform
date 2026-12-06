@@ -5,7 +5,12 @@ from app.integrations.payments.factory import configured_stripe_key
 
 VIP_PLAN_SKU = "tef-vip-examen"
 LEARNING_PLAN_SKUS = ("tef-essentiel", "tef-intensif", VIP_PLAN_SKU)
-RETIRED_SUBSCRIPTION_SKUS = ("tef-premium",)
+RETIRED_PRODUCT_SKUS = (
+    "tef-premium",
+    "credit-pack-small",
+    "credit-pack-medium",
+    "credit-pack-large",
+)
 PREP_SKUS = ("prep", "tef-prep", "prep_monthly", "prep-monthly")
 URGENCY_PACK_SKU = "tef-pack-urgence-ia"
 URGENCY_PACK_CENTS = 1200

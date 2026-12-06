@@ -185,6 +185,7 @@ class Settings(BaseSettings):
     # Celery
     CELERY_BROKER_URL: str = "redis://:tef_redis_password@localhost:6379/1"
     CELERY_RESULT_BACKEND: str = "redis://:tef_redis_password@localhost:6379/2"
+    CELERY_BEAT_TASKS: list[str] = Field(default_factory=list)
 
     # Database Connection Pool & Performance
     DB_POOL_SIZE: int = 20

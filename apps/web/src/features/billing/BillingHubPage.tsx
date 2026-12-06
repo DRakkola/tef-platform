@@ -285,19 +285,9 @@ export function BillingHubPage() {
                 usagePending={data.usage.isPending}
                 usageUnavailable={data.usage.isError}
                 onRetryUsage={() => void data.usage.refetch()}
-                creditPackProducts={data.products.data?.filter(
-                  (product) => product.product_type === "credit_pack",
-                )}
-                onBuyCredits={choosePrice}
                 onViewReferrals={() => changeSection("referrals")}
               />
             </BillingResult>
-            {data.products.isError && (
-              <BillingResult
-                query={data.products}
-                label="Les recharges n’ont pas pu être chargées."
-              />
-            )}
           </TabsContent>
           <TabsContent value="payments" className={panelClass}>
             <BillingResult
