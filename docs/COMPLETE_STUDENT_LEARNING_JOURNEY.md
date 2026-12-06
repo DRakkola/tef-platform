@@ -57,7 +57,7 @@ Run the API, Celery worker **and Celery Beat**. Compose and Render run Beat with
 Release settings default to disabled:
 
 - `LEARNING_PAID_PACKAGES_ENABLED`: requires active Prep catalog prices and enabled/configured advertised AI capabilities before checkout is offered.
-- `LEARNING_REFERRALS_ENABLED`: enables sharing and qualification after Alembic revision `0061_referral_writing_scopes`. The catalog lists AI redemptions as unavailable when their providers or flags are disabled. Keep this flag aligned on the API and worker.
+- `LEARNING_REFERRALS_ENABLED`: enables sharing and qualification after Alembic revision `0062_billing_runtime_grants`. On the hosted development database, use the database owner connection for Alembic so the migration can grant the existing backend role access to the two billing tables. The catalog lists AI redemptions as unavailable when their providers or flags are disabled. Keep this flag aligned on the API and worker.
 - `LEARNING_REMINDERS_ENABLED`: requires `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, and optional SMTP credentials.
 
 AI feedback also requires `GEMINI_API_KEY` and the existing `AI_WRITING_ENABLED`/`AI_SPEAKING_ENABLED` flags. No price or currency is invented by the student screens. External AI responses, payment checkout and email delivery need configured-service acceptance testing before enabling their release gates.
