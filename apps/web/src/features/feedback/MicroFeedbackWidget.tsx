@@ -98,7 +98,7 @@ export function MicroFeedbackWidget({ inline = false }: { inline?: boolean }) {
           variant="outline"
           className={cn(
             "min-h-11 gap-2 bg-card px-4 text-sm",
-            !inline && "fixed right-4 bottom-4 z-40 rounded-lg shadow-sm",
+            !inline && "student-feedback-fab fixed right-4 bottom-4 z-40 rounded-lg shadow-sm",
           )}
         >
           <MessageSquare className="size-4" aria-hidden="true" />

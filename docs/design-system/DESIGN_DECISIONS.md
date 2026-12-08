@@ -19,3 +19,11 @@ Billing uses URL-addressable tabs for independent jobs. Subscription actions liv
 The Credits tab uses per-activity cards for included practice, with remaining and used counts beside the quota progress bar. The wallet uses a balance by source followed by eligible activities and a chronological debit list. Included oral time, purchased credits, and restricted grants each keep their own units.
 
 The Pack Urgence IA uses a dedicated purchase card between the plan allowances and the wallet. The card keeps the one-time price, purchased minutes and corrections, and any paused balance visible together.
+
+## Student mobile navigation and quick practice
+
+The student workspace reserves space for a bottom navigation bar and the device safe area. Aujourd’hui, Pratiquer and Progression are links, and Rapide launches or resumes a round in one tap. The header menu retains secondary destinations. Focused practice and exams hide the bottom bar. Desktop keeps the sidebar and surfaces quick practice near the top of Aujourd’hui and Pratiquer.
+
+Quick practice shows one untimed card at a time with a saved-answer count and immediate feedback. Advancing moves focus to the new card heading. The final correction stays visible until the student chooses to see the summary. The summary links to progression and offers another round. Search and filters stay in the drill library URL so Back restores them.
+
+Simulation recommendations explain readiness and show access separately. Opening a quote leaves the balance unchanged. The full simulation uses a bottom sheet on mobile and a dialog on desktop to show the coverage source, cost and expiry before confirmation.

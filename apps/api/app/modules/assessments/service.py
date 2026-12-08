@@ -15,15 +15,15 @@ from app.core.exceptions import AppException
 from app.modules.admin.models import AssessmentVersion, QuestionVersion
 from app.modules.assessments.diagnostic_policy import RESUME_HOURS, entry_state
 from app.modules.assessments.diagnostic_report import (
+    DIAGNOSTIC_PRACTICE_THRESHOLD,
     build_diagnostic_report,
-    frozen_result_question,
+    load_diagnostic_result_questions,
 )
 from app.modules.assessments.diagnostic_service import (
     delivered_only_view,
     delivered_outcome,
     estimate_ability,
     load_delivered_items,
-    load_delivered_questions,
     load_reading_candidates,
     question_skill_ids,
     reading_pool_where,
@@ -55,7 +55,6 @@ from app.modules.assessments.schemas import (
     QuestionStudentResponse,
 )
 from app.modules.assessments.scoring import ScoringEngine
-from app.modules.assessments.skill_evidence import delivered_tags, tag_value
 from app.modules.learning.enums import RecommendationStatus
 from app.modules.learning.models import Exercise, ExerciseSkill, Recommendation, SkillAssessment
 from app.modules.learning.service import LearningService
@@ -715,12 +714,17 @@ class AssessmentService:
         assessment_id: uuid.UUID,
         user_id: uuid.UUID | None = None,
         guest_session_id: uuid.UUID | None = None,
+        *,
+        reservation_reference: str | None = None,
+        expected_version: int | None = None,
     ) -> Attempt:
         """Start a new assessment attempt and set authoritative server-side timestamps.
 
         Exactly one owner must be provided: an authenticated ``user_id`` or an
         anonymous ``guest_session_id``.
         """
+        from app.modules.billing.learning_access import LearningAccess
+
         if (user_id is None) == (guest_session_id is None):
             raise AppException(
                 message="Exactly one attempt owner is required",
@@ -735,7 +739,7 @@ class AssessmentService:
                 Assessment.id == assessment_id,
             )
         )
-        if assessment is not None and not assessment.is_published:
+        if assessment is not None and not assessment.is_published and not reservation_reference:
             active = await db.scalar(
                 select(Attempt)
                 .where(
@@ -755,6 +759,26 @@ class AssessmentService:
                 code="ASSESSMENT_NOT_FOUND",
                 status_code=404,
             )
+        reservation = None
+        if reservation_reference:
+            from app.modules.billing.learning_access_models import LearningUsage
+
+            reservation = await db.scalar(
+                select(LearningUsage).where(
+                    LearningUsage.user_id == user_id,
+                    LearningUsage.feature == "mock_tests",
+                    LearningUsage.reference == reservation_reference,
+                    LearningUsage.status == "reserved",
+                )
+            )
+            if (
+                not reservation
+                or assessment.is_diagnostic
+                or assessment.assessment_type != AssessmentType.MIXED
+            ):
+                raise AppException(
+                    "Réservation indisponible.", "SIMULATION_RESERVATION_UNAVAILABLE", 409
+                )
 
         # Serialize the resume/quota/insert decision per owner so two workers
         # cannot independently conclude "no active attempt" and both insert.
@@ -779,6 +803,12 @@ class AssessmentService:
         if existing_active:
             exp = _ensure_utc(existing_active.expires_at)
             if exp and now <= exp:
+                if reservation and reservation.target_id != existing_active.id:
+                    raise AppException(
+                        "Terminez la tentative de lecture et écoute déjà en cours.",
+                        "SIMULATION_ATTEMPT_ACTIVE",
+                        409,
+                    )
                 logger.info(
                     "resuming_active_attempt",
                     attempt_id=str(existing_active.id),
@@ -848,9 +878,9 @@ class AssessmentService:
                     status_code=400,
                 )
 
-        if user_id and not assessment.is_diagnostic:
+        learner = None
+        if user_id and not assessment.is_diagnostic and reservation is None:
             from app.core.config import settings
-            from app.modules.billing.learning_access import LearningAccess
 
             learner = await db.get(User, user_id)
             if (
@@ -865,20 +895,18 @@ class AssessmentService:
                     "FREE_MIXED_MOCK_REQUIRED",
                     402,
                 )
-            await LearningAccess.consume(
-                db,
-                learner,
-                "mock_tests",
-                str(uuid.uuid4()),
-                allow_referral=assessment.assessment_type == AssessmentType.MIXED,
-            )
 
         # Identify authoritative published AssessmentVersion snapshot
-        latest_version = await db.scalar(
-            select(AssessmentVersion)
-            .where(AssessmentVersion.assessment_id == assessment_id)
-            .order_by(AssessmentVersion.version.desc())
+        version_query = select(AssessmentVersion).where(
+            AssessmentVersion.assessment_id == assessment_id
         )
+        if expected_version is not None:
+            version_query = version_query.where(AssessmentVersion.version == expected_version)
+        latest_version = await db.scalar(version_query.order_by(AssessmentVersion.version.desc()))
+        if expected_version is not None and latest_version is None:
+            raise AppException(
+                "La version réservée est indisponible.", "SIMULATION_CONTENT_CHANGED", 409
+            )
         version_id = latest_version.id if latest_version else None
         version_num = latest_version.version if latest_version else assessment.version
 
@@ -887,7 +915,11 @@ class AssessmentService:
         expires_at = started_at + (
             datetime.timedelta(hours=RESUME_HOURS)
             if assessment.is_diagnostic
-            else datetime.timedelta(seconds=assessment.duration_seconds)
+            else datetime.timedelta(
+                seconds=latest_version.duration_seconds
+                if latest_version
+                else assessment.duration_seconds
+            )
         )
 
         new_attempt = Attempt(
@@ -924,6 +956,20 @@ class AssessmentService:
                 has_guest_owner=guest_session_id is not None,
             )
             return winner
+
+        if reservation:
+            reservation.target_id = new_attempt.id
+            reservation.status = "consumed"
+            await db.flush()
+        elif learner:
+            usage = await LearningAccess.consume(
+                db,
+                learner,
+                "mock_tests",
+                str(new_attempt.id),
+                allow_referral=assessment.assessment_type == AssessmentType.MIXED,
+            )
+            usage.target_id = new_attempt.id
 
         # Reload with answers relationship populated
         result = await db.execute(
@@ -1852,6 +1898,14 @@ class AssessmentService:
             if existing_score:
                 score = existing_score
             else:
+                modality_estimates = None
+                if not assessment.is_diagnostic and not is_late and attempt.assessment_version_id:
+                    from app.modules.assessments.cefr_calibration import calibrated_modalities
+
+                    version = await db.get(AssessmentVersion, attempt.assessment_version_id)
+                    modality_estimates = calibrated_modalities(
+                        version, score_result.evaluated_answers
+                    )
                 score = AttemptScore(
                     attempt_id=attempt.id,
                     total_points=score_result.total_points,
@@ -1863,6 +1917,7 @@ class AssessmentService:
                         score_result, "scoring_algorithm_version", "v2"
                     ),
                     skill_scores=score_result.skill_scores,
+                    modality_estimates=modality_estimates,
                     scored_at=now,
                 )
                 db.add(score)
@@ -1984,22 +2039,7 @@ class AssessmentService:
 
             sections_source = await section_views(db, attempt.assessment)
         if attempt.assessment.is_diagnostic:
-            delivered_questions = await load_delivered_questions(db, attempt_id)
-            historical_skill_ids = {
-                uuid.UUID(str(tag_value(tag, "skill_id")))
-                for q in delivered_questions
-                for tag in delivered_tags(q, answer_map.get(q.id))
-            }
-            historical_skills = {
-                str(skill.id): skill
-                for skill in (
-                    await db.scalars(select(Skill).where(Skill.id.in_(historical_skill_ids)))
-                ).all()
-            }
-            delivered_questions = [
-                frozen_result_question(q, answer_map.get(q.id), historical_skills)
-                for q in delivered_questions
-            ]
+            delivered_questions = await load_diagnostic_result_questions(db, attempt_id, answer_map)
             sections_source = delivered_only_view(attempt.assessment, delivered_questions).sections
             diagnostic_report = build_diagnostic_report(attempt, delivered_questions, answer_map)
 
@@ -2156,7 +2196,7 @@ class AssessmentService:
 
             if pct >= 75.0:
                 strengths.append(f"{final_skill_name} ({int(pct)}%)")
-            elif pct < 70.0:
+            elif pct < DIAGNOSTIC_PRACTICE_THRESHOLD:
                 weaknesses.append(f"{final_skill_name} ({int(pct)}%)")
 
                 # Extract subskill name if present in skill_scores
@@ -2259,6 +2299,13 @@ class AssessmentService:
                 }
             )
 
+        from app.modules.learning.journey_models import SimulationPart
+
+        simulation_id = await db.scalar(
+            select(SimulationPart.simulation_id).where(
+                SimulationPart.activity_id == attempt.id, SimulationPart.kind == "comprehension"
+            )
+        )
         return {
             "attempt_id": attempt.id,
             "assessment_id": attempt.assessment_id,
@@ -2268,6 +2315,7 @@ class AssessmentService:
             "expires_at": attempt.expires_at,
             "submitted_at": attempt.submitted_at,
             "diagnostic": diagnostic_report,
+            "simulation_id": simulation_id,
             "score": {
                 "id": attempt.score.id,
                 "attempt_id": attempt.score.attempt_id,
@@ -2281,6 +2329,7 @@ class AssessmentService:
                 if diagnostic_report is None or diagnostic_report.complete
                 else None,
                 "skill_scores": attempt.score.skill_scores,
+                "modality_estimates": attempt.score.modality_estimates,
                 "scored_at": attempt.score.scored_at,
             },
             "sections": sections_data,

@@ -41,6 +41,7 @@ export interface UseWritingSessionReturn {
 
 export function useWritingSession(
   taskId: string | undefined,
+  existingAttemptId?: string,
 ): UseWritingSessionReturn {
   const [task, setTask] = useState<WritingTaskDetail | null>(null);
   const [attempt, setAttempt] = useState<WritingAttempt | null>(null);
@@ -74,40 +75,22 @@ export function useWritingSession(
     setError(null);
 
     try {
-      // 1a. Fetch task details
       let taskData: WritingTaskDetail | null = null;
-      try {
+      if (!existingAttemptId) {
         const taskResp = await apiFetch(`/api/v1/writing/tasks/${taskId}`, {
           credentials: "include",
           headers: authHeaders,
         });
-
-        if (taskResp && taskResp.ok) {
-          taskData = await taskResp.json();
-        } else if (taskResp && taskResp.status === 404) {
+        if (!taskResp?.ok) {
           throw new Error("Cette épreuve d'écriture n'est plus disponible.");
         }
-      } catch (e: any) {
-        if (e.message === "Cette épreuve d'écriture n'est plus disponible.")
-          throw e;
+        taskData = await taskResp.json();
       }
-
-      if (!taskData) {
-        throw new Error("Cette épreuve d'écriture n'est plus disponible.");
-      }
-
-      setTask(taskData);
-
-      telemetry.track("writing_opened", {
-        task_id: taskData.id,
-        task_type: taskData.task_type,
-        target_level: taskData.target_level,
-      });
 
       // 1b. Start or resume timed attempt
       let attemptData: WritingAttempt | null = null;
       const pointerKey = `tef_writing_attempt:${taskId}`;
-      const pointer = sessionStorage.getItem(pointerKey);
+      const pointer = existingAttemptId || sessionStorage.getItem(pointerKey);
       if (pointer) {
         const stored = await apiFetch(
           `/api/v1/writing/attempts/${encodeURIComponent(pointer)}`,
@@ -121,6 +104,8 @@ export function useWritingSession(
             "La tentative sauvegardée n’a pas pu être restaurée.",
           );
       }
+      if (existingAttemptId && attemptData?.task_id !== taskId)
+        throw new Error("Cette tentative de simulation n’a pas pu être restaurée.");
       if (!attemptData)
         try {
           const attemptResp = await apiFetch(
@@ -143,10 +128,14 @@ export function useWritingSession(
         throw new Error("La session n’a pas pu être démarrée. Réessayez.");
 
       sessionStorage.setItem(pointerKey, attemptData.id);
-      if (attemptData.task) {
-        taskData = attemptData.task;
-        setTask(taskData);
-      }
+      const currentTask = attemptData.task ?? taskData;
+      if (!currentTask) throw new Error("Les consignes de cette tentative sont indisponibles.");
+      setTask(currentTask);
+      telemetry.track("writing_opened", {
+        task_id: currentTask.id,
+        task_type: currentTask.task_type,
+        target_level: currentTask.target_level,
+      });
       setAttempt(attemptData);
       revisionRef.current = attemptData.current_revision || 0;
       expiresAtRef.current = attemptData.expires_at;
@@ -173,7 +162,7 @@ export function useWritingSession(
       setRemainingSeconds(initialRemaining);
 
       telemetry.track("writing_started", {
-        task_id: taskData.id,
+        task_id: currentTask.id,
         attempt_id: attemptData.id,
         remaining_seconds: initialRemaining,
       });
@@ -182,7 +171,7 @@ export function useWritingSession(
     } finally {
       setIsLoading(false);
     }
-  }, [taskId]);
+  }, [taskId, existingAttemptId]);
 
   useEffect(() => {
     initSession();

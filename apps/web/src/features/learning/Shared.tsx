@@ -58,7 +58,11 @@ export function Failure({
     <Alert>
       <AlertTitle>Chargement indisponible</AlertTitle>
       <AlertDescription>{message}</AlertDescription>
-      <Button variant="outline" className="mt-4 min-h-11" onClick={retry}>
+      <Button
+        variant="outline"
+        className="col-start-2 mt-4 min-h-11 justify-self-start"
+        onClick={retry}
+      >
         Réessayer
       </Button>
     </Alert>

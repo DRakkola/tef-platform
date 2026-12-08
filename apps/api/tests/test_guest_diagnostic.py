@@ -7,7 +7,7 @@ import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
@@ -135,7 +135,9 @@ async def _start(client: AsyncClient, headers: dict[str, str] | None = None):
     return await client.post("/api/v1/guest/diagnostic/attempts", headers=request_headers)
 
 
-async def _answer_until_finished(client: AsyncClient, attempt_id: str) -> dict:
+async def _answer_until_finished(
+    client: AsyncClient, attempt_id: str, *, option_index: int = 0
+) -> dict:
     last_question_id: str | None = None
     for _ in range(20):
         response = await client.post(
@@ -152,7 +154,7 @@ async def _answer_until_finished(client: AsyncClient, attempt_id: str) -> dict:
         answer = await client.put(
             f"/api/v1/guest/diagnostic/attempts/{attempt_id}/answers/{question['id']}",
             headers=_csrf_headers(client),
-            json={"selected_option_id": question["options"][0]["id"]},
+            json={"selected_option_id": question["options"][option_index]["id"]},
         )
         assert answer.status_code == 200, answer.text
     pytest.fail("diagnostic did not finish within the safety bound")
@@ -500,20 +502,31 @@ async def test_incomplete_submission_has_no_level_no_cooldown_and_no_learning(
     assert result.json()["diagnostic"]["complete"] is False
     assert result.json()["strengths"] == result.json()["weaknesses"] == []
     assert result.json()["recommended_exercises"] == []
+    dashboard = await client.get("/api/v1/students/me/journey", headers=auth)
+    assert dashboard.status_code == 200, dashboard.text
+    assert dashboard.json()["reading_diagnostic"] is None
     assert (await _start(client, auth)).status_code == 200
 
 
 @pytest.mark.asyncio
-async def test_claimed_reading_report_never_diagnoses_a_skill_from_one_answer(
-    client, db_session, test_student
+@pytest.mark.parametrize("shared_skill", [False, True])
+async def test_dashboard_uses_evidence_from_the_claimed_reading_report(
+    client, db_session, test_student, shared_skill
 ):
     await _seed_diagnostic(db_session)
+    skill = await db_session.scalar(select(Skill).order_by(Skill.id).limit(1))
+    if shared_skill:
+        await db_session.execute(update(QuestionSkillTag).values(skill_id=skill.id))
+        await db_session.commit()
     await _bootstrap(client)
     attempt_id = (await _start(client)).json()["id"]
-    await _answer_until_finished(client, attempt_id)
+    await _answer_until_finished(client, attempt_id, option_index=1)
     auth = {
         "Authorization": f"Bearer {create_access_token(subject=test_student.id, role=test_student.role.value)}"
     }
+    before = await client.get("/api/v1/students/me/journey", headers=auth)
+    assert before.status_code == 200, before.text
+    assert before.json()["reading_diagnostic"] is None
     claim = await client.post("/api/v1/guest/claim", headers=auth)
     assert claim.status_code == 200
     result = await client.get(
@@ -526,11 +539,25 @@ async def test_claimed_reading_report_never_diagnoses_a_skill_from_one_answer(
     assert report["scope"] == "reading"
     assert report["unassessed_modalities"] == ["listening", "writing", "speaking"]
     assert report["assessed_skills"]
-    assert all(
-        s["question_count"] == 1 and s["evidence_label"] == "À confirmer par la pratique"
-        for s in report["assessed_skills"]
-    )
-    assert data["strengths"] == data["weaknesses"] == []
+    after = await client.get("/api/v1/students/me/journey", headers=auth)
+    assert after.status_code == 200, after.text
+    assert after.json()["reading_diagnostic"] == {
+        "attempt_id": attempt_id,
+        "estimated_level_label": report["estimated_level_label"],
+        "practice_priorities": (
+            [{"skill_id": str(skill.id), "skill_name": skill.name}] if shared_skill else []
+        ),
+    }
+    assert all(item["state"] == "not_assessed" for item in after.json()["coverage"][1:])
+    if shared_skill:
+        assert data["weaknesses"] == [f"{skill.name} (0%)"]
+        assert report["assessed_skills"][0]["independent_documents"] >= 2
+    else:
+        assert all(
+            s["question_count"] == 1 and s["evidence_label"] == "À confirmer par la pratique"
+            for s in report["assessed_skills"]
+        )
+        assert data["strengths"] == data["weaknesses"] == []
 
 
 @pytest.mark.asyncio

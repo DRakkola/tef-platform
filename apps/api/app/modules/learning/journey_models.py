@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import TimeStampedUUIDModel
+from app.core.database import Base, TimeStampedUUIDModel
 
 
 class StudyPlan(TimeStampedUUIDModel):
@@ -49,6 +49,7 @@ class LearningPracticeSession(TimeStampedUUIDModel):
     )
     request_key: Mapped[str] = mapped_column(String(100))
     request_signature: Mapped[str] = mapped_column(String(64))
+    mode: Mapped[str] = mapped_column(String(12), default="standard", server_default="standard")
     modality: Mapped[str] = mapped_column(String(30))
     skill_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("skills.id", ondelete="SET NULL"), nullable=True
@@ -60,6 +61,18 @@ class LearningPracticeSession(TimeStampedUUIDModel):
         ForeignKey("spaced_review_items.id", ondelete="SET NULL"), nullable=True
     )
     status: Mapped[str] = mapped_column(String(20), default="started", index=True)
+
+
+class QuickPracticeLaunch(Base):
+    __tablename__ = "learning_quick_practice_launches"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    request_key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("learning_practice_sessions.id", ondelete="CASCADE"), index=True
+    )
 
 
 class LearningPracticeItem(TimeStampedUUIDModel):
@@ -79,6 +92,7 @@ class LearningPracticeItem(TimeStampedUUIDModel):
         ForeignKey("exercise_attempts.id", ondelete="SET NULL"), nullable=True
     )
     skill_tags: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    is_review: Mapped[bool] = mapped_column(default=False, server_default="false")
 
 
 class ReviewOutcome(TimeStampedUUIDModel):
@@ -132,6 +146,32 @@ class ProductionFeedbackJob(TimeStampedUUIDModel):
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
     error_code: Mapped[str | None] = mapped_column(String(60), nullable=True)
     result_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+
+
+class SimulationRun(TimeStampedUUIDModel):
+    __tablename__ = "learning_simulations"
+    __table_args__ = (UniqueConstraint("user_id", "request_id", name="uq_simulation_request"),)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    request_id: Mapped[uuid.UUID]
+    reservation_deadline: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    closed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SimulationPart(TimeStampedUUIDModel):
+    __tablename__ = "learning_simulation_parts"
+    __table_args__ = (UniqueConstraint("simulation_id", "kind", name="uq_simulation_component"),)
+    simulation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("learning_simulations.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20))
+    content_id: Mapped[uuid.UUID | None]
+    content_version: Mapped[int | None]
+    activity_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)
+    usage_reference: Mapped[str] = mapped_column(String(100), unique=True)
 
 
 class WeeklyReminderDelivery(TimeStampedUUIDModel):

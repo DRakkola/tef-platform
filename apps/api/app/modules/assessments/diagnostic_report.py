@@ -4,8 +4,13 @@ import datetime
 import uuid
 from types import SimpleNamespace
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.modules.assessments.diagnostic_policy import RETAKE_DAYS, as_utc
+from app.modules.assessments.diagnostic_service import load_delivered_questions
 from app.modules.assessments.enums import AttemptStatus
+from app.modules.assessments.models import AttemptAnswer, Skill
 from app.modules.assessments.schemas import (
     AdaptiveDiagnosticConfig,
     DiagnosticObservedSkillResponse,
@@ -17,6 +22,26 @@ from app.modules.assessments.skill_evidence import (
     document_cluster,
     tag_value,
 )
+
+DIAGNOSTIC_PRACTICE_THRESHOLD = 70.0
+
+
+async def load_diagnostic_result_questions(
+    db: AsyncSession, attempt_id: uuid.UUID, answers: dict[uuid.UUID, AttemptAnswer]
+):
+    questions = await load_delivered_questions(db, attempt_id)
+    skill_ids = {
+        uuid.UUID(str(tag_value(tag, "skill_id")))
+        for question in questions
+        for tag in delivered_tags(question, answers.get(question.id))
+    }
+    skills = {
+        str(skill.id): skill
+        for skill in await db.scalars(select(Skill).where(Skill.id.in_(skill_ids)))
+    }
+    return [
+        frozen_result_question(question, answers.get(question.id), skills) for question in questions
+    ]
 
 
 def frozen_result_question(question, answer, skills):

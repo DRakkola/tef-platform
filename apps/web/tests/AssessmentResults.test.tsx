@@ -541,6 +541,7 @@ describe("Student Assessment Results Experience (/attempts/:id/results)", () => 
                 percentage: 80.0,
                 is_passed: true,
                 estimated_level: "B2",
+                modality_estimates: { reading: { band: "B2", accuracy: 80, calculation_version: "fixture" } },
                 skill_scores: { "Compréhension globale": 85 },
                 scored_at: new Date().toISOString(),
               },
@@ -607,7 +608,7 @@ describe("Student Assessment Results Experience (/attempts/:id/results)", () => 
       // Score and core results still render despite secondary 503!
       await waitFor(() => {
         expect(screen.getAllByText("80%").length).toBeGreaterThanOrEqual(1)
-        expect(screen.getAllByText("B2").length).toBeGreaterThanOrEqual(1)
+        expect(screen.getByText("B2 estimé")).toBeInTheDocument()
         expect(screen.getByText("Exercice de remédiation")).toBeInTheDocument()
         expect(screen.getByText("Bonne compréhension globale")).toBeInTheDocument()
       })

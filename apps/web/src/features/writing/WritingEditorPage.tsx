@@ -6,7 +6,8 @@
  */
 
 import React, { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { z } from "zod";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,10 @@ import type { CorrectionType } from "./types";
 export const WritingEditorPage: React.FC = () => {
   const { id: taskId } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const attemptId = z.uuid().safeParse(params.get("attempt")).data;
+  const simulationId = z.uuid().safeParse(params.get("simulation")).data;
+  const returnPath = simulationId ? `/simulations/full/${simulationId}` : "/practice";
 
   const {
     task,
@@ -38,7 +43,7 @@ export const WritingEditorPage: React.FC = () => {
     isSubmitted,
     setContent,
     submitAttempt,
-  } = useWritingSession(taskId);
+  } = useWritingSession(taskId, attemptId);
 
   const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
   const [showExitModal, setShowExitModal] = useState<boolean>(false);
@@ -107,7 +112,8 @@ export const WritingEditorPage: React.FC = () => {
   const handleSubmit = async () => {
     const result = await submitAttempt(correctionType);
     if (result) {
-      setSubmitSuccess(true);
+      if (simulationId) navigate(returnPath);
+      else setSubmitSuccess(true);
     }
   };
 
@@ -186,7 +192,7 @@ export const WritingEditorPage: React.FC = () => {
       <WritingExitDialog
         open={showExitModal}
         onOpenChange={setShowExitModal}
-        onConfirmExit={() => navigate("/practice")}
+        onConfirmExit={() => navigate(returnPath)}
       />
     </FocusedWritingShell>
   );

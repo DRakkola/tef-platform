@@ -6,6 +6,7 @@ import { AppHeader } from "./AppHeader";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/features/auth";
 import { isStudentWorkspace } from "./studentDesign";
+import { StudentBottomNav } from "./StudentBottomNav";
 import "./student-design.css";
 
 export interface AppShellProps {
@@ -35,6 +36,9 @@ export function AppShell({
     sidebarVariant !== "admin" &&
     sidebarVariant !== "teacher" &&
     isStudentWorkspace(pathname, user?.role);
+  const showBottomNav =
+    studentDesign && user?.role === "student" &&
+    !/^\/(diagnostic|attempts|assessment-attempts|practice-pool)(\/|$)|^\/practice\/sessions\/|^\/exercises\/|^\/speaking\/(sessions|exam)\/|^\/writing\/tasks\//.test(pathname);
   return (
     <TooltipProvider delayDuration={0}>
       <SidebarProvider
@@ -65,11 +69,12 @@ export function AppShell({
             <main
               id="main-content"
               tabIndex={-1}
-              className="flex-1 overflow-y-auto outline-hidden"
+              className={showBottomNav ? "flex-1 overflow-y-auto pb-[calc(3.5rem+env(safe-area-inset-bottom))] outline-hidden md:pb-0" : "flex-1 overflow-y-auto outline-hidden"}
             >
               {children}
             </main>
           </SidebarInset>
+          {showBottomNav && <StudentBottomNav />}
         </div>
       </SidebarProvider>
     </TooltipProvider>

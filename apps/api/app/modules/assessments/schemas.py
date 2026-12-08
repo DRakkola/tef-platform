@@ -405,6 +405,12 @@ class SectionResultResponse(BaseModel):
     questions: list[QuestionResultResponse] = []
 
 
+class ModalityEstimateResponse(BaseModel):
+    band: str
+    accuracy: float
+    calculation_version: str
+
+
 class AttemptScoreResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -417,6 +423,7 @@ class AttemptScoreResponse(BaseModel):
     estimated_level: str | None = None
     scoring_algorithm_version: str = "v2"
     skill_scores: dict[str, Any] = {}
+    modality_estimates: dict[str, ModalityEstimateResponse] | None = None
     scored_at: datetime.datetime
 
 
@@ -490,6 +497,7 @@ class AttemptResultsResponse(BaseModel):
     expires_at: datetime.datetime | None = None
     submitted_at: datetime.datetime | None = None
     score: AttemptScoreResponse
+    simulation_id: uuid.UUID | None = None
     diagnostic: DiagnosticReportResponse | None = None
     sections: list[SectionResultResponse] = []
     disclaimer: str = (

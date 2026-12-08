@@ -457,6 +457,7 @@ class AssessmentVersion(UUIDModel):
         Float,
         nullable=True,
     )
+    cefr_calibration: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     sections_snapshot: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON().with_variant(JSONB, "postgresql"),
         default=list,

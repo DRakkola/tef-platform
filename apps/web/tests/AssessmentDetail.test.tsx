@@ -1,3 +1,4 @@
+import { simulationQuote } from "./fixtures/learningJourney";
 /**
  * Comprehensive tests for the Student Assessment Details page (/assessments/:id).
  * Verifies Assessment Summary, Overview, Sections, Skills, Rules, History Preview,
@@ -335,10 +336,14 @@ describe("Student Assessment Details (/assessments/:id)", () => {
       if (url === "/api/v1/assessments/me/recommendation") {
         return { ok: true, json: async () => null } as Response;
       }
+      if (url === "/api/v1/assessments/asmt-ce-b2/access") {
+        return { ok: true, json: async () => simulationQuote } as Response;
+      }
       if (
         url === "/api/v1/assessments/asmt-ce-b2/attempts" &&
         init?.method === "POST"
       ) {
+        expect(JSON.parse(String(init.body))).toEqual({ quote_key: simulationQuote.quote_key });
         attemptInitiated = true;
         return {
           ok: true,
@@ -385,8 +390,9 @@ describe("Student Assessment Details (/assessments/:id)", () => {
       name: /Commencer l'évaluation/i,
     });
     fireEvent.click(startBtn);
+    await screen.findByText("1 unité de votre allocation incluse");
     fireEvent.click(
-      screen.getByRole("button", { name: "Démarrer le chronomètre" }),
+      await screen.findByRole("button", { name: "Démarrer le chronomètre" }),
     );
 
     await waitFor(() => {

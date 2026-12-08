@@ -1,5 +1,5 @@
 import React, { useState, useContext, useMemo } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   QueryClient,
   QueryClientProvider,
@@ -114,6 +114,9 @@ const AssessmentsListPageInner: React.FC = () => {
           <div className="space-y-10 sm:space-y-12">
             {/* 1. Page Header */}
             <AssessmentLibraryHeader totalAssessments={total} />
+            <Button asChild variant="outline" className="min-h-11">
+              <Link to="/simulations/full">Simulation TEF complète</Link>
+            </Button>
 
             {/* 2. Active in-progress timed attempt banner */}
             {activeAttempt && <ActiveAttemptCard attempt={activeAttempt} />}

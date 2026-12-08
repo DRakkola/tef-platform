@@ -73,3 +73,13 @@ Automated coverage includes cookie refresh/rotation, ownership, failed goal save
 Verification results for this implementation: 560 frontend tests passed; frontend lint, TypeScript and production build passed. The affected backend release regression set passed 170 tests (one existing skip); the final baseline/usage/projection checks passed separately. New backend modules pass Ruff. Desktop (1440 px) and mobile (390 px) browser checks passed. Alembic upgrade SQL generation and the migration round trip passed; the development database is at `0053_student_learning_journey`.
 
 Repository-wide gates are not fully green: four legacy taxonomy test files still import the removed `SubSkill` model, and a content-studio test still calls its removed endpoint. Full mypy reports existing cross-domain typing debt. Bandit reports 36 low and five medium findings, with no high-severity findings; dependency auditing reports 44 advisories across six installed packages. No gate was disabled or skipped to hide those results. Resolve this repository-wide debt before a production release.
+
+## Practice and simulation rollout
+
+Apply Alembic revisions `0063_practice_modes` and `0064_learning_simulations` before deploying the new API and frontend. Run a worker and Celery Beat with the existing production correction configuration. Beat releases unused reservations after their deadline.
+
+Publish a mixed reading and listening assessment, writing tasks for sections A and B, and active speaking scenarios for both sections. Use the existing content workflows to confirm that the forms are playable. The full simulation quotes access against these forms.
+
+Set reviewed comprehension calibration on the draft assessment via `PUT /api/v1/admin/content/assessments/{id}` before publishing. The `cefr_calibration` field holds a version and a map keyed by `reading` and `listening`. Each modality defines the exact pinned `question_ids` and reviewed minimum percentage `thresholds` by CEFR band, starting at zero. Each question belongs to one modality. Publish a new form version for revised mappings. Internal estimates use these reviewed thresholds and preserve the assessment version as historical evidence. Writing and speaking use the configured production rubrics and exclude mock evaluator output.
+
+Verify the first publication with a student account through the catalog, quick practice, progression, access quote, timed components and graded results. Check the credit ledger after confirmation, resume and release. Track quick-round opens, resumes and completions using the existing telemetry.

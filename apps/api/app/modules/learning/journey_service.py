@@ -6,22 +6,29 @@ import json
 import uuid
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import contains_eager, selectinload
 
 from app.core.exceptions import AppException
 from app.core.metrics import metrics
 from app.modules.admin.models import ExerciseVersion
-from app.modules.assessments.enums import AttemptStatus
+from app.modules.assessments.diagnostic_report import (
+    DIAGNOSTIC_PRACTICE_THRESHOLD,
+    build_diagnostic_report,
+    load_diagnostic_result_questions,
+)
+from app.modules.assessments.enums import AssessmentType, AttemptStatus
 from app.modules.assessments.models import Assessment, Attempt, AttemptAnswer, AttemptScore
 from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess, utc, zone
 from app.modules.learning.journey_models import (
     LearningCompletion,
     LearningPracticeItem,
     LearningPracticeSession,
+    QuickPracticeLaunch,
     ReviewOutcome,
     StudyPlan,
     StudyTask,
 )
+from app.modules.learning.journey_schemas import ReadingDiagnosticSummary, ReadingPracticePriority
 from app.modules.learning.models import (
     Exercise,
     ExerciseAttempt,
@@ -30,6 +37,7 @@ from app.modules.learning.models import (
     SkillEvidence,
     SpacedReviewItem,
 )
+from app.modules.learning.practice_progress import comparable_trend
 from app.modules.learning.readiness_engine import ReadinessEngine
 from app.modules.users.models import User
 
@@ -44,11 +52,12 @@ class JourneyService:
 
     @staticmethod
     async def baseline(db, user_id):
-        rows = (
-            await db.execute(
-                select(Attempt, Assessment)
-                .join(Assessment)
-                .join(AttemptScore, AttemptScore.attempt_id == Attempt.id)
+        attempts = (
+            await db.scalars(
+                select(Attempt)
+                .join(Attempt.assessment)
+                .join(Attempt.score)
+                .options(contains_eager(Attempt.assessment), contains_eager(Attempt.score))
                 .where(
                     AttemptScore.estimated_level.is_not(None),
                     Attempt.user_id == user_id,
@@ -59,7 +68,7 @@ class JourneyService:
                 .limit(20)
             )
         ).all()
-        for attempt, assessment in rows:
+        for attempt in attempts:
             count = (
                 await db.scalar(
                     select(func.count())
@@ -68,9 +77,52 @@ class JourneyService:
                 )
                 or 0
             )
-            if count >= (assessment.adaptive_config or {}).get("min_items", 10):
+            if count >= (attempt.assessment.adaptive_config or {}).get("min_items", 10):
                 return attempt
         return None
+
+    @staticmethod
+    async def reading_diagnostic_summary(
+        db, attempt: Attempt | None
+    ) -> ReadingDiagnosticSummary | None:
+        if (
+            attempt is None
+            or attempt.assessment.assessment_type != AssessmentType.READING
+            or attempt.score is None
+        ):
+            return None
+        answers = {
+            answer.question_id: answer
+            for answer in await db.scalars(
+                select(AttemptAnswer)
+                .where(AttemptAnswer.attempt_id == attempt.id)
+                .options(selectinload(AttemptAnswer.question_version))
+            )
+        }
+        questions = await load_diagnostic_result_questions(db, attempt.id, answers)
+        report = build_diagnostic_report(attempt, questions, answers)
+        if not report.complete or not report.estimated_level_label:
+            return None
+        scored_skills = attempt.score.skill_scores or {}
+        priorities = sorted(
+            (
+                skill
+                for skill in report.assessed_skills
+                if skill.independent_documents >= 2
+                and str(skill.skill_id) in scored_skills
+                and skill.name != str(skill.skill_id)
+                and skill.percentage < DIAGNOSTIC_PRACTICE_THRESHOLD
+            ),
+            key=lambda skill: (skill.percentage, -skill.independent_documents, skill.name),
+        )
+        return ReadingDiagnosticSummary(
+            attempt_id=attempt.id,
+            estimated_level_label=report.estimated_level_label,
+            practice_priorities=[
+                ReadingPracticePriority(skill_id=skill.skill_id, skill_name=skill.name)
+                for skill in priorities[:3]
+            ],
+        )
 
     @staticmethod
     def path(kind, entity_id):
@@ -561,9 +613,23 @@ class JourneyService:
         await db.flush()
         return version
 
+    @staticmethod
+    async def active_quick_round(db, user_id):
+        return await db.scalar(
+            select(LearningPracticeSession)
+            .where(
+                LearningPracticeSession.user_id == user_id,
+                LearningPracticeSession.mode == "quick",
+                LearningPracticeSession.status == "started",
+            )
+            .order_by(LearningPracticeSession.created_at.desc())
+            .limit(1)
+        )
+
     @classmethod
-    async def start_session(cls, db, user, body):
+    async def start_session(cls, db, user, body, *, quick=False):
         await cls.lock_user(db, user.id)
+        mode = "quick" if quick else "standard"
         signature = hashlib.sha256(
             json.dumps(body.model_dump(mode="json"), sort_keys=True).encode()
         ).hexdigest()
@@ -574,13 +640,29 @@ class JourneyService:
             )
         )
         if existing:
-            if existing.request_signature != signature:
+            if existing.request_signature != signature or existing.mode != mode:
                 raise AppException(
                     "La clé de session a déjà été utilisée avec un autre contenu.",
                     "IDEMPOTENCY_PAYLOAD_MISMATCH",
                     409,
                 )
             return await cls.session(db, user.id, existing.id)
+        launch = await db.get(QuickPracticeLaunch, (user.id, body.request_key))
+        if launch:
+            if not quick:
+                raise AppException(
+                    "La clé de session a déjà été utilisée avec un autre contenu.",
+                    "IDEMPOTENCY_PAYLOAD_MISMATCH",
+                    409,
+                )
+            return await cls.session(db, user.id, launch.session_id)
+        if quick and (active := await cls.active_quick_round(db, user.id)):
+            db.add(
+                QuickPracticeLaunch(
+                    user_id=user.id, request_key=body.request_key, session_id=active.id
+                )
+            )
+            return await cls.session(db, user.id, active.id)
         task = None
         if body.task_id:
             task = await db.scalar(
@@ -596,7 +678,10 @@ class JourneyService:
             if not task:
                 raise AppException("Activité introuvable.", "TASK_NOT_FOUND", 404)
         access = await LearningAccess.decision(db, user, "exercises")
-        count = min(body.count, 10 if access["unlimited"] else access["remaining"] or 0)
+        remaining = sum(
+            access.get(key) or 0 for key in ("remaining", "pack_remaining", "referral_remaining")
+        )
+        count = min(body.count, 10 if access["unlimited"] else remaining)
         if count == 0:
             raise AppException(
                 "Votre allocation du jour est épuisée.", "LEARNING_LIMIT_REACHED", 402
@@ -635,28 +720,39 @@ class JourneyService:
         if target_skill:
             stmt = stmt.where(Exercise.skills.any(ExerciseSkill.skill_id == target_skill))
         seen = select(ExerciseAttempt.exercise_id).where(ExerciseAttempt.user_id == user.id)
-        exercises = (
-            await db.scalars(
+        if quick:
+            from app.modules.learning.practice_catalog import quick_cards
+
+            cards = await quick_cards(db, user.id, count)
+        else:
+            exercises = await db.scalars(
                 stmt.order_by(Exercise.id.in_(seen), Exercise.difficulty, Exercise.id).limit(count)
             )
-        ).all()
-        if not exercises:
+            cards = [(exercise, False) for exercise in exercises]
+        if not cards:
             metrics.inc("learning_broken_recommendation_total")
             raise AppException(
                 "Aucun exercice publié ne correspond à cette activité.", "NO_PRACTICE_CONTENT", 404
             )
+        common_skills = set.intersection(
+            *({tag.skill_id for tag in exercise.skills} for exercise, _ in cards)
+        )
+        focus_skill = body.skill_id or (
+            next(iter(common_skills)) if len(common_skills) == 1 else None
+        )
         session = LearningPracticeSession(
             user_id=user.id,
             request_key=body.request_key,
             request_signature=signature,
-            modality=exercises[0].domain,
-            skill_id=body.skill_id,
+            modality=cards[0][0].domain,
+            mode=mode,
+            skill_id=focus_skill,
             task_id=body.task_id,
             review_id=body.review_id,
         )
         db.add(session)
         await db.flush()
-        for index, exercise in enumerate(exercises):
+        for index, (exercise, is_review) in enumerate(cards):
             await cls.started(db, user.id, "exercise", exercise.id)
             version = await cls.snapshot(db, exercise)
             db.add(
@@ -665,6 +761,7 @@ class JourneyService:
                     exercise_id=exercise.id,
                     version_id=version.id,
                     position=index,
+                    is_review=is_review,
                     skill_tags=[
                         {
                             "id": str(tag.skill_id),
@@ -734,6 +831,7 @@ class JourneyService:
                     "exercise_id": item.exercise_id,
                     "position": item.position,
                     "answered": item.attempt_id is not None,
+                    "is_review": item.is_review,
                     "question": question,
                     "result": result,
                 }
@@ -748,6 +846,7 @@ class JourneyService:
             ),
             "review_id": session.review_id,
             "modality": session.modality,
+            "mode": session.mode,
             "status": session.status,
             "answered_count": sum(item["answered"] for item in items),
             "total_questions": len(items),
@@ -1062,23 +1161,6 @@ class JourneyService:
                 }
             else:
                 state = "day_completed" if plan["tasks"] else "content_unavailable"
-        simulation_access = await LearningAccess.decision(db, user, "mock_tests")
-        if action is None and baseline and simulation_access["allowed"]:
-            from app.modules.learning.reassessment_engine import ReassessmentEngine
-
-            eligibility = await ReassessmentEngine.evaluate_reassessment_need(
-                db, user.id, modality="reading"
-            )
-            if eligibility.get("should_reassess") and eligibility.get("suggested_assessment_id"):
-                state = "reassessment_eligible"
-                action = {
-                    "kind": "assessment",
-                    "title": "Vérifier vos acquis",
-                    "reason": eligibility.get("reason")
-                    or "De nouvelles activités permettent un point de comparaison.",
-                    "path": f"/assessments/{eligibility['suggested_assessment_id']}",
-                    "entity_id": eligibility["suggested_assessment_id"],
-                }
         from app.modules.admin.enums import TaxonomyLifecycleStatus
 
         feedback_path = None
@@ -1158,58 +1240,9 @@ class JourneyService:
                         }
                     )
             enough = [estimate for estimate in estimates if not estimate["insufficient_data"]]
-            comparable = {}
-            for ev in sorted(scoped, key=lambda row: utc(row.observed_at)):
-                meta = ev.metadata_payload or {}
-                if not meta.get("level"):
-                    continue
-                group = (
-                    ev.skill_id,
-                    ev.taxonomy_version_id,
-                    meta["level"],
-                    ev.source_type,
-                    ev.calculation_version,
-                )
-                document = meta.get(
-                    "document_cluster",
-                    meta.get("exercise_id", meta.get("submission_id", str(ev.source_id))),
-                )
-                comparable.setdefault(group, {}).setdefault(document, ev)
-            pairs = []
-            for independent in comparable.values():
-                values = list(independent.values())
-                if len(values) >= 4:
-                    midpoint = len(values) // 2
-                    pairs.append(
-                        (
-                            sum(row.normalized_score for row in values[:midpoint]) / midpoint,
-                            sum(row.normalized_score for row in values[midpoint:])
-                            / (len(values) - midpoint),
-                        )
-                    )
-            before = round(sum(pair[0] for pair in pairs) / len(pairs), 1) if pairs else None
-            recent = round(sum(pair[1] for pair in pairs) / len(pairs), 1) if pairs else None
-            trend = (
-                "insufficient_data"
-                if not pairs
-                else "improving"
-                if recent - before >= 5
-                else "declining"
-                if recent - before <= -5
-                else "stable"
-            )
             coverage.append(
                 {
-                    "trend": trend,
-                    "previous_accuracy": before,
-                    "recent_accuracy": recent,
-                    "fresh_observations": len(
-                        {
-                            document
-                            for independent in comparable.values()
-                            for document in independent
-                        }
-                    ),
+                    **comparable_trend(scoped),
                     "modality": modality,
                     "state": "not_assessed"
                     if not scoped
@@ -1269,7 +1302,33 @@ class JourneyService:
         oral_feature = (
             ORAL_PRACTICE if await LearningAccess.uses_oral_minutes(db, user) else "ai_speaking"
         )
+        from app.modules.learning.simulations import latest_bands, recommendation
+
+        bands = await latest_bands(db, user.id)
+        reading_diagnostic = await cls.reading_diagnostic_summary(db, baseline)
+        if reading_diagnostic and baseline.score and baseline.submitted_at:
+            bands.setdefault(
+                "reading",
+                {
+                    "band": baseline.score.estimated_level,
+                    "source": "Diagnostic préliminaire",
+                    "recorded_at": baseline.submitted_at,
+                    "path": f"/diagnostic/{baseline.id}/results",
+                },
+            )
+        for item in coverage:
+            if band := bands.get(item["modality"]):
+                item["estimated_level"] = band["band"]
+                if item["state"] == "not_assessed":
+                    item["state"] = (
+                        "preliminary"
+                        if band["source"] == "Diagnostic préliminaire"
+                        else "estimated"
+                    )
         return {
+            "reading_diagnostic": reading_diagnostic,
+            "cefr_bands": bands,
+            "simulation": await recommendation(db, user.id, coverage),
             "goal": {
                 "target_level": target_level,
                 "target_date": profile.target_date if profile else None,

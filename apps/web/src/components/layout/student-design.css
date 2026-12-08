@@ -247,3 +247,11 @@
     scroll-behavior: auto !important;
   }
 }
+.student-bottom-nav {
+  scroll-padding-bottom: env(safe-area-inset-bottom);
+}
+@media (max-width: 47.999rem) {
+  body:has(.student-bottom-nav) .student-feedback-fab {
+    bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+}

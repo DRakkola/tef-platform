@@ -59,6 +59,10 @@ celery_app.conf.update(
         },
         "process-learning-feedback": {"task": "tasks.process_learning_feedback", "schedule": 15.0},
         "project-student-learning": {"task": "tasks.project_student_learning", "schedule": 30.0},
+        "release-simulation-reservations": {
+            "task": "tasks.release_simulation_reservations",
+            "schedule": 60.0,
+        },
         "cleanup-expired-practice-requests-every-minute": {
             "task": "tasks.cleanup_expired_practice_requests",
             "schedule": 60.0,

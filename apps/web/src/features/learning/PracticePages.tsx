@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -19,6 +20,8 @@ import {
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
+import { telemetry } from "@/features/analytics/telemetry";
+import { safeReturnPath } from "@/features/auth/authNavigation";
 import { Progress } from "@/components/ui/progress";
 import {
   modalityLabels,
@@ -30,6 +33,8 @@ import {
 } from "./api";
 import { Frame, Pending, Failure, PlanCard } from "./Shared";
 import { modalityPresentation } from "./presentation";
+import { QuickPracticeAction } from "./QuickPracticeAction";
+import { DrillLibrary } from "./DrillLibrary";
 export function PracticeHubPage() {
   const query = useJourney();
   return (
@@ -37,6 +42,8 @@ export function PracticeHubPage() {
       title="Pratiquer"
       description="Suivez votre plan ou choisissez une compétence à travailler."
     >
+      <div><QuickPracticeAction /></div>
+      <DrillLibrary />
       {query.isPending ? (
         <Pending />
       ) : query.isError || !query.data ? (
@@ -180,9 +187,17 @@ export function StartPracticePage() {
 }
 export function PracticeSessionPage() {
   const { id } = useParams();
+  return <PracticeSession key={id} id={id} />;
+}
+
+function PracticeSession({ id }: { id?: string }) {
+  const { state } = useLocation();
   const client = useQueryClient();
   const refresh = useRefreshLearning();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moveFocus = useRef(false);
   const [position, setPosition] = useState<number | null>(null);
+  const [showSummary, setShowSummary] = useState(false);
   const [choice, setChoice] = useState("");
   const [audioState, setAudioState] = useState<{
     itemId: string;
@@ -195,6 +210,12 @@ export function PracticeSessionPage() {
     retry: false,
   });
   const session = query.data;
+  const quick = session?.mode === "quick";
+  const returnPath = safeReturnPath(state?.practiceOrigin) ?? "/dashboard";
+  const complete = session?.status === "completed";
+  const summary = complete && (showSummary || position === null);
+  const comparedSkill = session?.skill_id;
+  const progressPath = `/progress?modality=${session?.modality ?? "reading"}${comparedSkill ? `&skill_id=${comparedSkill}` : ""}`;
   const index =
     position ??
     Math.max(0, session?.items.findIndex((item) => !item.answered) ?? 0);
@@ -204,6 +225,12 @@ export function PracticeSessionPage() {
   const audioReady =
     !needsAudio ||
     (audioState?.itemId === item?.id && audioState?.status === "ready");
+  useEffect(() => {
+    if (moveFocus.current && heading.current) {
+      heading.current.focus();
+      moveFocus.current = false;
+    }
+  }, [index, showSummary]);
   useEffect(() => {
     try {
       setChoice(sessionStorage.getItem(storageKey) || "");
@@ -223,6 +250,12 @@ export function PracticeSessionPage() {
     onSuccess: (data) => {
       setPosition(index);
       client.setQueryData(["learning", "session", id], data);
+      if (quick && !complete && data.status === "completed") {
+        telemetry.track("quick_round_completed", {
+          questions: data.total_questions,
+          correct: data.items.filter((entry) => entry.result?.is_correct).length,
+        });
+      }
       try {
         sessionStorage.removeItem(storageKey);
       } catch {}
@@ -232,9 +265,7 @@ export function PracticeSessionPage() {
   return (
     <Frame
       title={
-        session?.status === "completed"
-          ? "Session terminée"
-          : "Votre entraînement"
+        summary ? "Session terminée" : quick ? "Pratique rapide" : "Votre entraînement"
       }
       description={
         session
@@ -252,13 +283,14 @@ export function PracticeSessionPage() {
             value={(session.answered_count / session.total_questions) * 100}
             aria-label="Questions enregistrées"
           />
-          <Card>
+          {quick && <Button asChild variant="ghost" className="w-fit min-h-11"><Link to={returnPath}>Fermer la série</Link></Button>}
+          {!summary && <Card key={item.id}>
             <CardHeader>
               <CardDescription>
                 Question {index + 1} sur {session.total_questions} ·{" "}
-                {item.question.level}
+                {item.question.level}{item.is_review ? " · Révision" : ""}
               </CardDescription>
-              <CardTitle>{item.question.title}</CardTitle>
+              <CardTitle as="h2" ref={heading} tabIndex={-1}>{item.question.title}</CardTitle>
               {item.question.instructions && (
                 <CardDescription>{item.question.instructions}</CardDescription>
               )}
@@ -367,55 +399,57 @@ export function PracticeSessionPage() {
                 <Button
                   className="min-h-11"
                   onClick={() => {
+                    moveFocus.current = true;
                     setPosition(index + 1);
                     setChoice("");
                   }}
                 >
-                  Question suivante
+                  {quick ? "Carte suivante" : "Question suivante"}
                 </Button>
-              ) : (
-                <Button asChild className="min-h-11">
-                  <Link to="/dashboard">Continuer mon plan</Link>
+              ) : quick && (
+                <Button className="min-h-11" onClick={() => {
+                  moveFocus.current = true;
+                  setShowSummary(true);
+                }}>
+                  Voir le résultat
                 </Button>
               )}
-              <Button asChild variant="outline" className="min-h-11">
+              {!quick && <Button asChild variant="outline" className="min-h-11">
                 <Link to="/dashboard">Enregistrer et revenir plus tard</Link>
-              </Button>
+              </Button>}
             </CardFooter>
-          </Card>
+          </Card>}
           {answer.isError && (
             <Failure
               retry={() => answer.mutate()}
-              message="La réponse n’a pas été enregistrée. Votre sélection est conservée dans cet onglet. Reconnectez-vous puis réessayez."
+              message={`La réponse n’a pas été enregistrée. Votre sélection est conservée. ${answer.error?.message ?? ""}`}
             />
           )}
-          {session.status === "completed" && (
-            <Card>
+          {(summary || (complete && !quick)) && (
+            <Card className="motion-safe:animate-in motion-safe:fade-in">
               <CardHeader>
-                <CardTitle>
-                  Une activité de plus, un profil qui se précise
-                </CardTitle>
+                <CardTitle as="h2" ref={heading} tabIndex={-1}>{quick ? "Série terminée" : "Résultat de la session"}</CardTitle>
+                <CardDescription>{session.items.filter((entry) => entry.result?.is_correct).length} bonnes réponses sur {session.total_questions}</CardDescription>
                 <CardDescription>
-                  Vos réponses et corrections restent disponibles. Une
-                  répétition du même document ne compte pas comme une nouvelle
-                  observation indépendante.
+                  {Array.from(new Set(session.items.flatMap((entry) => entry.question.skills))).join(" · ")}
                 </CardDescription>
               </CardHeader>
               <CardFooter className="flex flex-wrap gap-3">
-                <Button asChild variant="outline" className="min-h-11">
+                {quick ? <QuickPracticeAction again /> : <Button asChild variant="outline" className="min-h-11">
                   <Link
                     to={`/practice/start?modality=${session.modality}${session.skill_id ? `&skill=${session.skill_id}` : ""}`}
                   >
                     Pratiquer cette compétence
                   </Link>
-                </Button>
+                </Button>}
                 <Button asChild variant="outline" className="min-h-11">
-                  <Link to="/progress">Voir ma progression</Link>
+                  <Link to={progressPath}>Voir ma progression</Link>
                 </Button>
+                {!quick && <Button asChild variant="ghost" className="min-h-11"><Link to="/dashboard">Continuer mon plan</Link></Button>}
               </CardFooter>
             </Card>
           )}
-          <nav
+          {(!quick || complete) && <nav
             aria-label="Revoir les questions"
             className="flex flex-wrap gap-2"
           >
@@ -425,6 +459,8 @@ export function PracticeSessionPage() {
                 variant={i === index ? "secondary" : "outline"}
                 className="min-h-11 min-w-11"
                 onClick={() => {
+                  moveFocus.current = true;
+                  setShowSummary(false);
                   setPosition(i);
                   setChoice("");
                 }}
@@ -433,7 +469,7 @@ export function PracticeSessionPage() {
                 {i + 1}
               </Button>
             ))}
-          </nav>
+          </nav>}
         </>
       )}
     </Frame>

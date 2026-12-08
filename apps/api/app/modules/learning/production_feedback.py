@@ -1,5 +1,7 @@
 """Durable production-feedback jobs; worker failures restore reserved access."""
 
+import uuid
+
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -24,6 +26,28 @@ class FeedbackService:
         if scope is None:
             raise AppException("Copie introuvable.", "SUBMISSION_NOT_FOUND", 404)
         decision = await LearningAccess.decision(db, user, "ai_writing", referral_scope=scope)
+        from app.modules.learning.simulations import writing_reservation
+
+        attempt_id = await db.scalar(
+            select(WritingSubmission.attempt_id).where(WritingSubmission.id == submission_id)
+        )
+        reference = await writing_reservation(db, user.id, attempt_id)
+        if reference:
+            usage = await db.scalar(
+                select(LearningUsage).where(
+                    LearningUsage.user_id == user.id,
+                    LearningUsage.feature == "ai_writing",
+                    LearningUsage.reference == reference,
+                    LearningUsage.status == "reserved",
+                )
+            )
+            decision.update(
+                allowed=bool(usage) and decision["enabled"],
+                credit_cost=0,
+                requires_confirmation=False,
+                covered_by_session=bool(usage),
+            )
+            return decision, scope, False
         section_a_only = (
             decision["included_scope"] == "section_a"
             and decision["remaining"]
@@ -97,13 +121,24 @@ class FeedbackService:
                 "FREE_WRITING_SECTION_REQUIRED",
                 402,
             )
+        from app.modules.learning.simulations import writing_reservation
+
+        reservation = await writing_reservation(db, user.id, submission.attempt_id)
+        if reservation and not decision["allowed"]:
+            raise AppException(
+                "La réservation de cette correction a expiré.",
+                "SIMULATION_RESERVATION_EXPIRED",
+                409,
+            )
         if job is None:
             job = ProductionFeedbackJob(
                 user_id=user.id, feature="ai_writing", entity_id=submission_id
             )
+            if reservation:
+                job.id = uuid.UUID(reservation)
             db.add(job)
             await db.flush()
-        await LearningAccess.consume(
+        usage = await LearningAccess.consume(
             db,
             user,
             "ai_writing",
@@ -113,6 +148,8 @@ class FeedbackService:
             referral_only=referral_only,
             referral_scope=scope,
         )
+        if reservation:
+            usage.target_id = submission_id
         job.status = "queued"
         job.error_code = None
         submission.status = WritingSubmissionStatus.QUEUED

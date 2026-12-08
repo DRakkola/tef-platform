@@ -168,7 +168,7 @@ class LearningAccess:
             period, limit, reset = "trial", 1, None
         subscription = await cls.membership(db, user.id, feature)
         grant = await db.scalar(
-            select(UserEntitlementGrant.id)
+            select(UserEntitlementGrant)
             .where(
                 UserEntitlementGrant.user_id == user.id,
                 UserEntitlementGrant.is_active.is_(True),
@@ -177,6 +177,7 @@ class LearningAccess:
                     UserEntitlementGrant.expires_at.is_(None), UserEntitlementGrant.expires_at > now
                 ),
             )
+            .order_by(UserEntitlementGrant.expires_at.asc().nulls_first(), UserEntitlementGrant.id)
             .limit(1)
         )
         prep = subscription and subscription.product.sku.lower() in (
@@ -304,6 +305,15 @@ class LearningAccess:
                 or (cost > 0 and balance >= cost)
             ),
             "unlimited": unlimited,
+            "unlimited_until": (
+                None
+                if user.role == UserRole.ADMIN
+                else grant.expires_at
+                if grant
+                else subscription.current_period_end
+                if unlimited and subscription
+                else None
+            ),
             "remaining": None if unlimited else remaining,
             "pack_remaining": pack_remaining,
             "referral_remaining": referral_remaining,

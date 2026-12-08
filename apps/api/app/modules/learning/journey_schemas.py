@@ -105,8 +105,20 @@ class GoalProgress(BaseModel):
     confirmed_gaps: list[GoalGap]
 
 
+class ReadingPracticePriority(BaseModel):
+    skill_id: uuid.UUID
+    skill_name: str
+
+
+class ReadingDiagnosticSummary(BaseModel):
+    attempt_id: uuid.UUID
+    estimated_level_label: str
+    practice_priorities: list[ReadingPracticePriority]
+
+
 class JourneyResponse(BaseModel):
     goal: GoalProgress | None = None
+    reading_diagnostic: ReadingDiagnosticSummary | None = None
     feedback_pending: bool = False
     feedback_path: str | None = None
     state: str
@@ -121,6 +133,72 @@ class JourneyResponse(BaseModel):
     exam_date_passed: bool
     inactivity_days: int
     disclaimer: str
+    simulation: SimulationRecommendation | None = None
+    cefr_bands: dict[Modality, SavedBand] = Field(default_factory=dict)
+
+
+class SimulationRecommendation(BaseModel):
+    kind: Literal["practice", "comprehension", "full"]
+    path: str | None
+    requirements: dict[str, bool]
+    practice_modality: Literal["reading", "listening"] | None = None
+
+
+class SavedBand(BaseModel):
+    band: str
+    source: str
+    recorded_at: dt.datetime
+    path: str
+
+
+class SimulationQuoteLine(BaseModel):
+    component: str
+    duration_seconds: int | None = None
+    source: str
+    wallet_cost: int
+    wallet_balance: int
+    included_remaining: int | None
+    pack_remaining: int
+    referral_remaining: int
+    reset_at: dt.datetime | None
+
+
+class SimulationQuote(BaseModel):
+    allowed: bool
+    lines: list[SimulationQuoteLine]
+    deadline: dt.datetime | None
+    referral_cost: int
+    referral_balance: int
+    quote_key: str | None
+    message: str | None
+
+
+class AssessmentConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quote_key: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class SimulationConfirmation(AssessmentConfirmation):
+    request_id: uuid.UUID
+
+
+SimulationComponentKind = Literal["comprehension", "writing_a", "writing_b", "speaking"]
+
+
+class SimulationComponent(BaseModel):
+    kind: SimulationComponentKind
+    label: str
+    status: str
+    path: str | None
+
+
+class SimulationView(BaseModel):
+    id: uuid.UUID
+    deadline: dt.datetime
+    closed: bool
+    components: list[SimulationComponent]
+    bands: dict[Modality, str]
+    band_details: dict[Modality, SavedBand]
 
 
 class SessionStart(BaseModel):
@@ -134,6 +212,44 @@ class SessionStart(BaseModel):
     count: int = Field(default=5, ge=1, le=10)
 
 
+class QuickStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_key: str = Field(min_length=1, max_length=100)
+
+
+class QuickStatus(BaseModel):
+    answered_count: int
+    total_questions: int
+
+
+class PracticeSkill(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class PracticeCatalogItem(BaseModel):
+    id: uuid.UUID
+    title: str
+    modality: Literal["reading", "listening"]
+    level: str
+    skills: list[PracticeSkill]
+    reason: str | None = None
+
+
+class PracticeCatalogPage(BaseModel):
+    items: list[PracticeCatalogItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class PracticeSkillPage(BaseModel):
+    items: list[PracticeSkill]
+    total: int
+    page: int
+    page_size: int
+
+
 class SessionAnswer(ExerciseAttemptRequest):
     model_config = ConfigDict(extra="forbid")
     item_id: uuid.UUID
@@ -144,6 +260,7 @@ class PracticeItem(BaseModel):
     exercise_id: uuid.UUID
     position: int
     answered: bool
+    is_review: bool = False
     question: dict[str, Any]
     result: ExerciseAttemptResponse | None = None
 
@@ -153,6 +270,7 @@ class SessionResponse(BaseModel):
     review_id: uuid.UUID | None = None
     id: uuid.UUID
     modality: str
+    mode: Literal["standard", "quick"] = "standard"
     status: str
     answered_count: int
     total_questions: int
@@ -186,11 +304,19 @@ class ReviewPage(BaseModel):
     page_size: int
 
 
+class PracticeTrend(BaseModel):
+    trend: str
+    previous_accuracy: float | None
+    recent_accuracy: float | None
+    fresh_observations: int
+
+
 class EvidencePage(BaseModel):
     items: list[dict[str, Any]]
     total: int
     page: int
     page_size: int
+    comparison: PracticeTrend | None = None
 
 
 class CreditConfirmation(BaseModel):

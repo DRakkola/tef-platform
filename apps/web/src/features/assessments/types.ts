@@ -193,6 +193,7 @@ export interface StructuredWeaknessItem {
 }
 
 export interface AttemptResults {
+  simulation_id?: string | null;
   attempt_id: string;
   assessment_id: string;
   user_id: string;
@@ -209,6 +210,7 @@ export interface AttemptResults {
     is_passed?: boolean | null;
     estimated_level?: string | null;
     skill_scores: Record<string, any>;
+    modality_estimates?: Record<string, { band: string; accuracy: number; calculation_version: string }> | null;
     scored_at: string;
   };
   sections: SectionResult[];

@@ -100,12 +100,17 @@ class WritingService:
         db: AsyncSession,
         task_id: uuid.UUID,
         user_id: uuid.UUID,
+        *,
+        pinned_version: WritingTaskVersion | None = None,
     ) -> WritingAttempt:
         """Start or resume a student's timed writing attempt."""
         from app.modules.users.models import User
 
         await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
-        task = await WritingService.get_task(db, task_id)
+        version = pinned_version
+        if version is None:
+            task = await WritingService.get_task(db, task_id)
+            version = await WritingService.pin_task_version(db, task)
         now = datetime.datetime.now(datetime.UTC)
 
         # Check for existing active draft attempt
@@ -136,6 +141,37 @@ class WritingService:
                 existing.status = WritingAttemptStatus.EXPIRED
                 await db.flush()
 
+        # Initialize fresh attempt with server-controlled timer
+        started_at = now
+        expires_at = started_at + datetime.timedelta(minutes=version.duration_minutes)
+
+        new_attempt = WritingAttempt(
+            task_id=task_id,
+            writing_task_version_id=version.id,
+            user_id=user_id,
+            status=WritingAttemptStatus.DRAFT,
+            content="",
+            word_count=0,
+            started_at=started_at,
+            expires_at=expires_at,
+        )
+        db.add(new_attempt)
+        await db.flush()
+
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.started(db, user_id, "writing", task_id)
+        logger.info(
+            "writing_attempt_started",
+            attempt_id=str(new_attempt.id),
+            task_id=str(task_id),
+            user_id=str(user_id),
+            expires_at=expires_at.isoformat(),
+        )
+        return new_attempt
+
+    @staticmethod
+    async def pin_task_version(db: AsyncSession, task: WritingTask) -> WritingTaskVersion:
         from sqlalchemy.exc import IntegrityError
 
         version = await db.scalar(
@@ -168,34 +204,9 @@ class WritingService:
                         WritingTaskVersion.version == task.version,
                     )
                 )
-        # Initialize fresh attempt with server-controlled timer
-        started_at = now
-        expires_at = started_at + datetime.timedelta(minutes=task.duration_minutes)
-
-        new_attempt = WritingAttempt(
-            task_id=task_id,
-            writing_task_version_id=version.id,
-            user_id=user_id,
-            status=WritingAttemptStatus.DRAFT,
-            content="",
-            word_count=0,
-            started_at=started_at,
-            expires_at=expires_at,
-        )
-        db.add(new_attempt)
-        await db.flush()
-
-        from app.modules.learning.journey_service import JourneyService
-
-        await JourneyService.started(db, user_id, "writing", task_id)
-        logger.info(
-            "writing_attempt_started",
-            attempt_id=str(new_attempt.id),
-            task_id=str(task_id),
-            user_id=str(user_id),
-            expires_at=expires_at.isoformat(),
-        )
-        return new_attempt
+        if version is None:
+            raise AppException("Version d’écriture indisponible.", "WRITING_VERSION_NOT_FOUND", 409)
+        return version
 
     @staticmethod
     async def task_snapshot(db, attempt):

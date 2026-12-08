@@ -271,6 +271,18 @@ class SpeakingService:
         if session.status != SpeakingSessionState.ACTIVE:
             from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess
             from app.modules.billing.learning_access_models import LearningUsage
+            from app.modules.learning.journey_models import SimulationPart
+            from app.modules.speaking.exam_service import SpeakingExamService
+            from app.modules.speaking.models import SpeakingExam
+
+            exam_id = await db.scalar(
+                select(SpeakingExam.id)
+                .join(SimulationPart, SimulationPart.activity_id == SpeakingExam.id)
+                .where(SpeakingExam.session_id == session.id, SimulationPart.kind == "speaking")
+            )
+            if exam_id:
+                await SpeakingExamService.start_exam(db, exam_id, user.id)
+                return await SpeakingService.get_session_by_id(db, session_id, user)
 
             duration_seconds = session.duration_minutes * 60
             marker = await db.scalar(

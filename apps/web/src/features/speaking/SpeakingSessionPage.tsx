@@ -1,7 +1,8 @@
 import { FeedbackCard } from "@/features/learning/FeedbackCard"
 import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget"
 import React, { useState, useEffect } from "react"
-import { useParams, useNavigate } from "react-router-dom"
+import { useParams, useNavigate, useSearchParams } from "react-router-dom"
+import { z } from "zod"
 import {
   Mic,
   Play,
@@ -45,6 +46,9 @@ export const SpeakingSessionPage: React.FC = () => {
   }>()
   const sessionId = paramSessionId || paramId
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const simulation = z.uuid().safeParse(params.get("simulation"))
+  const returnPath = simulation.success ? `/simulations/full/${simulation.data}` : "/speaking"
 
   // State for session launcher when on /speaking
   const [sessionsList, setSessionsList] = useState<SpeakingSession[]>([])
@@ -79,6 +83,7 @@ export const SpeakingSessionPage: React.FC = () => {
     prepRemainingSeconds,
     completeSection,
     startSectionB,
+    reload: reloadExam,
   } = useSpeakingExam({
     examId: examId || undefined,
     onExamCompleted: () => {
@@ -160,7 +165,7 @@ export const SpeakingSessionPage: React.FC = () => {
   const handleConfirmLeave = () => {
     cleanup()
     setIsLeaveDialogOpen(false)
-    navigate("/speaking")
+    navigate(returnPath)
   }
 
   // ==========================================
@@ -400,7 +405,7 @@ export const SpeakingSessionPage: React.FC = () => {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => navigate("/dashboard")}
+              onClick={() => navigate(simulation.success ? returnPath : "/dashboard")}
               className="text-xs cursor-pointer"
             >
               Quitter
@@ -412,7 +417,7 @@ export const SpeakingSessionPage: React.FC = () => {
         <SpeakingSessionComplete
           evaluation={evaluation}
           isExpired={session.status === "expired"}
-          onRestart={() => navigate("/speaking")}
+          onRestart={() => navigate(returnPath)}
         />
         {!evaluation&&sessionId&&session.session_type==="ai"&&<FeedbackCard sessionId={sessionId}/>}
         <div className="mx-auto flex w-full max-w-2xl justify-end px-4 py-3 sm:px-0">
@@ -461,6 +466,7 @@ export const SpeakingSessionPage: React.FC = () => {
               }
               if (session.status === "scheduled") {
                 await startSession()
+                if (simulation.success) await reloadExam()
               }
               setHasJoinedExam(true)
             }}

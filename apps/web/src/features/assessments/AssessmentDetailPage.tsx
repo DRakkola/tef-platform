@@ -1,9 +1,10 @@
-import React, { useContext, useMemo, useState } from "react";
+import React, { useContext, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import {
   QueryClient,
   QueryClientProvider,
   QueryClientContext,
+  useQuery,
 } from "@tanstack/react-query";
 import {
   ChevronRight,
@@ -26,11 +27,18 @@ import {
   SheetFooter,
   SheetClose,
 } from "@/components/ui/sheet";
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ErrorState } from "@/components/common/ErrorState";
 import { AssessmentSummary } from "./AssessmentSummary";
 import { AssessmentOverview } from "./AssessmentOverview";
+import { SimulationCost, simulationQuoteSchema } from "@/features/learning/SimulationAccess";
+import { request } from "@/features/learning/api";
+import { Failure, Pending } from "@/features/learning/Shared";
 import { AssessmentSections } from "./AssessmentSections";
 
 import { AssessmentRules } from "./AssessmentRules";
@@ -51,9 +59,19 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
   assessmentId: propId,
 }) => {
   const [confirmStart, setConfirmStart] = useState(false);
+  const mobile = useIsMobile();
+  const confirmTrigger = useRef<HTMLElement | null>(null);
   const params = useParams<{ id: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+  const [Confirm, ConfirmContent, ConfirmHeader, ConfirmTitle, ConfirmDescription, ConfirmFooter, ConfirmClose] = mobile
+    ? [Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter, SheetClose] as const
+    : [Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose] as const;
+
+  const openConfirm = () => {
+    confirmTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setConfirmStart(true);
+  };
 
   const assessmentId = useMemo(() => {
     if (propId) return propId;
@@ -79,12 +97,21 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
     startAttempt,
   } = useAssessmentDetail(assessmentId);
 
+  const access = useQuery({
+    queryKey: ["assessments", assessmentId, "simulation-access"],
+    queryFn: () => request(simulationQuoteSchema, `/assessments/${assessmentId}/access`),
+    enabled: confirmStart && Boolean(assessmentId),
+    staleTime: 0,
+    retry: false,
+  });
+
   const handleStart = async () => {
+    if (!access.data?.allowed || !access.data.quote_key) return;
     try {
-      const attempt = await startAttempt();
+      const attempt = await startAttempt(access.data.quote_key);
       navigate(`/attempts/${attempt.id}`);
     } catch {
-      // Error handled inside hook and displayed in actionError
+      void access.refetch();
     }
   };
 
@@ -314,7 +341,7 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                     ? "Impossible de vérifier votre session en cours. Réessayez."
                     : null)
                 }
-                onStart={() => setConfirmStart(true)}
+                onStart={openConfirm}
                 onResume={handleResume}
               />
 
@@ -322,25 +349,31 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
             </div>
           </div>
         </div>
-        <Sheet
+        <Confirm
           open={confirmStart}
           onOpenChange={(value) => {
             if (!isStarting) setConfirmStart(value);
           }}
         >
-          <SheetContent
-            side="bottom"
-            className="mx-auto max-w-xl rounded-t-2xl"
+          <ConfirmContent
+            {...(mobile ? { side: "bottom" as const } : {})}
+            className={mobile ? "mx-auto max-h-[90dvh] max-w-xl overflow-y-auto rounded-t-2xl" : "max-h-[90dvh] overflow-y-auto"}
+            onCloseAutoFocus={(event) => {
+              if (confirmTrigger.current?.isConnected) {
+                event.preventDefault();
+                confirmTrigger.current.focus();
+              }
+            }}
           >
-            <SheetHeader>
-              <SheetTitle>Prêt à commencer ?</SheetTitle>
-              <SheetDescription>
+            <ConfirmHeader>
+              <ConfirmTitle>Prêt à commencer ?</ConfirmTitle>
+              <ConfirmDescription>
                 Vous disposerez de {Math.ceil(assessment.duration_seconds / 60)}{" "}
                 minutes pour répondre à {totalQuestions} questions. Le temps
                 continue si vous quittez la page.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="px-4 space-y-3 text-sm text-muted-foreground">
+              </ConfirmDescription>
+            </ConfirmHeader>
+            <div className={mobile ? "px-4 space-y-3 text-sm text-muted-foreground" : "space-y-3 text-sm text-muted-foreground"}>
               <p>
                 {assessment.navigation_policy === "linear"
                   ? "Avancez dans l’ordre : vous ne pourrez pas revenir aux questions précédentes."
@@ -354,21 +387,24 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                 Vos réponses sont enregistrées au fil du test. Les résultats
                 restent des estimations d’entraînement.
               </p>
+              {access.isPending ? <Pending /> : access.isError ? (
+                <Failure retry={() => void access.refetch()} />
+              ) : <SimulationCost quote={access.data} />}
               {actionError && (
                 <p role="alert" className="text-destructive">
                   {actionError}
                 </p>
               )}
             </div>
-            <SheetFooter>
+            <ConfirmFooter>
               <Button
                 className="min-h-11"
-                disabled={isStarting}
+                disabled={isStarting || !access.data?.allowed || access.isFetching}
                 onClick={handleStart}
               >
                 {isStarting ? "Démarrage…" : "Démarrer le chronomètre"}
               </Button>
-              <SheetClose asChild>
+              <ConfirmClose asChild>
                 <Button
                   variant="outline"
                   className="min-h-11"
@@ -376,10 +412,10 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                 >
                   Pas maintenant
                 </Button>
-              </SheetClose>
-            </SheetFooter>
-          </SheetContent>
-        </Sheet>
+              </ConfirmClose>
+            </ConfirmFooter>
+          </ConfirmContent>
+        </Confirm>
       </PageShell>
     </StudentLayout>
   );

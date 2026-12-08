@@ -10,6 +10,7 @@ import { LearningPricingPage } from "@/features/learning/PricingPage";
 import { ScoreSimulator } from "@/features/learning/ScoreSimulator";
 import { SpeakingLaunchPage } from "@/features/learning/SpeakingLaunchPage";
 import { TodayPage } from "@/features/learning/TodayPage";
+import { FullSimulationPage } from "@/features/learning/SimulationPages";
 import { PracticeHubPage as LearningPracticeHubPage, StartPracticePage, PracticeSessionPage as LearningPracticeSessionPage } from "@/features/learning/PracticePages";
 import { ReviewPage } from "@/features/learning/ReviewPage";
 import { LearningProgressPage } from "@/features/learning/ProgressPage";
@@ -143,6 +144,8 @@ function RouteFeedbackWidget() {
       "/", "/login", "/register", GOOGLE_CALLBACK_PATH, "/diagnostic", "/admin/diagnostic",
     ].includes(pathname) ||
     /^\/(billing|referrals)\/?$/.test(pathname) ||
+    /^\/dashboard\/?$/i.test(pathname) ||
+    pathname.startsWith("/practice/sessions/") ||
     /^\/(pricing|speaking)\/?$/.test(pathname) ||
     /^\/speaking\/(sessions\/)?[^/]+\/?$/.test(pathname) ||
     pathname.startsWith("/diagnostic/") ||
@@ -167,6 +170,8 @@ export const AppRoutes: React.FC = () => {
         <Route path={GOOGLE_CALLBACK_PATH} element={<GoogleCallbackPage />} />
         <Route path="/onboarding" element={<ProtectedRoute><LearningOnboardingPage /></ProtectedRoute>} />
         <Route path="/dashboard" element={<ProtectedRoute><TodayPage /></ProtectedRoute>} />
+        <Route path="/simulations/full" element={<ProtectedRoute><FullSimulationPage /></ProtectedRoute>} />
+        <Route path="/simulations/full/:id" element={<ProtectedRoute><FullSimulationPage /></ProtectedRoute>} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/help" element={<HelpPage />} />
         <Route path="/help/:slug" element={<ArticleDetailPage />} />

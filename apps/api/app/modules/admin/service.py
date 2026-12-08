@@ -53,8 +53,8 @@ from app.modules.admin.schemas import (
     SkillUsageCounts,
     ValidationIssue,
 )
-from app.modules.assessments.enums import AssessmentType, QuestionType
 from app.modules.assessments.diagnostic_policy import as_utc
+from app.modules.assessments.enums import AssessmentType, QuestionType
 from app.modules.assessments.models import (
     Assessment,
     AssessmentSection,
@@ -537,6 +537,9 @@ class AdminContentService:
             version=1,
             is_published=False,
             is_diagnostic=payload.is_diagnostic,
+            cefr_calibration=payload.cefr_calibration.model_dump(mode="json")
+            if payload.cefr_calibration
+            else None,
             adaptive_config=(
                 payload.adaptive_config.model_dump(mode="json")
                 if payload.adaptive_config is not None
@@ -627,6 +630,18 @@ class AdminContentService:
             asmt.is_diagnostic = payload.is_diagnostic
         if payload.adaptive_config is not None:
             asmt.adaptive_config = payload.adaptive_config.model_dump(mode="json")
+        if "cefr_calibration" in payload.model_fields_set:
+            if asmt.is_published:
+                raise AppException(
+                    "Créez une nouvelle version pour modifier l’étalonnage.",
+                    "ASSESSMENT_VERSION_FROZEN",
+                    409,
+                )
+            asmt.cefr_calibration = (
+                payload.cefr_calibration.model_dump(mode="json")
+                if payload.cefr_calibration
+                else None
+            )
 
         asmt.updated_by_user_id = actor_id
         asmt.updated_at = datetime.datetime.now(datetime.UTC)
@@ -728,6 +743,33 @@ class AdminContentService:
                 }
             )
 
+        if asmt.cefr_calibration:
+            from app.modules.assessments.cefr_calibration import AssessmentCalibration
+
+            calibration = AssessmentCalibration.model_validate(asmt.cefr_calibration)
+            allowed = (
+                {"reading", "listening"}
+                if asmt.assessment_type.value == "mixed"
+                else {asmt.assessment_type.value}
+            )
+            configured = [
+                key for item in calibration.modalities.values() for key in item.question_ids
+            ]
+            questions = {
+                question["id"] for section in sections_snapshot for question in section["questions"]
+            }
+            if (
+                asmt.is_diagnostic
+                or set(calibration.modalities) != allowed
+                or set(configured) != questions
+                or len(configured) != len(questions)
+            ):
+                raise AppException(
+                    "L’étalonnage doit couvrir chaque question et chaque modalité une seule fois.",
+                    "INVALID_ASSESSMENT_CALIBRATION",
+                    422,
+                )
+
         # 3. Create or update immutable AssessmentVersion record
         existing_version = (
             await db.execute(
@@ -740,6 +782,7 @@ class AdminContentService:
 
         if existing_version:
             existing_version.sections_snapshot = sections_snapshot
+            existing_version.cefr_calibration = asmt.cefr_calibration
             existing_version.title = asmt.title
             existing_version.description = asmt.description
             existing_version.duration_seconds = asmt.duration_seconds
@@ -755,6 +798,7 @@ class AdminContentService:
                 scoring_policy=asmt.scoring_policy.value,
                 pass_percentage=asmt.pass_percentage,
                 sections_snapshot=sections_snapshot,
+                cefr_calibration=asmt.cefr_calibration,
                 created_by_user_id=actor_id,
                 created_at=datetime.datetime.now(datetime.UTC),
             )
@@ -1172,7 +1216,9 @@ class AdminContentService:
         count_stmt = select(func.count(Question.id))
 
         if status is None:
-            visible = ~Question.stimulus.has(Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_not(None))
+            visible = ~Question.stimulus.has(
+                Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_not(None)
+            )
             stmt = stmt.where(visible)
             count_stmt = count_stmt.where(visible)
 
@@ -1356,7 +1402,9 @@ class AdminContentService:
                 code="CONCURRENT_MODIFICATION_CONFLICT",
                 status_code=409,
             )
-        if payload.expected_updated_at and as_utc(q.updated_at) != as_utc(payload.expected_updated_at):
+        if payload.expected_updated_at and as_utc(q.updated_at) != as_utc(
+            payload.expected_updated_at
+        ):
             raise AppException(
                 "Cette question a été modifiée. Rechargez-la avant de réessayer.",
                 "CONCURRENT_MODIFICATION_CONFLICT",

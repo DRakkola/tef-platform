@@ -33,6 +33,7 @@ from app.modules.assessments.schemas import (
 )
 from app.modules.assessments.service import AssessmentService
 from app.modules.auth.dependencies import get_current_user
+from app.modules.learning.journey_schemas import AssessmentConfirmation, SimulationQuote
 from app.modules.users.models import User, UserRole
 
 router = APIRouter(prefix="", tags=["assessments"])
@@ -191,10 +192,23 @@ async def get_assessment(
 )
 async def start_attempt(
     assessment_id: uuid.UUID,
+    body: AssessmentConfirmation | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> AttemptDetailResponse:
     """Initialize or resume an exam attempt with server-controlled start and expiration timestamps."""
+    if body is not None:
+        from app.modules.learning.journey_service import JourneyService
+        from app.modules.learning.simulations import assessment_quote
+
+        await JourneyService.lock_user(db, current_user.id)
+        quote = await assessment_quote(db, current_user, assessment_id)
+        if not quote["allowed"] or quote["quote_key"] != body.quote_key:
+            raise AppException(
+                "L’accès a changé. Vérifiez les conditions avant de démarrer.",
+                "SIMULATION_QUOTE_CHANGED",
+                409,
+            )
     attempt = await AssessmentService.create_attempt(
         db=db,
         assessment_id=assessment_id,
@@ -223,6 +237,17 @@ async def start_attempt(
         remaining_seconds=remaining,
         answers=[AttemptAnswerStudentResponse.model_validate(a) for a in attempt.answers],
     )
+
+
+@router.get("/assessments/{assessment_id}/access", response_model=SimulationQuote)
+async def get_assessment_access(
+    assessment_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.modules.learning.simulations import assessment_quote
+
+    return await assessment_quote(db, current_user, assessment_id)
 
 
 @router.get(

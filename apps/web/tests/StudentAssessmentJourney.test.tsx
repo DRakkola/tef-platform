@@ -1,3 +1,4 @@
+import { simulationQuote } from "./fixtures/learningJourney";
 /**
  * Comprehensive frontend tests for the Student Assessment Experience.
  */
@@ -137,10 +138,14 @@ describe("Student Assessment Journey", () => {
         } as Response;
       }
 
+      if (url === "/api/v1/assessments/asmt-111/access") {
+        return { ok: true, json: async () => simulationQuote } as Response;
+      }
       if (
         url === "/api/v1/assessments/asmt-111/attempts" &&
         init?.method === "POST"
       ) {
+        expect(JSON.parse(String(init.body))).toEqual({ quote_key: simulationQuote.quote_key });
         attemptInitiated = true;
         return {
           ok: true,
@@ -191,8 +196,9 @@ describe("Student Assessment Journey", () => {
     const startBtn = screen.getByText("Démarrer l'épreuve maintenant");
     fireEvent.click(startBtn);
     expect(attemptInitiated).toBe(false);
+    await screen.findByText("1 unité de votre allocation incluse");
     fireEvent.click(
-      screen.getByRole("button", { name: "Démarrer le chronomètre" }),
+      await screen.findByRole("button", { name: "Démarrer le chronomètre" }),
     );
 
     await waitFor(() => {
@@ -391,6 +397,7 @@ describe("Student Assessment Journey", () => {
               percentage: 80.0,
               is_passed: true,
               estimated_level: "B2",
+              modality_estimates: { reading: { band: "B2", accuracy: 80, calculation_version: "fixture" } },
               skill_scores: {
                 "Compréhension globale": 85,
                 "Repérage d'informations": 75,
@@ -481,7 +488,7 @@ describe("Student Assessment Journey", () => {
 
     // Score & Level
     expect(screen.getAllByText("80%").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("B2")).toBeInTheDocument();
+    expect(screen.getByText("B2 estimé")).toBeInTheDocument();
 
     // Disclaimer
     expect(

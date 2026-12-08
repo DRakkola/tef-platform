@@ -94,7 +94,7 @@ export function useAssessmentDetail(assessmentId?: string) {
     ) || 0;
 
   // Start / initialize attempt API call
-  const startAttempt = async (): Promise<AttemptDetail> => {
+  const startAttempt = async (quoteKey?: string): Promise<AttemptDetail> => {
     if (!assessmentId) {
       throw new Error("Identifiant d'épreuve manquant.");
     }
@@ -109,7 +109,7 @@ export function useAssessmentDetail(assessmentId?: string) {
     try {
       const attempt = await studentRequest<AttemptDetail>(
         `/assessments/${assessmentId}/attempts`,
-        { method: "POST" },
+        { method: "POST", body: quoteKey ? JSON.stringify({ quote_key: quoteKey }) : undefined },
       );
       telemetry.track("assessment_start_confirmed", {
         assessmentId,

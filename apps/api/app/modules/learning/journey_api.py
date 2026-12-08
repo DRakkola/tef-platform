@@ -23,6 +23,8 @@ from app.modules.billing.learning_referrals import (
     ReferralService,
 )
 from app.modules.billing.referral_redemptions import redeem
+from app.modules.learning import practice_catalog, simulations
+from app.modules.learning.journey_models import LearningPracticeItem
 from app.modules.learning.journey_schemas import (
     AccessDecision,
     CreditConfirmation,
@@ -31,7 +33,12 @@ from app.modules.learning.journey_schemas import (
     JourneyResponse,
     LearningPackages,
     PlanResponse,
+    PracticeCatalogItem,
+    PracticeCatalogPage,
     PracticeItem,
+    PracticeSkillPage,
+    QuickStart,
+    QuickStatus,
     ReferralCapture,
     ReferralPage,
     ReferralRedemptionRequest,
@@ -42,10 +49,15 @@ from app.modules.learning.journey_schemas import (
     SessionAnswer,
     SessionResponse,
     SessionStart,
+    SimulationComponentKind,
+    SimulationConfirmation,
+    SimulationQuote,
+    SimulationView,
     SpeakingScenarioView,
 )
 from app.modules.learning.journey_service import JourneyService
 from app.modules.learning.models import Mistake, SkillEvidence, SpacedReviewItem
+from app.modules.learning.practice_progress import comparable_trend
 from app.modules.users.models import User, UserRole
 
 router = APIRouter(tags=["Student learning journey"])
@@ -75,6 +87,112 @@ async def start_session(
     result = await JourneyService.start_session(db, user, body)
     await db.commit()
     return result
+
+
+@router.get("/practice/catalog", response_model=PracticeCatalogPage)
+async def practice_library(
+    page: Page = 1,
+    page_size: Size = 20,
+    q: Annotated[str, Query(max_length=120)] = "",
+    modality: Literal["reading", "listening"] | None = None,
+    level: Literal["A1", "A2", "B1", "B2", "C1", "C2"] | None = None,
+    skill_id: uuid.UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(student),
+):
+    return await practice_catalog.catalog(
+        db, q=q, modality=modality, level=level, skill_id=skill_id, page=page, page_size=page_size
+    )
+
+
+@router.get("/practice/recommendations", response_model=list[PracticeCatalogItem])
+async def recommended_practice(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
+    return await practice_catalog.recommended(db, user.id)
+
+
+@router.get("/practice/catalog/skills", response_model=PracticeSkillPage)
+async def practice_skills(
+    page: Page = 1,
+    page_size: Size = 20,
+    q: Annotated[str, Query(max_length=120)] = "",
+    modality: Literal["reading", "listening"] | None = None,
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(student),
+):
+    return await practice_catalog.catalog_skills(
+        db, q=q, modality=modality, page=page, page_size=page_size
+    )
+
+
+@router.get("/practice-sessions/quick", response_model=QuickStatus | None)
+async def active_quick(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
+    active = await JourneyService.active_quick_round(db, user.id)
+    if not active:
+        return None
+    total, answered = (
+        await db.execute(
+            select(func.count(), func.count(LearningPracticeItem.attempt_id)).where(
+                LearningPracticeItem.session_id == active.id
+            )
+        )
+    ).one()
+    return {"answered_count": answered, "total_questions": total}
+
+
+@router.post("/practice-sessions/quick", response_model=SessionResponse, status_code=201)
+async def launch_quick(
+    body: QuickStart, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    result = await JourneyService.start_session(
+        db, user, SessionStart(request_key=body.request_key, count=3), quick=True
+    )
+    await db.commit()
+    return result
+
+
+@router.get("/students/me/simulations/full/quote", response_model=SimulationQuote)
+async def full_simulation_quote(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
+    return await simulations.quote_full(db, user)
+
+
+@router.get("/students/me/simulations/full/active", response_model=SimulationView | None)
+async def active_full_simulation(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
+    return await simulations.active_view(db, user.id)
+
+
+@router.post("/students/me/simulations/full", response_model=SimulationView, status_code=201)
+async def reserve_full_simulation(
+    body: SimulationConfirmation, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    return await simulations.start_full(db, user, body.request_id, body.quote_key)
+
+
+@router.get("/students/me/simulations/full/{run_id}", response_model=SimulationView)
+async def get_full_simulation(
+    run_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    return await simulations.view_run(db, await simulations.owned_run(db, user.id, run_id))
+
+
+@router.post("/students/me/simulations/full/{run_id}/parts/{kind}", response_model=SimulationView)
+async def start_full_simulation_part(
+    run_id: uuid.UUID,
+    kind: SimulationComponentKind,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    return await simulations.start_part(db, user, run_id, kind)
+
+
+@router.post("/students/me/simulations/full/{run_id}/close", response_model=SimulationView)
+async def close_full_simulation(
+    run_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
+):
+    await JourneyService.lock_user(db, user.id)
+    run = await simulations.owned_run(db, user.id, run_id)
+    if not run.closed_at:
+        await simulations.close_run(db, run)
+    return await simulations.view_run(db, run)
 
 
 @router.get("/practice-sessions/{session_id}", response_model=SessionResponse)
@@ -214,6 +332,11 @@ async def evidence(
         "total": total,
         "page": page,
         "page_size": page_size,
+        "comparison": comparable_trend(
+            (await db.scalars(base.order_by(SkillEvidence.observed_at.desc()).limit(5000))).all()
+        )
+        if skill_id or range != "all"
+        else None,
     }
 
 

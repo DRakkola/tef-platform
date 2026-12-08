@@ -23,27 +23,35 @@ import { Badge } from "@/components/ui/badge";
 import {
   useJourney,
   request,
+  drillSkillsPageSchema,
   evidenceSchema,
   modalityLabels,
   dateLabel,
 } from "./api";
 import { Frame, Pending, Failure, Pager } from "./Shared";
+import { SimulationRecommendation } from "./SimulationPages";
 const modalitySchema = z.enum(["reading", "listening", "writing", "speaking"]);
 export function LearningProgressPage() {
   const journey = useJourney();
-  const [params] = useSearchParams();
-  const [modality, setModality] = useState(
-    modalitySchema.catch("reading").parse(params.get("modality")),
-  );
+  const [params, setParams] = useSearchParams();
+  const modality = modalitySchema.catch("reading").parse(params.get("modality"));
+  const skill = z.uuid().nullable().catch(null).parse(params.get("skill_id"));
   const [page, setPage] = useState(1);
   const [period, setPeriod] = useState("all");
   const evidence = useQuery({
-    queryKey: ["learning", "evidence", modality, page, period],
+    queryKey: ["learning", "evidence", modality, page, period, skill],
     queryFn: () =>
       request(
         evidenceSchema,
-        `/students/me/evidence?modality=${modality}&page=${page}&page_size=20&range=${period}`,
+        `/students/me/evidence?modality=${modality}&page=${page}&page_size=20&range=${period}${skill ? `&skill_id=${skill}` : ""}`,
       ),
+    retry: false,
+  });
+  const comprehension = modality === "reading" || modality === "listening";
+  const skills = useQuery({
+    queryKey: ["learning", "progress-skills", modality],
+    queryFn: ({ signal }) => request(drillSkillsPageSchema, `/practice/catalog/skills?modality=${modality}&page_size=50`, { signal }),
+    enabled: comprehension,
     retry: false,
   });
   return (
@@ -133,6 +141,23 @@ export function LearningProgressPage() {
             </Card>
           )}
           <div className="flex flex-wrap items-center gap-3">
+            {comprehension && (
+              <Select value={skill ?? "all"} onValueChange={(value) => {
+                setParams(value === "all" ? { modality } : { modality, skill_id: value });
+                setPage(1);
+              }}>
+                <SelectTrigger className="min-h-11 w-56" aria-label="Compétence observée">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Toutes les compétences</SelectItem>
+                  {skill && !skills.data?.items.some((entry) => entry.id === skill) && (
+                    <SelectItem value={skill}>{evidence.data?.items[0]?.skill_name || "Compétence sélectionnée"}</SelectItem>
+                  )}
+                  {skills.data?.items.map((entry) => <SelectItem key={entry.id} value={entry.id}>{entry.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
             <Select
               value={period}
               onValueChange={(value) => {
@@ -163,7 +188,7 @@ export function LearningProgressPage() {
           <Tabs
             value={modality}
             onValueChange={(value) => {
-              setModality(modalitySchema.parse(value));
+              setParams({ modality: modalitySchema.parse(value) });
               setPage(1);
             }}
           >
@@ -178,7 +203,10 @@ export function LearningProgressPage() {
                 </TabsTrigger>
               ))}
             </TabsList>
-            {journey.data.coverage.map((item) => (
+            {journey.data.coverage.map((item) => {
+              const comparison = skill || period !== "all" ? evidence.data?.comparison : item;
+              const band = journey.data.cefr_bands[item.modality];
+              return (
               <TabsContent
                 key={item.modality}
                 value={item.modality}
@@ -196,6 +224,10 @@ export function LearningProgressPage() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-2">
+                    {band && <div>
+                      <p className="text-xl font-semibold">{band.band} · Niveau CECR estimé</p>
+                      <Link to={band.path} className="text-sm text-muted-foreground underline">{band.source} · {dateLabel(band.recorded_at)}</Link>
+                    </div>}
                     {item.estimate !== null && (
                       <p className="text-2xl font-semibold">{item.estimate}%</p>
                     )}
@@ -203,20 +235,25 @@ export function LearningProgressPage() {
                       {item.independent_observations} observations indépendantes
                     </p>
                     <p className="font-medium">
-                      {item.trend === "improving"
+                      {comparison?.trend === "improving"
                         ? "Progression observée"
-                        : item.trend === "declining"
+                        : comparison?.trend === "declining"
                           ? "Des acquis à consolider"
-                          : item.trend === "stable"
+                          : comparison?.trend === "stable"
                             ? "Résultats comparables stables"
                             : "Davantage de questions inédites sont nécessaires pour mesurer une évolution"}
                     </p>
-                    {item.recent_accuracy !== null && (
+                    {comparison?.recent_accuracy != null && (
                       <p className="text-sm">
                         Questions inédites comparables :{" "}
-                        {item.previous_accuracy}% auparavant →{" "}
-                        {item.recent_accuracy}% récemment
+                        {comparison.previous_accuracy}% auparavant →{" "}
+                        {comparison.recent_accuracy}% récemment
                       </p>
+                    )}
+                    {(item.modality === "reading" || item.modality === "listening") && (
+                      <Button asChild variant="outline" className="min-h-11">
+                        <Link to={`/practice?modality=${item.modality}${skill ? `&skill_id=${skill}` : ""}`}>{skill ? "Pratiquer cette compétence" : "Trouver un exercice"}</Link>
+                      </Button>
                     )}
                     <p className="text-sm text-muted-foreground">
                       Fiabilité des observations :{" "}
@@ -273,8 +310,9 @@ export function LearningProgressPage() {
                   </>
                 )}
               </TabsContent>
-            ))}
+            )})}
           </Tabs>
+          <SimulationRecommendation simulation={journey.data.simulation} showPractice />
           <p className="student-surface-note">
             {journey.data.disclaimer}{" "}
             {journey.data.projection_status !== "current"

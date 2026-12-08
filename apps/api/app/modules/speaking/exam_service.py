@@ -73,6 +73,9 @@ class SpeakingExamService:
         db: AsyncSession,
         student_id: uuid.UUID,
         payload: SpeakingExamCreate,
+        *,
+        commit: bool = True,
+        scenario_ids: dict[str, uuid.UUID] | None = None,
     ) -> SpeakingExam:
         """Create a new structured TEF Speaking Exam with Section A and Section B tasks."""
         from app.modules.billing.learning_access import LearningAccess
@@ -165,7 +168,11 @@ class SpeakingExamService:
             )
             .limit(1)
         )
+        if scenario_ids:
+            scen_a_stmt = scen_a_stmt.where(SpeakingScenario.id == scenario_ids["section_a"])
         scenario_a = (await db.execute(scen_a_stmt)).scalar_one_or_none()
+        if scenario_ids and not scenario_a:
+            raise _bad_request("Le scénario oral de la section A est indisponible.")
 
         if scenario_a and not payload.section_a_topic:
             sec_a_topic = scenario_a.title
@@ -220,7 +227,11 @@ class SpeakingExamService:
             )
             .limit(1)
         )
+        if scenario_ids:
+            scen_b_stmt = scen_b_stmt.where(SpeakingScenario.id == scenario_ids["section_b"])
         scenario_b = (await db.execute(scen_b_stmt)).scalar_one_or_none()
+        if scenario_ids and not scenario_b:
+            raise _bad_request("Le scénario oral de la section B est indisponible.")
 
         if scenario_b and not payload.section_b_topic:
             sec_b_topic = scenario_b.title
@@ -265,7 +276,10 @@ class SpeakingExamService:
         )
 
         db.add_all([section_a, section_b])
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
 
         # Re-fetch exam with all eager relationships loaded
         return await SpeakingExamService.get_exam(db, exam.id, student_id)
@@ -329,7 +343,26 @@ class SpeakingExamService:
         user_id: uuid.UUID,
     ) -> SpeakingExam:
         """Start the exam and activate Section A. Idempotent on repeated calls."""
+        from app.modules.learning.journey_models import SimulationPart, SimulationRun
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.lock_user(db, user_id)
         exam = await SpeakingExamService.get_exam(db, exam_id, user_id)
+        if not exam.started_at:
+            run = await db.scalar(
+                select(SimulationRun)
+                .join(SimulationPart)
+                .where(SimulationPart.activity_id == exam_id, SimulationPart.kind == "speaking")
+            )
+            if run and (
+                run.closed_at
+                or _ensure_utc(run.reservation_deadline) <= datetime.datetime.now(datetime.UTC)
+            ):
+                raise AppException(
+                    "La réservation de cette simulation a expiré.",
+                    "SIMULATION_RESERVATION_EXPIRED",
+                    409,
+                )
 
         # Idempotency: if already active in Section A, return immediately
         if exam.status == SpeakingExamState.SECTION_A_ACTIVE:
@@ -345,6 +378,8 @@ class SpeakingExamService:
             SpeakingExamState.FAILED,
         ):
             raise _bad_request(f"Cannot start exam in terminal state: {exam.status.value}")
+        if exam.started_at:
+            return exam
 
         now = datetime.datetime.now(datetime.UTC)
         exam.status = SpeakingExamState.SECTION_A_ACTIVE

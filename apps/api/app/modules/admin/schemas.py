@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.modules.admin.enums import ContentStatus, MediaType, ReviewStatus
 from app.modules.assessments.bank_schemas import QuestionBankFields, StimulusBankFields
+from app.modules.assessments.cefr_calibration import AssessmentCalibration
 from app.modules.assessments.enums import (
     AssessmentType,
     NavigationPolicy,
@@ -473,7 +474,15 @@ class AdminQuestionSkillTagResponse(BaseModel):
             d = dict(data.__dict__) if hasattr(data, "__dict__") else {}
             skill_obj = getattr(data, "skill", None)
             d["taxonomy_version_id"] = skill_obj.taxonomy_version_id if skill_obj else None
-            d["dimension"] = (skill_obj.dimension.value if hasattr(skill_obj.dimension, "value") else skill_obj.dimension) if skill_obj else None
+            d["dimension"] = (
+                (
+                    skill_obj.dimension.value
+                    if hasattr(skill_obj.dimension, "value")
+                    else skill_obj.dimension
+                )
+                if skill_obj
+                else None
+            )
             d["skill_code"] = getattr(data, "skill_code", None) or (
                 getattr(skill_obj, "code", None) if skill_obj else None
             )
@@ -604,6 +613,7 @@ class AdminAssessmentCreate(BaseModel):
     status: ContentStatus = ContentStatus.DRAFT
     is_diagnostic: bool = False
     adaptive_config: AdaptiveDiagnosticConfig | None = None
+    cefr_calibration: AssessmentCalibration | None = None
 
 
 class AdminAssessmentUpdate(BaseModel):
@@ -617,6 +627,7 @@ class AdminAssessmentUpdate(BaseModel):
     status: ContentStatus | None = None
     is_diagnostic: bool | None = None
     adaptive_config: AdaptiveDiagnosticConfig | None = None
+    cefr_calibration: AssessmentCalibration | None = None
 
 
 class AdminAssessmentResponse(BaseModel):
@@ -636,6 +647,7 @@ class AdminAssessmentResponse(BaseModel):
     is_published: bool
     is_diagnostic: bool = False
     adaptive_config: dict[str, Any] | None = None
+    cefr_calibration: AssessmentCalibration | None = None
     created_by_user_id: uuid.UUID | None = None
     updated_by_user_id: uuid.UUID | None = None
     created_at: datetime.datetime

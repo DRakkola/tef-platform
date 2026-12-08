@@ -195,12 +195,23 @@ async def submit_writing_attempt(
     storage: StorageService = Depends(get_storage),
 ) -> WritingSubmissionResponse:
     """Submit attempt: verifies timing, uploads essay to MinIO, and creates submission record."""
+    from app.modules.learning.journey_service import JourneyService
+    from app.modules.learning.production_feedback import FeedbackService
+    from app.modules.learning.simulations import writing_reservation
+
+    reserved = await writing_reservation(db, current_user.id, attempt_id)
+    if reserved:
+        await JourneyService.lock_user(db, current_user.id)
     _, submission = await WritingService.submit_attempt(
         db=db,
         attempt_id=attempt_id,
         user_id=current_user.id,
         storage=storage,
     )
+    if reserved:
+        decision, _, _ = await FeedbackService.writing_access(db, current_user, submission.id)
+        if decision["allowed"]:
+            await FeedbackService.request_writing(db, current_user, submission.id)
     return WritingSubmissionResponse(
         id=submission.id,
         attempt_id=submission.attempt_id,

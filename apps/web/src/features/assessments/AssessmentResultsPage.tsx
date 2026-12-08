@@ -5,7 +5,7 @@
  */
 
 import React, { useState } from "react"
-import { useParams, useNavigate } from "react-router-dom"
+import { Link, useParams, useNavigate } from "react-router-dom"
 import { LayoutDashboard, RotateCcw, Lock } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -28,6 +28,7 @@ import { ResultHistory } from "./components/ResultHistory"
 import { ReadinessUpdateCard } from "./components/ReadinessUpdateCard"
 import { DailyPlanHandoffCard } from "./components/DailyPlanHandoffCard"
 import { AssessmentResultsSkeleton } from "./components/AssessmentResultsSkeleton"
+import { modalityLabels, dateLabel } from "@/features/learning/api"
 
 export const AssessmentResultsPage: React.FC<{ endpointBase?: string }> = ({
   endpointBase = "/attempts",
@@ -124,6 +125,7 @@ export const AssessmentResultsPage: React.FC<{ endpointBase?: string }> = ({
   }
 
   const score = results.score
+  const estimates = Object.entries(score.modality_estimates ?? {})
   const primaryRec = results.recommended_exercises?.[0] || null
   const secondaryRecs = results.recommended_exercises?.slice(1) || []
 
@@ -204,13 +206,31 @@ export const AssessmentResultsPage: React.FC<{ endpointBase?: string }> = ({
             </Button>
           </div>
         </header>
+        {results.simulation_id && (
+          <Button asChild variant="outline" className="my-4 min-h-11">
+            <Link to={`/simulations/full/${results.simulation_id}`}>Revenir à la simulation complète</Link>
+          </Button>
+        )}
+        <Card className="my-4">
+          <CardHeader><CardTitle as="h2">Niveau CECR estimé</CardTitle></CardHeader>
+          <CardContent>
+            {estimates.length > 0 ? <dl className="grid gap-4 sm:grid-cols-2">
+              {estimates.map(([modality, estimate]) => (
+                <div key={modality}><dt>{modalityLabels[modality]}</dt>
+                  <dd className="font-semibold">{estimate.band} estimé</dd>
+                  <dd className="text-sm text-muted-foreground">Simulation · {dateLabel(score.scored_at)}</dd>
+                </div>
+              ))}
+            </dl> : <p className="text-sm text-muted-foreground">Étalonnage ou résultats complets indisponibles pour cette simulation.</p>}
+          </CardContent>
+        </Card>
 
         {/* 1. Primary Result Hero (Score, Level, Confidence, Disclaimer, Target) */}
         <AssessmentResultHero
           scorePercentage={score.percentage}
           totalPoints={score.total_points}
           maxPoints={score.max_points}
-          estimatedLevel={score.estimated_level}
+          estimatedLevel={null}
           confidenceLabel={readiness?.confidence_label}
           targetLevel={readiness?.target_level}
           targetGapExplanation={

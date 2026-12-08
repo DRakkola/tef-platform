@@ -1057,6 +1057,17 @@ def process_learning_feedback_task():
     return run_async(drain())
 
 
+@celery_app.task(name="tasks.release_simulation_reservations")
+def release_simulation_reservations_task():
+    async def drain():
+        from app.modules.learning.simulations import release_expired_runs
+
+        async with async_session_factory() as db:
+            return {"runs": await release_expired_runs(db)}
+
+    return run_async(drain())
+
+
 @celery_app.task(name="tasks.weekly_learning_summaries")
 def weekly_learning_summaries_task():
     from app.core.config import settings

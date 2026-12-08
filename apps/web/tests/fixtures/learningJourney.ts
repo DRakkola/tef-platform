@@ -19,6 +19,24 @@ export const access = {
   upgrade_path: "/billing",
   alternative_path: "/progress",
 };
+export const simulationQuote = {
+  allowed: true,
+  lines: [{
+    component: "comprehension",
+    source: "included",
+    wallet_cost: 0,
+    wallet_balance: 0,
+    included_remaining: 1,
+    pack_remaining: 0,
+    referral_remaining: 0,
+    reset_at: null,
+  }],
+  deadline: null,
+  referral_cost: 0,
+  referral_balance: 0,
+  quote_key: "a".repeat(64),
+  message: null,
+};
 export const task = {
   id: ids.task,
   title: "Pratiquer les annonces",

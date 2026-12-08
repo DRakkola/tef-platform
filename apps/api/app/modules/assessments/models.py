@@ -239,6 +239,7 @@ class Assessment(TimeStampedUUIDModel):
         Text,
         nullable=True,
     )
+    cefr_calibration: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     assessment_type: Mapped[AssessmentType] = mapped_column(
         SQLEnum(AssessmentType, name="assessment_type", native_enum=False),
         nullable=False,
@@ -1241,6 +1242,7 @@ class AttemptScore(TimeStampedUUIDModel):
         default=dict,
         nullable=False,
     )
+    modality_estimates: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     scored_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.datetime.now(datetime.UTC),

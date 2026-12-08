@@ -64,7 +64,30 @@ export const coverageSchema = z.object({
   independent_observations: z.number(),
   last_observed_at: z.string().nullable(),
 });
+export const savedBandSchema = z.object({
+  band: z.string(),
+  source: z.string(),
+  recorded_at: z.string(),
+  path: z.string(),
+});
 export const journeySchema = z.object({
+  simulation: z.object({
+    kind: z.enum(["practice", "comprehension", "full"]),
+    path: z.string().nullable(),
+    requirements: z.object({ comprehension: z.boolean(), writing: z.boolean(), speaking: z.boolean() }),
+    practice_modality: z.enum(["reading", "listening"]).nullish(),
+  }).nullish(),
+  cefr_bands: z.record(z.string(), savedBandSchema).default({}),
+  reading_diagnostic: z
+    .object({
+      attempt_id: id,
+      estimated_level_label: z.string(),
+      practice_priorities: z.array(
+        z.object({ skill_id: id, skill_name: z.string() }),
+      ),
+    })
+    .nullable()
+    .default(null),
   goal: z
     .object({
       target_level: z.string(),
@@ -124,6 +147,7 @@ const resultSchema = z.object({
 });
 export const sessionSchema = z.object({
   id,
+  mode: z.enum(["standard", "quick"]).default("standard"),
   skill_id: id.nullable(),
   review_id: id.nullable(),
   modality: z.string(),
@@ -136,6 +160,7 @@ export const sessionSchema = z.object({
       exercise_id: id,
       position: z.number(),
       answered: z.boolean(),
+      is_review: z.boolean().default(false),
       question: z.object({
         title: z.string(),
         prompt: z.string(),
@@ -154,6 +179,26 @@ export const sessionSchema = z.object({
     }),
   ),
 });
+export const quickStatusSchema = z.object({
+  answered_count: z.number().int().nonnegative(),
+  total_questions: z.number().int().positive(),
+}).nullable();
+export const drillSkillSchema = z.object({ id, name: z.string() });
+export const drillSchema = z.object({
+  id,
+  title: z.string(),
+  modality: z.enum(["reading", "listening"]),
+  level: z.string(),
+  skills: z.array(drillSkillSchema),
+  reason: z.string().nullish(),
+});
+export const drillPageSchema = z.object({
+  items: z.array(drillSchema),
+  total: z.number(),
+  page: z.number(),
+  page_size: z.number(),
+});
+export const drillSkillsPageSchema = drillPageSchema.extend({ items: z.array(drillSkillSchema) });
 export const reviewsSchema = z.object({
   items: z.array(
     z.object({
@@ -230,6 +275,12 @@ export const referralsSchema = z.object({
   page_size: z.number(),
 });
 export const evidenceSchema = z.object({
+  comparison: z.object({
+    trend: z.string(),
+    previous_accuracy: z.number().nullable(),
+    recent_accuracy: z.number().nullable(),
+    fresh_observations: z.number(),
+  }).nullish(),
   items: z.array(
     z.object({
       id,
@@ -274,11 +325,12 @@ export const mutate = (path: string, body?: unknown) =>
     credentials: "include",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-export function useJourney() {
+export function useJourney({ refreshOnMount = false } = {}) {
   return useQuery({
     queryKey: ["learning", "journey"],
     queryFn: () => request(journeySchema, "/students/me/journey"),
     staleTime: 10000,
+    refetchOnMount: refreshOnMount ? "always" : true,
     refetchInterval: 30000,
     retry: false,
   });
