@@ -34,6 +34,7 @@ import {
 import { Frame, Pending, Failure, PlanCard } from "./Shared";
 import { modalityPresentation } from "./presentation";
 import { QuickPracticeAction } from "./QuickPracticeAction";
+import { QuickPracticeRound } from "./QuickPracticeRound";
 import { DrillLibrary } from "./DrillLibrary";
 export function PracticeHubPage() {
   const query = useJourney();
@@ -210,7 +211,7 @@ function PracticeSession({ id }: { id?: string }) {
     retry: false,
   });
   const session = query.data;
-  const quick = session?.mode === "quick";
+  const quick = (session?.mode ?? state?.practiceMode) === "quick";
   const returnPath = safeReturnPath(state?.practiceOrigin) ?? "/dashboard";
   const complete = session?.status === "completed";
   const summary = complete && (showSummary || position === null);
@@ -262,11 +263,49 @@ function PracticeSession({ id }: { id?: string }) {
       void refresh();
     },
   });
+
+  function selectAnswer(value: string) {
+    setChoice(value);
+    try {
+      sessionStorage.setItem(storageKey, value);
+    } catch {}
+  }
+
+  function showQuestion(nextIndex: number) {
+    moveFocus.current = true;
+    setShowSummary(false);
+    setPosition(nextIndex);
+    setChoice("");
+  }
+
+  if (quick) {
+    return (
+      <QuickPracticeRound
+        session={query.isError ? undefined : session}
+        index={index}
+        summary={summary}
+        loading={query.isPending}
+        returnPath={returnPath}
+        progressPath={progressPath}
+        heading={heading}
+        choice={choice}
+        saving={answer.isPending}
+        saveError={answer.error?.message}
+        onReload={() => void query.refetch()}
+        onSelect={selectAnswer}
+        onSave={() => answer.mutate()}
+        onAdvance={showQuestion}
+        onSummary={() => {
+          moveFocus.current = true;
+          setShowSummary(true);
+        }}
+      />
+    );
+  }
+
   return (
     <Frame
-      title={
-        summary ? "Session terminée" : quick ? "Pratique rapide" : "Votre entraînement"
-      }
+      title={summary ? "Session terminée" : "Votre entraînement"}
       description={
         session
           ? `${modalityLabels[session.modality]} · ${session.answered_count}/${session.total_questions} réponses enregistrées`
@@ -283,7 +322,6 @@ function PracticeSession({ id }: { id?: string }) {
             value={(session.answered_count / session.total_questions) * 100}
             aria-label="Questions enregistrées"
           />
-          {quick && <Button asChild variant="ghost" className="w-fit min-h-11"><Link to={returnPath}>Fermer la série</Link></Button>}
           {!summary && <Card key={item.id}>
             <CardHeader>
               <CardDescription>
@@ -341,12 +379,7 @@ function PracticeSession({ id }: { id?: string }) {
                 <RadioGroup
                   value={choice}
                   disabled={answer.isPending || !audioReady}
-                  onValueChange={(value) => {
-                    setChoice(value);
-                    try {
-                      sessionStorage.setItem(storageKey, value);
-                    } catch {}
-                  }}
+                  onValueChange={selectAnswer}
                   aria-label="Votre réponse"
                 >
                   {item.question.options.map((option, i) => (
@@ -398,25 +431,14 @@ function PracticeSession({ id }: { id?: string }) {
               ) : index + 1 < session.items.length ? (
                 <Button
                   className="min-h-11"
-                  onClick={() => {
-                    moveFocus.current = true;
-                    setPosition(index + 1);
-                    setChoice("");
-                  }}
+                  onClick={() => showQuestion(index + 1)}
                 >
-                  {quick ? "Carte suivante" : "Question suivante"}
+                  Question suivante
                 </Button>
-              ) : quick && (
-                <Button className="min-h-11" onClick={() => {
-                  moveFocus.current = true;
-                  setShowSummary(true);
-                }}>
-                  Voir le résultat
-                </Button>
-              )}
-              {!quick && <Button asChild variant="outline" className="min-h-11">
+              ) : null}
+              <Button asChild variant="outline" className="min-h-11">
                 <Link to="/dashboard">Enregistrer et revenir plus tard</Link>
-              </Button>}
+              </Button>
             </CardFooter>
           </Card>}
           {answer.isError && (
@@ -425,31 +447,31 @@ function PracticeSession({ id }: { id?: string }) {
               message={`La réponse n’a pas été enregistrée. Votre sélection est conservée. ${answer.error?.message ?? ""}`}
             />
           )}
-          {(summary || (complete && !quick)) && (
+          {complete && (
             <Card className="motion-safe:animate-in motion-safe:fade-in">
               <CardHeader>
-                <CardTitle as="h2" ref={heading} tabIndex={-1}>{quick ? "Série terminée" : "Résultat de la session"}</CardTitle>
+                <CardTitle as="h2" ref={heading} tabIndex={-1}>Résultat de la session</CardTitle>
                 <CardDescription>{session.items.filter((entry) => entry.result?.is_correct).length} bonnes réponses sur {session.total_questions}</CardDescription>
                 <CardDescription>
                   {Array.from(new Set(session.items.flatMap((entry) => entry.question.skills))).join(" · ")}
                 </CardDescription>
               </CardHeader>
               <CardFooter className="flex flex-wrap gap-3">
-                {quick ? <QuickPracticeAction again /> : <Button asChild variant="outline" className="min-h-11">
+                <Button asChild variant="outline" className="min-h-11">
                   <Link
                     to={`/practice/start?modality=${session.modality}${session.skill_id ? `&skill=${session.skill_id}` : ""}`}
                   >
                     Pratiquer cette compétence
                   </Link>
-                </Button>}
+                </Button>
                 <Button asChild variant="outline" className="min-h-11">
                   <Link to={progressPath}>Voir ma progression</Link>
                 </Button>
-                {!quick && <Button asChild variant="ghost" className="min-h-11"><Link to="/dashboard">Continuer mon plan</Link></Button>}
+                <Button asChild variant="ghost" className="min-h-11"><Link to="/dashboard">Continuer mon plan</Link></Button>
               </CardFooter>
             </Card>
           )}
-          {(!quick || complete) && <nav
+          <nav
             aria-label="Revoir les questions"
             className="flex flex-wrap gap-2"
           >
@@ -458,18 +480,13 @@ function PracticeSession({ id }: { id?: string }) {
                 key={entry.id}
                 variant={i === index ? "secondary" : "outline"}
                 className="min-h-11 min-w-11"
-                onClick={() => {
-                  moveFocus.current = true;
-                  setShowSummary(false);
-                  setPosition(i);
-                  setChoice("");
-                }}
+                onClick={() => showQuestion(i)}
                 aria-label={`Question ${i + 1}${entry.answered ? ", enregistrée" : ""}`}
               >
                 {i + 1}
               </Button>
             ))}
-          </nav>}
+          </nav>
         </>
       )}
     </Frame>

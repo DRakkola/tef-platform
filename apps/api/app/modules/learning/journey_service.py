@@ -28,7 +28,11 @@ from app.modules.learning.journey_models import (
     StudyPlan,
     StudyTask,
 )
-from app.modules.learning.journey_schemas import ReadingDiagnosticSummary, ReadingPracticePriority
+from app.modules.learning.journey_schemas import (
+    PracticeDay,
+    ReadingDiagnosticSummary,
+    ReadingPracticePriority,
+)
 from app.modules.learning.models import (
     Exercise,
     ExerciseAttempt,
@@ -1021,6 +1025,24 @@ class JourneyService:
         await cls.complete(db, user.id, "review", uuid.uuid4(), row.id, modality)
         await db.flush()
 
+    @staticmethod
+    async def practice_week(db, user_id, now: dt.datetime, timezone: str) -> list[PracticeDay]:
+        today = now.astimezone(zone(timezone)).date()
+        first_day = today - dt.timedelta(days=6)
+        practiced_dates = set(
+            await db.scalars(
+                select(LearningCompletion.local_date)
+                .where(
+                    LearningCompletion.user_id == user_id,
+                    LearningCompletion.local_date.between(first_day, today),
+                    LearningCompletion.source_type != "feedback",
+                )
+                .distinct()
+            )
+        )
+        dates = [first_day + dt.timedelta(days=offset) for offset in range(7)]
+        return [PracticeDay(date=date, practiced=date in practiced_dates) for date in dates]
+
     @classmethod
     async def journey(cls, db, user):
         profile = await LearningAccess.profile(db, user.id)
@@ -1366,6 +1388,9 @@ class JourneyService:
                     {event.local_date for event in completions if event.source_type != "feedback"}
                 ),
                 "reviewed_items": sum(event.source_type == "review" for event in completions),
+                "days": await cls.practice_week(
+                    db, user.id, now, profile.timezone if profile else "UTC"
+                ),
             },
             "exam_date_passed": bool(
                 profile

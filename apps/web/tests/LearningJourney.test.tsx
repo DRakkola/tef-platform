@@ -15,6 +15,7 @@ import {
 } from "@/features/learning/PracticePages";
 import { LearningOnboardingPage } from "@/features/learning/OnboardingPage";
 import { PracticeCorrectionPage } from "@/features/learning/PracticeCorrectionPage";
+import { LearningProgressPage } from "@/features/learning/ProgressPage";
 import { FeedbackCard } from "@/features/learning/FeedbackCard";
 import { ReferralPage } from "@/features/learning/ReferralPage";
 import { ids, access, journey, session } from "./fixtures/learningJourney";
@@ -70,6 +71,42 @@ afterEach(() => {
   sessionStorage.clear();
 });
 describe("Complete student learning journey", () => {
+  it("uses the scoped comparison and keeps the practice skill from the progress URL", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname.endsWith("/journey")) return json(journey);
+      if (url.pathname.endsWith("/practice/catalog/skills")) {
+        return json({ items: [{ id: ids.exercise, name: "Repérer les délais" }], total: 1, page: 1, page_size: 50 });
+      }
+      if (url.pathname.endsWith("/evidence")) {
+        expect(url.searchParams.get("skill_id")).toBe(ids.exercise);
+        expect(url.searchParams.get("range")).toBe("30d");
+        expect(url.searchParams.get("page")).toBe("2");
+        return json({
+          items: [],
+          total: 20,
+          page: 2,
+          page_size: 20,
+          comparison: { trend: "improving", previous_accuracy: 62, recent_accuracy: 80, fresh_observations: 8 },
+        });
+      }
+      return json({ items: [], total: 0 });
+    });
+    show(
+      <LearningProgressPage />,
+      `/progress?modality=reading&skill_id=${ids.exercise}&range=30d&page=2`,
+      "/progress",
+    );
+    expect(await screen.findByRole("heading", { name: "Progression observée" })).toBeInTheDocument();
+    expect(screen.getByText("62 %")).toBeInTheDocument();
+    expect(screen.getByText("80 %")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Pratiquer cette compétence" })).toHaveAttribute(
+      "href",
+      `/practice?modality=reading&skill_id=${ids.exercise}`,
+    );
+    expect(screen.getByRole("heading", { name: "Activité récente" })).toBeInTheDocument();
+  });
+
   it("waits for listening audio and keeps the transcript hidden until feedback", async () => {
     const listening = {
       ...session,

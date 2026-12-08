@@ -1,6 +1,8 @@
 """End-to-end invariants for durable learning plans and sessions."""
 
+import datetime as dt
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import func, select
@@ -8,7 +10,9 @@ from sqlalchemy import func, select
 from app.modules.assessments.models import Skill
 from app.modules.learning.enums import SkillCategory
 from app.modules.learning.journey_models import LearningCompletion
+from app.modules.learning.journey_service import JourneyService
 from app.modules.learning.models import Exercise, ExerciseAttempt, ExerciseSkill, SpacedReviewItem
+from app.modules.learning.practice_progress import comparable_trend
 from tests.test_assessment_management import auth
 
 
@@ -57,6 +61,8 @@ async def test_plan_is_durable_and_only_matching_activity_completes_task(
     assert len(data["plan"]["tasks"]) == 3
     assert data["plan"]["estimated_minutes_total"] <= data["plan"]["daily_minutes_available"]
     assert all(item["state"] == "not_assessed" for item in data["coverage"])
+    assert len(data["weekly_summary"]["days"]) == 7
+    assert all(not day["practiced"] for day in data["weekly_summary"]["days"])
     repeated = (await client.get("/api/v1/students/me/journey", headers=headers)).json()
     assert repeated["plan"]["id"] == data["plan"]["id"]
     assert [task["id"] for task in repeated["plan"]["tasks"]] == [
@@ -74,6 +80,7 @@ async def test_plan_is_durable_and_only_matching_activity_completes_task(
     assert len(completed) == 1 and completed[0]["id"] == task["id"]
     assert completed[0]["completed_source_id"] == result.json()["id"]
     assert after["projection_status"] == "pending"
+    assert [day["practiced"] for day in after["weekly_summary"]["days"]] == [False] * 6 + [True]
     assert after["coverage"][0]["state"] == "preliminary"
     assert all(item["state"] == "not_assessed" for item in after["coverage"][1:])
     assert await db_session.scalar(select(func.count()).select_from(SpacedReviewItem)) == 1
@@ -84,6 +91,59 @@ async def test_plan_is_durable_and_only_matching_activity_completes_task(
     )
     assert retry.json()["id"] == result.json()["id"]
     assert await db_session.scalar(select(func.count()).select_from(LearningCompletion)) == 1
+
+
+@pytest.mark.asyncio
+async def test_practice_week_uses_distinct_local_dates_and_excludes_feedback(
+    db_session, test_student
+):
+    now = dt.datetime(2026, 12, 7, 23, 30, tzinfo=dt.UTC)
+    for day, source in [
+        (1, "exercise"),
+        (2, "review"),
+        (7, "feedback"),
+        (8, "exercise"),
+        (8, "exercise"),
+    ]:
+        db_session.add(
+            LearningCompletion(
+                user_id=test_student.id,
+                source_type=source,
+                source_id=uuid.uuid4(),
+                entity_id=uuid.uuid4(),
+                modality="reading",
+                local_date=dt.date(2026, 12, day),
+            )
+        )
+    await db_session.flush()
+
+    days = await JourneyService.practice_week(db_session, test_student.id, now, "Africa/Tunis")
+    assert [day.date for day in days] == [dt.date(2026, 12, day) for day in range(2, 9)]
+    assert [day.date.day for day in days if day.practiced] == [2, 8]
+
+
+def test_comparison_counts_a_repeated_document_once():
+    now = dt.datetime(2026, 12, 7, tzinfo=dt.UTC)
+    evidence = [
+        SimpleNamespace(
+            observed_at=now + dt.timedelta(minutes=index),
+            skill_id="reading-skill",
+            taxonomy_version_id="active",
+            metadata_payload={"level": "B1", "document_cluster": document},
+            source_type="exercise",
+            calculation_version="v1",
+            source_id=index,
+            normalized_score=score,
+        )
+        for index, (document, score) in enumerate(zip("ABCAAD", [50, 70, 80, 100, 100, 90]))
+    ]
+    assert comparable_trend(evidence[:-1])["trend"] == "insufficient_data"
+    assert comparable_trend(evidence) == {
+        "trend": "improving",
+        "previous_accuracy": 60.0,
+        "recent_accuracy": 85.0,
+        "fresh_observations": 4,
+    }
 
 
 @pytest.mark.asyncio

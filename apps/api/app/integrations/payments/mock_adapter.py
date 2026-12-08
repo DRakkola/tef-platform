@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import uuid
+from dataclasses import replace
 
 from app.core.exceptions import AppException
 from app.integrations.payments.base import (
@@ -61,6 +62,13 @@ class MockPaymentProvider(PaymentProvider):
                 status_code=404,
             )
         return self.sessions[session_id]
+
+    async def expire_checkout_session(self, session_id: str) -> str:
+        session = await self.retrieve_checkout_session(session_id)
+        if session.status == "open":
+            session = replace(session, status="expired", checkout_url="")
+            self.sessions[session_id] = session
+        return session.status
 
     async def cancel_subscription(
         self, provider_sub_id: str, at_period_end: bool = True

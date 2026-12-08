@@ -26,4 +26,14 @@ The student workspace reserves space for a bottom navigation bar and the device 
 
 Quick practice shows one untimed card at a time with a saved-answer count and immediate feedback. Advancing moves focus to the new card heading. The final correction stays visible until the student chooses to see the summary. The summary links to progression and offers another round. Search and filters stay in the drill library URL so Back restores them.
 
+The quick round uses the focused practice shell, a compact branded question banner, and full-width radio choices and actions. The banner carries the drill title and its level. The completion screen pairs a crimson score ring with the exact correct-answer count and links back to each correction. A score reflects this round’s answers.
+
+Quick-practice feedback uses a short verdict, a clear answer, and an “À retenir” takeaway. A check or lightbulb marks the outcome. Detailed feedback and skill names stay available in a disclosure.
+
 Simulation recommendations explain readiness and show access separately. Opening a quote leaves the balance unchanged. The full simulation uses a bottom sheet on mobile and a dialog on desktop to show the coverage source, cost and expiry before confirmation.
+
+## Student progression
+
+The progression page leads with a labeled before-and-recent comparison on a shared scale and a next practice action. The saved CEFR estimate has its own source, date, and result link. A disclosure holds the evidence counts and reliability. Modality, skill, period, and history page live in the URL so practice links and Back recover the same view.
+
+Motivation comes from a seven-day row of actual practice dates and one evidence milestone for the selected modality. Completion marks reflect local calendar days. On mobile, activity and the next simulation follow the comparison and estimated level. The desktop layout places those supporting sections beside the comparison and history. The feedback control sits inline beneath the history so it stays clear of the primary action and bottom navigation.

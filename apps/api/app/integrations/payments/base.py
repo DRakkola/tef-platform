@@ -103,6 +103,10 @@ class PaymentProvider(Protocol):
         """Retrieve state of an existing checkout session."""
         ...
 
+    async def expire_checkout_session(self, session_id: str) -> str:
+        """Close an open checkout and return the provider-confirmed status."""
+        ...
+
     async def cancel_subscription(
         self, provider_sub_id: str, at_period_end: bool = True
     ) -> SubscriptionResult:

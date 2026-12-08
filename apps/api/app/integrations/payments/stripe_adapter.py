@@ -165,6 +165,20 @@ class StripePaymentProvider(PaymentProvider):
                 status_code=502,
             ) from err
 
+    async def expire_checkout_session(self, session_id: str) -> str:
+        try:
+            session = await self.client.v1.checkout.sessions.expire_async(session_id)
+        except stripe.InvalidRequestError:
+            # Stripe rejects expiry if the session closed while the request was in flight.
+            return (await self.retrieve_checkout_session(session_id)).status
+        except stripe.StripeError as err:
+            raise AppException(
+                "L’ancien paiement n’a pas pu être fermé. Réessayez dans un instant.",
+                "PAYMENT_PROVIDER_ERROR",
+                502,
+            ) from err
+        return session.status or "unknown"
+
     async def cancel_subscription(
         self, provider_sub_id: str, at_period_end: bool = True
     ) -> SubscriptionResult:

@@ -282,27 +282,38 @@ class BillingService:
                 )
         if is_learning_plan or is_urgency_pack:
             checkout_skus = LEARNING_PLAN_SKUS if is_learning_plan else (URGENCY_PACK_SKU,)
-            pending = await db.scalar(
-                select(Order)
-                .join(OrderItem)
-                .join(Product)
-                .where(
-                    Order.user_id == user.id,
-                    Order.provider == "stripe",
-                    Order.status == OrderStatus.PENDING,
-                    Product.sku.in_(checkout_skus),
-                    Order.provider_order_reference.is_not(None),
-                    Order.created_at
-                    > datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1),
+            pending_checkout = (
+                await db.execute(
+                    select(Order, OrderItem.price_id)
+                    .join(OrderItem)
+                    .join(Product)
+                    .where(
+                        Order.user_id == user.id,
+                        Order.provider == "stripe",
+                        Order.status == OrderStatus.PENDING,
+                        Product.sku.in_(checkout_skus),
+                        Order.provider_order_reference.is_not(None),
+                        Order.created_at
+                        > datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1),
+                    )
+                    .order_by(Order.created_at.desc(), Order.id.desc())
+                    .limit(1)
                 )
-                .order_by(Order.created_at.desc())
-                .limit(1)
-            )
-            if pending and pending.provider_order_reference:
-                existing = await get_payment_provider().retrieve_checkout_session(
-                    pending.provider_order_reference
-                )
-                if existing.status == "open" and existing.metadata.get("price_id") == str(price.id):
+            ).first()
+            pending, pending_price_id = pending_checkout if pending_checkout else (None, None)
+            if pending is not None and (reference := pending.provider_order_reference):
+                provider = get_payment_provider()
+                existing = await provider.retrieve_checkout_session(reference)
+                existing_status = existing.status
+                if (
+                    existing_status == "open"
+                    and pending_price_id == price.id
+                    and pending.total_cents == existing.amount_total == price.amount_cents
+                    and pending.currency.upper()
+                    == existing.currency.upper()
+                    == price.currency.upper()
+                    and existing.checkout_url
+                ):
                     return CheckoutResponse(
                         session_id=existing.session_id,
                         checkout_url=existing.checkout_url,
@@ -313,12 +324,21 @@ class BillingService:
                         provider=pending.provider,
                         status=pending.status.value,
                     )
-                if existing.status in ("open", "complete"):
+                if existing_status == "open" and is_learning_plan:
+                    existing_status = await provider.expire_checkout_session(reference)
+                if existing_status == "complete":
                     raise AppException(
-                        "Une session de paiement est déjà en cours pour votre compte.",
+                        "Un paiement a déjà été transmis. Consultez votre facturation pour suivre sa confirmation.",
+                        "CHECKOUT_AWAITING_CONFIRMATION",
+                        409,
+                    )
+                if existing_status != "expired":
+                    raise AppException(
+                        "Impossible de confirmer la fermeture du paiement précédent. Réessayez dans un instant.",
                         "CHECKOUT_ALREADY_PENDING",
                         409,
                     )
+                pending.status = OrderStatus.CANCELLED
         subtotal_cents = price.amount_cents
 
         # 2. Server-side discount calculation if coupon provided

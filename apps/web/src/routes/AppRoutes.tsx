@@ -143,7 +143,7 @@ function RouteFeedbackWidget() {
     [
       "/", "/login", "/register", GOOGLE_CALLBACK_PATH, "/diagnostic", "/admin/diagnostic",
     ].includes(pathname) ||
-    /^\/(billing|referrals)\/?$/.test(pathname) ||
+    /^\/(billing|referrals|progress|readiness)\/?$/.test(pathname) ||
     /^\/dashboard\/?$/i.test(pathname) ||
     pathname.startsWith("/practice/sessions/") ||
     /^\/(pricing|speaking)\/?$/.test(pathname) ||

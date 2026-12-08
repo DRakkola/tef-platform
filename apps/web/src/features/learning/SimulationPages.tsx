@@ -36,12 +36,14 @@ export function SimulationRecommendation({ simulation, showPractice = false }: {
   });
   if (!simulation || (!simulation.path && !showPractice)) return null;
   return (
-    <Card>
+    <Card className={showPractice ? "rounded-3xl" : undefined}>
       <CardHeader>
         <CardTitle as="h2">{full ? "Simulation TEF complète" : simulation.path ? "Simulation lecture et écoute" : "Préparer votre prochaine simulation"}</CardTitle>
         <CardDescription>{full ? "Vous avez obtenu des résultats dans les quatre compétences." : simulation.path ? "Votre précision a progressé sur de nouveaux exercices de lecture et d’écoute." : "Des résultats comparables en lecture et en écoute permettent de recommander une simulation."}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
+        {showPractice && simulation.path && quote.isPending && <p role="status" className="text-sm text-muted-foreground">Vérification de l’accès…</p>}
+        {showPractice && quote.isError && <Failure retry={() => void quote.refetch()} message="L’accès à cette simulation n’a pas pu être vérifié." />}
         {quote.data && !quote.data.allowed && <SimulationCost quote={quote.data} />}
         {quote.data?.allowed && <p className="text-sm text-muted-foreground">Accès disponible · consultez les conditions avant de commencer.</p>}
         {!full && <ul className="space-y-1 text-sm">
@@ -50,7 +52,7 @@ export function SimulationRecommendation({ simulation, showPractice = false }: {
           ))}
         </ul>}
       </CardContent>
-      <CardFooter>
+      <CardFooter className="flex-wrap">
         {simulation.path && <Button asChild variant="outline" className="min-h-11"><Link to={simulation.path}>Voir la simulation</Link></Button>}
         {!simulation.requirements.writing && <Button asChild variant="ghost" className="min-h-11"><Link to="/writing">Pratiquer l’écriture</Link></Button>}
         {!simulation.requirements.speaking && <Button asChild variant="ghost" className="min-h-11"><Link to="/speaking?mode=evaluation">Pratiquer l’oral</Link></Button>}

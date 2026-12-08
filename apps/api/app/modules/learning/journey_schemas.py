@@ -116,6 +116,18 @@ class ReadingDiagnosticSummary(BaseModel):
     practice_priorities: list[ReadingPracticePriority]
 
 
+class PracticeDay(BaseModel):
+    date: dt.date
+    practiced: bool
+
+
+class WeeklySummary(BaseModel):
+    completed_activities: int
+    practice_days: int
+    reviewed_items: int
+    days: list[PracticeDay] | None = None
+
+
 class JourneyResponse(BaseModel):
     goal: GoalProgress | None = None
     reading_diagnostic: ReadingDiagnosticSummary | None = None
@@ -129,7 +141,7 @@ class JourneyResponse(BaseModel):
     projection_status: str
     last_calculated_at: dt.datetime | None
     calculation_version: str
-    weekly_summary: dict[str, Any]
+    weekly_summary: WeeklySummary
     exam_date_passed: bool
     inactivity_days: int
     disclaimer: str

@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
@@ -62,6 +63,102 @@ def configure_rollout(monkeypatch):
     monkeypatch.setattr(settings, "AI_WRITING_ENABLED", True)
     monkeypatch.setattr(settings, "AI_SPEAKING_ENABLED", True)
     monkeypatch.setattr(settings, "STRIPE_LEARNING_PRICE_IDS", {})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider_status", ["open", "expired"])
+async def test_subscription_checkout_resumes_or_replaces_unpaid_session(
+    client, db_session, test_student, monkeypatch, provider_status
+):
+    configure_rollout(monkeypatch)
+    monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "stripe")
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_checkout_retry_unit")
+    adapter = StripePaymentProvider("sk_test_checkout_retry_unit", "whsec_checkout_retry_unit")
+    original = CheckoutSessionResult(
+        "cs_original", "https://checkout.stripe.com/original", "stripe", "open", 1900, "eur"
+    )
+    replacement = replace(
+        original,
+        session_id="cs_replacement",
+        checkout_url="https://checkout.stripe.com/replacement",
+    )
+    create = AsyncMock(side_effect=[original, replacement])
+    retrieve = AsyncMock(return_value=original)
+    expire = AsyncMock(return_value="expired")
+    monkeypatch.setattr(adapter, "create_checkout_session", create)
+    monkeypatch.setattr(adapter, "retrieve_checkout_session", retrieve)
+    monkeypatch.setattr(adapter, "expire_checkout_session", expire)
+    monkeypatch.setattr("app.modules.billing.service.get_payment_provider", lambda: adapter)
+    initial_price = await create_plan(db_session)
+    new_price = await create_plan(db_session, "tef-intensif", "Intensif")
+    headers = auth(test_student)
+    path = "/api/v1/billing/checkout"
+
+    first = await client.post(path, headers=headers, json={"price_id": str(initial_price.id)})
+    assert first.status_code == 201, first.text
+    resumed = await client.post(path, headers=headers, json={"price_id": str(initial_price.id)})
+    assert resumed.status_code == 201, resumed.text
+    assert resumed.json() == first.json()
+    create.assert_awaited_once()
+    expire.assert_not_awaited()
+
+    retrieve.return_value = replace(original, status=provider_status)
+    switched = await client.post(path, headers=headers, json={"price_id": str(new_price.id)})
+    assert switched.status_code == 201, switched.text
+    assert switched.json()["session_id"] == replacement.session_id
+    assert create.await_args.args[0].price_id == new_price.id
+    assert create.await_count == 2
+    if provider_status == "open":
+        expire.assert_awaited_once_with(original.session_id)
+    else:
+        expire.assert_not_awaited()
+    statuses = dict(
+        (await db_session.execute(select(Order.provider_order_reference, Order.status))).all()
+    )
+    assert statuses == {
+        original.session_id: OrderStatus.CANCELLED,
+        replacement.session_id: OrderStatus.PENDING,
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider_status", ["complete", "open"])
+async def test_subscription_checkout_does_not_replace_session_that_completed(
+    client, db_session, test_student, monkeypatch, provider_status
+):
+    configure_rollout(monkeypatch)
+    monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "stripe")
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_checkout_unit")
+    adapter = StripePaymentProvider("sk_test_checkout_unit", "whsec_checkout_unit")
+    original = CheckoutSessionResult(
+        "cs_original", "https://checkout.stripe.com/original", "stripe", "open", 1900, "eur"
+    )
+    create = AsyncMock(return_value=original)
+    expire = AsyncMock(return_value="complete")
+    monkeypatch.setattr(adapter, "create_checkout_session", create)
+    monkeypatch.setattr(
+        adapter,
+        "retrieve_checkout_session",
+        AsyncMock(return_value=replace(original, status=provider_status)),
+    )
+    monkeypatch.setattr(adapter, "expire_checkout_session", expire)
+    monkeypatch.setattr("app.modules.billing.service.get_payment_provider", lambda: adapter)
+    initial_price = await create_plan(db_session)
+    new_price = await create_plan(db_session, "tef-intensif", "Intensif")
+    headers = auth(test_student)
+    path = "/api/v1/billing/checkout"
+
+    first = await client.post(path, headers=headers, json={"price_id": str(initial_price.id)})
+    assert first.status_code == 201, first.text
+    blocked = await client.post(path, headers=headers, json={"price_id": str(new_price.id)})
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "CHECKOUT_AWAITING_CONFIRMATION"
+    create.assert_awaited_once()
+    if provider_status == "open":
+        expire.assert_awaited_once_with(original.session_id)
+    else:
+        expire.assert_not_awaited()
+    assert (await db_session.scalars(select(Order.status))).all() == [OrderStatus.PENDING]
 
 
 @pytest.mark.asyncio
@@ -429,3 +526,24 @@ async def test_stripe_adapter_normalizes_sdk_metadata(monkeypatch):
         None,
     )
     assert adapter._format_subscription(subscription).metadata == {"plan": "essentiel"}
+
+
+@pytest.mark.asyncio
+async def test_stripe_adapter_checks_session_after_expiry_race(monkeypatch):
+    adapter = StripePaymentProvider("sk_test_checkout_unit", "whsec_checkout_unit")
+    stripe_session = stripe.checkout.Session.construct_from(
+        {"id": "cs_original", "status": "expired"}, None
+    )
+    expire = AsyncMock(return_value=stripe_session)
+    retrieve = AsyncMock(
+        return_value=CheckoutSessionResult("cs_original", "", "stripe", "complete", 1900, "eur")
+    )
+    monkeypatch.setattr(adapter.client.v1.checkout.sessions, "expire_async", expire)
+    monkeypatch.setattr(adapter, "retrieve_checkout_session", retrieve)
+
+    assert await adapter.expire_checkout_session("cs_original") == "expired"
+    retrieve.assert_not_awaited()
+
+    expire.side_effect = stripe.InvalidRequestError("Session already closed", None)
+    assert await adapter.expire_checkout_session("cs_original") == "complete"
+    retrieve.assert_awaited_once_with("cs_original")

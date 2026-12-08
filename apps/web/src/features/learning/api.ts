@@ -130,6 +130,7 @@ export const journeySchema = z.object({
     completed_activities: z.number(),
     practice_days: z.number(),
     reviewed_items: z.number(),
+    days: z.array(z.object({ date: z.iso.date(), practiced: z.boolean() })).length(7).nullish(),
   }),
   exam_date_passed: z.boolean(),
   inactivity_days: z.number(),

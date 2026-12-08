@@ -1,326 +1,307 @@
+import { useQuery } from "@tanstack/react-query";
+import { ArrowUpRight, BookOpen, Headphones, Mic, PenLine } from "lucide-react";
+import { useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
-import { Activity, CalendarDays, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
-  SelectTrigger,
-  SelectValue,
   SelectContent,
   SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget";
 import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
-import {
-  useJourney,
-  request,
+  dateLabel,
   drillSkillsPageSchema,
   evidenceSchema,
   modalityLabels,
-  dateLabel,
+  request,
+  useJourney,
 } from "./api";
-import { Frame, Pending, Failure, Pager } from "./Shared";
+import {
+  PracticeRhythm,
+  ProgressComparison,
+  ProgressGoal,
+  ProgressLevel,
+  ProgressMilestone,
+  type Modality,
+} from "./ProgressSummary";
+import { formatScore } from "./progressFormatting";
+import { Failure, Frame, Pager, Pending } from "./Shared";
 import { SimulationRecommendation } from "./SimulationPages";
+
 const modalitySchema = z.enum(["reading", "listening", "writing", "speaking"]);
+const periodSchema = z.enum(["all", "7d", "30d", "90d"]);
+const pageSchema = z.string().regex(/^\d+$/).transform(Number).pipe(z.int().min(1).max(100000));
+const skillSchema = z.uuid();
+const pageSize = 20;
+const filterTriggerClass = "h-11 min-w-0 text-left text-xs sm:text-sm [&>span]:line-clamp-none [&>span]:min-w-0 [&>span]:truncate [&>svg]:shrink-0";
+const modalities = [
+  { value: "reading", label: "Lecture", icon: BookOpen },
+  { value: "listening", label: "Écoute", icon: Headphones },
+  { value: "writing", label: "Écriture", icon: PenLine },
+  { value: "speaking", label: "Oral", icon: Mic },
+] as const;
+const periods = {
+  all: "Tout l’historique",
+  "7d": "7 derniers jours",
+  "30d": "30 derniers jours",
+  "90d": "90 derniers jours",
+};
+const sourceLabels: Record<string, string> = {
+  assessment: "Évaluation",
+  assessment_item: "Question d’évaluation",
+  exercise: "Exercice",
+  practice: "Entraînement",
+  writing: "Production écrite",
+  speaking: "Production orale",
+  ai_evaluation: "Évaluation par IA",
+  teacher_evaluation: "Évaluation par un professeur",
+};
+
 export function LearningProgressPage() {
   const journey = useJourney();
+  const historyHeading = useRef<HTMLHeadingElement>(null);
   const [params, setParams] = useSearchParams();
   const modality = modalitySchema.catch("reading").parse(params.get("modality"));
-  const skill = z.uuid().nullable().catch(null).parse(params.get("skill_id"));
-  const [page, setPage] = useState(1);
-  const [period, setPeriod] = useState("all");
+  const period = periodSchema.catch("all").parse(params.get("range"));
+  const page = pageSchema.catch(1).parse(params.get("page"));
+  const comprehension = modality === "reading" || modality === "listening";
+  const skill = comprehension ? skillSchema.nullable().catch(null).parse(params.get("skill_id")) : null;
+  const filtered = skill !== null || period !== "all";
   const evidence = useQuery({
     queryKey: ["learning", "evidence", modality, page, period, skill],
-    queryFn: () =>
-      request(
-        evidenceSchema,
-        `/students/me/evidence?modality=${modality}&page=${page}&page_size=20&range=${period}${skill ? `&skill_id=${skill}` : ""}`,
-      ),
+    queryFn: ({ signal }) => {
+      const query = new URLSearchParams({
+        modality,
+        page: String(page),
+        page_size: String(pageSize),
+        range: period,
+      });
+      if (skill) query.set("skill_id", skill);
+      return request(evidenceSchema, `/students/me/evidence?${query}`, { signal });
+    },
     retry: false,
   });
-  const comprehension = modality === "reading" || modality === "listening";
   const skills = useQuery({
     queryKey: ["learning", "progress-skills", modality],
-    queryFn: ({ signal }) => request(drillSkillsPageSchema, `/practice/catalog/skills?modality=${modality}&page_size=50`, { signal }),
+    queryFn: ({ signal }) =>
+      request(drillSkillsPageSchema, `/practice/catalog/skills?modality=${modality}&page_size=50`, { signal }),
     enabled: comprehension,
     retry: false,
   });
+
+  function changeFilters({
+    nextModality = modality,
+    nextSkill = skill,
+    nextPeriod = period,
+    nextPage = 1,
+  }: {
+    nextModality?: Modality;
+    nextSkill?: string | null;
+    nextPeriod?: z.infer<typeof periodSchema>;
+    nextPage?: number;
+  }) {
+    const next = new URLSearchParams({ modality: nextModality });
+    if (nextSkill) next.set("skill_id", nextSkill);
+    if (nextPeriod !== "all") next.set("range", nextPeriod);
+    if (nextPage > 1) next.set("page", String(nextPage));
+    setParams(next, { preventScrollReset: true });
+  }
+
+  const data = journey.data;
+  const coverage = data?.coverage.find((item) => item.modality === modality);
+  const band = data?.cefr_bands[modality];
+  const skillOptions = skills.data?.items ?? [];
+  const selectedSkill = skillOptions.find((item) => item.id === skill)?.name
+    || evidence.data?.items.find((item) => item.skill_id === skill)?.skill_name
+    || "Compétence sélectionnée";
+  const feedbackPath = data?.feedback_pending && data.feedback_path?.startsWith(`/${modality}/`)
+    ? data.feedback_path
+    : null;
+
   return (
-    <Frame
-      title="Ma progression"
-      description="Séparez votre régularité, vos résultats et les compétences réellement observées."
-    >
-      {journey.isPending ? (
-        <Pending />
-      ) : journey.isError || !journey.data ? (
-        <Failure retry={() => void journey.refetch()} />
-      ) : (
-        <>
-          <section
-            aria-label="Votre activité cette semaine"
-            className="student-stat-grid"
-          >
-            {[
-              {
-                icon: Activity,
-                title: "Activités terminées",
-                value: journey.data.weekly_summary.completed_activities,
-                tint: "reading",
-              },
-              {
-                icon: CalendarDays,
-                title: "Jours de pratique",
-                value: journey.data.weekly_summary.practice_days,
-                tint: "writing",
-              },
-              {
-                icon: RotateCcw,
-                title: "Révisions consultées",
-                value: journey.data.weekly_summary.reviewed_items,
-                tint: "review",
-              },
-            ].map(({ icon: Icon, title, value, tint }) => (
-              <Card
-                key={title}
-                className={`student-tint student-tint-${tint} border-0`}
-              >
-                <CardHeader>
-                  <Icon className="mb-2 size-5" aria-hidden="true" />
-                  <CardDescription>{title}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <p className="student-stat-number">{value}</p>
-                  <p className="mt-1 text-sm">cette semaine</p>
-                </CardContent>
-              </Card>
-            ))}
-          </section>
-          <p className="text-sm text-muted-foreground">
-            La régularité est utile ; elle ne constitue pas à elle seule une
-            mesure de niveau.
-          </p>
-          {journey.data.goal && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Objectif {journey.data.goal.target_level}</CardTitle>
-                <CardDescription>
-                  {journey.data.goal.assessed_modalities}/4 modalités disposent
-                  d’observations suffisamment fiables. Les autres restent à
-                  évaluer.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {journey.data.goal.confirmed_gaps.length ? (
-                  journey.data.goal.confirmed_gaps.map((gap) => (
-                    <p
-                      key={`${gap.modality}:${gap.skill_id}`}
-                      className="text-sm"
-                    >
-                      {modalityLabels[gap.modality]} · {gap.skill_name} : écart
-                      estimé de {gap.gap} points au repère de préparation
-                      interne.
-                    </p>
-                  ))
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Les prochaines activités permettront de préciser les écarts
-                    à votre objectif. L’absence d’écart confirmé ne signifie pas
-                    que votre préparation est complète.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
+    <Frame title="Ma progression">
+      <Tabs
+        value={modality}
+        onValueChange={(value) => changeFilters({ nextModality: modalitySchema.parse(value), nextSkill: null })}
+      >
+        <TabsList aria-label="Modalité" className="grid h-auto w-full grid-cols-4 gap-1 rounded-2xl p-1 sm:w-fit">
+          {modalities.map(({ value, label, icon: Icon }) => (
+            <TabsTrigger
+              key={value}
+              value={value}
+              aria-label={`${label} · ${modalityLabels[value]}`}
+              className="min-h-11 min-w-0 gap-1.5 px-1 text-xs sm:px-4 sm:text-sm"
+            >
+              <Icon aria-hidden="true" className="hidden size-4 sm:inline" />
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        <TabsContent value={modality} className="min-w-0 space-y-4 pt-2">
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
             {comprehension && (
-              <Select value={skill ?? "all"} onValueChange={(value) => {
-                setParams(value === "all" ? { modality } : { modality, skill_id: value });
-                setPage(1);
-              }}>
-                <SelectTrigger className="min-h-11 w-56" aria-label="Compétence observée">
+              <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-xs">
+                <label htmlFor="progress-skill" className="text-sm font-medium">Compétence</label>
+                <Select
+                  value={skill ?? "all"}
+                  onValueChange={(value) => changeFilters({ nextSkill: value === "all" ? null : value })}
+                >
+                  <SelectTrigger id="progress-skill" className={filterTriggerClass}>
+                    <SelectValue>
+                      {skill ? selectedSkill : (
+                        <>
+                          <span className="min-[360px]:hidden">Toutes</span>
+                          <span className="max-[359px]:hidden">Toutes les compétences</span>
+                        </>
+                      )}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="max-w-[calc(100vw-2rem)]">
+                    <SelectItem value="all">Toutes les compétences</SelectItem>
+                    {skill && !skillOptions.some((option) => option.id === skill) && (
+                      <SelectItem value={skill}>{selectedSkill}</SelectItem>
+                    )}
+                    {skillOptions.map((option) => (
+                      <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div className="min-w-0 basis-36 space-y-1.5 sm:basis-48">
+              <label htmlFor="progress-range" className="text-sm font-medium">Période</label>
+              <Select value={period} onValueChange={(value) => changeFilters({ nextPeriod: periodSchema.parse(value) })}>
+                <SelectTrigger id="progress-range" className={filterTriggerClass}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Toutes les compétences</SelectItem>
-                  {skill && !skills.data?.items.some((entry) => entry.id === skill) && (
-                    <SelectItem value={skill}>{evidence.data?.items[0]?.skill_name || "Compétence sélectionnée"}</SelectItem>
-                  )}
-                  {skills.data?.items.map((entry) => <SelectItem key={entry.id} value={entry.id}>{entry.name}</SelectItem>)}
+                  {Object.entries(periods).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>{label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-            )}
-            <Select
-              value={period}
-              onValueChange={(value) => {
-                setPeriod(value);
-                setPage(1);
-              }}
-            >
-              <SelectTrigger
-                className="min-h-11 w-56"
-                aria-label="Période des observations"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[
-                  ["all", "Tout l’historique"],
-                  ["7d", "7 derniers jours"],
-                  ["30d", "30 derniers jours"],
-                  ["90d", "90 derniers jours"],
-                ].map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            </div>
           </div>
-          <Tabs
-            value={modality}
-            onValueChange={(value) => {
-              setParams({ modality: modalitySchema.parse(value) });
-              setPage(1);
-            }}
-          >
-            <TabsList className="flex h-auto flex-wrap justify-start">
-              {journey.data.coverage.map((item) => (
-                <TabsTrigger
-                  className="min-h-11"
-                  key={item.modality}
-                  value={item.modality}
-                >
-                  {modalityLabels[item.modality]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            {journey.data.coverage.map((item) => {
-              const comparison = skill || period !== "all" ? evidence.data?.comparison : item;
-              const band = journey.data.cefr_bands[item.modality];
-              return (
-              <TabsContent
-                key={item.modality}
-                value={item.modality}
-                className="space-y-5"
-              >
-                <Card>
-                  <CardHeader>
-                    <CardTitle>{modalityLabels[item.modality]}</CardTitle>
-                    <CardDescription>
-                      {item.state === "not_assessed"
-                        ? "Pas encore évalué"
-                        : item.state === "preliminary"
-                          ? "Données préliminaires, à consolider sur des documents différents"
-                          : "Performance estimée sur les compétences observées"}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    {band && <div>
-                      <p className="text-xl font-semibold">{band.band} · Niveau CECR estimé</p>
-                      <Link to={band.path} className="text-sm text-muted-foreground underline">{band.source} · {dateLabel(band.recorded_at)}</Link>
-                    </div>}
-                    {item.estimate !== null && (
-                      <p className="text-2xl font-semibold">{item.estimate}%</p>
-                    )}
-                    <p>
-                      {item.independent_observations} observations indépendantes
-                    </p>
-                    <p className="font-medium">
-                      {comparison?.trend === "improving"
-                        ? "Progression observée"
-                        : comparison?.trend === "declining"
-                          ? "Des acquis à consolider"
-                          : comparison?.trend === "stable"
-                            ? "Résultats comparables stables"
-                            : "Davantage de questions inédites sont nécessaires pour mesurer une évolution"}
-                    </p>
-                    {comparison?.recent_accuracy != null && (
-                      <p className="text-sm">
-                        Questions inédites comparables :{" "}
-                        {comparison.previous_accuracy}% auparavant →{" "}
-                        {comparison.recent_accuracy}% récemment
-                      </p>
-                    )}
-                    {(item.modality === "reading" || item.modality === "listening") && (
-                      <Button asChild variant="outline" className="min-h-11">
-                        <Link to={`/practice?modality=${item.modality}${skill ? `&skill_id=${skill}` : ""}`}>{skill ? "Pratiquer cette compétence" : "Trouver un exercice"}</Link>
-                      </Button>
-                    )}
-                    <p className="text-sm text-muted-foreground">
-                      Fiabilité des observations :{" "}
-                      {Math.round(item.confidence * 100)}%. Aucun niveau n’est
-                      attribué aux autres modalités à partir de ce résultat.
-                    </p>
-                  </CardContent>
-                </Card>
+
+          {comprehension && skills.isError && (
+            <Failure retry={() => void skills.refetch()} message="La liste des compétences n’a pas pu être chargée." />
+          )}
+
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
+            <div className="min-w-0 space-y-4">
+              <ProgressComparison
+                modality={modality}
+                comparison={filtered ? evidence.data?.comparison : coverage}
+                skill={skill}
+                skillName={skill ? selectedSkill : undefined}
+                pending={filtered ? evidence.isPending : journey.isPending}
+                retry={filtered
+                  ? evidence.isError ? () => void evidence.refetch() : undefined
+                  : journey.isError ? () => void journey.refetch() : undefined}
+              />
+              {data && <ProgressLevel band={band} coverage={coverage} feedbackPath={feedbackPath} />}
+              {data && data.projection_status !== "current" && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {data.projection_status === "stale"
+                    ? "Vos réponses sont enregistrées. La mise à jour des résultats prend plus de temps que prévu."
+                    : "Vos réponses sont enregistrées. La mise à jour des résultats est en cours."}
+                </p>
+              )}
+            </div>
+
+            {data && (
+              <aside aria-label="Activité et prochaines étapes" className="min-w-0 space-y-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+                <PracticeRhythm summary={data.weekly_summary} />
+                <ProgressMilestone modality={modality} band={band} coverage={coverage} />
+                <SimulationRecommendation simulation={data.simulation} showPractice />
+                {data.goal && <ProgressGoal goal={data.goal} />}
+              </aside>
+            )}
+
+            <Card className="min-w-0 rounded-3xl xl:col-start-1 xl:row-start-2">
+              <CardHeader>
+                <CardTitle as="h2" tabIndex={-1} ref={historyHeading}>Historique des résultats</CardTitle>
+                <CardDescription>{modalityLabels[modality]} · {periods[period]}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
                 {evidence.isPending ? (
                   <Pending />
-                ) : evidence.isError || !evidence.data ? (
-                  <Failure retry={() => void evidence.refetch()} />
+                ) : evidence.isError ? (
+                  <Failure retry={() => void evidence.refetch()} message="L’historique n’a pas pu être chargé." />
                 ) : (
                   <>
-                    {evidence.data.items.map((row) => (
-                      <Card key={row.id}>
-                        <CardHeader>
-                          <CardTitle className="text-base">
-                            {row.skill_name || "Compétence observée"}
-                          </CardTitle>
-                          <CardDescription>
-                            {dateLabel(row.observed_at)} · {row.source_type}
-                          </CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex flex-wrap gap-3">
-                          <Badge variant="outline">
-                            Résultat : {row.normalized_score}%
-                          </Badge>
-                          {row.activity_path && (
-                            <Button
-                              asChild
-                              variant="outline"
-                              className="min-h-11"
-                            >
-                              <Link to={row.activity_path}>
-                                Voir l’activité
-                              </Link>
-                            </Button>
-                          )}
-                        </CardContent>
-                      </Card>
-                    ))}
-                    {evidence.data.items.length === 0 && (
-                      <p className="text-sm text-muted-foreground">
-                        Vos prochaines activités fourniront les premières
-                        observations.
-                      </p>
+                    {evidence.data.items.length > 0 ? (
+                      <ul className="divide-y divide-border">
+                        {evidence.data.items.map((row) => {
+                          const activity = sourceLabels[row.source_type] ?? "Activité évaluée";
+                          const title = row.skill_name || activity;
+                          const score = formatScore(row.normalized_score, comprehension);
+                          return (
+                            <li key={row.id} className="flex items-start justify-between gap-2 py-3 first:pt-0 last:pb-0">
+                              <div className="min-w-0">
+                                <p className="wrap-break-word text-sm font-semibold">{title}</p>
+                                <p className="mt-1 wrap-break-word text-xs text-muted-foreground">
+                                  {row.skill_name && `${activity} · `}
+                                  <time dateTime={row.observed_at}>{dateLabel(row.observed_at)}</time>
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums sm:gap-2">
+                                <span>{score}</span>
+                                {row.activity_path && (
+                                  <Button asChild variant="ghost" size="icon" className="size-11">
+                                    <Link to={row.activity_path} aria-label={`Voir l’activité · ${title} · ${dateLabel(row.observed_at)}`}>
+                                      <ArrowUpRight aria-hidden="true" />
+                                    </Link>
+                                  </Button>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          {page > 1
+                            ? "Aucun résultat sur cette page."
+                            : filtered
+                              ? "Aucun résultat pour ces filtres."
+                              : "Vos prochaines activités évaluées s’afficheront ici."}
+                        </p>
+                        {filtered && (
+                          <Button variant="outline" className="min-h-11" onClick={() => changeFilters({ nextSkill: null, nextPeriod: "all" })}>
+                            Effacer les filtres
+                          </Button>
+                        )}
+                      </div>
                     )}
                     <Pager
                       page={page}
                       total={evidence.data.total}
-                      onPage={setPage}
+                      size={pageSize}
+                      onPage={(nextPage) => {
+                        historyHeading.current?.focus();
+                        changeFilters({ nextPage });
+                      }}
                     />
                   </>
                 )}
-              </TabsContent>
-            )})}
-          </Tabs>
-          <SimulationRecommendation simulation={journey.data.simulation} showPractice />
-          <p className="student-surface-note">
-            {journey.data.disclaimer}{" "}
-            {journey.data.projection_status !== "current"
-              ? "Mise à jour en cours ou retardée : vos réponses sont enregistrées."
-              : ""}
-          </p>
-        </>
-      )}
+              </CardContent>
+            </Card>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {data && <p className="text-sm text-muted-foreground">{data.disclaimer}</p>}
+            <MicroFeedbackWidget inline />
+          </div>
+        </TabsContent>
+      </Tabs>
     </Frame>
   );
 }

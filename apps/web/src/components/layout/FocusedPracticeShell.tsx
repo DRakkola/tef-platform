@@ -7,6 +7,7 @@
 
 import React from "react"
 import { ArrowLeft, Clock, Sparkles } from "lucide-react"
+import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
@@ -18,9 +19,11 @@ export interface FocusedPracticeShellProps {
   estimatedDurationMinutes?: number
   questionNumber?: number
   totalQuestions?: number
+  exitHref?: string
   onExitClick?: () => void
   children: React.ReactNode
   className?: string
+  headerClassName?: string
 }
 
 export const FocusedPracticeShell: React.FC<FocusedPracticeShellProps> = ({
@@ -30,18 +33,29 @@ export const FocusedPracticeShell: React.FC<FocusedPracticeShellProps> = ({
   estimatedDurationMinutes,
   questionNumber,
   totalQuestions,
+  exitHref,
   onExitClick,
   children,
   className,
+  headerClassName,
 }) => {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col font-sans antialiased">
       {/* 1. Practice Header */}
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-card/90 backdrop-blur-md px-4 sm:px-6 py-3 shadow-xs">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
+      <header className={cn(
+        "sticky top-0 z-40 border-b border-border/80 px-4 py-3 shadow-xs sm:px-6",
+        exitHref ? "bg-card" : "bg-card/90 backdrop-blur-md",
+      )}>
+        <div className={cn("max-w-5xl mx-auto flex items-center justify-between gap-4", headerClassName)}>
           {/* Back / Exit Button & Title Info */}
           <div className="flex items-center gap-3 min-w-0">
-            {onExitClick && (
+            {exitHref ? (
+              <Button asChild variant="ghost" size="icon" className="size-11 shrink-0 -ml-2">
+                <Link to={exitHref} aria-label="Fermer la série">
+                  <ArrowLeft aria-hidden="true" />
+                </Link>
+              </Button>
+            ) : onExitClick && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -91,7 +105,7 @@ export const FocusedPracticeShell: React.FC<FocusedPracticeShellProps> = ({
                   Question <strong className="text-foreground">{questionNumber}</strong> / {totalQuestions}
                 </span>
               </div>
-            ) : (
+            ) : !exitHref && (
               <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <Sparkles className="size-3.5 text-primary" />
                 <span className="hidden sm:inline">Entraînement guidé</span>

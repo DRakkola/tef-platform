@@ -35,7 +35,10 @@ export function QuickPracticeAction({ compact = false, again = false }: { compac
         questions: session.total_questions,
       });
       navigate(`/practice/sessions/${session.id}`, {
-        state: { practiceOrigin: again ? location.state?.practiceOrigin : location.pathname + location.search },
+        state: {
+          practiceMode: "quick",
+          practiceOrigin: again ? location.state?.practiceOrigin : location.pathname + location.search,
+        },
       });
     },
   });
@@ -62,7 +65,7 @@ export function QuickPracticeAction({ compact = false, again = false }: { compac
       <Button
         type="button"
         variant={compact ? "ghost" : "outline"}
-        className={compact ? "h-12 w-full flex-col gap-0.5 px-1 text-xs text-primary" : "min-h-11"}
+        className={compact ? "h-12 w-full flex-col gap-0.5 px-1 text-xs text-primary" : again ? "min-h-12 w-full" : "min-h-11"}
         onClick={() => launch.mutate()}
         disabled={launch.isPending}
       >
