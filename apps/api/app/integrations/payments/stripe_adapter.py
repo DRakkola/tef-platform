@@ -257,10 +257,8 @@ class StripePaymentProvider(PaymentProvider):
                 sig_header=signature_header,
                 secret=self.webhook_secret,
             )
-            data_obj = event.data.object if hasattr(event.data, "object") else {}
-            data_dict = (
-                data_obj.to_dict() if isinstance(data_obj, stripe.StripeObject) else dict(data_obj)
-            )
+            # Stripe decodes invoice price strings as Decimal. Keep them as strings in JSON.
+            raw_payload = event.to_dict(for_json=True)
 
             created_ts = getattr(
                 event, "created", int(datetime.datetime.now(datetime.UTC).timestamp())
@@ -272,8 +270,8 @@ class StripePaymentProvider(PaymentProvider):
                 event_id=event.id,
                 event_type=event.type,
                 created_at=created_at,
-                data=data_dict,
-                raw_payload=event.to_dict(),
+                data=raw_payload.get("data", {}).get("object", {}),
+                raw_payload=raw_payload,
             )
         except (stripe.SignatureVerificationError, ValueError) as err:
             raise AppException(

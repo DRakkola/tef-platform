@@ -25,6 +25,7 @@ from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess, u
 from app.modules.billing.learning_catalog import URGENCY_PACK_SKU
 from app.modules.billing.models import (
     Order,
+    PaymentWebhookEvent,
     Product,
     ProductEntitlement,
     ProductPrice,
@@ -451,8 +452,30 @@ async def test_eur_checkout_uses_stripe_price_and_invoice_refreshes_allowances(
     get_subscription.return_value = SubscriptionResult(
         "sub_unit", "cus_unit", "active", active_start, active_end, False
     )
-    invoice = {"parent": {"subscription_details": {"subscription": "sub_unit"}}}
-    await send("invoice.paid", invoice, "evt_renewal")
+    decimal_amount = "1900.123456789012"
+    invoice = {
+        "id": "in_unit",
+        "object": "invoice",
+        "parent": {"subscription_details": {"subscription": "sub_unit"}},
+        "lines": {
+            "object": "list",
+            "data": [
+                {
+                    "id": "il_unit",
+                    "object": "line_item",
+                    "pricing": {"unit_amount_decimal": decimal_amount},
+                }
+            ],
+        },
+    }
+    assert (await send("invoice.paid", invoice, "evt_renewal"))["status"] == "processed"
+    assert (await send("invoice.paid", invoice, "evt_renewal"))["status"] == "duplicate_ignored"
+    receipt = await db_session.scalar(
+        select(PaymentWebhookEvent).where(PaymentWebhookEvent.provider_event_id == "evt_renewal")
+    )
+    assert receipt is not None
+    price = receipt.raw_payload["data"]["object"]["lines"]["data"][0]["pricing"]
+    assert price["unit_amount_decimal"] == decimal_amount
     subscription = await db_session.scalar(select(Subscription))
     assert utc(subscription.current_period_end) == active_end
     assert (await LearningAccess.decision(db_session, test_student, "mock_tests"))["remaining"] == 3
