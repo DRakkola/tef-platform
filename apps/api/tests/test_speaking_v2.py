@@ -5,6 +5,7 @@ import datetime as dt
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -14,6 +15,45 @@ from app.modules.speaking.studio import Asset, Stage
 from app.workers.tasks import evaluate_speaking_exam_core
 
 root = "/api/v1/speaking"
+
+
+@pytest.mark.asyncio
+async def test_verification_retries_only_throttled_clips(monkeypatch):
+    calls = []
+
+    def respond(request):
+        import json
+
+        clip = json.loads(request.content)["input"][0]["data"]
+        calls.append(clip)
+        if clip == "slow" and calls.count(clip) == 1:
+            return httpx.Response(429, headers={"Retry-After": "7"})
+        return httpx.Response(200, json={"steps": [{"content": [{"text": clip}]}]})
+
+    sleep = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    window = grading.VerificationWindow()
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(respond), base_url=grading.BASE
+    ) as c:
+        assert await window.check(c, "fast") == ("fast", [])
+        assert await window.check(c, "slow") == ("slow", [])
+    assert calls == ["fast", "slow", "slow"]
+    sleep.assert_awaited_once()
+    assert 6 < sleep.await_args.args[0] <= 7
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code, hint, calls", [(429, "", 3), (429, "300", 1), (403, "", 1)])
+async def test_verification_bounds_retries(monkeypatch, code, hint, calls):
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    client = AsyncMock()
+    client.post.return_value = httpx.Response(
+        code, headers={"Retry-After": hint}, request=httpx.Request("POST", grading.BASE)
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        await grading.VerificationWindow().check(client, "sample")
+    assert client.post.await_count == calls
 
 
 @pytest.mark.asyncio

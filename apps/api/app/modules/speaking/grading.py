@@ -90,6 +90,35 @@ async def verify(client, audio):
     return part["text"], stamps
 
 
+class VerificationWindow:
+    """Share rate-limit waits across simultaneous clips and both exam sections."""
+
+    def __init__(self):
+        self.resume_at = 0.0
+        self.remaining = 125.0
+
+    async def check(self, client, audio):
+        clock = asyncio.get_running_loop().time
+        for attempt in range(3):
+            delay = self.resume_at - clock()
+            if delay > 0:
+                await asyncio.sleep(delay)
+            try:
+                return await verify(client, audio)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code != 429 or attempt == 2:
+                    raise
+                # Allow one full quota window if the provider omitted Retry-After.
+                hint = exc.response.headers.get("Retry-After", "")
+                wait = max(1, int(hint)) if hint.isdecimal() and len(hint) <= 6 else 61
+                now = clock()
+                additional = max(0, now + wait - max(now, self.resume_at))
+                if additional > self.remaining:
+                    raise
+                self.remaining -= additional
+                self.resume_at = max(self.resume_at, now + wait)
+
+
 def substantiate(review, turns, rules):
     valid = {t["number"]: t for t in turns if not t["uncertain"]}
     ratings = {r.area: r.model_dump() for r in review.ratings if r.evidence in valid}
@@ -159,7 +188,7 @@ async def evaluate_parts(client, parts):
     )
 
 
-async def check_recording(client, storage, turn, section):
+async def check_recording(client, storage, turn, section, window):
     audio = base64.b64encode(
         await asyncio.to_thread(storage.download_file, turn.audio_storage_key)
     ).decode()
@@ -173,7 +202,7 @@ async def check_recording(client, storage, turn, section):
         "uncertain": True,
     }
     try:
-        checked, times = await verify(client, audio)
+        checked, times = await window.check(client, audio)
         from .incidents import sensitive
 
         if sensitive(checked):
@@ -191,7 +220,8 @@ async def check_recording(client, storage, turn, section):
     return item, audio
 
 
-async def review_section(client, section, cfg, storage):
+async def review_section(client, section, cfg, storage, window=None):
+    window = window or VerificationWindow()
     parts = [{"text": prompt(cfg)}]
     turns = []
     audio_bytes = 0
@@ -204,7 +234,7 @@ async def review_section(client, section, cfg, storage):
         ]
         verified = iter(
             await asyncio.gather(
-                *(check_recording(client, storage, t, section) for t in candidates)
+                *(check_recording(client, storage, t, section, window) for t in candidates)
             )
         )
         for turn in group:
@@ -269,12 +299,13 @@ async def review_section(client, section, cfg, storage):
 
 async def grade(exam):
     sections = []
+    window = VerificationWindow()
     async with httpx.AsyncClient(
         base_url=BASE, headers={"x-goog-api-key": settings.GEMINI_API_KEY}, timeout=75
     ) as client:
         for section in sorted(exam.sections, key=lambda s: s.sequence):
             report = await review_section(
-                client, section, exam.voice_plan[section.section_type.value], get_storage()
+                client, section, exam.voice_plan[section.section_type.value], get_storage(), window
             )
             if report:
                 sections.append(report)
