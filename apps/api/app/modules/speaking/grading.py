@@ -101,14 +101,19 @@ def substantiate(review, turns, rules):
         and c.correction != c.quote
     ]
     applied = []
+    penalized = set()
     for i, rule in enumerate(rules):
         seen = set()
         for hit in review.hits:
             if hit.rule != i or hit.evidence not in valid or hit.evidence in seen:
                 continue
+            if rule["points"] < 0 and hit.evidence in penalized:
+                continue
             if len(seen) >= rule["limit"]:
                 break
             seen.add(hit.evidence)
+            if rule["points"] < 0:
+                penalized.add(hit.evidence)
             applied.append(
                 {
                     "points": rule["points"],
@@ -131,7 +136,10 @@ def prompt(cfg):
         + json.dumps(Review.model_json_schema(), ensure_ascii=False)
         + "\nContexte : "
         + json.dumps(
-            {k: cfg.get(k) for k in ("section", "document", "objective", "rules", "coach")},
+            {
+                k: cfg.get(k)
+                for k in ("section", "document", "objective", "rules", "rubric_scope", "coach")
+            },
             ensure_ascii=False,
         )
     )
@@ -166,6 +174,11 @@ async def check_recording(client, storage, turn, section):
     }
     try:
         checked, times = await verify(client, audio)
+        from .incidents import sensitive
+
+        if sensitive(checked):
+            item["privacy"] = True
+            return item, ""
         item.update(
             verification=checked,
             words=times,
@@ -201,6 +214,13 @@ async def review_section(client, section, cfg, storage):
             if not turn.audio_storage_key:
                 continue
             item, audio = next(verified)
+            if item.get("privacy"):
+                turn.content_text = "[Données personnelles masquées]"
+                turn.turn_metadata = {**(turn.turn_metadata or {}), "privacy": True}
+                continue
+            if (turn.turn_metadata or {}).get("assisted"):
+                item["uncertain"] = True
+                item["assisted"] = True
             turns.append(item)
             if not item["uncertain"]:
                 parts.append({"text": f"Candidat tour {turn.turn_number} : {turn.content_text}"})
@@ -212,7 +232,7 @@ async def review_section(client, section, cfg, storage):
                     audio_bytes += len(audio)
                 else:
                     item["audio_reviewed"] = False
-    if not turns:
+    if not turns and not any((t.turn_metadata or {}).get("privacy") for t in ordered):
         return None
     if not any(not t["uncertain"] for t in turns):
         review = Review(
@@ -296,6 +316,7 @@ async def purge(db, exam_id=None):
             SpeakingTurn.audio_storage_key.is_not(None),
             SpeakingExam.consent_at.is_not(None),
             or_(
+                SpeakingTurn.turn_metadata["privacy"].as_boolean().is_(True),
                 SpeakingExam.replay_until <= now,
                 and_(
                     SpeakingExam.replay_until.is_(None),

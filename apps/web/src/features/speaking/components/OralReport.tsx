@@ -1,3 +1,4 @@
+import { PracticeProgress, progressSchema } from "./PracticeProgress";
 import { useState } from "react";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ const section = z.object({
       text: z.string(),
       offset: z.number(),
       uncertain: z.boolean(),
+      assisted: z.boolean().optional(),
       verification: z.string().optional(),
     }),
   ),
@@ -58,6 +60,7 @@ const section = z.object({
 });
 export const reportSchema = z.object({
   version: z.literal(2),
+  progress: progressSchema.optional(),
   sections: z.array(section),
 });
 const areas: Record<string, string> = {
@@ -182,20 +185,25 @@ export function OralReport({
                     </div>
                   ),
               )}
-              <div>
-                <h3 className="font-bold">
-                  Points du scénario · {s.scenario_points}
-                </h3>
-                <p className="text-muted-foreground">
-                  Ces points ne modifient pas votre niveau estimé.
-                </p>
-                {s.adjustments.map((a, k) => (
-                  <p key={k}>
-                    {a.points > 0 ? "+" : ""}
-                    {a.points} · {a.explanation} {link(a.evidence)}
+              {data.progress ? (
+                <PracticeProgress value={data.progress} />
+              ) : (
+                <div>
+                  <h3 className="font-bold">
+                    Points du scénario · {s.scenario_points}
+                  </h3>
+                  <p className="text-muted-foreground">
+                    Ces points d’entraînement ne modifient pas votre niveau
+                    estimé.
                   </p>
-                ))}
-              </div>
+                  {s.adjustments.map((a, k) => (
+                    <p key={k}>
+                      {a.points > 0 ? "+" : ""}
+                      {a.points} · {a.explanation} {link(a.evidence)}
+                    </p>
+                  ))}
+                </div>
+              )}
               <h3 className="font-bold">Vos réponses et corrections</h3>
               {s.turns.map((t) => (
                 <article
@@ -211,15 +219,19 @@ export function OralReport({
                     {audio && <Clip id={t.id} session={session.id} />}
                   </div>
                   <blockquote>« {t.text} »</blockquote>
-                  {t.uncertain && (
-                    <>
-                      <Badge variant="outline">
-                        Transcription incertaine · non évaluée
-                      </Badge>
-                      {t.verification && (
-                        <p>Autre lecture possible · {t.verification}</p>
-                      )}
-                    </>
+                  {t.assisted ? (
+                    <Badge variant="outline">Avec aide · hors évaluation</Badge>
+                  ) : (
+                    t.uncertain && (
+                      <>
+                        <Badge variant="outline">
+                          Transcription incertaine · non évaluée
+                        </Badge>
+                        {t.verification && (
+                          <p>Autre lecture possible · {t.verification}</p>
+                        )}
+                      </>
+                    )
                   )}
                   {s.corrections
                     .filter((c) => c.evidence === t.number)

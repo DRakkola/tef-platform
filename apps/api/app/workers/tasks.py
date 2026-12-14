@@ -440,6 +440,8 @@ def purge_speaking_audio():
 
     async def drain():
         async with async_session_factory() as db:
+            from app.modules.speaking.incidents import purge_incidents
+            await purge_incidents(db)
             await purge(db)
 
     run_async(drain())
@@ -770,8 +772,14 @@ async def evaluate_speaking_exam_core(db: AsyncSession, exam_id: Any) -> dict[st
         if not exam.consent_at:
             raise ValueError("Missing audio processing consent")
         from app.modules.speaking.grading import grade
+        from app.modules.speaking.incidents import record_verification_privacy
 
         result = await grade(exam)
+        record_verification_privacy(db, exam)
+        if exam.voice_plan.get("mode") == "free":
+            from app.modules.speaking.progress import record_progress
+
+            await record_progress(db, exam, result)
         evaluation = SpeakingEvaluation(
             session_id=exam.session_id,
             exam_id=exam.id,

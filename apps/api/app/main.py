@@ -60,6 +60,8 @@ from app.modules.learning.readiness_router import (
 from app.modules.learning.router import router as learning_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.practice_pool.router import router as practice_pool_router
+from app.modules.speaking.incidents import router as speaking_incident_router
+from app.modules.speaking.progress import router as speaking_progress_router
 from app.modules.speaking.router import router as speaking_router
 from app.modules.speaking.studio import router as speaking_studio_router
 from app.modules.students.router import router as students_router
@@ -223,6 +225,8 @@ api_v1_router.include_router(teachers_router)
 api_v1_router.include_router(bookings_router)
 api_v1_router.include_router(writing_router)
 api_v1_router.include_router(speaking_router)
+api_v1_router.include_router(speaking_progress_router)
+api_v1_router.include_router(speaking_incident_router)
 api_v1_router.include_router(speaking_studio_router)
 api_v1_router.include_router(practice_pool_router)
 api_v1_router.include_router(notifications_router)

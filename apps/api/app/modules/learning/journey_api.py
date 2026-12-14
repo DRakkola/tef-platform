@@ -58,6 +58,7 @@ from app.modules.learning.journey_schemas import (
 from app.modules.learning.journey_service import JourneyService
 from app.modules.learning.models import Mistake, SkillEvidence, SpacedReviewItem
 from app.modules.learning.practice_progress import comparable_trend
+from app.modules.speaking.studio import practice_filter
 from app.modules.users.models import User, UserRole
 
 router = APIRouter(tags=["Student learning journey"])
@@ -583,7 +584,7 @@ async def speaking_scenario(
 
     row = await db.scalar(
         select(SpeakingScenario).where(
-            SpeakingScenario.id == scenario_id, SpeakingScenario.is_active.is_(True)
+            SpeakingScenario.id == scenario_id, await practice_filter(db)
         )
     )
     if not row:

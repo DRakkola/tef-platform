@@ -20,8 +20,11 @@ from app.modules.speaking.enums import (
     TranscriptStatus,
 )
 
+from .progress import Focus
+
 
 class SpeakingSessionCreate(BaseModel):
+    focus: list[Focus] | None = Field(None, max_length=2)
     coach: bool = False
     scenario_id: uuid.UUID | None = None
     confirm_credit_spend: bool = False

@@ -43,6 +43,7 @@ from app.modules.learning.models import (
 )
 from app.modules.learning.practice_progress import comparable_trend
 from app.modules.learning.readiness_engine import ReadinessEngine
+from app.modules.speaking.studio import practice_filter
 from app.modules.users.models import User
 
 MODALITIES = ("reading", "listening", "writing", "speaking")
@@ -409,7 +410,7 @@ class JourneyService:
                 speaking_access = await LearningAccess.decision(db, user, speaking_feature)
                 scenario = await db.scalar(
                     select(SpeakingScenario)
-                    .where(SpeakingScenario.is_active.is_(True))
+                    .where(await practice_filter(db))
                     .order_by(SpeakingScenario.id)
                     .limit(1)
                 )

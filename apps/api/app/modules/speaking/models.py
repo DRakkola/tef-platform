@@ -692,3 +692,16 @@ class SpeakingRevision(TimeStampedUUIDModel):
     author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     data: Mapped[dict[str, Any]] = mapped_column(JSON)
     __table_args__ = (UniqueConstraint("item_id", "version"),)
+
+
+class SpeakingIncident(TimeStampedUUIDModel):
+    __tablename__ = "speaking_incidents"
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("speaking_sessions.id", ondelete="CASCADE"), index=True
+    )
+    category: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(200))
+    strike: Mapped[int] = mapped_column(Integer)
+    excerpt: Mapped[str | None] = mapped_column(String(180))
+    reviews: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    __table_args__ = (Index("ix_speaking_incidents_created", "created_at"),)

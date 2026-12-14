@@ -1,3 +1,4 @@
+import { FocusPicker } from "@/features/speaking/components/PracticeProgress";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -58,6 +59,7 @@ export function SpeakingLaunchPage() {
       ),
     retry: false,
   });
+  const [focus, setFocus] = useState<string[]>();
   const [coach, setCoach] = useState(false);
   const [minutes, setMinutes] = useState("15");
   const catalog = useQuery({
@@ -69,6 +71,7 @@ export function SpeakingLaunchPage() {
           title: z.string(),
           section: z.enum(["section_a", "section_b", "free"]),
           minutes: z.number(),
+          curated: z.boolean().optional(),
           target_level: z.string(),
         }),
       );
@@ -84,9 +87,13 @@ export function SpeakingLaunchPage() {
     },
     retry: false,
   });
+  const curated = catalog.data?.some((x) => x.curated) ?? false;
   const scenarioId = evaluation
     ? ""
-    : z.string().uuid().catch("").parse(params.get("scenario"));
+    : z.string().uuid().catch("").parse(params.get("scenario")) ||
+      (curated
+        ? (catalog.data?.find((s) => s.section === "free")?.id ?? "")
+        : "");
   const choice = catalog.data?.find((s) => s.id === scenarioId);
   const scenario = useQuery({
     queryKey: ["learning", "scenario", scenarioId],
@@ -136,7 +143,8 @@ export function SpeakingLaunchPage() {
             scenario_id: scenarioId || undefined,
             session_type: "ai",
             duration_minutes: choice?.minutes ?? Number(minutes),
-            coach,
+            coach: coach && (!choice || choice.section === "free"),
+            focus: coach && choice?.section === "free" ? focus : undefined,
             topic: "Expression orale — entraînement",
             request_key: conversationKey.current,
             confirm_credit_spend: false,
@@ -257,13 +265,18 @@ export function SpeakingLaunchPage() {
                                   conversationKey.current = crypto.randomUUID();
                                 }}
                               >
-                                <SelectTrigger id="topic" className="min-h-11">
+                                <SelectTrigger
+                                  id="topic"
+                                  className="min-h-11 w-full min-w-0"
+                                >
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="free">
-                                    Conversation libre
-                                  </SelectItem>
+                                  {!curated && (
+                                    <SelectItem value="free">
+                                      Conversation libre
+                                    </SelectItem>
+                                  )}
                                   {catalog.data?.map((s) => (
                                     <SelectItem key={s.id} value={s.id}>
                                       {s.section === "section_a"
@@ -286,7 +299,7 @@ export function SpeakingLaunchPage() {
                               )}
                             </div>
                             {(!scenarioId || choice?.section === "free") && (
-                              <div className="space-y-2">
+                              <div className="space-y-2 sm:col-span-2">
                                 <Label htmlFor="style">Accompagnement</Label>
                                 <Select
                                   value={coach ? "coach" : "immersion"}
@@ -294,7 +307,7 @@ export function SpeakingLaunchPage() {
                                 >
                                   <SelectTrigger
                                     id="style"
-                                    className="min-h-11"
+                                    className="min-h-11 w-full"
                                   >
                                     <SelectValue />
                                   </SelectTrigger>
@@ -309,7 +322,10 @@ export function SpeakingLaunchPage() {
                                 </Select>
                               </div>
                             )}
-                            {!scenarioId && (
+                            {coach && choice?.section === "free" && (
+                              <FocusPicker focus={focus} change={setFocus} />
+                            )}
+                            {!scenarioId && !curated && (
                               <div className="space-y-2">
                                 <Label htmlFor="duration">Durée maximale</Label>
                                 <Select
@@ -427,7 +443,11 @@ export function SpeakingLaunchPage() {
                             !decision.enabled ||
                             !decision.allowed ||
                             start.isPending ||
-                            Boolean(scenarioId && !scenario.data)
+                            Boolean(scenarioId && !scenario.data) ||
+                            (!evaluation &&
+                              (catalog.isPending ||
+                                catalog.isError ||
+                                (curated && !choice)))
                           }
                           onClick={() => start.mutate()}
                         >

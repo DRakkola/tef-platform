@@ -22,7 +22,7 @@ from .models import SpeakingExam, SpeakingRevision, SpeakingSection, SpeakingTur
 router = APIRouter(prefix="/speaking", tags=["Speaking studio"])
 admin = require_role(UserRole.ADMIN)
 Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
-Kind = Literal["scenario", "persona", "pair", "rubric", "policy", "incident"]
+Kind = Literal["scenario", "persona", "pair", "rubric", "policy"]
 Level = Annotated[int, Field(ge=0, le=5)]
 POLICY_ID = uuid.UUID(int=1)
 
@@ -110,6 +110,7 @@ class Edit(Strict):
 
 
 class Entry(BaseModel):
+    audience: Literal["practice", "simulation", "archived"] | None = None
     model_config = ConfigDict(from_attributes=True)
     item_id: uuid.UUID
     kind: Kind
@@ -120,6 +121,7 @@ class Entry(BaseModel):
 
 
 class Topic(BaseModel):
+    curated: bool = False
     id: uuid.UUID
     title: str
     section: str
@@ -163,11 +165,47 @@ async def library(
             SpeakingRevision.item_id == item_id, SpeakingRevision.kind == kind
         )
     )
-    return (
+    rows = (
         await db.scalars(
             stmt.order_by(SpeakingRevision.created_at.desc()).offset(offset).limit(limit)
         )
     ).all()
+    manifest = await active_catalog(db)
+    result = []
+    for row in rows:
+        entry = Entry.model_validate(row)
+        if manifest and kind in ("scenario", "pair"):
+            ident = str(row.item_id)
+            if ident in manifest.data["practice"]:
+                entry.audience = "practice"
+            elif ident in manifest.data["exam"] or ident in manifest.data["pairs"]:
+                entry.audience = "simulation"
+            else:
+                entry.audience = "archived"
+        result.append(entry)
+    return result
+
+
+async def project_scene(db, key, asset, author_id):
+    scene = await db.get(SpeakingScenario, key)
+    if scene and scene.section != asset.section:
+        raise AppException("Dupliquez ce scénario pour changer sa section.", "SECTION_LOCKED", 409)
+    if not scene:
+        scene = SpeakingScenario(id=key, code="EO-" + key.hex, created_by_id=author_id)
+        db.add(scene)
+    scene.title = scene.document_title = asset.title
+    scene.section = asset.section
+    scene.target_level = asset.level
+    scene.difficulty = asset.difficulty
+    scene.document_content = asset.document
+    scene.document_image_url = asset.image or None
+    scene.role_title = asset.persona.role[:100]
+    scene.persona_name = asset.persona.name[:100]
+    scene.voice_persona = asset.persona.voice
+    scene.register = "formal" if asset.persona.address == "vous" else "informal"
+    scene.temperament = asset.persona.temperament
+    scene.scepticism_level = asset.persona.skepticism / 5
+    scene.is_active = True
 
 
 @router.post("/studio", response_model=Entry)
@@ -188,6 +226,18 @@ async def save(edit: Edit, db: AsyncSession = Depends(get_db), user: User = Depe
         )
     data = edit.data.model_dump(mode="json")
     if edit.publish and edit.kind == "pair":
+        release = await active_catalog(db)
+        if (
+            release
+            and edit.kind == "pair"
+            and str(key) in release.data["pairs"]
+            and any(
+                str(v) not in release.data["exam"]
+                for v in [edit.data.section_a, edit.data.section_b]
+            )
+        ):
+            raise AppException("Sujet réservé aux simulations requis.", "PRIVATE_PAIR", 422)
+    if edit.publish and edit.kind == "pair":
         for section in ("section_a", "section_b"):
             if (await published(db, getattr(edit.data, section), "scenario"))["section"] != section:
                 raise AppException("Section incorrecte.", "SECTION_MISMATCH", 422)
@@ -196,27 +246,7 @@ async def save(edit: Edit, db: AsyncSession = Depends(get_db), user: User = Depe
             await published(db, edit.data.rubric_id, "rubric")
         if edit.data.persona_id:
             await published(db, edit.data.persona_id, "persona")
-        scene = await db.get(SpeakingScenario, key)
-        if scene and scene.section != edit.data.section:
-            raise AppException(
-                "Dupliquez ce scénario pour changer sa section.", "SECTION_LOCKED", 409
-            )
-        if not scene:
-            scene = SpeakingScenario(id=key, code="EO-" + key.hex, created_by_id=user.id)
-            db.add(scene)
-        scene.title = scene.document_title = edit.data.title
-        scene.section = edit.data.section
-        scene.target_level = edit.data.level
-        scene.difficulty = edit.data.difficulty
-        scene.document_content = edit.data.document
-        scene.document_image_url = edit.data.image or None
-        scene.role_title = edit.data.persona.role[:100]
-        scene.persona_name = edit.data.persona.name[:100]
-        scene.voice_persona = edit.data.persona.voice
-        scene.register = "formal" if edit.data.persona.address == "vous" else "informal"
-        scene.temperament = edit.data.persona.temperament
-        scene.scepticism_level = edit.data.persona.skepticism / 5
-        scene.is_active = True
+        await project_scene(db, key, edit.data, user.id)
     row = SpeakingRevision(
         item_id=key,
         version=edit.version + 1,
@@ -244,7 +274,9 @@ async def catalog(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    stmt = select(SpeakingScenario).where(SpeakingScenario.is_active.is_(True))
+    manifest = await active_catalog(db)
+    curated = bool(manifest and manifest.data["edition"] != "legacy")
+    stmt = select(SpeakingScenario).where(await practice_filter(db))
     if section:
         stmt = stmt.where(SpeakingScenario.section == section)
     rows = (
@@ -262,6 +294,7 @@ async def catalog(
     }
     return [
         Topic(
+            curated=curated,
             id=s.id,
             title=s.title,
             section=s.section,
@@ -369,34 +402,58 @@ async def import_existing(db: AsyncSession = Depends(get_db), user: User = Depen
     return ImportResult(count=len(scenes))
 
 
+async def active_catalog(db):
+    return await db.scalar(latest("catalog"))
+
+
+async def practice_filter(db):
+    manifest = await active_catalog(db)
+    enabled = SpeakingScenario.is_active.is_(True)
+    if manifest is None:
+        return enabled
+    return enabled & SpeakingScenario.id.in_([uuid.UUID(v) for v in manifest.data["practice"]])
+
+
 async def pair_for(db, user_id):
     # Least recently attempted, deterministic across quote and reservation.
+    pair_id = SpeakingExam.voice_plan["pair"].as_string()
     used = (
         select(
-            SpeakingExam.voice_plan["pair"].as_string().label("pair"),
+            pair_id.label("pair"),
             func.max(SpeakingExam.created_at).label("last_seen"),
         )
         .where(SpeakingExam.student_id == user_id)
-        .group_by(SpeakingExam.voice_plan["pair"].as_string())
+        .group_by(pair_id)
         .subquery()
     )
     from sqlalchemy import String, cast
 
     # Stable hex representation works with both SQLite and PostgreSQL UUIDs.
+    manifest = await active_catalog(db)
+    pairs = latest("pair")
+    order = SpeakingRevision.created_at
+    if manifest:
+        from sqlalchemy import case
+
+        ranks = {uuid.UUID(k): i for i, k in enumerate(manifest.data["pairs"])}
+        if not ranks:
+            return None
+        pairs = pairs.where(SpeakingRevision.item_id.in_(list(ranks)))
+        order = case(ranks, value=SpeakingRevision.item_id)
     stmt = (
-        latest("pair")
-        .outerjoin(
+        pairs.outerjoin(
             used, used.c.pair == func.replace(cast(SpeakingRevision.item_id, String), "-", "")
         )
-        .order_by(
-            used.c.last_seen.asc().nulls_first(), SpeakingRevision.created_at, SpeakingRevision.id
-        )
+        .order_by(used.c.last_seen.asc().nulls_first(), order, SpeakingRevision.id)
         .limit(1)
     )
     row = await db.scalar(stmt)
     if not row:
         return None
-    return row.item_id.hex, {k: uuid.UUID(row.data[k]) for k in ("section_a", "section_b")}
+    ids = {k: uuid.UUID(row.data[k]) for k in ("section_a", "section_b")}
+    if manifest and any(str(v) not in manifest.data["exam"] for v in ids.values()):
+        return None
+    return row.item_id.hex, ids
 
 
 async def snapshot(db, scene, mode, coach=False):
@@ -416,6 +473,7 @@ async def snapshot(db, scene, mode, coach=False):
         if data["rubric_id"]:
             rubric = await published(db, uuid.UUID(data["rubric_id"]), "rubric")
             data["rules"] = rubric["rules"] + data["rules"]
+            data["rubric_scope"] = rubric["scope"]
     elif scene:
         data.update(
             id=str(scene.id),
@@ -437,7 +495,12 @@ async def snapshot(db, scene, mode, coach=False):
             temperament=scene.temperament,
             address="tu" if scene.register == "informal" else "vous",
         )
-    data.update(mode=mode, coach=coach and mode == "free", policy=policy.data if policy else {})
+    data.update(
+        contextual=True,
+        mode=mode,
+        coach=coach and mode == "free",
+        policy=policy.data if policy else {},
+    )
     return data
 
 
@@ -505,6 +568,7 @@ async def clip(
                 SpeakingExam.student_id == user.id,
                 SpeakingExam.replay_until > now + dt.timedelta(seconds=1),
                 SpeakingTurn.id == turn_id,
+                SpeakingTurn.turn_metadata["privacy"].as_boolean().is_not(True),
             )
         )
     ).first()
@@ -526,6 +590,11 @@ async def practice(db, session, payload):
     scene = await db.get(SpeakingScenario, payload.scenario_id) if payload.scenario_id else None
     mode = scene.section if scene else "free"
     config = await snapshot(db, scene, mode, payload.coach)
+    if mode == "free" and payload.coach:
+        from .progress import coach_context
+
+        config["priorities"] = await coach_context(db, session.created_by_user_id, payload.focus)
+
     section = ExamSectionType.SECTION_B if mode == "section_b" else ExamSectionType.SECTION_A
     minutes = {"section_a": 5, "section_b": 10}.get(
         mode, config["minutes"] if scene else payload.duration_minutes
@@ -590,6 +659,7 @@ async def preview(ws: WebSocket, db: AsyncSession = Depends(get_db)):
         )
         policy = await db.scalar(latest("policy"))
         data["policy"] = policy.data if policy else {}
+        data["contextual"] = True
         await db.commit()
         d = Dialogue(ws, data, [], preview=True)
         if data.pop("voice_preview"):

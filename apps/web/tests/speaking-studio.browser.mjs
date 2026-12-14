@@ -18,12 +18,28 @@ try {
     page.setDefaultNavigationTimeout(30000);
     const rows = [];
     const errors = [];
+    const event = {
+      id: crypto.randomUUID(),
+      session_id: crypto.randomUUID(),
+      strike: 1,
+      created_at: new Date().toISOString(),
+      category: "tangent",
+      title: "Séance de test",
+      reviews: [],
+      excerpt: "Parlons de football.",
+    };
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/api/v1/**", async (route) => {
       const req = route.request(),
         url = new URL(req.url()),
         path = url.pathname;
-      let data = { items: [], total: 0, page: 1, page_size: 20, unread_count: 0 };
+      let data = {
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 20,
+        unread_count: 0,
+      };
       if (path.endsWith("/auth/me"))
         data = {
           id: "qa",
@@ -34,6 +50,15 @@ try {
           is_verified: true,
         };
       if (path.includes("task-types")) data = [];
+      if (path.endsWith("/speaking/incidents")) data = [event];
+      if (path.endsWith("/review") && path.includes("/speaking/incidents/")) {
+        event.reviews.push({
+          ...req.postDataJSON(),
+          at: new Date().toISOString(),
+          reviewer: "qa",
+        });
+        data = event;
+      }
       if (path.endsWith("/speaking/studio")) {
         if (req.method() === "POST") {
           const edit = req.postDataJSON();
@@ -67,7 +92,7 @@ try {
     const tab = (name) => page.getByRole("tab", { name, exact: true });
     const btn = (name) => page.getByRole("button", { name, exact: true });
     async function shot(label) {
-      for (const width of [1440, 390]) {
+      for (const width of [1440, 1024, 768, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await page.waitForTimeout(260);
         await page.screenshot({
@@ -124,6 +149,16 @@ try {
         "Incidents",
       ])
         await tab(name).click();
+      await btn("Examiner").click();
+      await page
+        .getByLabel("Note de revue sans données personnelles")
+        .fill("La question portait sur le sujet.");
+      await page.getByRole("combobox", { name: "Décision" }).click();
+      await page.getByRole("option", { name: "Faux positif" }).click();
+      await shot("review");
+      await btn("Enregistrer l’avis").click();
+      await page.getByText("Avis enregistré").waitFor();
+      await shot("incidents");
       await page.goto(base + "/admin/questions");
       await page.waitForTimeout(800);
       await shot("bank");
@@ -134,8 +169,15 @@ try {
       await page.keyboard.press("Escape");
       await page.goto(base + "/admin/questions/new");
       await page.waitForTimeout(600);
-      await page.getByRole("combobox",{name:"Format de réponse"}).click();
-      assert.equal(await page.getByRole("option",{name:/Production orale|Production écrite|Interaction orale/}).count(),0);
+      await page.getByRole("combobox", { name: "Format de réponse" }).click();
+      assert.equal(
+        await page
+          .getByRole("option", {
+            name: /Production orale|Production écrite|Interaction orale/,
+          })
+          .count(),
+        0,
+      );
       await page.keyboard.press("Escape");
       await shot("newquestion");
       await page.goto(base + "/admin/questions/groups");

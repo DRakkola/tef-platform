@@ -85,6 +85,11 @@ class SpeakingService:
                         409,
                     )
                 return previous
+            from .studio import active_catalog
+
+            release = await active_catalog(db) if not payload.scenario_id else None
+            if release and release.data["edition"] != "legacy":
+                raise AppException("Choisissez un scénario publié.", "SCENARIO_REQUIRED", 422)
             decision = await LearningAccess.decision(db, user, ORAL_PRACTICE)
             if not decision["allowed"]:
                 raise AppException(
@@ -97,9 +102,11 @@ class SpeakingService:
         if payload.scenario_id:
             from app.modules.admin.speaking_scenario_models import SpeakingScenario
 
+            from .studio import practice_filter
+
             scenario = await db.scalar(
                 select(SpeakingScenario).where(
-                    SpeakingScenario.id == payload.scenario_id, SpeakingScenario.is_active.is_(True)
+                    SpeakingScenario.id == payload.scenario_id, await practice_filter(db)
                 )
             )
             if not scenario:

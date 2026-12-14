@@ -31,6 +31,20 @@ const score = {
   estimated_level: "B2",
   evidence_snapshot: {
     version: 2,
+    progress: {
+      baseline: { grammar: 51 },
+      previous: { grammar: 57 },
+      current: { grammar: 71 },
+      same_task: { grammar: 54 },
+      recurring: ["grammar"],
+      priorities: [
+        {
+          area: "grammar",
+          drill: "Racontez une difficulté au passé.",
+          observation: "Accords",
+        },
+      ],
+    },
     sections: [
       {
         title: "Atelier photo",
@@ -194,7 +208,26 @@ try {
           remaining: 0,
           requires_confirmation: true,
         };
-      else if (path.endsWith("/speaking/catalog")) data = [];
+      else if (path.endsWith("/speaking/catalog"))
+        data = [
+          {
+            id: examId,
+            title: "Entretien d’embauche",
+            minutes: 15,
+            target_level: "B2",
+            section: "free",
+            curated: true,
+          },
+        ];
+      else if (path.includes("/speaking-scenarios/"))
+        data = {
+          id: examId,
+          title: "Entretien d’embauche",
+          document_title: "Centre culturel",
+          document_content: "Vous postulez à un poste d’accueil.",
+        };
+      else if (path.endsWith("/speaking/progress"))
+        data = score.evidence_snapshot.progress;
       else if (path.endsWith("/consent")) data = route.request().postDataJSON();
       else if (path.endsWith("/speaking/exams")) {
         evaluation = true;
@@ -308,7 +341,19 @@ try {
       unavailable = false;
       await page.reload();
       await button("Préparer ma session").waitFor();
+      await page.getByText("Centre culturel").waitFor();
       await capture("launch");
+      await page.locator("#style").click();
+      await page.getByRole("option", { name: /Coach/ }).click();
+      const grammar = page.getByRole("checkbox", { name: "Grammaire" });
+      await page.getByText("Racontez une difficulté au passé.").waitFor();
+      assert(await grammar.isChecked());
+      await page.getByRole("checkbox", { name: "Interaction" }).focus();
+      await page.keyboard.press("Space");
+      assert(
+        await page.getByRole("checkbox", { name: "Lexique" }).isDisabled(),
+      );
+      await capture("priorities");
       await button("Préparer ma session").click();
       await auth.waitFor();
       await capture("mic", [1440, 390]);
@@ -404,7 +449,8 @@ try {
         ),
       );
       await page.getByText("je suis allé", { exact: true }).waitFor();
-      await capture("results", [1440, 390]);
+      await page.getByText("Ma progression").waitFor();
+      await capture("results");
       await button("Supprimer mes enregistrements").click();
       await button("Confirmer la suppression").click();
       await page.getByText(/Accès désactivé/).waitFor();

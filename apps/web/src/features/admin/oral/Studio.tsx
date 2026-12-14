@@ -1,3 +1,4 @@
+import { IncidentReview } from "./IncidentReview";
 import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -159,6 +160,7 @@ const blank: Data = {
   },
 };
 const row = z.object({
+  audience: z.enum(["practice", "simulation", "archived"]).nullish(),
   item_id: z.uuid(),
   version: z.number(),
   published: z.boolean(),
@@ -166,16 +168,6 @@ const row = z.object({
   created_at: z.string(),
 });
 type Row = z.infer<typeof row>;
-const incident = z.object({
-  item_id: z.uuid(),
-  created_at: z.string(),
-  data: z.object({
-    title: z.string(),
-    count: z.number(),
-    text: z.string(),
-    session: z.string(),
-  }),
-});
 const base = "/speaking/studio";
 function useList(kind: Kind, published = false, id?: string) {
   return useQuery({
@@ -832,13 +824,7 @@ export function Studio() {
       query.invalidateQueries({ queryKey: ["studio", "scenario"] }),
   });
 
-  const incidents = useQuery({
-    queryKey: ["studio", "incidents"],
-    queryFn: () =>
-      request(z.array(incident), base + "?kind=incident&limit=100"),
-    enabled: kind === "incident",
-  });
-  const result = kind === "incident" ? incidents : list;
+  const result = list;
   const rows = list.data?.filter((r) =>
     r.data.title.toLowerCase().includes(term.toLowerCase()),
   );
@@ -919,7 +905,9 @@ export function Studio() {
                     onChange={(e) => setTerm(e.target.value)}
                   />
                 )}
-                {result.isPending ? (
+                {kind === "incident" ? (
+                  <IncidentReview />
+                ) : result.isPending ? (
                   <p role="status">Chargement…</p>
                 ) : result.isError ? (
                   <Button
@@ -928,26 +916,6 @@ export function Studio() {
                   >
                     Réessayer
                   </Button>
-                ) : kind === "incident" ? (
-                  incidents.data?.length ? (
-                    incidents.data.map((r) => (
-                      <article
-                        className="space-y-2 rounded-2xl border p-4"
-                        key={r.item_id}
-                      >
-                        <strong>
-                          {r.data.title} ·{" "}
-                          {new Date(r.created_at).toLocaleString("fr-FR")}
-                        </strong>
-                        <p>{r.data.text}</p>
-                        <p className="text-sm">
-                          Session {r.data.session} · {r.data.count}/3
-                        </p>
-                      </article>
-                    ))
-                  ) : (
-                    <p>Aucun incident signalé.</p>
-                  )
                 ) : !rows?.length ? (
                   <Card>
                     <CardHeader>
@@ -978,6 +946,17 @@ export function Studio() {
                         <TableRow key={r.item_id}>
                           <TableCell className="max-w-52 whitespace-normal break-words">
                             <strong>{r.data.title}</strong>
+                            {r.audience && (
+                              <p className="text-xs text-muted-foreground">
+                                {
+                                  {
+                                    practice: "Entraînement",
+                                    simulation: "Simulation uniquement",
+                                    archived: "Hors catalogue",
+                                  }[r.audience]
+                                }
+                              </p>
+                            )}
                             {kind === "scenario" && (
                               <p>
                                 {sections[r.data.section]} · {r.data.level}
