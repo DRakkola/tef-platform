@@ -32,12 +32,12 @@ async def test_verification_retries_only_throttled_clips(monkeypatch):
 
     sleep = AsyncMock()
     monkeypatch.setattr(asyncio, "sleep", sleep)
-    window = grading.VerificationWindow()
+    window = grading.RateLimitWindow()
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(respond), base_url=grading.BASE
     ) as c:
-        assert await window.check(c, "fast") == ("fast", [])
-        assert await window.check(c, "slow") == ("slow", [])
+        assert await window.run(grading.verify, c, "fast") == ("fast", [])
+        assert await window.run(grading.verify, c, "slow") == ("slow", [])
     assert calls == ["fast", "slow", "slow"]
     sleep.assert_awaited_once()
     assert 6 < sleep.await_args.args[0] <= 7
@@ -52,8 +52,51 @@ async def test_verification_bounds_retries(monkeypatch, code, hint, calls):
         code, headers={"Retry-After": hint}, request=httpx.Request("POST", grading.BASE)
     )
     with pytest.raises(httpx.HTTPStatusError):
-        await grading.VerificationWindow().check(client, "sample")
+        await grading.RateLimitWindow().run(grading.verify, client, "sample")
     assert client.post.await_count == calls
+
+
+@pytest.mark.asyncio
+async def test_throttled_grading_reuses_verified_turns(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.modules.speaking.enums import SpeakingTurnSpeaker
+
+    storage = MagicMock()
+    storage.download_file.return_value = b"audio"
+    turn = SimpleNamespace(
+        id=uuid.uuid4(),
+        turn_number=1,
+        audio_storage_key="clip",
+        content_text="Bonjour",
+        speaker=SpeakingTurnSpeaker.CANDIDATE,
+        turn_metadata={},
+    )
+    section = SimpleNamespace(turns=[turn], started_at=None, prompt_topic="Logement")
+    limited = httpx.HTTPStatusError(
+        "throttled", request=httpx.Request("POST", grading.BASE), response=httpx.Response(429)
+    )
+    review = grading.Review(
+        level=None,
+        ratings=[],
+        corrections=[],
+        hits=[],
+        strengths=[],
+        weaknesses=[],
+        drills=[],
+        summary="Échange bref.",
+    )
+    verify = AsyncMock(return_value=("Bonjour", []))
+    evaluate = AsyncMock(side_effect=[limited, review])
+    monkeypatch.setattr(grading, "verify", verify)
+    monkeypatch.setattr(grading, "evaluate_parts", evaluate)
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    report = await grading.review_section(None, section, {}, storage)
+    assert report["summary"] == review.summary
+    storage.download_file.assert_called_once()
+    verify.assert_awaited_once()
+    assert evaluate.await_count == 2
+    assert evaluate.await_args_list[0] == evaluate.await_args_list[1]
 
 
 @pytest.mark.asyncio

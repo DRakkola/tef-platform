@@ -90,21 +90,21 @@ async def verify(client, audio):
     return part["text"], stamps
 
 
-class VerificationWindow:
-    """Share rate-limit waits across simultaneous clips and both exam sections."""
+class RateLimitWindow:
+    """Bound a provider's retry time, sharing waits across simultaneous requests."""
 
     def __init__(self):
         self.resume_at = 0.0
         self.remaining = 125.0
 
-    async def check(self, client, audio):
+    async def run(self, operation, *args):
         clock = asyncio.get_running_loop().time
         for attempt in range(3):
             delay = self.resume_at - clock()
             if delay > 0:
                 await asyncio.sleep(delay)
             try:
-                return await verify(client, audio)
+                return await operation(*args)
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code != 429 or attempt == 2:
                     raise
@@ -202,7 +202,7 @@ async def check_recording(client, storage, turn, section, window):
         "uncertain": True,
     }
     try:
-        checked, times = await window.check(client, audio)
+        checked, times = await window.run(verify, client, audio)
         from .incidents import sensitive
 
         if sensitive(checked):
@@ -221,7 +221,7 @@ async def check_recording(client, storage, turn, section, window):
 
 
 async def review_section(client, section, cfg, storage, window=None):
-    window = window or VerificationWindow()
+    window = window or RateLimitWindow()
     parts = [{"text": prompt(cfg)}]
     turns = []
     audio_bytes = 0
@@ -276,7 +276,8 @@ async def review_section(client, section, cfg, storage, window=None):
             summary="Les transcriptions n’ont pas pu être confirmées. Éléments insuffisants pour une estimation.",
         )
     else:
-        review = await evaluate_parts(client, parts)
+        # Grading has its own model quota. Reuse verified parts on a 429.
+        review = await RateLimitWindow().run(evaluate_parts, client, parts)
     data = substantiate(review, turns, cfg.get("rules", []))
     audible = {t["number"] for t in turns if t.get("audio_reviewed")}
     for key in ("fluency", "pronunciation"):
@@ -299,7 +300,7 @@ async def review_section(client, section, cfg, storage, window=None):
 
 async def grade(exam):
     sections = []
-    window = VerificationWindow()
+    window = RateLimitWindow()
     async with httpx.AsyncClient(
         base_url=BASE, headers={"x-goog-api-key": settings.GEMINI_API_KEY}, timeout=75
     ) as client:
