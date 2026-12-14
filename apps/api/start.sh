@@ -64,7 +64,13 @@ fi
 # Start Celery worker in background if REDIS_URL is provided
 if [ -n "$REDIS_URL" ] && [ "${EMBEDDED_CELERY_ENABLED:-true}" = "true" ]; then
     echo "[STARTUP] Starting Celery background worker with embedded Beat scheduler..."
-    celery -A app.core.celery_app worker -B -l INFO -c 1 &
+    # The non-root container cannot write in /app. Beat only stores scheduling
+    # metadata here. The jobs and their results remain in PostgreSQL.
+    beat_dir=$(mktemp -d /tmp/tef-beat.XXXXXXXX)
+    if [ "$ENVIRONMENT" = "production" ] && [ -z "$CELERY_BEAT_TASKS" ]; then
+        export CELERY_BEAT_TASKS='["tasks.process_learning_feedback","tasks.project_student_learning","tasks.purge_speaking_audio"]'
+    fi
+    celery -A app.core.celery_app worker -B --schedule "$beat_dir/schedule" -l INFO -c 1 &
 fi
 
 RELOAD_ARGS=""

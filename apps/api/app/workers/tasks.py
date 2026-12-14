@@ -433,18 +433,41 @@ def cleanup_expired_guest_sessions(self) -> dict[str, Any]:
     return {"status": "success", "results": results}
 
 
+def _run_learning_job(drain):
+    """Keep asyncpg connections on the event loop that created them."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.config import settings
+    from app.core.database import connect_args
+    from app.workers.model_registry import register_domain_models
+
+    async def run():
+        register_domain_models()
+        engine = create_async_engine(
+            settings.DATABASE_URL, connect_args=connect_args, pool_size=1, max_overflow=0
+        )
+        try:
+            sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+            return await drain(sessions)
+        finally:
+            await engine.dispose()
+
+    return run_async(run())
+
+
 @celery_app.task(name="tasks.purge_speaking_audio")
 def purge_speaking_audio():
     """Drain revoked, expired and failed temporary recordings without waiting for daily maintenance."""
     from app.modules.speaking.grading import purge
 
-    async def drain():
-        async with async_session_factory() as db:
-            from app.modules.speaking.incidents import purge_incidents
+    async def drain(sessions):
+        from app.modules.speaking.incidents import purge_incidents
+
+        async with sessions() as db:
             await purge_incidents(db)
             await purge(db)
 
-    run_async(drain())
+    _run_learning_job(drain)
 
 
 async def cleanup_retention_artifacts_core(db: AsyncSession) -> dict[str, int]:
@@ -974,14 +997,14 @@ def evaluate_speaking_exam_task(self, exam_id: str) -> dict[str, Any]:
 def project_student_learning_task():
     """Drain PostgreSQL completion outbox; failed transactions remain pending for retry."""
 
-    async def drain():
+    async def drain(sessions):
         from sqlalchemy import or_
 
         from app.modules.billing.learning_referrals import ReferralService
         from app.modules.learning.journey_models import LearningCompletion
         from app.modules.learning.journey_projection import project_student
 
-        async with async_session_factory() as db:
+        async with sessions() as db:
             user_ids = list(
                 (
                     await db.scalars(
@@ -1001,14 +1024,15 @@ def project_student_learning_task():
             )
         for user_id in user_ids:
             try:
-                async with async_session_factory() as db:
+                async with sessions() as db:
                     await project_student(db, user_id)
                     await db.commit()
-                async with async_session_factory() as db:
-                    await ReferralService.qualify(db, user_id)
-                    await db.commit()
+                if "qualify-learning-referrals" in celery_app.conf.beat_schedule:
+                    async with sessions() as db:
+                        await ReferralService.qualify(db, user_id)
+                        await db.commit()
             except Exception:
-                async with async_session_factory() as db:
+                async with sessions() as db:
                     failed = (
                         await db.scalars(
                             select(LearningCompletion)
@@ -1030,19 +1054,20 @@ def project_student_learning_task():
                 logger.exception("learning_projection_failed", user_id=str(user_id))
         return {"students": len(user_ids)}
 
-    return run_async(drain())
+    return _run_learning_job(drain)
 
 
 @celery_app.task(name="tasks.process_learning_feedback")
 def process_learning_feedback_task():
-    async def drain():
+    async def drain(sessions):
         from sqlalchemy import or_
 
+        from app.core.exceptions import AppException
         from app.core.storage import storage_service
         from app.modules.learning.journey_models import ProductionFeedbackJob
         from app.modules.learning.production_feedback import FeedbackService
 
-        async with async_session_factory() as db:
+        async with sessions() as db:
             jobs = list(
                 (
                     await db.scalars(
@@ -1063,7 +1088,7 @@ def process_learning_feedback_task():
                 ).all()
             )
         for job_id in jobs:
-            async with async_session_factory() as db:
+            async with sessions() as db:
                 job = await db.scalar(
                     select(ProductionFeedbackJob)
                     .where(ProductionFeedbackJob.id == job_id)
@@ -1071,7 +1096,7 @@ def process_learning_feedback_task():
                 )
                 if (
                     not job
-                    or job.status == "completed"
+                    or job.status not in ("queued", "processing")
                     or (
                         job.status == "processing"
                         and (
@@ -1088,19 +1113,24 @@ def process_learning_feedback_task():
                     await db.commit()
                     await FeedbackService.process(db, job, storage_service)
                     await db.commit()
-                except Exception:
+                except Exception as exc:
                     await db.rollback()
                     job = await db.get(ProductionFeedbackJob, job_id)
                     await FeedbackService.fail(db, job)
                     await db.commit()
                     if job.feature == "ai_speaking":
                         # Model validation errors may contain transcript fragments.
-                        logger.warning("speaking_feedback_failed", job_id=str(job_id))
+                        logger.warning(
+                            "speaking_feedback_failed",
+                            job_id=str(job_id),
+                            error_type=type(exc).__name__,
+                            reason=exc.code if isinstance(exc, AppException) else None,
+                        )
                     else:
                         logger.exception("learning_feedback_failed", job_id=str(job_id))
         return {"jobs": len(jobs)}
 
-    return run_async(drain())
+    return _run_learning_job(drain)
 
 
 @celery_app.task(name="tasks.release_simulation_reservations")
