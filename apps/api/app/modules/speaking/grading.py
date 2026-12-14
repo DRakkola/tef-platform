@@ -106,11 +106,14 @@ class RateLimitWindow:
             try:
                 return await operation(*args)
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code != 429 or attempt == 2:
+                status = exc.response.status_code
+                if status not in (429, 503) or attempt == 2:
                     raise
-                # Allow one full quota window if the provider omitted Retry-After.
+                # Allow a quota window for throttling and back off on overload.
                 hint = exc.response.headers.get("Retry-After", "")
-                wait = max(1, int(hint)) if hint.isdecimal() and len(hint) <= 6 else 61
+                wait = 61 if status == 429 else 5 * (2**attempt)
+                if hint.isdecimal() and len(hint) <= 6:
+                    wait = max(1, int(hint))
                 now = clock()
                 additional = max(0, now + wait - max(now, self.resume_at))
                 if additional > self.remaining:
@@ -276,7 +279,7 @@ async def review_section(client, section, cfg, storage, window=None):
             summary="Les transcriptions n’ont pas pu être confirmées. Éléments insuffisants pour une estimation.",
         )
     else:
-        # Grading has its own model quota. Reuse verified parts on a 429.
+        # Grading has its own model quota. Reuse verified parts on a retry.
         review = await RateLimitWindow().run(evaluate_parts, client, parts)
     data = substantiate(review, turns, cfg.get("rules", []))
     audible = {t["number"] for t in turns if t.get("audio_reviewed")}

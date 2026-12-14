@@ -57,7 +57,8 @@ async def test_verification_bounds_retries(monkeypatch, code, hint, calls):
 
 
 @pytest.mark.asyncio
-async def test_throttled_grading_reuses_verified_turns(monkeypatch):
+@pytest.mark.parametrize("status", [429, 503])
+async def test_grading_retry_reuses_verified_turns(monkeypatch, status):
     from types import SimpleNamespace
 
     from app.modules.speaking.enums import SpeakingTurnSpeaker
@@ -74,7 +75,9 @@ async def test_throttled_grading_reuses_verified_turns(monkeypatch):
     )
     section = SimpleNamespace(turns=[turn], started_at=None, prompt_topic="Logement")
     limited = httpx.HTTPStatusError(
-        "throttled", request=httpx.Request("POST", grading.BASE), response=httpx.Response(429)
+        "temporarily unavailable",
+        request=httpx.Request("POST", grading.BASE),
+        response=httpx.Response(status),
     )
     review = grading.Review(
         level=None,
