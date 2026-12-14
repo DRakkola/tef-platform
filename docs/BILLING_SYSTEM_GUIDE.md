@@ -337,26 +337,50 @@ The frontend billing experience is located in `apps/web/src/features/billing/`:
 ## 11. Code Map & Key References
 
 ### Backend (`apps/api/app/modules/billing/`)
-- [models.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/models.py): Database schema for products, prices, orders, subscriptions, credits, reservations, and ledger.
-- [enums.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/enums.py): Domain enums (`ProductType`, `SubscriptionStatus`, `OrderStatus`, `LedgerEntryType`).
-- [service.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/service.py): Core checkout session generation, catalog queries, webhook dispatcher, and subscription lifecycle.
-- [credits_service.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/credits_service.py): Pessimistic locking balance operations, FIFO grant tranche consumption.
-- [learning_access.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/learning_access.py): Daily/monthly free allowances, subscription checks, and credit fallback decisions.
-- [entitlements.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/entitlements.py): High-level feature gating and quota enforcement.
-- [teacher_billing.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/teacher_billing.py): 15-minute slot reservation mutex and 20% platform commission calculation.
-- [refund_service.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/refund_service.py): Admin refund processor with ledger reversals.
-- [tax_service.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/tax_service.py): Integer minor unit tax calculation.
-- [router.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/router.py): REST API endpoints for checkout, webhooks, portal, subscriptions, and credits.
-- [schemas.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/modules/billing/schemas.py): Pydantic validation schemas.
+- [models.py](../apps/api/app/modules/billing/models.py): Database schema for products, prices, orders, subscriptions, credits, reservations, and ledger.
+- [enums.py](../apps/api/app/modules/billing/enums.py): Domain enums (`ProductType`, `SubscriptionStatus`, `OrderStatus`, `LedgerEntryType`).
+- [service.py](../apps/api/app/modules/billing/service.py): Core checkout session generation, catalog queries, webhook dispatcher, and subscription lifecycle.
+- [credits_service.py](../apps/api/app/modules/billing/credits_service.py): Pessimistic locking balance operations, FIFO grant tranche consumption.
+- [learning_access.py](../apps/api/app/modules/billing/learning_access.py): Daily/monthly free allowances, subscription checks, and credit fallback decisions.
+- [entitlements.py](../apps/api/app/modules/billing/entitlements.py): High-level feature gating and quota enforcement.
+- [teacher_billing.py](../apps/api/app/modules/billing/teacher_billing.py): 15-minute slot reservation mutex and 20% platform commission calculation.
+- [refund_service.py](../apps/api/app/modules/billing/refund_service.py): Admin refund processor with ledger reversals.
+- [tax_service.py](../apps/api/app/modules/billing/tax_service.py): Integer minor unit tax calculation.
+- [router.py](../apps/api/app/modules/billing/router.py): REST API endpoints for checkout, webhooks, portal, subscriptions, and credits.
+- [schemas.py](../apps/api/app/modules/billing/schemas.py): Pydantic validation schemas.
 
 ### Provider Integrations (`apps/api/app/integrations/payments/`)
-- [base.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/integrations/payments/base.py): Abstract `PaymentProvider` protocol.
-- [stripe.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/integrations/payments/stripe.py): Stripe Checkout, Customer Portal, and HMAC webhook signature verification.
-- [mock.py](file:///c:/Users/MSI/Documents/tef-platform/apps/api/app/integrations/payments/mock.py): In-memory mock provider for hermetic testing.
+- [base.py](../apps/api/app/integrations/payments/base.py): Abstract `PaymentProvider` protocol.
+- `apps/api/app/integrations/payments/stripe.py`: Stripe Checkout, Customer Portal, and HMAC webhook signature verification.
+- `apps/api/app/integrations/payments/mock.py`: In-memory mock provider for hermetic testing.
 
 ### Frontend (`apps/web/src/features/billing/`)
-- [BillingHubPage.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/BillingHubPage.tsx): Main billing hub with plan details, usage, and invoices.
+- [BillingHubPage.tsx](../apps/web/src/features/billing/BillingHubPage.tsx): Main billing hub with plan details, usage, and invoices.
 - [PricingPage.tsx](../apps/web/src/features/learning/PricingPage.tsx): Current learning plans and their benefits.
-- [CurrentPlanHero.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/components/CurrentPlanHero.tsx): Current plan overview, renewal dates, and status badges.
-- [CreditBalanceSection.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/components/CreditBalanceSection.tsx): Student credit wallet and grant breakdown.
-- [TeacherEarningsPage.tsx](file:///c:/Users/MSI/Documents/tef-platform/apps/web/src/features/billing/TeacherEarningsPage.tsx): Instructor commission summary and payout history.
+- [CurrentPlanHero.tsx](../apps/web/src/features/billing/components/CurrentPlanHero.tsx): Current plan overview, renewal dates, and status badges.
+- [CreditBalanceSection.tsx](../apps/web/src/features/billing/components/CreditBalanceSection.tsx): Student credit wallet and grant breakdown.
+- [TeacherEarningsPage.tsx](../apps/web/src/features/billing/TeacherEarningsPage.tsx): Instructor commission summary and payout history.
+
+## Financial verification and access invariants
+
+Resolve access through feature keys, current grants, subscriptions, allowance
+records, and eligible credits. Domain features call the billing service rather
+than embedding product names or historical free-trial counts. Usage and provider
+cost records retain user, feature, model, token/audio quantity, cost, and timestamp.
+
+Keep amounts in integer minor units and commission rates in basis points. A
+rounded fee uses `(gross_cents * rate_bps + 5000) // 10000`. Financial corrections
+append compensating ledger entries linked to the original transaction. Lock the
+account/grants during consumption and spend eligible expiring grants first under
+the current policy. Preserve source restrictions and expiry when restoring access.
+
+Booking checkout binds its reservation to the payment session. Confirmed payment
+fulfills once and appends earnings/fees. Expired holds release the slot. Refunds
+lock the order, bound the amount by its unrefunded balance, and record provider
+identity plus compensating entries and any teacher earning reversal.
+
+Reconcile pending orders against authoritative provider state, negative balances,
+expired holds, and gross/net/fee arithmetic. Test duplicate/out-of-order webhooks,
+lost responses, checkout replacement races, concurrent consumption, refunds, and
+subscription-period changes. Current service and migration constraints determine
+exact statuses and schedule defaults.

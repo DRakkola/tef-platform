@@ -251,29 +251,29 @@ class SpeakingEvaluation(TimeStampedUUIDModel):
         default="B2",
         nullable=False,
     )
-    fluency: Mapped[float] = mapped_column(
+    fluency: Mapped[float | None] = mapped_column(
         Float,
-        nullable=False,
+        nullable=True,
     )
-    vocabulary: Mapped[float] = mapped_column(
+    vocabulary: Mapped[float | None] = mapped_column(
         Float,
-        nullable=False,
+        nullable=True,
     )
-    grammar: Mapped[float] = mapped_column(
+    grammar: Mapped[float | None] = mapped_column(
         Float,
-        nullable=False,
+        nullable=True,
     )
-    coherence: Mapped[float] = mapped_column(
+    coherence: Mapped[float | None] = mapped_column(
         Float,
-        nullable=False,
+        nullable=True,
     )
-    pronunciation: Mapped[float] = mapped_column(
+    pronunciation: Mapped[float | None] = mapped_column(
         Float,
-        nullable=False,
+        nullable=True,
     )
-    overall_score: Mapped[float] = mapped_column(
+    overall_score: Mapped[float | None] = mapped_column(
         Float,
-        nullable=False,
+        nullable=True,
     )
     strengths: Mapped[list[str]] = mapped_column(
         JSON,
@@ -433,6 +433,9 @@ class SpeakingExam(TimeStampedUUIDModel):
         default=25,
         nullable=False,
     )
+    voice_plan: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    consent_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    replay_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     config_version: Mapped[str] = mapped_column(
         String(32),
         default="v1",
@@ -479,9 +482,7 @@ class SpeakingExam(TimeStampedUUIDModel):
         lazy="selectin",
     )
 
-    __table_args__ = (
-        Index("ix_speaking_exams_student_status", "student_id", "status"),
-    )
+    __table_args__ = (Index("ix_speaking_exams_student_status", "student_id", "status"),)
 
 
 class SpeakingSection(TimeStampedUUIDModel):
@@ -657,7 +658,9 @@ class SpeakingTurn(TimeStampedUUIDModel):
 
     __table_args__ = (
         UniqueConstraint("section_id", "turn_number", name="uq_speaking_turns_section_turn"),
-        UniqueConstraint("section_id", "client_turn_id", name="uq_speaking_turns_section_client_turn_id"),
+        UniqueConstraint(
+            "section_id", "client_turn_id", name="uq_speaking_turns_section_client_turn_id"
+        ),
         Index("ix_speaking_turns_section_order", "section_id", "turn_number"),
     )
 
@@ -676,3 +679,16 @@ class SpeakingTurn(TimeStampedUUIDModel):
     @duration_seconds.setter
     def duration_seconds(self, value: float | None) -> None:
         self.audio_duration_seconds = value
+
+
+class SpeakingRevision(TimeStampedUUIDModel):
+    """Immutable authoring history. A draft never changes a running or published scenario."""
+
+    __tablename__ = "speaking_revisions"
+    item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
+    kind: Mapped[str] = mapped_column(String(24), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    published: Mapped[bool] = mapped_column(Boolean)
+    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    data: Mapped[dict[str, Any]] = mapped_column(JSON)
+    __table_args__ = (UniqueConstraint("item_id", "version"),)

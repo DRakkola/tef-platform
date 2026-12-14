@@ -1,6 +1,22 @@
-import React, { useEffect, useState } from "react";
-import { Search, Music, Image as ImageIcon, Check, X, Loader2 } from "lucide-react";
+import { AudioPlayer } from "@/components/common/AudioPlayer";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Search,
+  Music,
+  Image as ImageIcon,
+  Check,
+  Loader2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { fetchMediaAssets, getMediaPresignedUrl } from "../api";
 import type { MediaAssetItem } from "../types";
@@ -10,6 +26,7 @@ interface MediaLibraryModalProps {
   onClose: () => void;
   onSelect: (asset: MediaAssetItem, presignedUrl?: string) => void;
   allowedMediaType?: "audio" | "image";
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
 }
 
 export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
@@ -17,15 +34,19 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
   onClose,
   onSelect,
   allowedMediaType,
+  triggerRef,
 }) => {
   const [assets, setAssets] = useState<MediaAssetItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [mediaTypeFilter, setMediaTypeFilter] = useState<"all" | "audio" | "image">(
-    allowedMediaType || "all"
+  const [mediaTypeFilter, setMediaTypeFilter] = useState<
+    "all" | "audio" | "image"
+  >(allowedMediaType || "all");
+  const [selectedAsset, setSelectedAsset] = useState<MediaAssetItem | null>(
+    null,
   );
-  const [selectedAsset, setSelectedAsset] = useState<MediaAssetItem | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const pendingPreview = useRef(0);
 
   useEffect(() => {
     if (isOpen) {
@@ -50,12 +71,14 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
   };
 
   const handleAssetClick = async (asset: MediaAssetItem) => {
+    const requestId = ++pendingPreview.current;
     setSelectedAsset(asset);
+    setPreviewUrl(null);
     try {
       const res = await getMediaPresignedUrl(asset.id);
-      setPreviewUrl(res.url);
+      if (requestId === pendingPreview.current) setPreviewUrl(res.url);
     } catch {
-      setPreviewUrl(null);
+      if (requestId === pendingPreview.current) setPreviewUrl(null);
     }
   };
 
@@ -68,29 +91,34 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
 
   if (!isOpen) return null;
 
-  const filteredAssets = assets.filter((a) =>
-    a.title.toLowerCase().includes(search.toLowerCase()) ||
-    a.filename.toLowerCase().includes(search.toLowerCase())
+  const filteredAssets = assets.filter(
+    (a) =>
+      a.title.toLowerCase().includes(search.toLowerCase()) ||
+      a.filename.toLowerCase().includes(search.toLowerCase()),
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-card border border-border rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        hideClose
+        className="flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-2xl p-0"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          triggerRef.current?.focus();
+        }}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-border">
-          <div>
-            <h2 className="text-base font-bold text-foreground">Bibliothèque de Médias</h2>
-            <p className="text-xs text-muted-foreground">
-              Sélectionnez un fichier audio ou une image déjà hébergé(e) sur MinIO.
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+        <DialogHeader className="border-b border-border p-4 text-left">
+          <DialogTitle>Bibliothèque de médias</DialogTitle>
+          <DialogDescription>
+            Sélectionnez un fichier audio ou une image.
+          </DialogDescription>
+        </DialogHeader>
 
         {/* Filter bar */}
         <div className="p-3 border-b border-border bg-muted/20 flex flex-col sm:flex-row items-center gap-3">
@@ -99,6 +127,7 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Rechercher un média"
               placeholder="Rechercher par titre ou nom de fichier..."
               className="pl-9 h-9 text-xs"
             />
@@ -107,25 +136,23 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
           {!allowedMediaType && (
             <div className="flex items-center gap-1">
               {(["all", "audio", "image"] as const).map((t) => (
-                <button
+                <Button
                   key={t}
                   type="button"
                   onClick={() => setMediaTypeFilter(t)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition ${
-                    mediaTypeFilter === t
-                      ? "bg-primary text-primary-foreground shadow-2xs"
-                      : "bg-muted text-muted-foreground hover:text-foreground"
-                  }`}
+                  variant={mediaTypeFilter === t ? "default" : "ghost"}
+                  aria-pressed={mediaTypeFilter === t}
+                  className="min-h-11"
                 >
                   {t === "all" ? "Tous" : t === "audio" ? "Audio" : "Images"}
-                </button>
+                </Button>
               ))}
             </div>
           )}
         </div>
 
         {/* Assets Grid */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-[250px]">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground text-xs gap-2">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -133,17 +160,21 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
             </div>
           ) : filteredAssets.length === 0 ? (
             <div className="text-center py-16 text-muted-foreground text-xs">
-              Aucun média trouvé. Téléversez un nouveau fichier directement depuis l'éditeur.
+              Aucun média trouvé. Téléversez un nouveau fichier directement
+              depuis l'éditeur.
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
               {filteredAssets.map((asset) => {
                 const isSelected = selectedAsset?.id === asset.id;
                 return (
-                  <div
+                  <Button
                     key={asset.id}
+                    type="button"
+                    variant="outline"
+                    aria-pressed={isSelected}
                     onClick={() => handleAssetClick(asset)}
-                    className={`p-3 rounded-xl border cursor-pointer transition flex flex-col justify-between gap-2 text-xs relative ${
+                    className={`relative h-auto min-w-0 items-stretch justify-between gap-2 whitespace-normal rounded-xl p-3 text-left text-xs flex-col ${
                       isSelected
                         ? "border-primary bg-primary/5 ring-2 ring-primary/40 shadow-xs"
                         : "border-border bg-card hover:border-primary/40"
@@ -158,18 +189,28 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-foreground truncate" title={asset.title}>
+                        <div
+                          className="font-semibold text-foreground truncate"
+                          title={asset.title}
+                        >
                           {asset.title}
                         </div>
-                        <div className="text-2xs text-muted-foreground truncate" title={asset.filename}>
+                        <div
+                          className="text-2xs text-muted-foreground truncate"
+                          title={asset.filename}
+                        >
                           {asset.filename}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between text-2xs text-muted-foreground pt-1 border-t border-border/40">
-                      <span className="uppercase font-mono font-semibold">{asset.media_type}</span>
-                      <span>{(asset.file_size / 1024 / 1024).toFixed(1)} MB</span>
+                      <span className="uppercase font-mono font-semibold">
+                        {asset.media_type}
+                      </span>
+                      <span>
+                        {(asset.file_size / 1024 / 1024).toFixed(1)} MB
+                      </span>
                     </div>
 
                     {isSelected && (
@@ -177,7 +218,7 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
                         <Check className="h-3 w-3" />
                       </div>
                     )}
-                  </div>
+                  </Button>
                 );
               })}
             </div>
@@ -185,14 +226,19 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
         </div>
 
         {/* Selected Preview Footer */}
-        {selectedAsset && previewUrl && (
-          <div className="p-3 bg-muted/40 border-t border-border flex items-center justify-between gap-4">
+        <DialogFooter className="flex-col gap-3 border-t border-border bg-surface-muted p-3 sm:flex-row sm:items-center">
+          {selectedAsset && previewUrl && (
             <div className="min-w-0 flex-1 text-xs">
               <span className="font-semibold text-foreground truncate block">
                 {selectedAsset.title}
               </span>
               {selectedAsset.media_type === "audio" ? (
-                <audio controls src={previewUrl} className="h-8 mt-1 w-full max-w-md" />
+                <AudioPlayer
+                  variant="inline"
+                  className="mt-1"
+                  title={selectedAsset.title}
+                  src={previewUrl}
+                />
               ) : (
                 <img
                   src={previewUrl}
@@ -201,22 +247,26 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
                 />
               )}
             </div>
-
-            <Button onClick={handleConfirm} size="sm" className="gap-1.5 shrink-0">
-              <Check className="h-4 w-4" /> Sélectionner ce média
-            </Button>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <DialogClose asChild>
+              <Button type="button" variant="outline" className="min-h-11">
+                Fermer
+              </Button>
+            </DialogClose>
+            {selectedAsset && previewUrl && (
+              <Button
+                type="button"
+                onClick={handleConfirm}
+                className="min-h-11 gap-1.5"
+              >
+                <Check className="size-4" aria-hidden="true" /> Sélectionner ce
+                média
+              </Button>
+            )}
           </div>
-        )}
-
-        {/* Modal Action Footer */}
-        {!selectedAsset && (
-          <div className="p-3 border-t border-border flex justify-end">
-            <Button variant="outline" size="sm" onClick={onClose}>
-              Fermer
-            </Button>
-          </div>
-        )}
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };

@@ -8,6 +8,8 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { AudioPlayer } from "@/components/common/AudioPlayer";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -15,13 +17,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-import {
-  ListeningPlaybackPreview,
-  SpeakingActivityPreview,
-} from "./PracticeMotionPreview";
+import { SpeakingActivityPreview } from "./PracticeMotionPreview";
+
+const trainAnnouncementPeaks = [
+  0.75, 0.7, 0.58, 0.79, 0.73, 0.72, 0.93, 0.77, 0.73, 0.77, 0.01, 0.72, 0.9,
+  0.78, 0.93, 0.91, 0.94, 0.84, 0.85, 0.69, 0.86, 0.9, 0.85, 0.89, 0.91, 0.58,
+  0.38, 0.2, 1, 0.86, 0.85, 0.96, 0.85, 0.33, 0.03, 0.81, 0.89, 0.82, 0.82,
+  0.82, 0.87, 0.86, 0.86, 0.77, 0.88, 0.89, 0.46, 0.02,
+];
 
 export function ListeningPreview() {
   return (
@@ -43,7 +54,29 @@ export function ListeningPreview() {
           </Badge>
         </CardHeader>
         <CardContent className="space-y-3">
-          <ListeningPlaybackPreview />
+          <AudioPlayer
+            title="Annonce en gare"
+            src="/audio/landing-train-announcement.mp3"
+            waveformPeaks={trainAnnouncementPeaks}
+            className="bg-surface-muted text-left shadow-none"
+          />
+          <Collapsible className="text-left">
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="link"
+                className="min-h-11 px-1 text-primary-text"
+              >
+                Transcription de l’annonce
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="pb-2 text-sm leading-relaxed text-muted-foreground">
+              Mesdames et messieurs, votre attention, s’il vous plaît. Le départ
+              du train prévu à quinze heures est avancé à quatorze heures
+              trente. Il partira du quai B. Merci de vous présenter sur le quai
+              dix minutes avant le départ.
+            </CollapsibleContent>
+          </Collapsible>
           <ul
             aria-label="Réponses de l’exemple"
             className="space-y-2 text-left text-sm"

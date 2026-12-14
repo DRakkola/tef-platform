@@ -47,7 +47,7 @@ const COLUMNS_GUIDE = [
     required: false,
     defaultVal: "single_choice",
     description:
-      "Format de la question (single_choice, multiple_choice, gap_fill, short_text, matching, ordering, long_text, spoken_response, interaction).",
+      "Format de la question (single_choice, multiple_choice, gap_fill, short_text, matching, ordering).",
   },
   {
     name: "modality",
@@ -55,7 +55,7 @@ const COLUMNS_GUIDE = [
     required: false,
     defaultVal: "reading",
     description:
-      "Section TEF cible : reading, listening, lexique_structure, writing, speaking.",
+      "Section TEF cible : reading, listening.",
   },
   {
     name: "level",
@@ -221,33 +221,6 @@ const QUESTION_TYPES_GUIDE = [
     exampleOptions: "option_a: Créer un compte | option_b: Joindre les pièces | option_c: Payer | option_d: Convocation",
     exampleCorrect: "A,B,C,D",
   },
-  {
-    code: "long_text",
-    label: "Production écrite longue (Expression écrite)",
-    optionsRule: "Aucune option requise (laisser option_a..d vides)",
-    correctRule: "Laisser vide (évaluation par grille critériée IA / enseignant)",
-    examplePrompt: "Rédigez une lettre argumentée au maire (180 mots min.) sur les pistes cyclables.",
-    exampleOptions: "(vide)",
-    exampleCorrect: "(vide)",
-  },
-  {
-    code: "spoken_response",
-    label: "Production orale — Monologue suivi",
-    optionsRule: "Aucune option requise (laisser option_a..d vides)",
-    correctRule: "Laisser vide (évaluation orale)",
-    examplePrompt: "Présentez les avantages et inconvénients du télétravail (2 à 3 min).",
-    exampleOptions: "(vide)",
-    exampleCorrect: "(vide)",
-  },
-  {
-    code: "interaction",
-    label: "Interaction orale — Jeu de rôle (Section A/B)",
-    optionsRule: "Aucune option requise (laisser option_a..d vides)",
-    correctRule: "Laisser vide (évaluation orale interactive)",
-    examplePrompt: "Appelez l'organisateur du séjour linguistique pour poser une dizaine de questions.",
-    exampleOptions: "(vide)",
-    exampleCorrect: "(vide)",
-  },
 ];
 
 const TASK_TYPES_GUIDE = [
@@ -399,83 +372,6 @@ const TASK_TYPES_GUIDE = [
     typicalSkills: "identify_communicative_intention, understand_context",
   },
 
-  // LEXIQUE & STRUCTURE (4)
-  {
-    code: "word_formation",
-    modality: "lexique_structure",
-    modalityLabel: "Lexique et structure",
-    label: "Dérivation et morphologie",
-    description: "Suffixes, préfixes, nominalisations et familles de mots.",
-    defaultCefr: "B1–C1",
-    typicalSkills: "word_formation, lexical_precision",
-  },
-  {
-    code: "adjective_agreement",
-    modality: "lexique_structure",
-    modalityLabel: "Lexique et structure",
-    label: "Accords adjectivaux et nominaux",
-    description: "Accord en genre et en nombre dans des contextes complexes (adjectifs de couleur, composés).",
-    defaultCefr: "A2–B2",
-    typicalSkills: "grammatical_agreement, orthography",
-  },
-  {
-    code: "pronoun_reference",
-    modality: "lexique_structure",
-    modalityLabel: "Lexique et structure",
-    label: "Substitution pronominale (y, en, relatifs)",
-    description: "Choix du pronom complément approprié ou du pronom relatif simple / composé.",
-    defaultCefr: "B1–B2",
-    typicalSkills: "pronoun_usage, relative_clauses, reference_resolution",
-  },
-  {
-    code: "syntax_construction",
-    modality: "lexique_structure",
-    modalityLabel: "Lexique et structure",
-    label: "Structure propositionnelle & subordonnées",
-    description: "Subjonctif, concordance des temps, hypothèses, connecteurs et inversion du sujet.",
-    defaultCefr: "B2–C2",
-    typicalSkills: "mood_selection, conditional_structures, subordination_and_coordination",
-  },
-
-  // WRITING (2)
-  {
-    code: "fait_divers",
-    modality: "writing",
-    modalityLabel: "Expression écrite",
-    label: "Fait divers — Section A",
-    description: "Récit d'un événement insolite ou dramatique au passé (80 mots min.).",
-    defaultCefr: "A2–B1",
-    typicalSkills: "tense_selection, sentence_structure, textual_cohesion_and_coherence",
-  },
-  {
-    code: "opinion_letter",
-    modality: "writing",
-    modalityLabel: "Expression écrite",
-    label: "Lettre d'opinion / argumentation — Section B",
-    description: "Prise de position argumentée et persuasive avec concessions et propositions (200 mots min.).",
-    defaultCefr: "B2–C1",
-    typicalSkills: "identify_claim, identify_supporting_reason, handle_counterargument, discourse_connectors",
-  },
-
-  // SPEAKING (2)
-  {
-    code: "information_gathering",
-    modality: "speaking",
-    modalityLabel: "Expression orale",
-    label: "Collecte d'informations — Section A",
-    description: "Appel téléphonique / échange pour poser 10 questions précises sur une annonce.",
-    defaultCefr: "A2–B1",
-    typicalSkills: "identify_communicative_intention, sentence_structure, register_and_formality",
-  },
-  {
-    code: "persuasive_argumentation",
-    modality: "speaking",
-    modalityLabel: "Expression orale",
-    label: "Argumentation persuasive — Section B",
-    description: "Convaincre un ami ou un collègue d'adhérer à une activité ou un projet.",
-    defaultCefr: "B2–C1",
-    typicalSkills: "identify_claim, handle_counterargument, register_and_formality, phonological_control",
-  },
 ];
 
 const MISCONCEPTIONS_GUIDE = [
@@ -741,7 +637,7 @@ export const QuestionSheetGuideModal: React.FC<QuestionSheetGuideModalProps> = (
               <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 flex items-start gap-2.5">
                 <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
                 <div className="text-2xs text-muted-foreground leading-relaxed">
-                  Le modèle CSV téléchargeable inclut <strong>un exemple prêt à l'emploi pour chacun des 9 types de questions</strong> ci-dessous. Cliquez sur un code pour le copier dans votre presse-papiers.
+                  Le modèle CSV téléchargeable inclut <strong>un exemple prêt à l'emploi pour chacun des 6 types de questions</strong> ci-dessous. Cliquez sur un code pour le copier dans votre presse-papiers.
                 </div>
               </div>
 
@@ -805,7 +701,7 @@ export const QuestionSheetGuideModal: React.FC<QuestionSheetGuideModalProps> = (
               <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 flex items-start gap-2.5">
                 <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
                 <div className="text-2xs text-muted-foreground leading-relaxed">
-                  Le champ <code className="font-mono text-primary font-bold">task_type_code</code> identifie l'un des <strong>24 formats d'épreuves canoniques du TEF</strong>. Renseigner ce code active le contrôle de conformité strict, restreint les compétences admissibles et calibre la complexité cognitive. Cliquez sur un code pour le copier.
+                  Le champ <code className="font-mono text-primary font-bold">task_type_code</code> identifie l'un des <strong>16 formats de compréhension du TEF</strong>. Renseigner ce code active le contrôle de conformité strict, restreint les compétences admissibles et calibre la complexité cognitive. Cliquez sur un code pour le copier.
                 </div>
               </div>
 
@@ -822,12 +718,9 @@ export const QuestionSheetGuideModal: React.FC<QuestionSheetGuideModalProps> = (
                 </div>
                 <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
                   {[
-                    { id: "all", label: "Tous (24)" },
+                    { id: "all", label: "Tous (16)" },
                     { id: "reading", label: "CE (10)" },
                     { id: "listening", label: "CO (6)" },
-                    { id: "lexique_structure", label: "LS (4)" },
-                    { id: "writing", label: "EE (2)" },
-                    { id: "speaking", label: "EO (2)" },
                   ].map((filter) => (
                     <button
                       key={filter.id}
@@ -992,9 +885,6 @@ export const QuestionSheetGuideModal: React.FC<QuestionSheetGuideModalProps> = (
                   {[
                     { code: "reading", label: "Compréhension écrite (CE)" },
                     { code: "listening", label: "Compréhension orale (CO) — utilise media_url" },
-                    { code: "lexique_structure", label: "Lexique et structure (LS)" },
-                    { code: "writing", label: "Expression écrite (EE)" },
-                    { code: "speaking", label: "Expression orale (EO)" },
                   ].map((m) => (
                     <div key={m.code} className="py-1.5 flex items-center justify-between gap-2">
                       <button
@@ -1234,17 +1124,17 @@ export const QuestionSheetGuideModal: React.FC<QuestionSheetGuideModalProps> = (
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-border bg-muted/20 flex items-center justify-between gap-3">
+        <div className="p-4 border-t border-border bg-muted/20 flex flex-wrap items-center justify-between gap-3">
           <Button
             variant="outline"
             size="sm"
             onClick={downloadImportTemplateCsv}
-            className="text-xs gap-1.5 h-8"
+            className="text-xs gap-1.5 min-h-11"
           >
             <Download className="h-3.5 w-3.5" />
-            Télécharger le modèle CSV (avec exemples & formats de tâches)
+            Télécharger le modèle CSV
           </Button>
-          <Button size="sm" onClick={onClose} className="text-xs font-semibold h-8">
+          <Button size="sm" onClick={onClose} className="text-xs font-semibold min-h-11">
             Fermer le guide
           </Button>
         </div>

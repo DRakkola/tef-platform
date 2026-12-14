@@ -373,3 +373,49 @@ def admin_auth_headers(test_admin: User) -> dict[str, str]:
     """Provide Bearer auth header for the test admin."""
     token = create_access_token(test_admin.id, test_admin.role.value)
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+async def speaking_pair(db_session, test_admin, test_student):
+    """Publish an approved pair and provide enough time for a complete simulation."""
+    from app.modules.speaking.studio import Asset, Edit, save
+
+    db_session.add(UserEntitlementGrant(user_id=test_student.id, feature_key="ai_oral_practice"))
+    ids = {}
+    for section, title in (
+        ("section_a", "Demande de renseignements pour des cours de peinture"),
+        ("section_b", "Convaincre un ami de participer à un défi sportif zéro déchet"),
+    ):
+        row = await save(
+            Edit(
+                kind="scenario",
+                publish=True,
+                data=Asset(
+                    section=section,
+                    title=title,
+                    document="Annonce",
+                    objective="Réagissez à cette annonce.",
+                ),
+            ),
+            db_session,
+            test_admin,
+        )
+        ids[section] = row.item_id
+    return await save(
+        Edit(kind="pair", publish=True, data=Asset(title="Simulation", **ids)),
+        db_session,
+        test_admin,
+    )
+
+
+@pytest.fixture
+async def legacy_oral(db_session):
+    """Keep coverage for historic audio evidence and idempotent legacy turns."""
+
+    async def restore(key):
+        exam = await db_session.get(SpeakingExam, uuid.UUID(str(key)))
+        exam.config_version = "v1"
+        exam.voice_plan = None
+        await db_session.commit()
+
+    return restore

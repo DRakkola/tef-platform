@@ -1,3 +1,4 @@
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import React, { useState } from "react";
 import { BookOpen, FileText, Music, Link2, X, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -170,13 +171,11 @@ export const ContentTab: React.FC<ContentTabProps> = ({
           </div>
           {(question.audio_url || question.media_url) && (
             <div className="mt-2 pt-2 border-t border-border">
-              <audio
-                controls
+              <AudioPlayer
+                variant="inline"
+                title="Audio de la question"
                 src={question.audio_url || question.media_url || ""}
-                className="w-full h-8"
-              >
-                Votre navigateur ne supporte pas l'élément audio.
-              </audio>
+              />
             </div>
           )}
         </div>

@@ -1,0 +1,107 @@
+{
+  "model": "eleven_v4",
+  "language": "fr",
+  "status": "prepared",
+  "reference_banks": ["image-choices.bank.json", "text-choices.bank.json"],
+  "delivery": {
+    "script": "Use the REVIEW_ONLY transcript turns in order. Add the role's tag before its spoken text. Preserve every word, number and role. Keep tags out of candidate-facing transcripts.",
+    "speakers": "Keep the same cast member for every turn of the same role. Use short natural gaps and avoid overlapping speech.",
+    "ambience": "Mix separately under clean voice tracks. Use a quiet, continuous bed with no intelligible speech, music or effects that reveal the answer.",
+    "speech_lufs": -19,
+    "ambience_lufs": -45,
+    "true_peak_dbtp": -1,
+    "master_format": "WAV mono PCM"
+  },
+  "recordings": [
+    {
+      "asset_id": "CO:20261204:S01:AUDIO:06",
+      "revision": 1,
+      "scene": "Achat d’une chemise",
+      "ambience": "Quiet indoor room tone with faint distant movement.",
+      "cast": {
+        "Interlocuteur 1": { "name": "Aurélie", "voice_id": "qaBJ6hBx6hjpiLFDX16U", "tag": "[warmly]" },
+        "Interlocuteur 2": { "name": "Max Doré", "voice_id": "Xy5q4w05TJGcKXPWeWoz", "tag": "[conversationally]" }
+      }
+    },
+    {
+      "asset_id": "CO:20261204:S01:AUDIO:09",
+      "revision": 1,
+      "scene": "Prêt d’une voiture",
+      "ambience": "Quiet apartment room tone, steady and neutral.",
+      "cast": {
+        "Interlocuteur 1": { "name": "Léa", "voice_id": "wfDtV888aGZ8ogLCfmeT", "tag": "[casually]" },
+        "Interlocuteur 2": { "name": "Thibault", "voice_id": "W5YbvenIj5qEjoTRhcts", "tag": "[conversationally]" }
+      }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:11",
+      "revision": 1,
+      "scene": "Supermarché · Moyens de paiement indisponibles",
+      "ambience": "Soft retail room tone, with distant movement and no checkout beeps.",
+      "cast": { "Narrateur": { "name": "Camille", "voice_id": "hDH6b8TXNUAEmwSgWIz5", "tag": "[clear announcement]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:12",
+      "revision": 1,
+      "scene": "Entreprise · Changement de salle",
+      "ambience": "Quiet office air and a distant ventilation hum.",
+      "cast": { "Narrateur": { "name": "Victor Doré", "voice_id": "hWyyG713a4fPgzZWdbu5", "tag": "[calmly]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:13",
+      "revision": 1,
+      "scene": "Aéroport · Vol reporté",
+      "ambience": "Low indoor terminal hum and distant rolling luggage. No overlapping announcements.",
+      "cast": { "Narrateur": { "name": "Oscar Doré", "voice_id": "j1qkMM79X5JLC4ZM86vA", "tag": "[clear announcement]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:14",
+      "revision": 1,
+      "scene": "Établissement médical · Fermeture temporaire",
+      "ambience": "Low ventilation in a quiet waiting room, with no alarms or beeps.",
+      "cast": { "Narrateur": { "name": "Hélène", "voice_id": "LsFknTeO2wkC5C1tvgl5", "tag": "[gently and clearly]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:15",
+      "revision": 1,
+      "scene": "Université · Inscriptions aux examens",
+      "ambience": "Quiet campus interior, with distant indistinct movement.",
+      "cast": { "Narrateur": { "name": "Romain", "voice_id": "18NUO6C3U1qa5bYQCTq3", "tag": "[measured delivery]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:16",
+      "revision": 1,
+      "scene": "Copropriété · Travaux de façade",
+      "ambience": "Quiet residential corridor, with a soft stable air bed and no construction sounds.",
+      "cast": { "Narrateur": { "name": "Corinne", "voice_id": "b9MUGtGAP6nQ8OvTjnzf", "tag": "[matter of fact]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:17",
+      "revision": 1,
+      "scene": "Mairie · Démarches administratives",
+      "ambience": "Quiet public reception area, with faint room tone.",
+      "cast": { "Narrateur": { "name": "Philippe", "voice_id": "QuQObG8pZ7vgmU2F2RSB", "tag": "[formal and clear]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:18",
+      "revision": 1,
+      "scene": "Théâtre · Retardataires",
+      "ambience": "Soft theater foyer air with distant, indistinct movement and no applause.",
+      "cast": { "Narrateur": { "name": "Mathilde", "voice_id": "6DxNjjgC78TfjXZkyocP", "tag": "[warm announcement]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:19",
+      "revision": 1,
+      "scene": "Entreprise · Organisation du télétravail",
+      "ambience": "Quiet office air with no intelligible background talk.",
+      "cast": { "Narrateur": { "name": "Nathalie", "voice_id": "vJIkU9VKgBTSARRTRRcn", "tag": "[composed and clear]" } }
+    },
+    {
+      "asset_id": "CO:20261204:S02:AUDIO:20",
+      "revision": 1,
+      "scene": "Aéroport · Affluence aux contrôles de sécurité",
+      "ambience": "Soft terminal ventilation with distant indistinct footsteps. No announcements layered behind the voice.",
+      "cast": { "Narrateur": { "name": "Olivier", "voice_id": "gO1r4MmLnceuxMZ8USun", "tag": "[calm announcement]" } }
+    }
+  ]
+}

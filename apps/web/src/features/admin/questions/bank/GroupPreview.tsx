@@ -1,3 +1,4 @@
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -60,13 +61,11 @@ function DocumentView({ document }: { document: Document }) {
           <BankError error={audio.error} onRetry={() => void audio.refetch()} />
         ) : audioAssets.length ? (
           audioAssets.map((asset) => (
-              <audio
+              <AudioPlayer
+                variant="inline"
                 key={asset.path}
-                controls
-                preload="none"
                 src={asset.url}
-                className="w-full"
-                aria-label="Document d’écoute"
+                title="Document d’écoute"
               />
             ))
         ) : (

@@ -1,3 +1,4 @@
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import React, { useState, useMemo } from "react";
 import { UserCheck, ShieldAlert, CheckCircle2, Headphones, Check } from "lucide-react";
 import type { QuestionItem } from "../types";
@@ -113,13 +114,11 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({ question }) => {
             <div className="p-3.5 rounded-xl border border-border bg-muted/30 flex items-center gap-3">
               <Headphones className="h-5 w-5 text-primary shrink-0" />
               <div className="flex-1">
-                <audio
-                  controls
+                <AudioPlayer
+                  variant="inline"
+                  title="Audio de la question"
                   src={question.audio_url || question.media_url || ""}
-                  className="w-full h-8"
-                >
-                  Votre navigateur ne supporte pas l'élément audio.
-                </audio>
+                />
               </div>
             </div>
           )}

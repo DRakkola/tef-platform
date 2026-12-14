@@ -1,298 +1,141 @@
-# TEF Platform — Operational Runbook & Production Guide
+# Operations, recovery, and verification
 
-This document outlines the standard operating procedures, architectural topology, zero-downtime deployment, database migrations, backup/restore, disaster recovery, incident response, and secret rotation protocols for the TEF Preparation Platform.
+Use the committed deployment configuration, current application source, and
+measured environment state when operating the platform. Record the environment,
+release, operator, commands, results, and follow-up work in the project tracker.
+Deployment setup is in [the deployment guide](DEPLOYMENT.md), data handling in
+[the privacy guide](PRIVACY_DATA_MAP.md), and release acceptance in
+[the release checklist](../RELEASE_CHECKLIST.md).
 
----
+## Service boundaries and startup
 
-## 1. System Architecture & Topology
+FastAPI owns the API and authenticated signaling. PostgreSQL owns users, content,
+attempts, bookings, financial records, jobs and learning evidence. Redis carries
+queues, presence, rate limits and ephemeral caches. Private S3-compatible storage
+holds media and binary submissions. WebRTC transports live audio.
 
-```
-                         [ Cloudflare / Load Balancer ]
-                                      │ (HTTPS / WSS)
-                                      ▼
-             ┌──────────────────────────────────────────────────┐
-             │            Web Tier (Nginx / React SPA)          │
-             │           Port 80 (Internal Docker Network)      │
-             └────────────────────────┬─────────────────────────┘
-                                      │
-                                      ▼
-             ┌──────────────────────────────────────────────────┐
-             │           API Tier (FastAPI / Uvicorn)           │
-             │           Port 8000 (Stateless, Scalable)        │
-             └───────┬────────────────┬─────────────────┬───────┘
-                     │                │                 │
-         (PostgreSQL │        (Redis  │         (MinIO  │
-         Connection) │        Broker) │         S3 API) │
-                     ▼                ▼                 ▼
-          ┌────────────────┐ ┌────────────────┐ ┌────────────────┐
-          │   PostgreSQL   │ │     Redis      │ │     MinIO      │
-          │   Version 18   │ │  Version 7.4   │ │   S3 Storage   │
-          │(System of Rec) │ │ (Cache/Queue)  │ │(Private Bucket)│
-          └────────────────┘ └───────┬────────┘ └────────────────┘
-                                     │
-                                     ▼
-                     ┌────────────────────────────────┐
-                     │   Worker Tier (Celery Async)   │
-                     │ (Late Ack, Worker Lost Reject) │
-                     └────────────────────────────────┘
-```
+Run API and Celery workers against compatible configuration and task definitions.
+Run one Beat scheduler. Compose assigns Redis database 0 to cache/auth, 1 to the
+broker and 2 to results. Check registration and queue routing when jobs stall.
+Listening generation/transcription uses `listening_audio` alongside the default
+queue. Restart the worker after task-code changes. API development reload does
+not reload a separate worker.
 
-### Core Components
-1. **API Tier (`apps/api`)**: Python 3.14 with FastAPI. Stateless, horizontally scalable. Enforces universal authentication, RBAC, ownership checks, 5MB body limits, timing-safe auth, and JWT JTI revocation.
-2. **Web Tier (`apps/web`)**: React 19 SPA served via unprivileged Nginx (UID 101). Communicates with API over `/api/v1` and WebSockets (`/api/v1/speaking/ws/{room}`, `/api/v1/practice-pool/ws/{room}`).
-3. **Database Tier (`PostgreSQL 18`)**: Primary system of record. Uses strict foreign key constraints, composite indexes, and row-level pessimistic locking (`with_for_update`) for concurrent transactions (exam completion, teacher bookings).
-4. **Cache & Queue Tier (`Redis 7.4`)**: Ephemeral store for rate limiting counters, account lockout trackers, revoked token JTI blocklist, matchmaking queues, and Celery broker/backend. Configured with AOF persistence.
-5. **Storage Tier (`MinIO`)**: S3-compatible private object store for writing submissions and audio practice recordings. All objects are private and accessed exclusively via server-generated presigned URLs capped at 3600s.
-6. **Async Worker Tier (`Celery 5.6`)**: Background task processor configured with `task_acks_late=True` and `task_reject_on_worker_lost=True` to guarantee zero task drops on container restart.
+Inspect `/health/live` and `/health/ready`, configured connection pools, storage
+access and worker state. Read quotas, flags and provider limits from the current
+configuration and admin controls. Keep credentials and student content out of logs.
 
----
+## Migration and release records
 
-## 2. Production Deployment Runbook
+Run Alembic commands from `apps/api` with the intended DDL connection. Check
+`uv run alembic current`, `heads`, and `history`, then apply the selected release's
+upgrade. Supabase DDL uses `DIRECT_DATABASE_URL` through its session pooler.
+Runtime uses `DATABASE_URL` through its transaction pooler.
 
-### 2.1 Pre-Flight Environment Checks
-Before starting a deployment, verify that all required environment variables are set and non-default:
-- `ENVIRONMENT=production`
-- `SECRET_KEY`: High-entropy random string (at least 32 characters, preferably 64 hex characters generated via `openssl rand -hex 32`).
-- `DATABASE_URL`: Production PostgreSQL connection string with SSL enabled (`sslmode=require`).
-- `REDIS_PASSWORD`: High-entropy Redis password.
-- `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY`: Non-default MinIO credentials.
-- `CORS_ORIGINS`: Comma-separated list of production domain origins (no `localhost` or wildcards).
+Preserve the release's migration head, image/commit identity, backup reference,
+flags and provider configuration. Review downgrade code and customer-data impact
+before using it. Keep application and schema versions compatible during recovery.
 
-> [!CAUTION]
-> The API application enforces fail-fast validation in `app/core/config.py`. If `ENVIRONMENT=production` and default credentials or a weak secret key are detected, the container will immediately exit with a `ValidationError`.
+## Backup and retention
 
-### 2.2 Zero-Downtime Deployment Steps
-1. **Pull Images**: Pre-pull or build production container images on target nodes:
-   ```bash
-   docker compose -f infra/compose/docker-compose.yml pull
-   ```
-2. **Execute Database Migrations**: Run Alembic migrations prior to traffic cutover:
-   ```bash
-   docker compose -f infra/compose/docker-compose.yml run --rm api alembic upgrade head
-   ```
-3. **Rolling Update of Workers**:
-   ```bash
-   docker compose -f infra/compose/docker-compose.yml up -d --no-deps celery-worker
-   ```
-4. **Rolling Update of API Service**:
-   ```bash
-   docker compose -f infra/compose/docker-compose.yml up -d --no-deps --build api
-   ```
-5. **Update Web Frontend**:
-   ```bash
-   docker compose -f infra/compose/docker-compose.yml up -d --no-deps --build web
-   ```
-6. **Health Verification**:
-   Query the API liveness and readiness endpoints:
-   ```bash
-   curl -f http://localhost:8000/api/v1/health
-   curl -f http://localhost:8000/api/v1/health/ready
-   ```
+Back up PostgreSQL and private objects with a shared recovery manifest. Record the
+timestamp, database revision, object inventory and checksums. Keep encryption keys
+recoverable separately from the failed environment and verify restore permissions.
+Confirm the actual scheduler, retention settings, off-site replication and last
+successful rehearsal for the deployed provider.
 
----
+A custom-format `pg_dump` supports snapshot restoration using `pg_restore`.
+Point-in-time recovery requires a compatible physical base backup and WAL chain.
+Database rows and object bytes must be reconciled together before traffic resumes.
+Redis recovery rebuilds ephemeral state from the appropriate durable records.
+Check retention targets and implementation gaps in the privacy guide.
 
-## 3. Database Migration Runbook
+## Restore rehearsal
 
-### 3.1 Applying Migrations (Zero-to-Head)
-To initialize a fresh database from zero to the latest schema:
-```bash
-cd apps/api
-uv run alembic upgrade head
-```
-All 8 migration scripts will execute sequentially:
-- `0001_initial_baseline`
-- `0002_auth_and_users`
-- `0003_assessment_engine`
-- `0004_learning_intelligence`
-- `0005_writing_assessment`
-- `0006_teacher_booking`
-- `0007_speaking_sessions`
-- `0008_practice_pool`
+1. Choose an isolated restore database and private storage destination. Verify the
+   backup identity, integrity, required credentials and recovery keys.
+2. Restore the database and corresponding object backup. Initialize private buckets
+   and policies before starting dependent services.
+3. Compare row counts, stable record checksums, object keys, sizes and hashes with
+   the manifest. Inspect the restored Alembic revision and application compatibility.
+4. Run `uv run validate-content` from `apps/api` against the isolated environment.
+5. Exercise login, assessment save/resume/submit, correction retrieval, teacher
+   booking integrity, financial ledger consistency, and private audio access.
+6. Record actual recovery time and data-loss window, failures and corrective work.
+   Repeat after relevant schema, storage, backup or encryption changes.
 
-### 3.2 Backward-Compatible Schema Updates
-To maintain zero-downtime during forward migrations:
-1. **Phase 1 (Expand)**: Add new nullable columns or tables. Deploy new migrations and API code that writes to both old and new fields.
-2. **Phase 2 (Migrate Data)**: Backfill data in background batches.
-3. **Phase 3 (Contract)**: Add non-null constraints if needed, deprecate old columns, and remove legacy code paths.
+## Rollback and incidents
 
-### 3.3 Rollback Protocol
-If a migration fails during deployment:
-```bash
-# Inspect current database revision
-uv run alembic current
+Contain the smallest affected feature using its configured control. For an
+application regression, select a previously verified compatible release, pause
+writers when required, and redeploy the matching API, worker and frontend.
+For schema changes, review downgrade effects and take a recoverable backup before
+changing revisions. For disaster recovery, enable maintenance at the edge and
+pause writers/workers before following the restore procedure.
 
-# Downgrade by 1 step if necessary
-uv run alembic downgrade -1
+Inspect API error/latency trends, database connection usage and locks, Redis
+connectivity, private storage, worker queue age, webhook failures, reconciliation,
+auth abuse and TLS expiry. Set thresholds from measured baselines and assign
+owners. Storage probes themselves can amplify load. Check readiness fan-out and
+connection budgets across all processes when diagnosing saturation.
 
-# Or downgrade to specific revision
-uv run alembic downgrade <revision_id>
-```
+For a database outage, inspect credentials, pool exhaustion, locks and provider
+status. For Redis failure, verify reconnect/broker behavior while preserving
+PostgreSQL business state. For storage loss, restore missing objects from the
+verified backup. For worker backlog, inspect task registration, queue routing,
+retries and provider status. Payment-event recovery requires signature checks and
+replay-safe reconciliation against authoritative provider state.
 
----
+Record incident impact, release, owner, timeline, mitigation and recovery checks.
+Preserve restricted evidence and escalate according to impact. After recovery,
+check health, worker processing, authorization, persisted attempts, billing,
+private assets and the affected user flow before reopening traffic. Record root
+cause and follow-up work. Privacy incidents follow the privacy guide.
 
-## 4. Backup and Restore Procedures
+## Capacity, AI providers, and quality
 
-### 4.1 PostgreSQL Backup (Automated & Manual)
+Measure representative student, teacher, admin and worker workloads in an isolated
+environment. Record commit, dataset, concurrency, error rate, latency percentiles,
+connections, queue age/depth and provider cost. Re-measure after topology or
+provider changes before declaring capacity or quality limits.
 
-#### Automated Continuous Archiving (WAL)
-PostgreSQL should be configured with `archive_mode = on` and `archive_command` streaming WAL segments to secure offsite object storage (e.g., AWS S3 via `pgBackRest` or `wal-g`).
+For AI outage or budget overrun, use feature controls and inspect durable job
+state and retries. Verify recovery without duplicate corrections, usage entries or
+charges. Keep provider/model/prompt/rubric/calculation provenance on existing
+results. Re-evaluation creates a linked new record with audit history.
 
-#### Point-In-Time Daily Snapshot (Logical Backup)
-Run daily compressed dumps using `pg_dump`:
-```bash
-docker exec -t tef-postgres pg_dump \
-  -U tef_admin \
-  -d tef_platform \
-  -F c \
-  -b \
-  -v \
-  -f /tmp/tef_platform_$(date +%Y%m%d_%H%M%S).dump
+Review model/prompt changes on a versioned human-reviewed sample for Canadian
+French usage, contextual feedback, grading-band compression, mobile transcription
+errors, and embedded student instructions. Separate student content from evaluator
+instructions and validate structured output. Measure cost, latency and retries.
+Review task adherence, coherence, vocabulary, grammar, register, interaction,
+fluency and pronunciation with explicit recording-quality limits. Confirm actual
+teacher-review/appeal paths before promising them. Label reported levels estimated.
 
-# Encrypt and copy offsite
-gzip -9 /tmp/tef_platform_*.dump
-aws s3 cp /tmp/tef_platform_*.dump.gz s3://tef-backups-secure/postgres/
-```
+## Telemetry and experiments
 
-#### PostgreSQL Full Restore Procedure
-1. Drop and recreate the target database:
-   ```bash
-   docker exec -i tef-postgres psql -U tef_admin -c "DROP DATABASE IF EXISTS tef_platform;"
-   docker exec -i tef-postgres psql -U tef_admin -c "CREATE DATABASE tef_platform OWNER tef_app;"
-   ```
-2. Restore from custom-format dump:
-   ```bash
-   docker exec -i tef-postgres pg_restore \
-     -U tef_admin \
-     -d tef_platform \
-     --no-owner \
-     --role=tef_app \
-     -v /tmp/tef_platform_backup.dump
-   ```
-3. Re-index and vacuum analyze:
-   ```bash
-   docker exec -i tef-postgres psql -U tef_admin -d tef_platform -c "VACUUM ANALYZE;"
-   ```
+Validate event names, versioned properties, ownership and payload size. Store
+accepted events in PostgreSQL and use Celery for expensive aggregation. Allowlist
+dimensions and exclude secrets and unnecessary PII. Measure activation from
+completed work and retention within explicit cohort windows. Financial and AI cost
+metrics use authoritative records and current provider prices. Show sample size
+and insufficient data when estimates lack support.
 
-### 4.2 MinIO / S3 Object Storage Backup
-1. **Continuous Bucket Replication**: Configure MinIO site-to-site replication or bucket-to-bucket replication (`mc replicate add local/tef-private remote/tef-private-backup`).
-2. **Periodic Sync via MinIO Client (`mc`)**:
-   ```bash
-   mc mirror --overwrite --remove local/tef-private backup-s3/tef-private-backup
-   ```
-3. **Restore**:
-   ```bash
-   mc mirror --overwrite backup-s3/tef-private-backup local/tef-private
-   ```
+Experiment assignment uses a stable user/experiment hash and ordered variant
+weights. Read the service for safety-key restrictions and server-side assignment.
+Preserve authorization, payment integrity, scoring and retention guarantees.
+Record exposure and outcomes with their analysis limitations.
 
-### 4.3 Redis Backup & Ephemeral Recovery
-Redis uses Append-Only File (`appendonly yes`) stored in `/data/appendonlydir`.
-- Snapshots are created via `BGSAVE`.
-- If Redis data is lost, Redis restarts empty. User sessions will require re-login, but core data (assessments, attempts, submissions, bookings, matches) resides permanently in PostgreSQL and remains unaffected.
+## Maintenance tools
 
----
+`uv run validate-content` from `apps/api` generates `docs/BETA_CONTENT_AUDIT.md`.
+The generated snapshot is ignored by Git. Retain its actual result with release
+evidence when needed. Inspect current backup/retention jobs, provider spend,
+support queues and unresolved incidents periodically.
 
-## 5. Disaster Recovery (DR) Plan
-
-| Metric | Target | Rationale |
-|---|---|---|
-| **Recovery Point Objective (RPO)** | **< 1 hour** | Continuous WAL archiving + MinIO replication ensures minimal data loss. |
-| **Recovery Time Objective (RTO)** | **< 2 hours** | Infrastructure provisioned via Docker/IaC; automated database and storage restore pipelines. |
-
-### DR Scenarios & Playbooks
-
-#### Scenario A: PostgreSQL Primary Node Failure
-1. Verify host/disk health on primary node.
-2. If unrecoverable, promote hot-standby replica to primary:
-   ```bash
-   pg_ctl promote -D /var/lib/postgresql/data
-   ```
-3. Update `DATABASE_URL` DNS record or environment variable to point to the new primary.
-4. Restart API and Celery worker services:
-   ```bash
-   docker compose restart api celery-worker
-   ```
-
-#### Scenario B: Redis Node Failure
-1. Restart Redis container:
-   ```bash
-   docker compose restart redis
-   ```
-2. Verify Redis accepts connections:
-   ```bash
-   docker exec tef-redis redis-cli -a "$REDIS_PASSWORD" ping
-   ```
-3. The API and Celery workers will automatically reconnect due to `broker_connection_retry_on_startup=True` and connection pool retries.
-
-#### Scenario C: MinIO Object Storage Loss
-1. Provision new MinIO instance or S3 bucket.
-2. Restore objects from replication target using `mc mirror`.
-3. Update `STORAGE_ENDPOINT` / credentials and restart API workers.
-
----
-
-## 6. Incident Response Playbook
-
-### Incident Severity Levels
-- **P1 (Critical Outage)**: Core API unreachable, database down, exams unable to submit. Response: Immediate (< 15 mins).
-- **P2 (Degraded)**: Background tasks delayed, teacher calendar sync slow, isolated 500 errors. Response: < 1 hour.
-- **P3 (Minor)**: UI glitch, non-critical telemetry issue. Response: Next business day.
-
-### Playbook 1: Credential or `SECRET_KEY` Compromise
-1. **Rotate Secret Key**:
-   - Generate new 64-character secret key: `openssl rand -hex 32`.
-   - Update `SECRET_KEY` in production environment / secret manager.
-   - Restart all API and worker instances.
-   - *Impact*: All existing JWT access tokens are immediately invalidated, forcing active users to re-authenticate.
-2. **Rotate Database Password**:
-   - Update password in PostgreSQL: `ALTER USER tef_app WITH PASSWORD 'new_password';`.
-   - Update `DATABASE_URL` in container environment and perform rolling restart.
-3. **Invalidate Active Sessions in Redis**:
-   - Flush Redis DB 0: `redis-cli -n 0 FLUSHDB`.
-
-### Playbook 2: Database Connection Exhaustion
-1. Check active connections:
-   ```sql
-   SELECT count(*), state, client_addr FROM pg_stat_activity GROUP BY state, client_addr;
-   ```
-2. Identify and terminate long-running transactions:
-   ```sql
-   SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE state = 'idle in transaction' AND state_change < now() - interval '5 minutes';
-   ```
-3. Scale up PgBouncer pool limits or optimize connection pool size in `app/core/database.py`.
-
-### Playbook 3: DDoS or Brute Force Attack
-1. Check IP rate-limiting telemetry in Redis (`rate_limit:*`).
-2. Identify offending IP addresses or ranges.
-3. Apply Cloudflare WAF block rule or iptables drop rule:
-   ```bash
-   sudo iptables -A INPUT -s <OFFENDING_IP> -j DROP
-   ```
-4. Verify account lockout counters (`login_attempts:{email}`) prevent password guessing.
-
----
-
-## 7. Storage Lifecycle & Orphan Detection
-
-### 7.1 Orphan Detection Script
-Writing submissions and speaking recordings generate objects in MinIO. In the event of network dropouts or abandoned drafts, an object may exist in MinIO without a corresponding database row.
-
-Run weekly orphan detection:
-```python
-# scripts/detect_orphan_objects.py
-import asyncio
-from app.core.database import async_session_factory
-from app.core.storage import get_storage
-from app.modules.writing.models import WritingSubmission
-from sqlalchemy import select
-
-async def find_orphans():
-    storage = get_storage()
-    # List all objects in bucket
-    # Cross-reference with WritingSubmission.object_key
-    # Flag or quarantine unreferenced keys older than 7 days
-```
-
-### 7.2 Storage Retention Guidelines
-- Writing submissions: Retained for student review for the duration of the account lifecycle.
-- Speaking evaluation audio: Retained for 90 days after session completion for review, then archived or deleted based on student data retention preferences.
-- Deleted student accounts: Hard delete student profile; purge corresponding MinIO files via Celery deletion job.
+The legacy reset utility is `apps/api/scripts/reset_question_taxonomy.py`. It
+removes content and derived evidence. Intended use requires an isolated
+non-production target, verified backup, explicit reset authorization, inspection
+of the current schema, and the script's environment/confirmation gates. Verify
+preservation of users, billing, bookings, media and production work against the
+intended scope. Schema evolution still uses Alembic.

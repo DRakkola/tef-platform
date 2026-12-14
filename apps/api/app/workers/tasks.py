@@ -433,6 +433,18 @@ def cleanup_expired_guest_sessions(self) -> dict[str, Any]:
     return {"status": "success", "results": results}
 
 
+@celery_app.task(name="tasks.purge_speaking_audio")
+def purge_speaking_audio():
+    """Drain revoked, expired and failed temporary recordings without waiting for daily maintenance."""
+    from app.modules.speaking.grading import purge
+
+    async def drain():
+        async with async_session_factory() as db:
+            await purge(db)
+
+    run_async(drain())
+
+
 async def cleanup_retention_artifacts_core(db: AsyncSession) -> dict[str, int]:
     now_utc = datetime.datetime.now(datetime.UTC)
     from app.modules.admin.models import AuditEvent
@@ -754,89 +766,106 @@ async def evaluate_speaking_exam_core(db: AsyncSession, exam_id: Any) -> dict[st
     if not exam:
         return {"status": "error", "message": f"Exam {exam_uuid} not found"}
 
-    # Assemble evidence snapshot preserving exact chronological turns
-    evidence_snapshot = {
-        "exam_id": str(exam.id),
-        "student_id": str(exam.student_id),
-        "target_level": exam.target_level,
-        "sections": [
-            {
-                "section_type": sec.section_type.value,
-                "sequence": sec.sequence,
-                "title": sec.title,
-                "prompt_topic": sec.prompt_topic,
-                "duration_seconds": sec.duration_seconds,
-                "turns": [
-                    {
-                        "turn_number": turn.turn_number,
-                        "speaker": turn.speaker.value,
-                        "content_text": turn.content_text,
-                        "transcript_status": turn.transcript_status.value,
-                        "audio_storage_key": turn.audio_storage_key,
-                        "audio_duration_seconds": turn.audio_duration_seconds,
-                        "interrupted": turn.interrupted,
-                        "interruption_reason": turn.interruption_reason,
-                        "transcription_confidence": turn.transcription_confidence,
-                        "started_at": turn.started_at.isoformat() if turn.started_at else None,
-                        "completed_at": turn.completed_at.isoformat()
-                        if turn.completed_at
-                        else None,
-                    }
-                    for turn in sorted(sec.turns, key=lambda t: t.turn_number)
-                ],
-            }
-            for sec in sorted(exam.sections, key=lambda s: s.sequence)
-        ],
-    }
+    if exam.voice_plan:
+        if not exam.consent_at:
+            raise ValueError("Missing audio processing consent")
+        from app.modules.speaking.grading import grade
 
-    # Format transcript for evaluation
-    all_turns_text: list[str] = []
-    for sec in sorted(exam.sections, key=lambda s: s.sequence):
-        all_turns_text.append(f"\n=== {sec.title.upper()} ({sec.prompt_topic}) ===")
-        for turn in sorted(sec.turns, key=lambda t: t.turn_number):
-            role_label = (
-                "EXAMINATEUR" if turn.speaker == SpeakingTurnSpeaker.EXAMINER else "CANDIDAT"
-            )
-            all_turns_text.append(f"{role_label}: {turn.content_text or '[aucun texte]'}")
-    full_transcript = "\n".join(all_turns_text) if len(all_turns_text) > 2 else None
+        result = await grade(exam)
+        evaluation = SpeakingEvaluation(
+            session_id=exam.session_id,
+            exam_id=exam.id,
+            student_id=exam.student_id,
+            evaluator_type=SpeakingEvaluatorType.AI,
+            evaluator_model=settings.GEMINI_EVAL_MODEL,
+            evaluation_version="v2",
+            is_official_tef=False,
+            **result,
+        )
+    else:
+        # Assemble evidence snapshot preserving exact chronological turns
+        evidence_snapshot = {
+            "exam_id": str(exam.id),
+            "student_id": str(exam.student_id),
+            "target_level": exam.target_level,
+            "sections": [
+                {
+                    "section_type": sec.section_type.value,
+                    "sequence": sec.sequence,
+                    "title": sec.title,
+                    "prompt_topic": sec.prompt_topic,
+                    "duration_seconds": sec.duration_seconds,
+                    "turns": [
+                        {
+                            "turn_number": turn.turn_number,
+                            "speaker": turn.speaker.value,
+                            "content_text": turn.content_text,
+                            "transcript_status": turn.transcript_status.value,
+                            "audio_storage_key": turn.audio_storage_key,
+                            "audio_duration_seconds": turn.audio_duration_seconds,
+                            "interrupted": turn.interrupted,
+                            "interruption_reason": turn.interruption_reason,
+                            "transcription_confidence": turn.transcription_confidence,
+                            "started_at": turn.started_at.isoformat() if turn.started_at else None,
+                            "completed_at": turn.completed_at.isoformat()
+                            if turn.completed_at
+                            else None,
+                        }
+                        for turn in sorted(sec.turns, key=lambda t: t.turn_number)
+                    ],
+                }
+                for sec in sorted(exam.sections, key=lambda s: s.sequence)
+            ],
+        }
 
-    # Call evaluator
-    evaluator = GeminiSpeakingEvaluator()
-    eval_model_name = "gemini-2.5-flash" if settings.GEMINI_API_KEY else "mock"
-    evaluator_type = (
-        SpeakingEvaluatorType.AI if settings.GEMINI_API_KEY else SpeakingEvaluatorType.MOCK
-    )
+        # Format transcript for evaluation
+        all_turns_text: list[str] = []
+        for sec in sorted(exam.sections, key=lambda s: s.sequence):
+            all_turns_text.append(f"\n=== {sec.title.upper()} ({sec.prompt_topic}) ===")
+            for turn in sorted(sec.turns, key=lambda t: t.turn_number):
+                role_label = (
+                    "EXAMINATEUR" if turn.speaker == SpeakingTurnSpeaker.EXAMINER else "CANDIDAT"
+                )
+                all_turns_text.append(f"{role_label}: {turn.content_text or '[aucun texte]'}")
+        full_transcript = "\n".join(all_turns_text) if len(all_turns_text) > 2 else None
 
-    eval_result = await evaluator.evaluate_session(
-        topic=exam.topic,
-        level=exam.target_level,
-        duration_seconds=exam.total_duration_minutes * 60,
-        transcript=full_transcript,
-    )
+        # Call evaluator
+        evaluator = GeminiSpeakingEvaluator()
+        eval_model_name = "gemini-2.5-flash" if settings.GEMINI_API_KEY else "mock"
+        evaluator_type = (
+            SpeakingEvaluatorType.AI if settings.GEMINI_API_KEY else SpeakingEvaluatorType.MOCK
+        )
 
-    evaluation = SpeakingEvaluation(
-        session_id=exam.session_id,
-        exam_id=exam.id,
-        student_id=exam.student_id,
-        evaluator_user_id=None,
-        evaluator_type=evaluator_type,
-        evaluator_model=eval_model_name,
-        evaluation_version="v1",
-        evaluation_prompt=full_transcript,
-        evidence_snapshot=evidence_snapshot,
-        estimated_level=eval_result.estimated_level,
-        fluency=eval_result.fluency,
-        vocabulary=eval_result.vocabulary,
-        grammar=eval_result.grammar,
-        coherence=eval_result.coherence,
-        pronunciation=eval_result.pronunciation,
-        overall_score=eval_result.overall_score,
-        strengths=eval_result.strengths,
-        weaknesses=eval_result.weaknesses,
-        recommendations=eval_result.recommendations,
-        detailed_feedback=eval_result.detailed_feedback,
-        is_official_tef=False,
-    )
+        eval_result = await evaluator.evaluate_session(
+            topic=exam.topic,
+            level=exam.target_level,
+            duration_seconds=exam.total_duration_minutes * 60,
+            transcript=full_transcript,
+        )
+
+        evaluation = SpeakingEvaluation(
+            session_id=exam.session_id,
+            exam_id=exam.id,
+            student_id=exam.student_id,
+            evaluator_user_id=None,
+            evaluator_type=evaluator_type,
+            evaluator_model=eval_model_name,
+            evaluation_version="v1",
+            evaluation_prompt=full_transcript,
+            evidence_snapshot=evidence_snapshot,
+            estimated_level=eval_result.estimated_level,
+            fluency=eval_result.fluency,
+            vocabulary=eval_result.vocabulary,
+            grammar=eval_result.grammar,
+            coherence=eval_result.coherence,
+            pronunciation=eval_result.pronunciation,
+            overall_score=eval_result.overall_score,
+            strengths=eval_result.strengths,
+            weaknesses=eval_result.weaknesses,
+            recommendations=eval_result.recommendations,
+            detailed_feedback=eval_result.detailed_feedback,
+            is_official_tef=False,
+        )
     db.add(evaluation)
     await db.flush()
 
@@ -854,27 +883,32 @@ async def evaluate_speaking_exam_core(db: AsyncSession, exam_id: Any) -> dict[st
     # Skills attachment and ReadinessEngine ingestion via canonical taxonomy
     from app.modules.learning.evaluation_mapper import EvaluationSkillMapper
 
-    await EvaluationSkillMapper.apply_speaking_evaluation_evidence(
-        db=db,
-        evaluation=evaluation,
-        student_id=exam.student_id,
-        section_context="both",
-    )
+    if evaluation.overall_score is not None and evaluation.estimated_level != "N/D":
+        await EvaluationSkillMapper.apply_speaking_evaluation_evidence(
+            db=db,
+            evaluation=evaluation,
+            student_id=exam.student_id,
+            section_context="both",
+        )
 
     await db.commit()
+    if exam.consent_at:
+        from app.modules.speaking.grading import purge
+
+        await purge(db, exam.id)
     logger.info(
         "speaking_exam_evaluated_successfully",
         exam_id=str(exam.id),
         evaluation_id=str(evaluation.id),
-        overall_score=eval_result.overall_score,
-        estimated_level=eval_result.estimated_level,
+        overall_score=evaluation.overall_score,
+        estimated_level=evaluation.estimated_level,
     )
     return {
         "status": "success",
         "exam_id": str(exam.id),
         "evaluation_id": str(evaluation.id),
-        "overall_score": eval_result.overall_score,
-        "estimated_level": eval_result.estimated_level,
+        "overall_score": evaluation.overall_score,
+        "estimated_level": evaluation.estimated_level,
     }
 
 
@@ -1051,7 +1085,11 @@ def process_learning_feedback_task():
                     job = await db.get(ProductionFeedbackJob, job_id)
                     await FeedbackService.fail(db, job)
                     await db.commit()
-                    logger.exception("learning_feedback_failed", job_id=str(job_id))
+                    if job.feature == "ai_speaking":
+                        # Model validation errors may contain transcript fragments.
+                        logger.warning("speaking_feedback_failed", job_id=str(job_id))
+                    else:
+                        logger.exception("learning_feedback_failed", job_id=str(job_id))
         return {"jobs": len(jobs)}
 
     return run_async(drain())

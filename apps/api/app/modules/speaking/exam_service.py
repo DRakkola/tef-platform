@@ -4,7 +4,7 @@ import datetime
 import uuid
 
 import structlog
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -28,7 +28,6 @@ from app.modules.speaking.models import (
     SpeakingSession,
     SpeakingTurn,
 )
-from app.modules.speaking.providers.gemini_live import build_examiner_instructions
 from app.modules.speaking.schemas import (
     SpeakingExamCreate,
     SpeakingExamStateResponse,
@@ -61,8 +60,8 @@ def _ensure_utc(dt: datetime.datetime | None) -> datetime.datetime | None:
 
 
 # Default TEF Section Times (Server Authoritative)
-SECTION_A_DURATION_SECONDS = 600  # 10 minutes
-SECTION_B_DURATION_SECONDS = 900  # 15 minutes
+SECTION_A_DURATION_SECONDS = 300
+SECTION_B_DURATION_SECONDS = 600
 
 
 class SpeakingExamService:
@@ -87,7 +86,7 @@ class SpeakingExamService:
         prior = await db.scalar(
             select(LearningUsage).where(
                 LearningUsage.user_id == student_id,
-                LearningUsage.feature == "ai_speaking",
+                LearningUsage.feature == "oral_practice_session",
                 LearningUsage.reference == reference,
             )
         )
@@ -97,25 +96,48 @@ class SpeakingExamService:
             )
             if existing:
                 return await SpeakingExamService.get_exam(db, existing, student_id)
-        usage = await LearningAccess.consume(
-            db,
-            await db.get(User, student_id),
-            "ai_speaking",
-            reference,
-            confirmed=payload.confirm_credit_spend,
-            reserve=True,
+        from app.modules.billing.learning_access import ORAL_PRACTICE
+
+        from .studio import pair_for, snapshot
+
+        user = await db.get(User, student_id)
+        if not user:
+            raise _not_found("Étudiant indisponible.")
+        decision = await LearningAccess.decision(db, user, ORAL_PRACTICE)
+        if not decision["allowed"] or (
+            not decision["unlimited"] and decision["remaining"] + decision["pack_remaining"] < 900
+        ):
+            raise AppException(
+                "Temps de pratique orale indisponible.", "LEARNING_LIMIT_REACHED", 402
+            )
+        usage = LearningUsage(
+            user_id=student_id,
+            feature="oral_practice_session",
+            reference=reference,
+            status="reserved" if scenario_ids else "consumed",
+            period="session",
+            units=0,
         )
-        topic = payload.topic or "TEF Expression Orale — Épreuve Officielle Simulée"
+        db.add(usage)
+        pair = await pair_for(db, student_id)
+        if not pair or (scenario_ids and pair[1] != scenario_ids):
+            raise AppException(
+                "Aucune combinaison approuvée disponible. Réessayez plus tard.",
+                "NO_APPROVED_PAIR",
+                409,
+            )
+        scenario_ids = pair[1]
+        topic = "Simulation TEF Canada"
         target_level = payload.target_level or "B2"
         room_id = f"room-exam-{uuid.uuid4().hex[:12]}"
 
-        # 1. Create underlying SpeakingSession for realtime WebRTC audio signaling
+        # A single session spans both timed sections.
         session = SpeakingSession(
             session_type=SpeakingSessionType.AI,
             status=SpeakingSessionState.SCHEDULED,
             topic=topic,
             level=target_level,
-            duration_minutes=25,
+            duration_minutes=15,
             room_id=room_id,
             created_by_user_id=student_id,
         )
@@ -148,8 +170,8 @@ class SpeakingExamService:
             current_section_type=ExamSectionType.SECTION_A,
             topic=topic,
             target_level=target_level,
-            total_duration_minutes=25,
-            config_version="v1",
+            total_duration_minutes=15,
+            config_version="v2",
         )
         db.add(exam)
         await db.flush()
@@ -157,125 +179,33 @@ class SpeakingExamService:
         # Link session to exam
         session.exam = exam
 
-        # 3. Create Section A (Demande d'informations formelle - 10 min)
-        # Dynamically lookup active authentic scenario matching target level
-        scen_a_stmt = (
-            select(SpeakingScenario)
-            .where(SpeakingScenario.is_active == True, SpeakingScenario.section == "section_a")
-            .order_by(
-                case((SpeakingScenario.target_level == target_level, 0), else_=1),
-                func.random(),
+        plan = {"mode": "simulation", "pair": pair[0]}
+        for sequence, kind in enumerate((ExamSectionType.SECTION_A, ExamSectionType.SECTION_B), 1):
+            scene = await db.get(SpeakingScenario, scenario_ids[kind.value])
+            if not scene or not scene.is_active or scene.section != kind.value:
+                raise _bad_request("Le scénario oral est indisponible.")
+            config = await snapshot(db, scene, "simulation")
+            plan[kind.value] = config
+            db.add(
+                SpeakingSection(
+                    exam_id=exam.id,
+                    section_type=kind,
+                    sequence=sequence,
+                    title="Section A · Demande d’informations formelle"
+                    if sequence == 1
+                    else "Section B · Argumentation et persuasion",
+                    description=config["objective"],
+                    prompt_topic=config["title"],
+                    prompt_context=config["document"],
+                    examiner_persona=config["persona"]["voice"],
+                    system_prompt="",
+                    duration_seconds=SECTION_A_DURATION_SECONDS
+                    if sequence == 1
+                    else SECTION_B_DURATION_SECONDS,
+                    status=SpeakingSectionState.PENDING,
+                )
             )
-            .limit(1)
-        )
-        if scenario_ids:
-            scen_a_stmt = scen_a_stmt.where(SpeakingScenario.id == scenario_ids["section_a"])
-        scenario_a = (await db.execute(scen_a_stmt)).scalar_one_or_none()
-        if scenario_ids and not scenario_a:
-            raise _bad_request("Le scénario oral de la section A est indisponible.")
-
-        if scenario_a and not payload.section_a_topic:
-            sec_a_topic = scenario_a.title
-            sec_a_desc = (
-                f"Échange avec {scenario_a.persona_name} ({scenario_a.role_title}). "
-                "Posez une dizaine de questions formelles pour obtenir des renseignements détaillés sur l'annonce."
-            )
-            sec_a_context = (
-                f"ANNONCE : {scenario_a.document_title}\n\n{scenario_a.document_content}"
-            )
-            sec_a_persona = scenario_a.voice_persona
-            sec_a_scepticism = scenario_a.scepticism_level
-        else:
-            sec_a_topic = payload.section_a_topic or "Séjour linguistique d'immersion en Provence"
-            sec_a_desc = "Posez une dizaine de questions formelles pour obtenir des renseignements détaillés sur l'annonce."
-            sec_a_context = (
-                "Vous téléphonez pour obtenir des renseignements sur une annonce de séjour linguistique en Provence. "
-                "Posez des questions précises sur les tarifs, les dates, le logement et les activités."
-            )
-            sec_a_persona = "Aoede"
-            sec_a_scepticism = 0.5
-
-        sec_a_prompt = build_examiner_instructions(
-            topic=sec_a_topic,
-            level=target_level,
-            scepticism_level=sec_a_scepticism,
-            section=ExamSectionType.SECTION_A,
-            scenario=scenario_a if (scenario_a and not payload.section_a_topic) else None,
-        )
-        section_a = SpeakingSection(
-            exam_id=exam.id,
-            section_type=ExamSectionType.SECTION_A,
-            sequence=1,
-            title="Section A : Demande d'informations formelle",
-            description=sec_a_desc,
-            prompt_topic=sec_a_topic,
-            prompt_context=sec_a_context,
-            examiner_persona=sec_a_persona,
-            system_prompt=sec_a_prompt,
-            duration_seconds=SECTION_A_DURATION_SECONDS,
-            status=SpeakingSectionState.PENDING,
-        )
-
-        # 4. Create Section B (Argumentation et persuasion amicale - 15 min)
-        # Dynamically lookup active authentic scenario matching target level
-        scen_b_stmt = (
-            select(SpeakingScenario)
-            .where(SpeakingScenario.is_active == True, SpeakingScenario.section == "section_b")
-            .order_by(
-                case((SpeakingScenario.target_level == target_level, 0), else_=1),
-                func.random(),
-            )
-            .limit(1)
-        )
-        if scenario_ids:
-            scen_b_stmt = scen_b_stmt.where(SpeakingScenario.id == scenario_ids["section_b"])
-        scenario_b = (await db.execute(scen_b_stmt)).scalar_one_or_none()
-        if scenario_ids and not scenario_b:
-            raise _bad_request("Le scénario oral de la section B est indisponible.")
-
-        if scenario_b and not payload.section_b_topic:
-            sec_b_topic = scenario_b.title
-            sec_b_desc = (
-                f"Échange avec {scenario_b.persona_name} ({scenario_b.role_title}). "
-                "Convainquez votre ami(e) d'adhérer à votre projet en surmontant ses objections avec tact."
-            )
-            sec_b_context = f"ARTICLE / SITUATION : {scenario_b.document_title}\n\n{scenario_b.document_content}"
-            sec_b_persona = scenario_b.voice_persona
-            sec_b_scepticism = scenario_b.scepticism_level
-        else:
-            sec_b_topic = (
-                payload.section_b_topic or "Partir vivre en colocation écologique en périphérie"
-            )
-            sec_b_desc = "Convainquez votre ami(e) d'adhérer à votre projet en surmontant ses objections avec tact."
-            sec_b_context = (
-                "Vous essayez de convaincre votre ami(e) d'emménager dans une colocation écologique. "
-                "Votre interlocuteur est sceptique quant aux coûts, au temps de trajet et aux contraintes."
-            )
-            sec_b_persona = "Fenrir"
-            sec_b_scepticism = 0.75
-
-        sec_b_prompt = build_examiner_instructions(
-            topic=sec_b_topic,
-            level=target_level,
-            scepticism_level=sec_b_scepticism,
-            section=ExamSectionType.SECTION_B,
-            scenario=scenario_b if (scenario_b and not payload.section_b_topic) else None,
-        )
-        section_b = SpeakingSection(
-            exam_id=exam.id,
-            section_type=ExamSectionType.SECTION_B,
-            sequence=2,
-            title="Section B : Argumentation et persuasion",
-            description=sec_b_desc,
-            prompt_topic=sec_b_topic,
-            prompt_context=sec_b_context,
-            examiner_persona=sec_b_persona,
-            system_prompt=sec_b_prompt,
-            duration_seconds=SECTION_B_DURATION_SECONDS,
-            status=SpeakingSectionState.PENDING,
-        )
-
-        db.add_all([section_a, section_b])
+        exam.voice_plan = plan
         if commit:
             await db.commit()
         else:
@@ -348,6 +278,8 @@ class SpeakingExamService:
 
         await JourneyService.lock_user(db, user_id)
         exam = await SpeakingExamService.get_exam(db, exam_id, user_id)
+        if len(exam.sections) != 2:
+            raise _bad_request("Utilisez le démarrage de la session de pratique.")
         if not exam.started_at:
             run = await db.scalar(
                 select(SimulationRun)
@@ -356,7 +288,8 @@ class SpeakingExamService:
             )
             if run and (
                 run.closed_at
-                or _ensure_utc(run.reservation_deadline) <= datetime.datetime.now(datetime.UTC)
+                or run.reservation_deadline.replace(tzinfo=datetime.UTC)
+                <= datetime.datetime.now(datetime.UTC)
             ):
                 raise AppException(
                     "La réservation de cette simulation a expiré.",
@@ -382,6 +315,17 @@ class SpeakingExamService:
             return exam
 
         now = datetime.datetime.now(datetime.UTC)
+        from app.modules.billing.learning_access_models import LearningUsage
+
+        marker = await db.scalar(
+            select(LearningUsage).where(
+                LearningUsage.target_id == exam.session_id,
+                LearningUsage.feature == "oral_practice_session",
+                LearningUsage.status == "reserved",
+            )
+        )
+        if marker:
+            marker.status = "consumed"
         exam.status = SpeakingExamState.SECTION_A_ACTIVE
         exam.current_section_type = ExamSectionType.SECTION_A
         if not exam.started_at:
@@ -429,6 +373,8 @@ class SpeakingExamService:
         exam = await SpeakingExamService.get_exam(db, exam_id, user_id)
         now = datetime.datetime.now(datetime.UTC)
 
+        if len(exam.sections) != 2:
+            raise _bad_request("Terminez la session de pratique.")
         if section_type == ExamSectionType.SECTION_A:
             # Idempotent: already completed Section A
             if exam.status in (
@@ -567,7 +513,8 @@ class SpeakingExamService:
             can_submit = rem_sec > 0
             can_advance = True
         elif exam.status == SpeakingExamState.SECTION_B_PREPARING:
-            rem_sec = 60  # Standard 60 seconds preparation window for Section B
+            completed = _ensure_utc(exam.sections[0].completed_at) or now
+            rem_sec = max(0, 60 - int((now - completed).total_seconds()))
             can_submit = False
             can_advance = True
         elif exam.status in (SpeakingExamState.CREATED, SpeakingExamState.READY):
@@ -607,7 +554,7 @@ class SpeakingExamService:
         if current_sec_resp:
             current_sec_resp.remaining_seconds = rem_sec
 
-        prep_sec = 60 if exam.status == SpeakingExamState.SECTION_B_PREPARING else None
+        prep_sec = rem_sec if exam.status == SpeakingExamState.SECTION_B_PREPARING else None
 
         return SpeakingExamStateResponse(
             exam_id=exam.id,
@@ -727,6 +674,8 @@ class SpeakingExamService:
         exam_id: uuid.UUID,
         section_type: ExamSectionType,
         user_id: uuid.UUID,
+        limit: int = 100,
+        offset: int = 0,
     ) -> list[SpeakingTurn]:
         """Fetch all conversational turns for a section ordered by turn_number."""
         exam = await SpeakingExamService.get_exam(db, exam_id, user_id)
@@ -738,6 +687,8 @@ class SpeakingExamService:
             select(SpeakingTurn)
             .where(SpeakingTurn.section_id == section.id)
             .order_by(SpeakingTurn.turn_number.asc())
+            .limit(limit)
+            .offset(offset)
         )
         res = await db.execute(stmt)
         return list(res.scalars().all())
@@ -780,6 +731,19 @@ class SpeakingExamService:
         now = datetime.datetime.now(datetime.UTC)
         dirty = False
 
+        if exam.status == SpeakingExamState.SECTION_B_PREPARING and len(exam.sections) == 2:
+            first, second = sorted(exam.sections, key=lambda s: s.sequence)
+            completed = _ensure_utc(first.completed_at)
+            if completed and now >= completed + datetime.timedelta(seconds=60):
+                second.started_at = completed + datetime.timedelta(seconds=60)
+                second.expires_at = second.started_at + datetime.timedelta(
+                    seconds=second.duration_seconds
+                )
+                second.status = SpeakingSectionState.ACTIVE
+                exam.status = SpeakingExamState.SECTION_B_ACTIVE
+                if exam.session:
+                    exam.session.expires_at = second.expires_at
+                dirty = True
         for sec in exam.sections:
             sec_expires = _ensure_utc(sec.expires_at)
             if sec.status == SpeakingSectionState.ACTIVE and sec_expires and now >= sec_expires:
@@ -788,17 +752,25 @@ class SpeakingExamService:
                 dirty = True
 
                 # Transition exam state on expiration
-                if sec.section_type == ExamSectionType.SECTION_A:
+                if sec.section_type == ExamSectionType.SECTION_A and len(exam.sections) > 1:
                     exam.status = SpeakingExamState.SECTION_B_PREPARING
                     exam.current_section_type = ExamSectionType.SECTION_B
-                elif sec.section_type == ExamSectionType.SECTION_B:
+                else:
                     exam.status = SpeakingExamState.COMPLETED
                     exam.completed_at = sec.expires_at
                     if exam.session:
-                        exam.session.status = SpeakingSessionState.COMPLETED
+                        exam.session.status = (
+                            SpeakingSessionState.EXPIRED
+                            if len(exam.sections) == 1
+                            else SpeakingSessionState.COMPLETED
+                        )
+                        exam.session.ended_at = sec_expires
 
         if dirty:
-            await db.commit()
+            if exam.status == SpeakingExamState.COMPLETED:
+                await SpeakingExamService._trigger_auto_evaluation(db, exam)
+            else:
+                await db.commit()
 
     @staticmethod
     async def _trigger_auto_evaluation(db: AsyncSession, exam: SpeakingExam) -> None:
@@ -826,7 +798,7 @@ class SpeakingExamService:
         usage = await db.scalar(
             select(LearningUsage).where(
                 LearningUsage.user_id == exam.student_id,
-                LearningUsage.feature == "ai_speaking",
+                LearningUsage.feature.in_(["ai_speaking", "oral_practice_session"]),
                 LearningUsage.target_id == exam.session_id,
             )
         )

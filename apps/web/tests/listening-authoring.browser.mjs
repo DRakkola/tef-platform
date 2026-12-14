@@ -24,7 +24,9 @@ try {
     job = null,
     documentId = "doc-1",
     dialogue = null,
-    removed = false;
+    removed = false,
+    manualAudio = false,
+    uploadId = null;
   const document = () => ({
     id: documentId,
     title: "Annonce de transport",
@@ -84,6 +86,7 @@ try {
       documentId = "doc-2";
       version = 1;
       job = null;
+      manualAudio = false;
       status = 201;
       data = document();
     } else if (endpoint.endsWith("/content/stimuli"))
@@ -118,9 +121,29 @@ try {
         generation_available: true,
         model: "tts-fixture",
         latest_job_id: job?.id || null,
-        attached_job_id: job?.stimulus_version + 1 === version ? job.id : null,
+        attached_job_id: !manualAudio && job?.stimulus_version + 1 === version ? job.id : null,
+        uploaded_audio: manualAudio,
+        audio_media_asset_id: manualAudio ? "manual-media" : null,
         linked_question_count: 2,
       };
+    else if (endpoint.endsWith("/transcript/audio") && method === "POST") {
+      assert.equal(endpoint, "/api/v1/admin/content/stimuli/doc-1/transcript/audio");
+      const multipart = request.postDataBuffer().toString("latin1");
+      assert.match(multipart, /name="expected_version"\r\n\r\n3\r\n/);
+      assert.match(multipart, /name="file"; filename="annonce.wav"/);
+      const attempt = multipart.match(/name="upload_id"\r\n\r\n([\da-f-]{36})\r\n/)?.[1];
+      assert.ok(attempt);
+      if (!uploadId) {
+        uploadId = attempt;
+        status = 400;
+        data = { error: { code: "TEMPORARY_UPLOAD_ERROR", message: "Import interrompu. Réessayez." } };
+      } else {
+        assert.equal(attempt, uploadId);
+        manualAudio = true;
+        version++;
+        data = document();
+      }
+    }
     else if (endpoint.endsWith("/audio-jobs")) {
       const body = request.postDataJSON();
       if (dialogue) {
@@ -234,7 +257,7 @@ try {
   await page
     .getByRole("button", { name: "Générer l’audio", exact: true })
     .click();
-  await page.getByLabel("Aperçu de l’audio généré").waitFor();
+  await page.getByRole("group", { name: "Aperçu de l’audio généré" }).waitFor();
   await page
     .getByText("Audio rattaché automatiquement aux questions liées", {
       exact: true,
@@ -258,6 +281,27 @@ try {
     false,
     "Mobile horizontal overflow",
   );
+  const replace = page.getByRole("button", { name: "Remplacer l’audio", exact: true });
+  await replace.focus();
+  await page.keyboard.press("Enter");
+  const upload = page.getByRole("dialog", { name: "Remplacer l’audio" });
+  await upload.getByText(/Annonce de transport/).waitFor();
+  await page.screenshot({ path: path.join(output, "upload-mobile.png") });
+  await upload.getByRole("button", { name: "Remplacer l’audio" }).click();
+  await upload.getByText("Sélectionnez un fichier audio.").waitFor();
+  await upload.getByLabel("Fichier audio").setInputFiles({ name: "annonce.wav", mimeType: "audio/wav", buffer: wav });
+  await upload.getByRole("button", { name: "Remplacer l’audio" }).click();
+  await upload.getByText("Import interrompu. Réessayez.").waitFor();
+  await upload.getByRole("button", { name: "Remplacer l’audio" }).click();
+  await page.getByText("Audio joint au transcript.").waitFor();
+  await page.getByText("Version 4", { exact: true }).waitFor();
+  const currentRecording = page.getByRole("group", { name: "Écouter l’audio joint" });
+  await currentRecording.waitFor();
+  assert.equal(await replace.evaluate((element) => element === document.activeElement), true);
+  await currentRecording.getByRole("button", { name: /^Écouter/ }).click();
+  await currentRecording.getByRole("button", { name: /^Pause/ }).click();
+  await page.getByRole("tab", { name: "Transcript", exact: true }).click();
+  assert.equal(await input.inputValue(), "Le train part à onze heures.");
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Nouveau transcript" }).click();
   const create = page.getByRole("dialog");
@@ -302,14 +346,12 @@ try {
   const result = page.getByRole("region", { name: "Résultat de génération" });
   await result.getByRole("button", { name: "Léa" }).click();
   await result.getByText("Belge", { exact: true }).waitFor();
-  await result.getByLabel("Aperçu de l’audio généré").evaluate(async (player) => {
-    await player.play();
-    assertDuration(player.duration);
-    player.pause();
-    function assertDuration(duration) {
-      if (!(duration > 0)) throw new Error("The dialogue preview has no playable audio");
-    }
-  });
+  const previewPlayer = result.getByRole("group", { name: "Aperçu de l’audio généré" });
+  await previewPlayer.getByRole("button", { name: /^Écouter/ }).click();
+  await previewPlayer.getByRole("button", { name: /^Pause/ }).waitFor();
+  await previewPlayer.getByRole("button", { name: /^Position de lecture/ }).waitFor();
+  assert.ok(await previewPlayer.locator("audio").evaluate((player) => player.duration > 0));
+  await previewPlayer.getByRole("button", { name: /^Pause/ }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),
@@ -323,7 +365,7 @@ try {
   await table.getByRole("columnheader", { name: "Questions" }).waitFor();
   await table.getByRole("cell", { name: "2", exact: true }).waitFor();
   await table.getByRole("button", { name: "Écouter · Annonce de transport" }).click();
-  await table.getByLabel("Audio · Annonce de transport").waitFor();
+  await table.getByRole("group", { name: "Audio · Annonce de transport" }).waitFor();
   await page.screenshot({path: path.join(output, "table-mobile.png"), fullPage: true});
   await table.getByRole("button", { name: "Fermer le lecteur · Annonce de transport" }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });

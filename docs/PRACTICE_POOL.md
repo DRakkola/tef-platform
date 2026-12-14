@@ -106,3 +106,18 @@ Four automated Celery tasks run periodically via Celery Beat:
    - Transition active sessions where `expires_at <= now_utc` to `EXPIRED` and release media transport rooms.
 4. `tasks.cleanup_abandoned_practice_sessions` (Every 300s):
    - Transition waiting sessions created > 10m ago without peer connection to `ABANDONED`.
+
+## Transport and recovery
+
+PostgreSQL owns invitations, room participants, session status and expiry. Redis
+holds ephemeral presence, heartbeat and matchmaking state. Authenticated
+WebSockets exchange validated signaling envelopes and SDP/ICE. WebRTC transports
+live audio using STUN/TURN as required. Request audio-only devices, discard video
+tracks, and reject active video media lines server-side.
+
+Use bounded reconnect backoff with jitter, refresh authorization through the
+shared client, and recheck room ownership and expiry after reconnect. Show queue,
+invitation, peer-disconnect, and microphone errors with recovery actions. Peer
+payloads expose session aliases and the selected topic, with identity fields
+allowlisted. Verify the configured worker topology before promising cross-process
+signaling. Speaking currently has a process-local room manager.

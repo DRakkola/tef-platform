@@ -1,6 +1,8 @@
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import React, { useRef, useState } from "react";
 import { UploadCloud, Music, Image as ImageIcon, X, Loader2, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { uploadMediaFile, getMediaPresignedUrl } from "../api";
 import { MediaLibraryModal } from "./MediaLibraryModal";
 
@@ -22,6 +24,7 @@ export const MediaUploadDropzone: React.FC<MediaUploadDropzoneProps> = ({
   disabled = false,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const libraryButtonRef = useRef<HTMLButtonElement>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
@@ -92,21 +95,22 @@ export const MediaUploadDropzone: React.FC<MediaUploadDropzoneProps> = ({
         </label>
 
         <Button
+          ref={libraryButtonRef}
           type="button"
           variant="ghost"
           size="sm"
           onClick={() => setIsLibraryOpen(true)}
           disabled={disabled || isUploading}
-          className="h-6 text-2xs gap-1 text-muted-foreground hover:text-foreground"
+          className="min-h-11 gap-1"
         >
           <FolderOpen className="h-3 w-3" /> Bibliothèque de médias
         </Button>
       </div>
 
       {errorMsg && (
-        <div className="text-2xs text-rose-600 bg-rose-500/10 p-2 rounded-lg border border-rose-500/20">
-          {errorMsg}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{errorMsg}</AlertDescription>
+        </Alert>
       )}
 
       {/* Media Active Display */}
@@ -126,7 +130,7 @@ export const MediaUploadDropzone: React.FC<MediaUploadDropzoneProps> = ({
               </div>
 
               {isAudioFile ? (
-                <audio controls src={mediaUrl} className="h-7 mt-2 w-full max-w-sm" />
+                <AudioPlayer variant="inline" className="mt-2" title="Aperçu du fichier audio" src={mediaUrl} />
               ) : (
                 <img
                   src={mediaUrl}
@@ -139,11 +143,11 @@ export const MediaUploadDropzone: React.FC<MediaUploadDropzoneProps> = ({
 
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
             onClick={handleRemove}
             disabled={disabled}
-            className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/20 gap-1 shrink-0"
+            className="min-h-11 gap-1 shrink-0"
           >
             <X className="h-3.5 w-3.5" /> Retirer
           </Button>
@@ -207,6 +211,7 @@ export const MediaUploadDropzone: React.FC<MediaUploadDropzoneProps> = ({
       {/* Library Modal */}
       <MediaLibraryModal
         isOpen={isLibraryOpen}
+        triggerRef={libraryButtonRef}
         onClose={() => setIsLibraryOpen(false)}
         allowedMediaType={allowedMediaType}
         onSelect={(asset, presigned) => {

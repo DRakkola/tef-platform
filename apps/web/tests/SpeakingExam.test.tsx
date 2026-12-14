@@ -30,7 +30,7 @@ const mockExam: SpeakingExam = {
       sequence: 1,
       title: "Section A : Demande d'informations formelle",
       state: "pending",
-      target_duration_seconds: 600,
+      target_duration_seconds: 300,
       topic: "Cours de voile en Bretagne",
       prompt_context: "Renseignez-vous sur les tarifs et les dates.",
       created_at: new Date().toISOString(),
@@ -42,7 +42,7 @@ const mockExam: SpeakingExam = {
       sequence: 2,
       title: "Section B : Argumentation et persuasion",
       state: "pending",
-      target_duration_seconds: 900,
+      target_duration_seconds: 600,
       topic: "Partir en voyage humanitaire",
       prompt_context: "Convainquez votre ami(e).",
       created_at: new Date().toISOString(),
@@ -56,7 +56,7 @@ describe("useSpeakingExam Hook", () => {
     vi.mocked(api.getSpeakingExam).mockResolvedValue(mockExam)
   })
 
-  it("loads exam and identifies active Section A with 600s target duration", async () => {
+  it("loads exam and identifies active Section A with 300s target duration", async () => {
     const { result } = renderHook(() => useSpeakingExam({ examId: "exam-123" }))
 
     await waitFor(() => {
@@ -65,7 +65,7 @@ describe("useSpeakingExam Hook", () => {
 
     expect(result.current.exam).toEqual(mockExam)
     expect(result.current.activeSection?.section_type).toBe("section_a")
-    expect(result.current.remainingSeconds).toBe(600)
+    expect(result.current.remainingSeconds).toBe(300)
     expect(result.current.prepRemainingSeconds).toBeNull()
   })
 
@@ -121,14 +121,23 @@ describe("useSpeakingExam Hook", () => {
     expect(result.current.activeSection?.section_type).toBe("section_b")
   })
 
-  it("starts Section B and sets 900s countdown timer", async () => {
+  it("uses the server completion time when rejoining preparation",async()=>{
+    vi.mocked(api.getSpeakingExam).mockResolvedValue({...mockExam,state:"section_b_preparing",active_section:"section_b",
+      sections:[{...mockExam.sections[0],state:"completed",completed_at:new Date(Date.now()-24000).toISOString()},mockExam.sections[1]]})
+    const {result}=renderHook(()=>useSpeakingExam({examId:"exam-123"}))
+    await waitFor(()=>expect(result.current.activeSection?.section_type).toBe("section_b"))
+    expect(result.current.prepRemainingSeconds).toBeGreaterThanOrEqual(35)
+    expect(result.current.prepRemainingSeconds).toBeLessThanOrEqual(36)
+  })
+
+  it("starts Section B and sets 600s countdown timer", async () => {
     const activeBExam: SpeakingExam = {
       ...mockExam,
       state: "section_b_active",
       active_section: "section_b",
       sections: [
         { ...mockExam.sections[0], state: "completed" },
-        { ...mockExam.sections[1], state: "active", remaining_seconds: 900 },
+        { ...mockExam.sections[1], state: "active", remaining_seconds: 600 },
       ],
     }
     vi.mocked(api.startSpeakingSection).mockResolvedValue(activeBExam)
@@ -143,7 +152,7 @@ describe("useSpeakingExam Hook", () => {
     expect(api.startSpeakingSection).toHaveBeenCalledWith("exam-123", "section_b")
     expect(result.current.exam?.state).toBe("section_b_active")
     expect(result.current.prepRemainingSeconds).toBeNull()
-    expect(result.current.remainingSeconds).toBe(900)
+    expect(result.current.remainingSeconds).toBe(600)
   })
 
   it("records conversational turns idempotently", async () => {
@@ -187,10 +196,10 @@ describe("Speaking Exam UI Integration in SpeakingSessionPage", () => {
     status: "active",
     topic: "Simulation Officielle TEF Expression Orale",
     level: "B2",
-    duration_minutes: 25,
+    duration_minutes: 15,
     starts_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + 600000).toISOString(),
-    remaining_seconds: 600,
+    expires_at: new Date(Date.now() + 300000).toISOString(),
+    remaining_seconds: 300,
     room_id: "room-exam-123",
     participants: [
       {
@@ -217,7 +226,7 @@ describe("Speaking Exam UI Integration in SpeakingSessionPage", () => {
       ...mockExam,
       state: "section_a_active",
       sections: [
-        { ...mockExam.sections[0], state: "active", remaining_seconds: 600 },
+        { ...mockExam.sections[0], state: "active", remaining_seconds: 300 },
         mockExam.sections[1],
       ],
     })
@@ -264,8 +273,11 @@ describe("Speaking Exam UI Integration in SpeakingSessionPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Rejoindre la session/i }))
 
     await waitFor(() => {
-      expect(screen.getByText("Section A · Renseignements (10 min)")).toBeInTheDocument()
+      expect(screen.getByText("Section A · Renseignements (5 min)")).toBeInTheDocument()
       expect(screen.getByText("Vouvoiement formel")).toBeInTheDocument()
+      expect(screen.queryByRole("log")).toBeNull()
+      expect(screen.queryByRole("textbox")).toBeNull()
+      expect(screen.getByRole("button",{name:"Afficher la transcription"})).toHaveAttribute("aria-pressed","false")
       expect(screen.getByRole("button", { name: /Passer à la Section B/i })).toBeInTheDocument()
     })
   })

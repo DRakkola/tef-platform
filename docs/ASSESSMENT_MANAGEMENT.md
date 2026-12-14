@@ -117,3 +117,52 @@ uv run alembic current
 fixtures. Set `ASSESSMENT_QA_URL` (default `http://localhost:5173`),
 `ASSESSMENT_QA_OUTPUT`, and optionally `PLAYWRIGHT_CHANNEL=msedge`. It never changes
 live business records.
+
+## Journey
+
+1. `/assessments`: published simulations only, with server-side search/type/level/duration filters and pagination (12 per page). Empty and unavailable catalogs never display sample exams. History is paged separately, 10 attempts at a time.
+2. `/assessments/:id`: title, published question levels, sections, duration, navigation rules and optional pass threshold. Starting requires a confirmation sheet; the clock begins only after the server creates the attempt. A current attempt offers direct resume instead.
+3. `/attempts/:id`: saved answers and remaining time come from the server. Reading documents, private images and listening documents use the pinned question revision. Mixed simulations choose the appropriate layout per question. Rich listening documents support replay through their audio controls; the screen does not promise a single-play restriction for these documents.
+4. Submission: a sheet shows answered/unanswered counts. The client drains its pending answer queue before submitting. Failed saves or submission requests keep the learner on the attempt with a retry path; an HTTP error never counts as success.
+5. `/attempts/:id/results`: stored scores, estimated level, section results and corrections. Further readiness/plan enrichment can arrive afterward. Comparisons use earlier submitted attempts of the same assessment, rather than unrelated tests.
+6. Return to the catalog for history or another published simulation. Archived versions remain available to learners who own an earlier attempt, without changing their delivered content or deadline.
+
+The catalog also links to `/diagnostic`, the separate adaptive **reading** diagnostic (10–15 questions, untimed session window). See `DIAGNOSTIC_READING_FLOW.md` for the guest and account-claim flow.
+
+## Timing, saving and resuming
+
+- The database owns `started_at`, `expires_at`, status, answers, score and the linear navigation cursor. Refreshing or leaving does not extend the deadline.
+- The display countdown uses the server's remaining duration and monotonic elapsed time. It resynchronizes on reconnect, tab visibility and every 30 seconds.
+- Each pending selection is serialized; a newer selection cannot be marked saved by an older request. Successful saves must acknowledge the selected option when that field is returned.
+- Pending answer IDs are cached in this tab's `sessionStorage` for refresh recovery. This is a temporary retry buffer, never a source of truth. Keep the tab open during an outage and reconnect before expiry. Late answers remain rejected by the server.
+- Failed HTTP responses retain pending answers. Retry controls are visible on both desktop and mobile. Exit uses an explicit sheet and confirms saving before navigating away.
+- The active-attempt query filters deadlines before selecting the newest attempt, so an expired recent attempt cannot hide another resumable simulation. Diagnostic sessions use their own entry flow.
+- History derives elapsed attempts as expired without inventing scores or grading them during catalog reads.
+
+## Navigation policy
+
+`free` permits visiting questions in any order. Refresh restores saved answers; this release opens free navigation at the initial question.
+
+`linear` permits advancing one question at a time. The cursor is persisted with `POST /api/v1/attempts/:id/navigation`. It cannot move backward or skip ahead. Answer writes are accepted only for the current question. The cursor update and answer writes lock the attempt row and check owner, status and deadline on the server. The client saves pending answers before advancing, and resumes the persisted cursor after refresh.
+
+All student simulation routes require authentication and preserve the requested destination on login. The public diagnostic remains available before account creation. Cookie mutations use the shared CSRF-aware API client.
+
+## Listening and student delivery
+
+Reading and listening share the assessment attempt and scoring engines. Preserve
+shared-document ordering, pinned question/stimulus versions, and candidate-only
+projections. Listening uses the configured playback policy for pause, seek,
+replay, and shared clips. One recording shared across questions has one playback
+budget. A recording that is missing or fails to load has an explicit recovery
+state. Preserve question choices while required audio is unavailable.
+
+The taking screen exposes save/network state and server-derived time, restores
+saved answers on refresh, and flushes pending answers before submission. Results
+show stored grades, estimated levels, evidence limits, explanations, and eligible
+practice. Student payloads exclude answer keys, private transcripts, provenance,
+reviewer notes, and unreleased feedback. Verify ownership on documents and assets.
+
+Run `tests/student-assessment.browser.mjs` from `apps/web` for the isolated student
+journey. Backend tests cover publication, pinned delivery, navigation, expiry,
+scoring, ownership, and CSRF. Fixture success requires separate live verification
+before making deployment or provider claims.

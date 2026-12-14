@@ -194,47 +194,6 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
                           trim_whitespace: true,
                         },
                   });
-                } else if (newType === "long_text") {
-                  const hasLongText = Boolean(question.scoring_payload?.min_words);
-                  onPatch({
-                    response_type: "long_text",
-                    question_type: "text_input",
-                    scoring_payload: hasLongText
-                      ? question.scoring_payload
-                      : {
-                          min_words: 80,
-                          max_words: 120,
-                          time_limit_minutes: 20,
-                          rubric: [
-                            { id: "c1", name: "Respect de la consigne et du format", max_points: 2.5, description: "Rédige la suite directe du fait divers en respectant les faits amorcés." },
-                            { id: "c2", name: "Narration au passé & cohérence", max_points: 2.5, description: "Maîtrise du passé composé et de l'imparfait, enchaînement logique." },
-                            { id: "c3", name: "Lexique thématique & précision", max_points: 2.5, description: "Vocabulaire adapté au fait divers." },
-                            { id: "c4", name: "Correction morphosyntaxique", max_points: 2.5, description: "Accords grammaticaux, structures de phrases et ponctuation." },
-                          ],
-                        },
-                  });
-                } else if (newType === "spoken_response") {
-                  const hasSpoken = Boolean(question.scoring_payload?.prep_time_seconds);
-                  onPatch({
-                    response_type: "spoken_response",
-                    question_type: "text_input",
-                    scoring_payload: hasSpoken
-                      ? question.scoring_payload
-                      : {
-                          task_section: "tef_oral_section_a",
-                          prep_time_seconds: 60,
-                          interview_time_seconds: 300,
-                          candidate_objective: "Posez au moins 10 questions précises et variées pour obtenir des renseignements sur cette offre.",
-                          examiner_role: "Professionnel / Réceptionniste",
-                          examiner_instructions: "Répondez de manière courtoise et concise. Ne donnez les précisions que si le candidat pose la question.",
-                          rubric: [
-                            { id: "c1", name: "Capacité à poser des questions variées & pertinentes", max_points: 2.5, description: "Formule au moins 10 questions diversifiées." },
-                            { id: "c2", name: "Aisance & fluidité de l'interaction", max_points: 2.5, description: "Prend la parole spontanément avec un débit naturel." },
-                            { id: "c3", name: "Maîtrise phonétique & intonation", max_points: 2.5, description: "Prononciation claire et intonation interrogative juste." },
-                            { id: "c4", name: "Correction morphosyntaxique & registre", max_points: 2.5, description: "Formules de politesse formelles ('vous') et syntaxe correcte." },
-                          ],
-                        },
-                  });
                 } else {
                   onPatch({
                     response_type: newType,
@@ -252,9 +211,6 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
               <SelectItem value="ordering">Ordonnancement</SelectItem>
               <SelectItem value="gap_fill">Texte à trous (Gap fill)</SelectItem>
               <SelectItem value="short_text">Réponse courte</SelectItem>
-              <SelectItem value="long_text">Production écrite</SelectItem>
-              <SelectItem value="spoken_response">Production orale</SelectItem>
-              {effectiveType === "interaction" && <SelectItem value="interaction">Interaction orale</SelectItem>}
               </SelectContent>
             </Select>
           </div>

@@ -591,8 +591,10 @@ describe("Public Adaptive Diagnostic Journey", () => {
   });
 });
 
-it("keeps the blanks of one explicit cloze exercise together after validating one answer", async () => {
+it("confirms a cloze exercise together and retries only answers the server still needs", async () => {
   const saved: Record<string, string> = {};
+  const writes: string[] = [];
+  let nextCalls = 0;
   const documents = [
     {
       id: "cloze-document",
@@ -608,15 +610,20 @@ it("keeps the blanks of one explicit cloze exercise together after validating on
   }));
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
-    if (url.endsWith("/next"))
+    if (url.endsWith("/next")) {
+      nextCalls += 1;
+      if (Object.keys(saved).length === 2) return jsonResponse(nextQuestion(2));
       return jsonResponse({
         ...nextQuestion(0),
-        question: questions.find((q) => !saved[q.id]) || questions[0],
+        question: questions.find((q) => !saved[q.id]),
         questions,
         saved_answers: saved,
       });
+    }
     if (url.includes("/answers/")) {
       const id = url.split("/").at(-1)!;
+      writes.push(id);
+      if (id === "q-1" && writes.length === 2) throw new TypeError("Network failure");
       saved[id] = JSON.parse(init?.body as string).selected_option_id;
       return jsonResponse({});
     }
@@ -626,30 +633,33 @@ it("keeps the blanks of one explicit cloze exercise together after validating on
   await screen.findByText("Question 0");
   expect(screen.getByText("Question 1")).toBeInTheDocument();
   expect(screen.getAllByRole("article")).toHaveLength(1);
-  const second = screen
-    .getByText("Question 1")
-    .closest('[data-slot="card"]') as HTMLElement;
-  await waitFor(() =>
-    expect(
-      within(second).getByRole("radio", { name: /Choix B 1/ }),
-    ).toBeEnabled(),
-  );
-  fireEvent.click(within(second).getByText("Choix B 1"));
-  fireEvent.click(
-    within(second).getByRole("button", { name: "Valider et continuer" }),
-  );
-  await waitFor(() =>
-    expect(
-      within(second).getByRole("button", { name: /ponse valid/ }),
-    ).toBeDisabled(),
-  );
-  expect(screen.getByText("Question 0")).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(1);
-  expect(
-    within(second).getByRole("radio", { name: /Choix B 1/ }),
-  ).toBeChecked();
-  expect(screen.getByRole("radio", { name: /Choix A 0/ })).toBeEnabled();
-  expect(saved).toEqual({ "q-1": "no-1" });
+  const first = within(screen.getByRole("radiogroup", { name: "Question 0" }));
+  const second = within(screen.getByRole("radiogroup", { name: "Question 1" }));
+  const firstChoice = first.getByRole("radio", { name: /Choix A 0/ });
+  const secondChoice = second.getByRole("radio", { name: /Choix B 1/ });
+  const confirm = screen.getByRole("button", { name: "Valider et continuer" });
+  await waitFor(() => expect(secondChoice).toBeEnabled());
+  fireEvent.click(secondChoice);
+  expect(confirm).toBeDisabled();
+  expect(writes).toEqual([]);
+  fireEvent.click(firstChoice);
+  expect(confirm).toBeEnabled();
+  fireEvent.click(confirm);
+  await screen.findByText("Connexion interrompue");
+  expect(saved).toEqual({ "q-0": "yes-0" });
+  expect(nextCalls).toBe(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+  await screen.findByText("Réponse sauvegardée.");
+  await waitFor(() => expect(confirm).toBeEnabled());
+  expect(firstChoice).toBeChecked();
+  expect(firstChoice).toBeDisabled();
+  expect(secondChoice).toBeChecked();
+  fireEvent.click(confirm);
+  await screen.findByRole("radiogroup", { name: "Question 2" });
+  expect(writes).toEqual(["q-0", "q-1", "q-1"]);
+  expect(saved).toEqual({ "q-0": "yes-0", "q-1": "no-1" });
+  expect(nextCalls).toBe(3);
 });
 
 it("shows only the current independent question with all four comparison documents", async () => {

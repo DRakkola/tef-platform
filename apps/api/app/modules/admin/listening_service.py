@@ -41,6 +41,7 @@ from app.modules.admin.listening_schemas import (
 from app.modules.admin.listening_transcription import (
     AUDIO_TYPES,
     TRANSCRIPTION_PROMPT_VERSION,
+    inspect_audio,
     require_transcription_model,
     transcribe_audio,
 )
@@ -107,7 +108,7 @@ async def listening_list_details(
         assets = {(external_id, revision): media for external_id, revision, media in asset_rows}
     resolved = {stimulus_id: assets.get(reference) for stimulus_id, reference in references.items()}
     return {
-        row.id: (counts.get(row.id, 0), row.media_asset_id or resolved.get(row.id)) for row in rows
+        row.id: (counts.get(row.id, 0), resolved.get(row.id) or row.media_asset_id) for row in rows
     }
 
 
@@ -486,18 +487,7 @@ async def run_audio_job(db: AsyncSession, job_id: uuid.UUID, storage) -> Listeni
         await db.refresh(job)
         if job.status != "succeeded":
             if uploaded_key:
-                # Check durable state after rollback before compensating an
-                # upload. Never delete an object after a lost commit ACK.
-                persisted = await db.scalar(
-                    select(MediaAsset.id)
-                    .where(MediaAsset.storage_object_key == uploaded_key)
-                    .limit(1)
-                )
-                if not persisted:
-                    try:
-                        await asyncio.to_thread(storage.delete_file, uploaded_key)
-                    except Exception:  # noqa: BLE001 -- retain only a safe identifier
-                        logger.warning("listening_upload_cleanup_failed", job_id=str(job_id))
+                await cleanup_uncommitted_audio(db, storage, uploaded_key)
             job.status = "failed"
             if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
                 job.error_message = (
@@ -613,13 +603,14 @@ async def sync_draft_questions(db: AsyncSession, document: Stimulus, actor_id: u
 
 async def register_listening_asset(
     db: AsyncSession,
-    job: ListeningAudioJob,
     media: MediaAsset,
     asset_id: str,
     actor_id: uuid.UUID,
     *,
+    job: ListeningAudioJob | None = None,
     generator: dict[str, Any] | None = None,
 ) -> None:
+    created_at = job.completed_at if job else media.created_at
     pending = {
         "status": "PENDING",
         "reviewer_ref": None,
@@ -633,16 +624,19 @@ async def register_listening_asset(
         "generator": generator,
         "changes": [],
         "creator_ref": str(job.created_by_user_id)
-        if generator and job.created_by_user_id
+        if generator and job and job.created_by_user_id
         else None,
-        "created_at": job.completed_at.isoformat() if job.completed_at else None,
+        "created_at": created_at.isoformat() if created_at else None,
     }
     manifest = {
         "id": asset_id,
         "revision": 1,
         "kind": "AUDIO",
         "media_type": media.content_type,
-        "locator": {"kind": "PACKAGE", "path": f"assets/{job.id}{AUDIO_TYPES[media.content_type]}"},
+        "locator": {
+            "kind": "PACKAGE",
+            "path": f"assets/{job.id if job else media.id}{AUDIO_TYPES[media.content_type]}",
+        },
         "sha256": media.checksum,
         "byte_size": media.file_size,
         "duration_ms": round((media.duration_seconds or 0) * 1000),
@@ -715,7 +709,6 @@ async def attach_audio(
     if not media or media.is_public:
         raise AppException("L'audio privé est indisponible.", "ASSET_UNAVAILABLE", 409)
     asset_id = f"GENERATED:AUDIO:{job.id}"
-    asset_ref = {"id": asset_id, "revision": 1}
     parameters: dict[str, Any] = {
         "transcript_sha256": hashlib.sha256(request["transcript"].encode()).hexdigest(),
     }
@@ -742,10 +735,10 @@ async def attach_audio(
         parameters.update(voice=request["voice"], style=request["style"])
     await register_listening_asset(
         db,
-        job,
         media,
         asset_id,
         actor_id,
+        job=job,
         generator={
             "provider": "Google",
             "model": request["model"],
@@ -753,6 +746,25 @@ async def attach_audio(
             "parameters": parameters,
         },
     )
+    return await revise_audio_attachment(
+        db,
+        row,
+        text,
+        asset_id,
+        actor_id,
+        {"job_id": str(job.id), "media_asset_id": str(media.id), "review_status": "PENDING"},
+    )
+
+
+async def revise_audio_attachment(
+    db: AsyncSession,
+    row: Stimulus,
+    transcript: str,
+    asset_id: str,
+    actor_id: uuid.UUID,
+    audio_metadata: dict[str, str],
+) -> Stimulus:
+    asset_ref = {"id": asset_id, "revision": 1}
     blocks = copy.deepcopy(row.content_blocks or [])
     if not blocks:
         blocks = [
@@ -764,7 +776,7 @@ async def attach_audio(
                     {
                         "turn_id": "NARRATOR",
                         "speaker": "Narrateur",
-                        "text": job.request_payload["transcript"],
+                        "text": transcript,
                         "start_ms": None,
                         "end_ms": None,
                     }
@@ -781,10 +793,10 @@ async def attach_audio(
         )
     block_id = existing_audio[0]["block_id"] if existing_audio else "LISTENING_AUDIO"
     blocks = [b for b in blocks if b.get("type") != "audio"]
-    if turns:
-        dialogue = next(
-            b for b in blocks if b["type"] == "dialogue" and b["audience"] == "REVIEW_ONLY"
-        )
+    dialogue = next(
+        (b for b in blocks if b["type"] == "dialogue" and b["audience"] == "REVIEW_ONLY"), None
+    )
+    if dialogue:
         dialogue["audio_asset"] = asset_ref
         for turn in dialogue["turns"]:
             turn["start_ms"] = None
@@ -800,11 +812,7 @@ async def attach_audio(
         },
     )
     metadata = copy.deepcopy(row.source_metadata or {})
-    metadata["listening_audio"] = {
-        "job_id": str(job.id),
-        "media_asset_id": str(media.id),
-        "review_status": "PENDING",
-    }
+    metadata["listening_audio"] = audio_metadata
     return await BankContentService.revise_stimulus(
         db,
         row.id,
@@ -813,11 +821,103 @@ async def attach_audio(
             content_type="AUDIO",
             content_text=None,
             content_blocks=TypeAdapter(list[RichBlock]).validate_python(blocks),
-            student_presentation=None,
+            student_presentation=row.student_presentation,
             source_metadata=metadata,
         ),
         actor_id,
     )
+
+
+async def cleanup_uncommitted_audio(
+    db: AsyncSession, storage: StorageService, object_key: str
+) -> None:
+    # Check durable state before compensating for a failed upload or commit.
+    try:
+        saved = await db.scalar(
+            select(MediaAsset.id).where(MediaAsset.storage_object_key == object_key).limit(1)
+        )
+        if saved is None:
+            await asyncio.to_thread(storage.delete_file, object_key)
+    except Exception:  # noqa: BLE001 -- preserve the original error and any committed object
+        logger.warning("listening_upload_cleanup_failed")
+
+
+async def upload_transcript_audio(
+    db: AsyncSession,
+    storage: StorageService,
+    stimulus_id: uuid.UUID,
+    expected_version: int,
+    upload_id: uuid.UUID,
+    data: bytes,
+    declared_type: str,
+    filename: str,
+    actor_id: uuid.UUID,
+) -> Stimulus:
+    mime, extension, duration = await asyncio.to_thread(
+        inspect_audio, data, declared_type, filename
+    )
+    checksum = hashlib.sha256(data).hexdigest()
+    row = await get_listening_stimulus(db, stimulus_id)
+    existing = await db.get(MediaAsset, upload_id)
+    audio_metadata = (row.source_metadata or {}).get("listening_audio")
+    if existing is not None:
+        if (
+            isinstance(audio_metadata, dict)
+            and audio_metadata.get("upload_id") == str(upload_id)
+            and existing.checksum == checksum
+            and existing.uploaded_by_user_id == actor_id
+        ):
+            return row
+        raise AppException("Cet import est déjà utilisé.", "UPLOAD_ID_CONFLICT", 409)
+    check_version(row, expected_version)
+    transcript, _ = require_transcript(row)
+    if not transcript.strip():
+        raise AppException("Enregistrez d’abord le transcript.", "EMPTY_TRANSCRIPT", 422)
+
+    object_key = None
+    try:
+        object_key = await asyncio.to_thread(
+            storage.upload_file, io.BytesIO(data), mime, "listening", extension, uuid.uuid4().hex
+        )
+        media = MediaAsset(
+            id=upload_id,
+            title=row.title,
+            filename=f"{upload_id}{extension}",
+            content_type=mime,
+            file_size=len(data),
+            storage_object_key=object_key,
+            bucket="tef-private",
+            checksum=checksum,
+            duration_seconds=duration,
+            media_type=MediaType.AUDIO,
+            is_public=False,
+            uploaded_by_user_id=actor_id,
+        )
+        db.add(media)
+        await db.flush()
+        asset_id = f"UPLOADED:AUDIO:{upload_id}"
+        await register_listening_asset(db, media, asset_id, actor_id)
+        document = await revise_audio_attachment(
+            db,
+            row,
+            transcript,
+            asset_id,
+            actor_id,
+            {
+                "upload_id": str(upload_id),
+                "media_asset_id": str(media.id),
+                "origin": "upload",
+                "review_status": "PENDING",
+            },
+        )
+        await sync_draft_questions(db, document, actor_id)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        if object_key:
+            await cleanup_uncommitted_audio(db, storage, object_key)
+        raise
+    return document
 
 
 async def run_transcription_job(
@@ -849,7 +949,7 @@ async def run_transcription_job(
 
         job.completed_at = datetime.datetime.now(datetime.UTC)
         asset_id = f"UPLOADED:AUDIO:{job.id}"
-        await register_listening_asset(db, job, media, asset_id, actor_id)
+        await register_listening_asset(db, media, asset_id, actor_id, job=job)
         metadata = {
             **(row.source_metadata or {}),
             "listening_audio": {

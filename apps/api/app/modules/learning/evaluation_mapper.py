@@ -275,14 +275,11 @@ class EvaluationSkillMapper:
         section_context: str | None = None,
     ) -> list[SpeakingEvaluationSkill]:
         """Attach canonical competencies to a speaking evaluation and ingest criterion-level SkillEvidence."""
-        criteria_scores: dict[str, float] = {
-            "fluency": float(evaluation.fluency),
-            "vocabulary": float(evaluation.vocabulary),
-            "grammar": float(evaluation.grammar),
-            "coherence": float(evaluation.coherence),
-            "pronunciation": float(evaluation.pronunciation),
+        criteria_scores = {
+            key: getattr(evaluation, key)
+            for key in ("fluency", "vocabulary", "grammar", "coherence", "pronunciation")
+            if getattr(evaluation, key) is not None
         }
-
         # Track skill to criterion scores mapping
         skill_evidence_map: dict[uuid.UUID, tuple[Skill, list[float], list[str]]] = {}
 
@@ -302,7 +299,11 @@ class EvaluationSkillMapper:
                 skill_evidence_map[sk.id][2].append(crit)
 
         # Fallback: if no criteria mapped, map overall score to speaking modality skills
-        if not skill_evidence_map and evaluation.overall_score > 0.0:
+        if (
+            not skill_evidence_map
+            and evaluation.overall_score is not None
+            and evaluation.overall_score > 0.0
+        ):
             from app.modules.admin.taxonomy_service import TaxonomyService
 
             mod_skills = await TaxonomyService.get_skills_by_modality(db, "speaking")

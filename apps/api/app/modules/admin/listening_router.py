@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -31,7 +31,6 @@ from app.modules.admin.listening_schemas import (
 )
 from app.modules.admin.listening_transcription import queue_transcription
 from app.modules.admin.schemas import AdminStimulusCreate, AdminStimulusResponse
-from app.modules.assessments.models import Question
 from app.modules.auth.dependencies import require_role, verify_csrf_if_cookie
 from app.modules.users.models import User, UserRole
 
@@ -122,6 +121,7 @@ async def get_transcript(
         .limit(1)
     )
     audio_metadata = (row.source_metadata or {}).get("listening_audio") or {}
+    question_count, audio_asset_id = (await service.listening_list_details(db, [row]))[row.id]
     return TranscriptResponse(
         stimulus_id=row.id,
         version=row.version,
@@ -134,10 +134,37 @@ async def get_transcript(
         latest_job_id=latest,
         uploaded_audio=service.has_uploaded_audio(row),
         attached_job_id=audio_metadata.get("job_id") if isinstance(audio_metadata, dict) else None,
-        linked_question_count=await db.scalar(
-            select(func.count()).select_from(Question).where(Question.stimulus_id == row.id)
+        audio_media_asset_id=audio_asset_id,
+        linked_question_count=question_count,
+    )
+
+
+@router.post(
+    "/stimuli/{stimulus_id}/transcript/audio",
+    response_model=AdminStimulusResponse,
+    dependencies=[Depends(verify_csrf_if_cookie)],
+)
+async def upload_existing_transcript_audio(
+    stimulus_id: uuid.UUID,
+    expected_version: Annotated[int, Form(ge=1)],
+    upload_id: Annotated[uuid.UUID, Form()],
+    file: Annotated[UploadFile, File()],
+    admin: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+    storage: StorageService = Depends(get_storage),
+) -> AdminStimulusResponse:
+    return AdminStimulusResponse.model_validate(
+        await service.upload_transcript_audio(
+            db,
+            storage,
+            stimulus_id,
+            expected_version,
+            upload_id,
+            await file.read(MAX_FILE_SIZE_BYTES + 1),
+            file.content_type or "",
+            file.filename or "",
+            admin.id,
         )
-        or 0,
     )
 
 

@@ -221,13 +221,8 @@ describe("Listening transcript workspace", () => {
         "Audio rattaché automatiquement aux questions liées",
       ),
     ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByLabelText("Aperçu de l’audio généré")).toHaveAttribute(
-        "src",
-        "https://media.example.test/private.wav",
-      ),
-    );
-    expect(screen.getByLabelText("Aperçu de l’audio généré")).toHaveAttribute(
+    const player = await screen.findByRole("group", { name: "Aperçu de l’audio généré" });
+    expect(player.querySelector("audio")).toHaveAttribute(
       "src",
       "https://media.example.test/private.wav",
     );
@@ -274,7 +269,7 @@ describe("Listening transcript workspace", () => {
       await screen.findByText("Quota épuisé. Réessayez plus tard."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Aperçu de l’audio généré"),
+      screen.queryByRole("group", { name: "Aperçu de l’audio généré" }),
     ).not.toBeInTheDocument();
   });
   it("disables duplicate generation while a durable job is running", async () => {

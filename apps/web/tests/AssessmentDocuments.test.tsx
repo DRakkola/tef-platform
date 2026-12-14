@@ -117,7 +117,7 @@ it("resolves private images through the owned exam attempt, not the guest diagno
   );
 });
 
-it("offers native listening audio and waits until its metadata is readable", async () => {
+it("offers shared listening controls and waits until the audio metadata is readable", async () => {
   show({
     id: "audio-1",
     title: "Annonce sonore",
@@ -125,11 +125,21 @@ it("offers native listening audio and waits until its metadata is readable", asy
     media_url: "https://assets.example.test/announcement.ogg",
     content_text: null,
   });
-  const audio = screen.getByLabelText("Document sonore");
-  expect(audio).toHaveAttribute("controls");
+  const player = screen.getByRole("group", { name: "Document sonore" });
+  const audio = player.querySelector("audio")!;
+  expect(player).toHaveAttribute("data-slot", "audio-player");
+  expect(audio).not.toHaveAttribute("controls");
   expect(screen.queryByRole("img")).not.toBeInTheDocument();
   expect(screen.getByRole("radio", { name: /Premier choix/ })).toBeDisabled();
   fireEvent.loadedMetadata(audio);
+  await waitFor(() =>
+    expect(screen.getByRole("radio", { name: /Premier choix/ })).toBeEnabled(),
+  );
+  fireEvent.error(audio);
+  expect(screen.getByRole("radio", { name: /Premier choix/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer", exact: true }));
+  const reloaded = screen.getByRole("group", { name: "Document sonore" });
+  fireEvent.loadedMetadata(reloaded.querySelector("audio")!);
   await waitFor(() =>
     expect(screen.getByRole("radio", { name: /Premier choix/ })).toBeEnabled(),
   );
@@ -164,7 +174,8 @@ it.each([true, false])("loads answer images separately from listening audio (aud
   expect(answer).not.toHaveTextContent("[Image]");
   expect(answer).toBeDisabled();
   if (hasAudio) {
-    fireEvent.loadedMetadata(await screen.findByLabelText("Document sonore"));
+    const player = await screen.findByRole("group", { name: "Document sonore 1" });
+    fireEvent.loadedMetadata(player.querySelector("audio")!);
     expect(answer).toBeDisabled();
     fireEvent.load(image);
     await waitFor(() => expect(answer).toBeEnabled());

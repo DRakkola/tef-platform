@@ -65,14 +65,10 @@ export type Reference = z.infer<typeof referenceSchema>;
 export const modalitySchema = z.enum([
   "reading",
   "listening",
-  "writing",
-  "speaking",
 ]);
 export const modalityLabels = {
   reading: "Compréhension écrite",
   listening: "Compréhension orale",
-  writing: "Expression écrite",
-  speaking: "Expression orale",
 };
 export const richBlockSchema = z
   .object({

@@ -80,6 +80,8 @@ def test_save_turn_audio_deterministic_key() -> None:
 
 @pytest.mark.asyncio
 async def test_record_turn_evidence_fields_and_idempotency(
+    speaking_pair,
+    legacy_oral,
     client: AsyncClient,
     student_auth_headers: dict[str, str],
 ) -> None:
@@ -91,6 +93,7 @@ async def test_record_turn_evidence_fields_and_idempotency(
         headers=student_auth_headers,
     )
     exam_id = create_res.json()["id"]
+    await legacy_oral(exam_id)
     await client.post(f"/api/v1/speaking/exams/{exam_id}/start", headers=student_auth_headers)
 
     client_turn_id = str(uuid.uuid4())
@@ -168,6 +171,8 @@ async def test_record_turn_evidence_fields_and_idempotency(
 
 @pytest.mark.asyncio
 async def test_presigned_audio_url_authorization(
+    speaking_pair,
+    legacy_oral,
     client: AsyncClient,
     student_auth_headers: dict[str, str],
     db_session: AsyncSession,
@@ -180,6 +185,7 @@ async def test_presigned_audio_url_authorization(
         headers=student_auth_headers,
     )
     exam_id = create_res.json()["id"]
+    await legacy_oral(exam_id)
     await client.post(f"/api/v1/speaking/exams/{exam_id}/start", headers=student_auth_headers)
 
     audio_key = f"speaking/exams/{exam_id}/section_a/turn_001_candidate.wav"
@@ -230,6 +236,8 @@ async def test_presigned_audio_url_authorization(
 
 @pytest.mark.asyncio
 async def test_evaluate_speaking_exam_core_evidence_snapshot(
+    speaking_pair,
+    legacy_oral,
     db_session: AsyncSession,
     test_student: User,
     monkeypatch,
@@ -250,6 +258,7 @@ async def test_evaluate_speaking_exam_core_evidence_snapshot(
         student_id=test_student.id,
         payload=SpeakingExamCreate(level="B2"),
     )
+    await legacy_oral(exam.id)
     exam = await SpeakingExamService.start_exam(db_session, exam.id, test_student.id)
 
     # 2. Record turns in Section A

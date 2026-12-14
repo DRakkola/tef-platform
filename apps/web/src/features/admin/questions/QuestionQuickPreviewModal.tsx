@@ -1,7 +1,9 @@
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import React from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter, SheetClose } from "@/components/ui/sheet";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { QuestionBankPreview } from "./bank/QuestionBankPreview";
-import { X, CheckCircle2, BookOpen, Music, Tag, HelpCircle } from "lucide-react";
+import { CheckCircle2, BookOpen, Music, Tag, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { QuestionItem } from "../types";
 import { renderHighlightedGapText } from "./components/StimulusRenderer";
@@ -19,6 +21,7 @@ const LegacyQuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> 
   onClose,
   onEdit,
 }) => {
+  const previewTrigger = React.useRef<HTMLElement | null>(null);
   const gapsData = React.useMemo(() => {
     if (Array.isArray(question?.scoring_payload?.gaps) && question.scoring_payload.gaps.length > 0) {
       return question.scoring_payload.gaps;
@@ -54,10 +57,17 @@ const LegacyQuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> 
   if (!isOpen || !question) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-card border border-border rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        hideClose
+        className="flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-2xl p-0"
+        onOpenAutoFocus={() => { previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
+        onCloseAutoFocus={(event) => { event.preventDefault(); previewTrigger.current?.focus(); }}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-border bg-muted/20">
+        <DialogHeader className="border-b border-border bg-surface-muted p-4 text-left">
+          <DialogTitle>Aperçu de la question</DialogTitle>
+          <DialogDescription className="sr-only">Consultez le document, l’énoncé et la correction.</DialogDescription>
           <div className="flex items-center gap-2.5 flex-wrap">
             <span className="font-mono text-2xs px-2 py-0.5 rounded bg-muted font-bold text-foreground">
               v{question.version}
@@ -81,16 +91,10 @@ const LegacyQuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> 
             )}
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+        </DialogHeader>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs">
+        <div className="min-h-0 flex-1 overflow-y-auto space-y-6 p-4 text-sm sm:p-6">
           {/* Linked Stimulus / Document */}
           {question.stimulus && (
             <div className="p-4 rounded-xl border border-border/80 bg-muted/10 space-y-2.5">
@@ -107,7 +111,7 @@ const LegacyQuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> 
 
               {question.stimulus.media_url && (
                 <div className="pt-2">
-                  <audio controls src={question.stimulus.media_url} className="h-8 w-full max-w-md" />
+                  <AudioPlayer variant="inline" title="Audio du document" src={question.stimulus.media_url} />
                 </div>
               )}
             </div>
@@ -119,7 +123,7 @@ const LegacyQuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> 
               <div className="flex items-center gap-1.5 text-2xs font-semibold text-primary">
                 <Music className="h-3.5 w-3.5" /> Audio de la question
               </div>
-              <audio controls src={question.media_url} className="h-8 w-full max-w-md" />
+              <AudioPlayer variant="inline" title="Audio de la question" src={question.media_url} />
             </div>
           )}
 
@@ -271,23 +275,23 @@ const LegacyQuestionQuickPreviewModal: React.FC<QuestionQuickPreviewModalProps> 
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-border bg-muted/10 flex items-center justify-between">
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Fermer
-          </Button>
+        <DialogFooter className="border-t border-border bg-surface-muted p-3">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className="min-h-11">Fermer</Button>
+          </DialogClose>
           <Button
-            size="sm"
+            type="button"
             onClick={() => {
               onClose();
               onEdit(question);
             }}
-            className="gap-1.5"
+            className="min-h-11 gap-1.5"
           >
             Ouvrir dans l'atelier complet
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 

@@ -61,11 +61,8 @@ async def test_free_allowance_overview_uses_current_access_policy(
     assert items["ai_writing"]["included_limit"] == 1
     assert items["ai_writing"]["included_scope"] == ("section_a" if new_packages else None)
     assert items["ai_speaking"]["included_limit"] == 1
-    if new_packages:
-        assert items["ai_oral_practice"]["included_limit"] == 180
-        assert items["ai_oral_practice"]["included_cycle"] == "one_time"
-    else:
-        assert "ai_oral_practice" not in items
+    assert items["ai_oral_practice"]["included_limit"] == 180
+    assert items["ai_oral_practice"]["included_cycle"] == "one_time"
 
 
 @pytest.mark.asyncio

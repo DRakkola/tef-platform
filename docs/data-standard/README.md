@@ -1,65 +1,90 @@
-# TEF Canada data standard — 2.0.0
+# Question-bank data contracts and authoring
 
-The prepared bank now uses the [version 2.1 contract](v2.1/README.md), which adds the
-canonical project taxonomy binding and rich student presentations. This directory retains
-the original 2.0 contract and its examples. See the [database/API foundation](../architecture/QUESTION_BANK_FOUNDATION.md)
-for implementation status and the mapping between portable files and application records.
+Use [the current 2.1 standard](v2.1/TEF_CANADA_DATA_STANDARD.md), its sibling
+`bank.schema.json` and `catalog.json`, and
+[the active diagnostic taxonomy](DIAGNOSTIC_TAXONOMY_V2.md).
+The database/import/authoring workflow is in
+[the question-bank guide](../architecture/QUESTION_BANK_FOUNDATION.md).
 
-Status: normative data-preparation contract for the replacement question-bank importer.
-Verified against public TEF Canada materials on **16 November 2026**.
-This package defines data; it neither imports records nor changes the running application.
-Existing importers and database tables are not implementations of this contract.
+The root 2.0 schemas, examples, validator, and tests remain executable compatibility
+fixtures. The `v2.1` package defines rich student presentations and the portable
+source taxonomy binding. Use the package matching the input schema/catalog version.
 
-## Start here
+## Prepare and review
 
-1. Read [the standard](TEF_CANADA_DATA_STANDARD.md).
-2. Prepare data using [the authoring checklist](AUTHORING_CHECKLIST.md).
-3. Use [the JSON Schema](bank.schema.json) and [the versioned catalog](catalog.json).
-4. Compare with [the TEF Canada reference bank](examples/tef-canada-reference.bank.json).
-5. Validate structure **and** cross-record meaning with [the validator](validate_bank.py).
+## Pass 1 — inventory and preserve
 
-From the repository root, with Python available through uv:
+- Start an envelope from `examples/empty.bank.json`; replace export ID and timestamp.
+- Inventory books/files/collections in `sources`. Preserve original source item numbers,
+  printed page numbers, section labels and metadata wording in locators/source metadata.
+- Assign stable namespaced entity IDs and revision 1. Reuse IDs on later revisions.
+- Identify which materials are shared. Put each document/recording/image once in `stimuli`
+  and/or `assets`, then group its ordered questions. Do not merge near-duplicates by guess.
+- Set unknown authorship to UNKNOWN. A supplied question is not necessarily human-authored.
+- Retain source answer keys and identify missing or contradictory answers for review.
 
-```powershell
-uv run --no-project --python 3.14 --with-requirements docs/data-standard/requirements.txt python docs/data-standard/validate_bank.py docs/data-standard/examples/tef-canada-reference.bank.json
+## Pass 2 — clean without inventing
+
+- Repair encoding and normalize NFC. Preserve accents and meaningful document structure.
+- Convert paragraphs, lists, tables, fields and diagrams to their actual block types.
+- Separate editorial titles from candidate-visible source headings.
+- Preserve option order and original letters. Give options stable local IDs.
+- Convert numbered blanks into explicit gap runs and question GAP targets. Preserve one
+  source exam question per separately scored blank.
+- Add provenance changes for normalization, OCR corrections or editorial rewrites.
+- Store unknown scalar values as null and empty collections as []. Never add guessed levels,
+  difficulty, correct answers, task classifications or audio durations.
+
+## Pass 3 — classify
+
+- Choose mode TEF_CANADA_FORMAT or PRACTICE_EXTENSION for each group.
+- Map module/task/format/response using `catalog.json`; preserve original labels.
+- Leave uncertain mappings PENDING. Never call internal task codes official CCI codes.
+- Assign the actual EE/EO section when known; preserve CE/CO source section labels separately.
+- Choose one primary educational skill. Additional relevant skills are secondary.
+- Preserve source level separately from normalized level. Label inferred levels as estimates.
+- Leave difficulty null when it was neither supplied nor reviewed as an editorial estimate.
+
+## Pass 4 — enrich and review answers
+
+- Confirm exactly one correct answer among four choices for CE/CO exam-format items.
+- Write an explanation grounded in the material. Add distractor feedback where useful.
+- Anchor evidence with stimulus revision, block and field/cell/gap/time/region selectors.
+- Use literal quotations only; put paraphrases and reasoning in notes/explanations.
+- For newly authored questions on an existing document, record new authorship and derivation.
+  Do not imply that they were present in the source.
+- For EE, preserve audience, genre, purpose, word and argument requirements; attach a reviewed
+  platform rubric. For EO, preserve both roles and assess the whole interactive task.
+- Log AI enrichment and its known generator details; leave unknown details null.
+- Obtain independent editorial content, answer and mapping reviews before delivery.
+
+## Pass 5 — package media and presentation
+
+- Include real binaries with relative POSIX paths, hashes, sizes and actual measurements.
+- Keep audio transcripts REVIEW_ONLY in CO. Keep answer-revealing visual descriptions private.
+- Associate playback events with the exact questions and audio block. One shared recording
+  is one playback event, not one event per question.
+- Preserve source-supported preview/response timings and their locator. Do not copy a timing
+  from a different task family. Missing timing remains null and blocks exam-format readiness.
+- Decide KEEP_TOGETHER or MAY_SPLIT. Splitting never removes material or playback dependencies.
+- Resolve source usage and review assertions. Do not include unrelated unresolved entities
+  in an otherwise ready handoff export.
+
+## Validate and hand off
+
+From the repository root, replace BANK.json and PACKAGE_DIRECTORY with the actual
+input and local media paths.
+
+```sh
+uv run --no-project --python 3.14 --with-requirements docs/data-standard/v2.1/requirements.txt python docs/data-standard/v2.1/validate_bank.py BANK.json --package-root PACKAGE_DIRECTORY --json
 ```
 
-The example passes ingestion validation with readiness warnings. Its question content is
-newly authored with AI assistance, not reproduced official examination material. The actual
-generator model is unknown, all editorial reviews are pending, and its two recordings are
-not supplied. Those facts are represented in the records, not hidden in a comment.
+Use `--ready` for the data readiness gate and `--previous PREVIOUS.json` to check
+revision continuity. Review every warning. Exit 0 means the chosen mode passed,
+and 1 means validation failed. A successful data gate still requires editorial
+review and the importer/publication checks. Hand off the JSON, referenced local
+media, validation report, and unresolved editorial decisions together.
 
-```powershell
-# Replace BANK.json with your actual prepared export.
-uv run --no-project --python 3.14 --with-requirements docs/data-standard/requirements.txt python docs/data-standard/validate_bank.py BANK.json --ready --json
-
-# Compare immutable revisions against an earlier valid export.
-uv run --no-project --python 3.14 --with-requirements docs/data-standard/requirements.txt python docs/data-standard/validate_bank.py BANK.json --previous PREVIOUS.json
-
-# Contract regression checks; no database or application configuration required.
-uv run --no-project --python 3.14 --with-requirements docs/data-standard/requirements.txt --with pytest python -m pytest docs/data-standard/tests -q
-```
-
-Exit code 0 means the chosen validation mode passed; 1 means it failed. `--json` returns
-issues with a code, JSON pointer, severity and category. `--package-root` defaults to the
-bank file's directory. No validator command downloads media or writes to the database.
-
-| File | Purpose |
-| --- | --- |
-| `TEF_CANADA_DATA_STANDARD.md` | Normative meanings, invariants, official references and delivery boundaries |
-| `AUTHORING_CHECKLIST.md` | Practical cleaning, enrichment and handoff workflow |
-| `bank.schema.json` | JSON Schema Draft 2020-12; fields and response-specific shapes |
-| `catalog.json` | Internal task/format/skill codes and sourced examination profiles |
-| `validate_bank.py` | Structural, referential, answer, evidence, profile and package checks |
-| `requirements.txt` | Standalone validator dependencies; no application dependency changes |
-| `VALIDATION.md` | Recorded checks and the intentional readiness limitations of examples |
-| `examples/empty.bank.json` | Empty envelope to begin a new collection |
-| `examples/tef-canada-reference.bank.json` | 14 independently identified tasks/items across 11 groups |
-| `examples/practice-extensions.bank.json` | Six additional response interactions, explicitly outside the exam profiles |
-| `examples/assets/` | Eight supplied SVG illustrations/graphs with checksums |
-| `tests/` | Positive and negative executable examples of the contract |
-
-The examples are partial banks, not full mock examinations. Passing `--ready` is a data
-gate, not certification of official item equivalence, educational quality, legal rights,
-asset decoding by the production stack, or a full-exam assembly blueprint. Review records
-are assertions that the importing system must authenticate against its editorial workflow.
+Run compatibility checks with `uv run --no-project --python 3.14
+--with-requirements docs/data-standard/requirements.txt --with pytest python -m
+pytest docs/data-standard/tests -q` on one command line.

@@ -269,8 +269,8 @@ async def test_server_timer_ownership_on_start(
     assert data["starts_at"] is not None
     assert data["expires_at"] is not None
     assert data["remaining_seconds"] is not None
-    # 25 minutes = 1500 seconds (allow slight network skew)
-    assert 1450 <= data["remaining_seconds"] <= 1500
+    # Trial minutes cap the server deadline at 180 seconds (allow slight network skew)
+    assert 175 <= data["remaining_seconds"] <= 180
 
 
 @pytest.mark.asyncio

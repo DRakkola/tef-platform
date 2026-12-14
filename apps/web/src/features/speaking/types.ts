@@ -32,6 +32,7 @@ export interface SpeakingEvaluationSkill {
 }
 
 export interface SpeakingEvaluation {
+  evidence_snapshot?:unknown
   id: string
   session_id: string
   student_id: string
@@ -53,6 +54,9 @@ export interface SpeakingEvaluation {
 }
 
 export interface SpeakingSession {
+  voice_mode?:"free"|"section_a"|"section_b"|"simulation"
+  consent_given?:boolean
+  can_replay?:boolean
   id: string
   session_type: SpeakingSessionType
   status: SpeakingSessionState
@@ -170,6 +174,7 @@ export interface SpeakingTurn {
 }
 
 export interface SpeakingSection {
+ image_url?:string|null
   id: string
   exam_id: string
   section_type: ExamSectionType
@@ -182,6 +187,7 @@ export interface SpeakingSection {
   expires_at?: string | null
   remaining_seconds?: number | null
   topic?: string | null
+  description?: string | null
   prompt_context?: string | null
   created_at: string
 }

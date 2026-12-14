@@ -37,11 +37,17 @@ def quote_key(quote, content):
 
 
 async def component_decision(db, user, component, *, mixed=True):
-    feature = COMPONENT_FEATURE[component]
+    feature = "ai_oral_practice" if component == "speaking" else COMPONENT_FEATURE[component]
     scope = WRITING_SCOPE.get(component)
     decision = await LearningAccess.decision(
         db, user, feature, allow_referral=mixed or feature != "mock_tests", referral_scope=scope
     )
+    if (
+        component == "speaking"
+        and not decision["unlimited"]
+        and decision["remaining"] + decision["pack_remaining"] < 900
+    ):
+        decision["allowed"] = False
     referral_only = bool(
         scope == "section_b" and decision["included_scope"] == "section_a" and decision["remaining"]
     )
@@ -95,6 +101,9 @@ async def reserve_components(db, user, references, *, bundle=False):
         lines.append(quote_line(component, decision))
         if not decision["allowed"]:
             allowed = False
+            continue
+        if component == "speaking":
+            # Charged by elapsed connection seconds, never as a second fixed fee.
             continue
         usage = await LearningAccess.consume(
             db,

@@ -128,7 +128,9 @@ async def test_removal_archives_questions_and_deletes_unpinned_audio(
     stimulus.media_asset_id = media.id
     await db_session.flush()
     delete_file = Mock(return_value=True)
-    monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: Mock(delete_file=delete_file))
+    monkeypatch.setitem(
+        app.dependency_overrides, get_storage, lambda: Mock(delete_file=delete_file)
+    )
     endpoint = f"{ROOT}/stimuli/{row['id']}/transcript"
     plan = (await client.get(f"{endpoint}/removal", headers=admin_auth_headers)).json()
     assert plan["linked_question_count"] == plan["audio_count"] == 1
@@ -645,3 +647,93 @@ async def test_transcription_upload_rejects_spoofed_audio_and_requires_admin(
     )
     assert rejected.status_code == 415
     assert rejected.json()["error"]["code"] == "MIME_SPOOFING_DETECTED"
+
+
+@pytest.mark.asyncio
+async def test_upload_audio_to_existing_transcript_pins_versions_without_transcribing(
+    client, db_session, admin_auth_headers, student_auth_headers, monkeypatch
+):
+    from app.core.storage import get_storage
+    from app.main import app
+    from app.modules.admin.listening_models import ListeningAudioJob
+    from tests.conftest import MockStorageService
+
+    storage = MockStorageService()
+    monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: storage)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    document = await create_transcript(client, admin_auth_headers)
+    target = uuid.UUID(document["id"])
+    question = Question(stimulus_id=target, prompt="Quand part le train ?", status="draft")
+    published = Question(stimulus_id=target, prompt="Ancienne question", status="published")
+    db_session.add_all([question, published])
+    await db_session.commit()
+    endpoint = f"{ROOT}/stimuli/{target}/transcript"
+    upload_id = uuid.uuid4()
+    data = {"expected_version": "1", "upload_id": str(upload_id)}
+    files = {"file": ("gare.wav", wav_bytes(), "audio/wav")}
+
+    denied = await client.post(
+        f"{endpoint}/audio", headers=student_auth_headers, data=data, files=files
+    )
+    assert denied.status_code == 403
+    spoofed = await client.post(
+        f"{endpoint}/audio",
+        headers=admin_auth_headers,
+        data=data,
+        files={"file": ("gare.wav", b"not audio", "audio/wav")},
+    )
+    assert spoofed.status_code == 415
+    assert not storage.files
+
+    uploaded = await client.post(
+        f"{endpoint}/audio", headers=admin_auth_headers, data=data, files=files
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    first = uploaded.json()
+    assert first["version"] == 2
+    assert (
+        first["content_blocks"][1]["turns"][0]["text"]
+        == "SECRET_SCRIPT Le train part à dix heures."
+    )
+    await db_session.refresh(question)
+    await db_session.refresh(published)
+    assert question.version == 2 and published.version == 1
+    media = await db_session.get(MediaAsset, upload_id)
+    assert media and not media.is_public
+    assert storage.files[media.storage_object_key] == wav_bytes()
+    assert await db_session.get(ListeningAudioJob, upload_id) is None
+    metadata = (await client.get(endpoint, headers=admin_auth_headers)).json()
+    assert metadata["audio_media_asset_id"] == str(upload_id)
+    assert metadata["uploaded_audio"] is True
+    repeated = await client.post(
+        f"{endpoint}/audio", headers=admin_auth_headers, data=data, files=files
+    )
+    assert repeated.json()["version"] == 2
+    assert len(storage.files) == 1
+
+    new_data = {**data, "upload_id": str(uuid.uuid4())}
+    stale = await client.post(
+        f"{endpoint}/audio", headers=admin_auth_headers, data=new_data, files=files
+    )
+    assert stale.status_code == 409 and len(storage.files) == 1
+    replaced = await client.post(
+        f"{endpoint}/audio",
+        headers=admin_auth_headers,
+        data={**new_data, "expected_version": "2"},
+        files=files,
+    )
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["version"] == 3
+    await db_session.refresh(question)
+    await db_session.refresh(published)
+    assert question.version == 3 and published.version == 1
+    assert len(storage.files) == 2
+    prior = await db_session.scalar(
+        select(StimulusVersion).where(
+            StimulusVersion.stimulus_id == target,
+            StimulusVersion.version == 2,
+        )
+    )
+    assert (
+        prior.snapshot_payload["content_blocks"][0]["asset"] == first["content_blocks"][0]["asset"]
+    )

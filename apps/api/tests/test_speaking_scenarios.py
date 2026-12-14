@@ -266,6 +266,7 @@ async def test_speaking_scenarios_crud_lifecycle(
 
 @pytest.mark.asyncio
 async def test_speaking_exam_creation_links_active_scenario(
+    speaking_pair,
     client: AsyncClient,
     admin_auth_headers: dict[str, str],
     student_auth_headers: dict[str, str],
@@ -296,10 +297,7 @@ async def test_speaking_exam_creation_links_active_scenario(
     sec_a = next(s for s in exam["sections"] if s["section_type"] == "section_a")
     sec_b = next(s for s in exam["sections"] if s["section_type"] == "section_b")
 
-    # Section A check
-    assert "Club de randonnée" in sec_a["prompt_topic"] or "Stage de théâtre" in sec_a["prompt_topic"]
-    assert "ANNONCE :" in sec_a["prompt_context"]
-
-    # Section B check
-    assert "covoiturage" in sec_b["prompt_topic"].lower() or "liseuse" in sec_b["prompt_topic"].lower()
-    assert "ARTICLE / SITUATION :" in sec_b["prompt_context"]
+    # The approved pair takes precedence over the older active sandbox content.
+    assert sec_a["prompt_topic"] == "Demande de renseignements pour des cours de peinture"
+    assert sec_b["prompt_topic"] == "Convaincre un ami de participer à un défi sportif zéro déchet"
+    assert sec_a["prompt_context"] == sec_b["prompt_context"] == "Annonce"

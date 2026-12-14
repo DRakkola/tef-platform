@@ -68,3 +68,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# Generated content-validation snapshot
+/docs/BETA_CONTENT_AUDIT.md

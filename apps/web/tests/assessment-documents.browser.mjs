@@ -5,7 +5,9 @@ import { chromium } from "playwright";
 
 // All requests use fixtures; this browser check never changes live student data.
 const base = process.env.ASSESSMENT_QA_URL || "http://127.0.0.1:5173";
-const output = path.resolve("test-results/assessment-documents");
+const output =
+  process.env.ASSESSMENT_QA_OUTPUT ||
+  path.resolve("test-results/assessment-documents");
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   headless: true,
@@ -18,7 +20,7 @@ const documents = "ABCD".split("").map((letter) => ({
   title: "",
   display_label: `Document ${letter}`,
   modality: "reading",
-  content_text: `Fréquentation du musée : graphique ${letter}.`,
+  content_text: `## Document ${letter}`,
   images: [
     {
       asset: { id: `chart-${letter}`, revision: 1 },
@@ -26,6 +28,16 @@ const documents = "ABCD".split("").map((letter) => ({
     },
   ],
 }));
+const comparisonDocuments = [
+  {
+    id: "comparison-text",
+    title: "Document de lecture",
+    modality: "reading",
+    content_text:
+      "Le musée présente la fréquentation de ses expositions entre janvier et mai. L’équipe souhaite comparer les tendances afin de préparer les prochaines visites.",
+  },
+  ...documents,
+];
 const baseQuestions = [
   "Quel graphique montre une hausse de la fréquentation ?",
   "Quel graphique montre une fréquentation stable ?",
@@ -33,7 +45,7 @@ const baseQuestions = [
   id: `question-${index}`,
   prompt,
   document_group_id: "transport",
-  documents,
+  documents: comparisonDocuments,
   section_id: "section",
   question_type: "single_choice",
   level: "B1",
@@ -76,7 +88,7 @@ try {
           : question,
       );
       const context = await browser.newContext({
-        viewport: { width: 1440, height: 1100 },
+        viewport: { width: 1440, height: 900 },
       });
       if (!diagnostic)
         await context.addInitScript(() =>
@@ -124,18 +136,39 @@ try {
             is_active: true,
           };
         else if (pathname.endsWith("/next"))
+          data =
+            cloze && Object.keys(answers).length === questions.length
+              ? {
+                  finished: true,
+                  progress: {
+                    answered_count: 2,
+                    delivered_count: 2,
+                    min_items: 10,
+                    max_items: 15,
+                  },
+                }
+              : {
+                  finished: false,
+                  question:
+                    questions.find((q) => !answers[q.id]) || questions[0],
+                  questions,
+                  saved_answers: answers,
+                  order_index: cloze ? 0 : Object.keys(answers).length,
+                  progress: {
+                    answered_count: Object.keys(answers).length,
+                    delivered_count: 2,
+                    min_items: 10,
+                    max_items: 15,
+                  },
+                  expires_at: "2026-12-13T13:00:00Z",
+                };
+        else if (pathname.endsWith("/submit"))
           data = {
-            finished: false,
-            question: questions.find((q) => !answers[q.id]) || questions[0],
-            questions,
-            saved_answers: answers,
-            order_index: cloze ? 0 : Object.keys(answers).length,
-            progress: {
-              answered_count: Object.keys(answers).length,
-              delivered_count: 2,
-              min_items: 10,
-              max_items: 15,
-            },
+            attempt_id: "documents",
+            status: "submitted",
+            completed: true,
+            results_locked: true,
+            results_require_account: true,
           };
         else if (pathname.endsWith("/assets"))
           data = {
@@ -196,23 +229,122 @@ try {
             images.every((image) => image.naturalWidth > 0)
           );
         });
-      assert.equal(await page.getByRole("article").count(), cloze ? 1 : 4);
+      assert.equal(await page.getByRole("article").count(), cloze ? 1 : 5);
       const active = page.getByRole("radiogroup", {
         name: questions[cloze ? 1 : 0].prompt,
         exact: true,
       });
-      await active.getByRole("radio").nth(1).click();
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('[role="radio"]')].some(
+          (option) => !option.disabled,
+        ),
+      );
+      const prefix = `${cloze ? "cloze" : "comparison"}-${diagnostic ? "diagnostic" : "exam"}`;
+      const confirm = page.getByRole("button", {
+        name: "Valider et continuer",
+        exact: true,
+      });
       if (diagnostic) {
-        const card = page.locator('[data-slot="card"]').filter({ has: active });
-        await card
-          .getByRole("button", { name: "Valider et continuer" })
-          .click();
-        if (cloze)
-          await card.getByRole("button", { name: "Réponse validée" }).waitFor();
-        else
+        assert.equal(await confirm.count(), 1);
+        assert.equal(await confirm.isDisabled(), true);
+      }
+      const viewports = [
+        [1440, 900],
+        [390, 844],
+      ];
+      if (diagnostic) viewports.push([1024, 768], [768, 820]);
+      for (const [width, height] of viewports) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({
+          path: path.join(output, `${prefix}-${width}.png`),
+          fullPage: true,
+        });
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        if (diagnostic && width >= 1024) {
+          const action = await confirm.boundingBox();
+          assert.ok(
+            action && action.y + action.height <= height,
+            "Confirmation fits without scrolling",
+          );
+          if (!cloze) {
+            const lastChart = await page
+              .getByRole("img", { name: "Graphique D" })
+              .boundingBox();
+            assert.ok(
+              lastChart && lastChart.y + lastChart.height <= height,
+              "All charts fit without scrolling",
+            );
+          }
+        }
+      }
+      if (diagnostic && !cloze) {
+        assert.equal(
           await page
-            .getByRole("radiogroup", { name: questions[1].prompt, exact: true })
+            .getByRole("heading", { name: "Document A", exact: true })
+            .count(),
+          1,
+        );
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.emulateMedia({
+          colorScheme: "dark",
+          reducedMotion: "reduce",
+        });
+        await page.waitForFunction(() =>
+          document.documentElement.classList.contains("dark"),
+        );
+        const preview = page.getByRole("button", {
+          name: /Agrandir l’illustration.*Graphique D/,
+        });
+        await preview.focus();
+        await page.keyboard.press("Enter");
+        await page.getByRole("dialog", { name: "Graphique D" }).waitFor();
+        await page.screenshot({
+          path: path.join(output, `${prefix}-390-preview-dark.png`),
+        });
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        assert.ok(
+          await preview.evaluate(
+            (element) => element === document.activeElement,
+          ),
+        );
+      }
+      const radios = active.getByRole("radio");
+      await radios.first().focus();
+      await page.keyboard.press("Space");
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await radios.nth(1).getAttribute("aria-checked"), "true");
+      if (diagnostic) {
+        assert.deepEqual(answers, {});
+        if (cloze) {
+          assert.equal(await confirm.isDisabled(), true);
+          await page
+            .getByRole("radiogroup", { name: questions[0].prompt })
+            .getByRole("radio")
+            .first()
+            .click();
+        }
+        await confirm.press("Enter");
+        if (cloze) {
+          await page.getByRole("link", { name: "Voir le résultat" }).waitFor();
+          assert.deepEqual(answers, {
+            "question-0": "option-0-0",
+            "question-1": "option-1-1",
+          });
+        } else {
+          await page
+            .getByRole("radiogroup", { name: questions[1].prompt })
             .waitFor();
+          assert.equal(
+            await page.getByRole("radio").nth(1).getAttribute("aria-checked"),
+            "false",
+          );
+        }
       } else if (!cloze) {
         await page
           .getByRole("button", { name: "Question suivante", exact: true })
@@ -220,46 +352,11 @@ try {
         await page
           .getByRole("radiogroup", { name: questions[1].prompt, exact: true })
           .waitFor();
-      }
-      assert.equal(await page.getByRole("radiogroup").count(), cloze ? 2 : 1);
-      assert.equal(await page.getByRole("article").count(), cloze ? 1 : 4);
-      if (cloze)
-        assert.equal(
-          await active.getByRole("radio").nth(1).getAttribute("aria-checked"),
-          "true",
-        );
-      else
         assert.equal(
           await page.getByRole("radio").nth(1).getAttribute("aria-checked"),
           "false",
         );
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll('[role="radio"]')].some(
-          (option) => !option.disabled,
-        ),
-      );
-      await page.screenshot({
-        path: path.join(
-          output,
-          `${cloze ? "cloze" : "comparison"}-${diagnostic ? "diagnostic" : "exam"}-desktop.png`,
-        ),
-        fullPage: true,
-      });
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({
-        path: path.join(
-          output,
-          `${cloze ? "cloze" : "comparison"}-${diagnostic ? "diagnostic" : "exam"}-mobile.png`,
-        ),
-        fullPage: true,
-      });
-      assert.ok(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-        "No horizontal overflow on mobile",
-      );
+      }
       assert.deepEqual(errors, []);
       await context.close();
     }

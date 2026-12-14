@@ -87,6 +87,7 @@ celery_app.conf.update(
             "task": "tasks.reconcile_billing_daily",
             "schedule": 86400.0,  # Once per day
         },
+        "cleanup-speaking-audio": {"task": "tasks.purge_speaking_audio", "schedule": 300.0},
         "cleanup-retention-artifacts-daily": {
             "task": "tasks.cleanup_retention_artifacts",
             "schedule": 86400.0,  # Once per day

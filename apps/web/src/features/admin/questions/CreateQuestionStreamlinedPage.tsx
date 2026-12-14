@@ -336,8 +336,6 @@ export const CreateQuestionStreamlinedPage: React.FC = () => {
                 {[
                   { id: "reading", label: "Compréhension écrite" },
                   { id: "listening", label: "Compréhension orale" },
-                  { id: "writing", label: "Expression écrite" },
-                  { id: "speaking", label: "Expression orale" },
                 ].map((m) => (
                   <button
                     key={m.id}

@@ -1,3 +1,4 @@
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -147,16 +148,13 @@ export function RichStimulus({
             asset.media_type.startsWith("audio/") && safeMediaUrl(asset.url),
         )
         .map((asset, index) => (
-          <audio
+          <AudioPlayer
+            variant="inline"
+            className="mt-4"
             key={asset.path}
-            controls
-            preload="none"
             src={asset.url}
-            aria-label={`Extrait audio ${index + 1}`}
-            className="mt-4 w-full"
-          >
-            Lecture audio indisponible.
-          </audio>
+            title={`Extrait audio ${index + 1}`}
+          />
         ))}
     </article>
   );

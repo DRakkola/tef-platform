@@ -301,6 +301,8 @@ class Settings(BaseSettings):
 
     # Gemini AI / Virtual Examiner
     GEMINI_API_KEY: str | None = None
+    SPEAKING_STT_MODEL: str = "gemini-3.5-transcribe-live"
+    SPEAKING_BATCH_MODEL: str = "gemini-3.5-transcribe"
     GEMINI_LIVE_MODEL: str = "models/gemini-3.8-live"
     GEMINI_EVAL_MODEL: str = "models/gemini-3.5-flash"
     GEMINI_TTS_MODEL: str = "gemini-3.8-flash-tts"

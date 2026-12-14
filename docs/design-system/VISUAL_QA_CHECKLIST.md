@@ -92,6 +92,21 @@ Inspect at representative widths appropriate to the project, including approxima
 - [ ] No unrelated API contracts, permissions, business rules, routing, or analytics behavior changed.
 - [ ] Any new reusable pattern or exception is documented.
 
+## Student journey checks
+
+- [ ] Expired authentication offers a French sign-in action and preserves the return path.
+- [ ] User-facing errors explain recovery without exposing raw machine error codes.
+- [ ] Exam instructions distinguish server-enforced exam time from the diagnostic resume window.
+- [ ] Saving, offline, reconnecting, and retry states preserve entered answers and writing drafts.
+- [ ] Question navigation distinguishes active, answered, and unanswered items without color alone.
+- [ ] Final submission confirms consequences and identifies unanswered questions when applicable.
+- [ ] Listening controls expose loading, playback, failure, and remaining-play states accessibly.
+- [ ] Results label levels as estimated and expose explanations and targeted practice only to authorized users.
+- [ ] Writing word-count feedback follows the selected task's requirements and stays visible with the mobile keyboard open.
+- [ ] Speaking supports microphone permission recovery, connection status, and an audio device check.
+- [ ] Teacher slots and booking confirmation show the student's timezone and the price before commitment.
+
+
 ## Release gate
 
 Do not mark the task visually complete if any of the following is true:

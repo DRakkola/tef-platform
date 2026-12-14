@@ -11,7 +11,7 @@ import { PracticePage } from "@/features/practice/PracticePage"
 import { TeachersDirectoryPage } from "@/features/teachers/TeachersDirectoryPage"
 import { TeacherDetailPage } from "@/features/teachers/TeacherDetailPage"
 import { WritingEditorPage } from "@/features/writing/WritingEditorPage"
-import { SpeakingSessionPage } from "@/features/speaking/SpeakingSessionPage"
+import { SpeakingLaunchPage } from "@/features/learning/SpeakingLaunchPage"
 
 function createTestQueryClient() {
   return new QueryClient({
@@ -30,6 +30,9 @@ describe("Student Design System & Experience Overhaul", () => {
     localStorage.clear()
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input)
+      if(url.includes("/access/ai_oral_practice"))return Response.json({feature:"ai_oral_practice",allowed:true,unlimited:false,remaining:1200,reset_at:null,timezone:"UTC",credit_cost:0,credit_balance:0,requires_confirmation:false,enabled:true,upgrade_path:"/billing",alternative_path:"/progress"})
+      if(url.includes("/speaking/catalog"))return Response.json([])
+      if(url.includes("/speaking/sessions"))return Response.json({items:[],total:0})
       if (url.includes("/api/v1/notifications")) {
         return {
           ok: true,
@@ -290,17 +293,15 @@ describe("Student Design System & Experience Overhaul", () => {
   })
 
   describe("Speaking Simulation Flow (/speaking)", () => {
-    it("renders SpeakingSessionPage with launcher and simulation options", async () => {
-      render(
-        <MemoryRouter initialEntries={["/speaking"]}>
-          <SpeakingSessionPage />
-        </MemoryRouter>
-      )
-
-      expect(await screen.findByText(/Speaking Workspace/i)).toBeInTheDocument()
-      expect(screen.getByText(/Nouvelle Simulation/i)).toBeInTheDocument()
-      expect(screen.getByText(/Section A · Renseignements/i)).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /Démarrer la simulation/i })).toBeInTheDocument()
+    it("offers standalone practice and a timed simulation on the actual launch route",async()=>{
+      render(<QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter initialEntries={["/speaking?mode=evaluation"]}>
+          <SpeakingLaunchPage />
+        </MemoryRouter></QueryClientProvider>)
+      expect(screen.getByRole("tab",{name:"Conversation"})).toBeInTheDocument()
+      expect(screen.getByRole("tab",{name:"Évaluation TEF"})).toHaveAttribute("aria-selected","true")
+      expect(await screen.findByText(/section A .5 min.*section B .10 min/i)).toBeInTheDocument()
+      expect(screen.getByRole("button",{name:"Préparer mon évaluation"})).toBeEnabled()
     })
   })
 })

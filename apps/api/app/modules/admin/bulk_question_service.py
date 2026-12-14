@@ -446,8 +446,7 @@ class BulkQuestionService:
 
         prompt = clean.get("prompt") or clean.get("question") or clean.get("enonce") or clean.get("énoncé") or ""
         modality = (clean.get("modality") or clean.get("modalite") or clean.get("modalité") or "reading").lower()
-        if modality not in ("reading", "listening", "lexique_structure", "writing", "speaking"):
-            modality = "reading"
+
 
         level = clean.get("level") or clean.get("target_cefr") or clean.get("cefr") or clean.get("niveau") or "B1"
         level = level.upper()
@@ -630,6 +629,8 @@ class BulkQuestionService:
                 options[0].is_correct = True
 
         validation_errors: list[str] = []
+        if modality not in ("reading","listening") or r_type in ("spoken_response","interaction","long_text"):
+            validation_errors.append("La banque est réservée aux questions de CE et de CO.")
         if not prompt:
             validation_errors.append("Le champ 'prompt' (énoncé de la question) est obligatoire.")
         if r_type in ("single_choice", "multiple_choice", "matching", "ordering") and len(options) < 2:
@@ -1007,8 +1008,8 @@ class BulkQuestionService:
             validation_errors.append("Une question à choix unique ne peut avoir qu'une seule réponse correcte.")
 
         modality = str(raw.get("modality", "reading")).lower()
-        if modality not in ("reading", "listening", "lexique_structure", "writing", "speaking"):
-            modality = "reading"
+        if modality not in ("reading","listening") or r_type in ("spoken_response","interaction","long_text"):
+            validation_errors.append("La banque est réservée aux questions de CE et de CO.")
 
         level = str(raw.get("level") or raw.get("target_cefr") or "B1").upper()
         if level not in ("A1", "A2", "B1", "B2", "C1", "C2"):
@@ -1131,6 +1132,8 @@ class BulkQuestionService:
 
             # Revalidate
             item.validation_errors = []
+            if item.modality not in ("reading", "listening") or item.response_type in ("spoken_response", "interaction", "long_text"):
+                item.validation_errors.append("La banque est réservée aux questions de CE et de CO.")
             if not item.prompt:
                 item.validation_errors.append("Le champ 'prompt' est obligatoire.")
             if item.response_type in ("single_choice", "multiple_choice", "matching", "ordering") and len(item.options) < 2:
@@ -1704,6 +1707,10 @@ class BulkQuestionService:
         committed_hashes: set[str] = set()
 
         for idx, item in enumerate(payload.items):
+            task=task_types_by_code.get((item.task_type_code or "").lower())
+            if item.modality not in ("reading","listening") or item.response_type in ("spoken_response","interaction","long_text") or (task and task.modality not in ("reading","listening")):
+                errors.append({"item_index":idx,"prompt":item.prompt[:50],"errors":["La banque est réservée aux questions de CE et de CO."]})
+                continue
             if not item.is_valid:
                 errors.append({"item_index": idx, "prompt": item.prompt[:50], "errors": item.validation_errors})
                 continue
@@ -2060,9 +2067,9 @@ class BulkQuestionService:
             # 3. gap_fill (Texte à trous / phrase à compléter)
             [
                 "Complétez la phrase : « Bien qu'il ___ très tard, le directeur a tenu à relire le rapport. »",
-                "sentence_gap",
+                "text_gap",
                 "gap_fill",
-                "lexique_structure",
+                "reading",
                 "B2",
                 "3",
                 "interpretation",
@@ -2137,65 +2144,15 @@ class BulkQuestionService:
                 "L'ordre suit les connecteurs temporels : commencer par, ensuite, puis.",
                 "understand_sequence,discourse_connectors",
             ],
-            # 7. long_text (Expression écrite longue)
+            # 7. Compréhension orale
             [
-                "Rédigez une lettre argumentée au maire (180 mots minimum) pour proposer l'aménagement de nouvelles pistes cyclables dans votre quartier.",
-                "opinion_letter",
-                "long_text",
-                "writing",
-                "B2",
-                "4",
-                "critical_evaluation",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "Section B — Lettre ouverte",
-                "« La municipalité devrait-elle limiter la place des voitures en centre-ville ? » Vous écrivez au courrier des lecteurs pour partager votre point de vue.",
-                "",
-                "Évaluation sur la structure argumentative, la richesse lexicale, la cohérence et la maîtrise morphosyntaxique.",
-                "identify_claim,discourse_connectors,register_and_formality",
-            ],
-            # 8. spoken_response (Expression orale — monologue suivi)
-            [
-                "Présentez les avantages et les inconvénients du télétravail à partir de votre expérience ou d'exemples précis (2 à 3 minutes).",
-                "persuasive_argumentation",
-                "spoken_response",
-                "speaking",
-                "B2",
-                "3",
-                "critical_evaluation",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "Sujet d'exposé oral",
-                "Le télétravail s'est largement généralisé dans les entreprises de services au cours des dernières années.",
-                "",
-                "Le candidat doit structurer son propos avec une introduction, des arguments illustrés et une conclusion.",
-                "identify_supporting_reason,discourse_connectors,phonological_control",
-            ],
-            # 9. interaction (Expression orale — jeu de rôle interactif)
-            [
-                "Vous appelez l'organisateur d'un séjour linguistique à Montréal pour poser une dizaine de questions sur l'hébergement, les cours et les tarifs.",
-                "information_gathering",
-                "interaction",
-                "speaking",
-                "B1",
-                "2",
-                "interpretation",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "Section A — Prise d'informations",
-                "Séjour intensif de français à Montréal : cours le matin, activités culturelles l'après-midi, hébergement en famille d'accueil ou résidence. Renseignements par téléphone.",
-                "",
-                "Le candidat doit utiliser le registre formel (« vous ») et varier la formulation des questions.",
-                "identify_communicative_intention,register_and_formality,sentence_structure",
+                "Pourquoi la journaliste nuance-t-elle le résultat annoncé ?",
+                "radio_interview", "single_choice", "listening", "B2", "4", "critical_evaluation",
+                "La mesure est trop coûteuse.", "La période observée est courte.",
+                "Les chiffres se contredisent.", "Les résultats sont définitifs.", "B",
+                "Entretien sur la mobilité", "", "",
+                "La journaliste souligne que les données ne portent que sur une semaine.",
+                "identify_main_idea",
             ],
         ]
         output = io.StringIO()

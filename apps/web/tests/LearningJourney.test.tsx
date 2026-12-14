@@ -129,7 +129,8 @@ describe("Complete student learning journey", () => {
       `/practice/test/${ids.session}`,
       "/practice/test/:id",
     );
-    const audio = await screen.findByLabelText("Document sonore");
+    const player = await screen.findByRole("group", { name: "Document sonore" });
+    const audio = player.querySelector("audio")!;
     expect(
       screen.getByRole("radio", { name: "48 heures avant" }),
     ).toBeDisabled();

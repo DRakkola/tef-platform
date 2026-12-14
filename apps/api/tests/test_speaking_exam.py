@@ -49,6 +49,7 @@ def second_student_headers(second_student: User) -> dict[str, str]:
 
 @pytest.mark.asyncio
 async def test_create_speaking_exam_with_sections(
+    speaking_pair,
     client: AsyncClient,
     test_student: User,
     student_auth_headers: dict[str, str],
@@ -78,14 +79,14 @@ async def test_create_speaking_exam_with_sections(
 
     sec_a = next(s for s in sections if s["section_type"] == ExamSectionType.SECTION_A.value)
     assert sec_a["sequence"] == 1
-    assert sec_a["target_duration_seconds"] == 600
+    assert sec_a["target_duration_seconds"] == 300
     assert sec_a["state"] == SpeakingSectionState.PENDING.value
     assert sec_a["topic"] == payload["topic_a"]
     assert "formelle" in sec_a["title"].lower()
 
     sec_b = next(s for s in sections if s["section_type"] == ExamSectionType.SECTION_B.value)
     assert sec_b["sequence"] == 2
-    assert sec_b["target_duration_seconds"] == 900
+    assert sec_b["target_duration_seconds"] == 600
     assert sec_b["state"] == SpeakingSectionState.PENDING.value
     assert sec_b["topic"] == payload["topic_b"]
     assert "persuasion" in sec_b["title"].lower()
@@ -93,11 +94,12 @@ async def test_create_speaking_exam_with_sections(
 
 @pytest.mark.asyncio
 async def test_start_speaking_exam_initializes_section_a(
+    speaking_pair,
     client: AsyncClient,
     test_student: User,
     student_auth_headers: dict[str, str],
 ) -> None:
-    """Starting an exam activates Section A and sets the 600s server countdown timer."""
+    """Starting an exam activates Section A and sets the 300s server countdown timer."""
     # 1. Create exam
     create_res = await client.post(
         "/api/v1/speaking/exams",
@@ -133,7 +135,7 @@ async def test_start_speaking_exam_initializes_section_a(
     state_data = state_res.json()
     assert state_data["state"] == SpeakingExamState.SECTION_A_ACTIVE.value
     assert state_data["active_section"] == ExamSectionType.SECTION_A.value
-    assert 0 < state_data["active_section_remaining_seconds"] <= 600
+    assert 0 < state_data["active_section_remaining_seconds"] <= 300
 
     # 3. Idempotency: Calling start again does NOT change started_at or crash
     first_started_at = exam_data["started_at"]
@@ -147,6 +149,7 @@ async def test_start_speaking_exam_initializes_section_a(
 
 @pytest.mark.asyncio
 async def test_full_exam_section_transitions(
+    speaking_pair,
     client: AsyncClient,
     test_student: User,
     student_auth_headers: dict[str, str],
@@ -208,7 +211,7 @@ async def test_full_exam_section_transitions(
     )
     assert state_res.json()["state"] == SpeakingExamState.SECTION_B_ACTIVE.value
     assert state_res.json()["active_section"] == ExamSectionType.SECTION_B.value
-    assert 0 < state_res.json()["active_section_remaining_seconds"] <= 900
+    assert 0 < state_res.json()["active_section_remaining_seconds"] <= 600
 
     # 4. Complete Section B -> Completes Exam
     comp_b_res = await client.post(
@@ -228,6 +231,8 @@ async def test_full_exam_section_transitions(
 
 @pytest.mark.asyncio
 async def test_record_and_list_speaking_turns(
+    speaking_pair,
+    legacy_oral,
     client: AsyncClient,
     test_student: User,
     student_auth_headers: dict[str, str],
@@ -239,6 +244,7 @@ async def test_record_and_list_speaking_turns(
         headers=student_auth_headers,
     )
     exam_id = create_res.json()["id"]
+    await legacy_oral(exam_id)
     await client.post(f"/api/v1/speaking/exams/{exam_id}/start", headers=student_auth_headers)
 
     # 1. Record Examiner Turn
@@ -302,6 +308,7 @@ async def test_record_and_list_speaking_turns(
 
 @pytest.mark.asyncio
 async def test_exam_authorization_isolation(
+    speaking_pair,
     client: AsyncClient,
     test_student: User,
     student_auth_headers: dict[str, str],

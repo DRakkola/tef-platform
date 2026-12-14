@@ -1,6 +1,6 @@
-# TEF Canada data standard
+# TEF Canada data standard 2.1
 
-**Contract:** `tef.bank.v2.0.0`  
+**Contract:** `tef.bank.v2.1.0`
 **Catalog:** `tef.canada.catalog.v1.0.0`  
 **Normative terms:** MUST is mandatory; SHOULD needs a documented reason to depart;
 MAY is optional. JSON Schema controls shape; this document and semantic validation control
@@ -67,7 +67,7 @@ Every export is one UTF-8 JSON object with the following required fields:
 
 | Field | Meaning |
 | --- | --- |
-| `schema_version` | Exactly `tef.bank.v2.0.0` |
+| `schema_version` | Exactly `tef.bank.v2.1.0` |
 | `catalog_version` | Exactly `tef.canada.catalog.v1.0.0` |
 | `export_id` | Stable identifier of this export artifact; new export, new ID |
 | `exported_at` | Actual export timestamp with timezone, RFC 3339 |
@@ -476,3 +476,137 @@ contract tests and independently demonstrate:
 The bundled examples exercise these structures. They deliberately require review and two
 real recordings before becoming usable content. Full-exam assembly and importer retirement
 are separate implementation work; this standard does not claim those changes are done.
+
+## Portable source taxonomy binding
+
+Bank structure: `tef.bank.v2.1.0`. Companion catalog: `tef.canada.catalog.v2.1.0`.
+
+This catalog replaces the earlier temporary uppercase educational skill dictionary with
+the exact assessable leaves of the project's **TEF Canonical Taxonomy V1**. It is a new
+catalog major version because existing skill codes were replaced. The bank's structural
+fields remain unchanged. The companion JSON Schema binds that structure to this catalog
+using a distinct schema `$id`; the earlier bank/catalog export remains preserved separately.
+This binding takes precedence over the base specification's original catalog-version
+constant and starter skill dictionary. Examination profiles, response types and format
+codes from the base standard are unchanged.
+
+Authoritative local source:
+`apps/api/app/modules/admin/seed/taxonomy_v1.yaml`.
+
+Taxonomy version ID: `00000000-0000-4000-a000-000000000001`.
+Taxonomy code: `v1`. Name: `TEF Canonical Taxonomy V1`.
+
+`taxonomy.snapshot.json` preserves the version, all 57 hierarchy nodes (43 assessable),
+canonical task/skill associations and the original YAML checksum. `taxonomy_v1.yaml` is
+the exact source snapshot. Labels, descriptions, dimensions and parent codes in the catalog
+come from that source. Neither the older reading-specific prefixed taxonomy nor the
+provisional broad tags from the first conversion are used as current assignments.
+
+The portable `metadata.skill_tags` array remains the authoritative list of question tags:
+`code` and `role`. Each question has one source-derived primary leaf. Supplementary
+`metadata.additional_metadata` contains:
+
+* `taxonomy_binding`: taxonomy identity/version and source checksum.
+* `skill_weights`: weights keyed by the codes actually attached in `skill_tags`.
+* `skill_annotation`: assignment basis, rationale, compatible canonical task codes and
+  pending semantic-review status.
+
+The catalog supplies skill dimension, domain and hierarchy; no database skill UUIDs were
+invented. Weight 1.0 routes evidence to the sole attached skill. It is not an empirically
+calibrated measurement. The API's per-dimension primary/weight constraints are satisfied;
+the portable format's one-primary-per-question rule is also retained. No speculative
+secondary skill has been added merely because reading a passage involves general language
+knowledge.
+
+The format family's `CE_ADMIN_PRO` maps to the two canonical activity codes
+`administrative_document` and `professional_document` for skill compatibility. Other
+families map explicitly to their corresponding canonical activity. These associations
+do not rewrite the examination's input interaction: document/graph choice items remain
+SINGLE_CHOICE regardless of older task-default response labels in the taxonomy source.
+
+## Student document presentation
+
+Bank version: `tef.bank.v2.1.0`. Catalog: `tef.canada.catalog.v2.1.0`.
+Presentation version: `tef.stimulus.presentation.v1.0.0`.
+
+This extension adds a derived, learner-facing `student_presentation` to every stimulus.
+It does not replace the structured source `blocks`. The accompanying schema and catalog
+are the exact version binding for this export, extending the base standard and project
+taxonomy binding retained in this directory. Consumers must explicitly support this
+version; the importer applies this contract when staging draft content.
+
+### Fields
+
+| Field | Contract |
+| --- | --- |
+| `version` | Exact presentation contract version |
+| `format` | GFM; raw HTML is disabled |
+| `document_type` | Versioned template code from `catalog.document_presentations` |
+| `markdown` | Authoritative student-facing body, already excluding private blocks |
+| `source_block_ids` | Audit linkage to source blocks; not instructions to reconstruct their entire original text |
+| `gap_tokens` | Stable gap ID, exact Markdown token, and the original visible placeholder |
+| `asset_refs` | Generated/attached asset revisions used by this presentation |
+| `data_basis` | SOURCE_TEXT, SOURCE_VALUES or ILLUSTRATIVE_TREND |
+
+The renderer selects the document template, parses safe Markdown, and displays the result
+inside `source-document doc-{document_type}`. `document-templates.css` supplies the portable
+reference styles; the gallery's surrounding review controls are separate. Template codes
+are layout hints and are not headings that should be inserted into the document.
+
+GFM includes headings, paragraphs, lists, emphasis, tables and local image references.
+Source text is Markdown-escaped before deliberate formatting. Raw HTML, event attributes,
+scripts and arbitrary embedded objects are not accepted. Typography emphasizes source
+headings and field labels uniformly; it does not highlight the correct answer. Dates,
+senders, subjects, bylines, brand names, contact details, identifiers, prices and publication
+names are not invented for visual realism. Missing header information is omitted.
+
+Blank markers retain the source placeholder text and a stable `gap_id`. Their emphasis is
+identical across gaps; no accepted answer is inserted. A future interactive player may
+replace a declared token with a response control while preserving server-side attempt rules.
+
+The original 2.0 rule against replacing source blocks with raw Markdown remains in force.
+This 2.1 view is a separately versioned derived presentation, with original blocks retained.
+
+### Chart rules
+
+All four alternatives in an activity use the same layout, palette, percentage scale where
+applicable, and typography. No color, filename, caption, accessible label or source-derived
+trend description identifies the correct option. Percentage labels and categories are
+part of the graph's intended visible information.
+
+Thirty-six charts use exactly the supplied percentage values. Twelve trend charts use
+explicitly illustrative relative series, as requested by the user. Every illustrative
+asset is visibly titled "Courbe illustrative" and states that no measured values are
+shown. Those assets have no numeric y-axis or invented calendar years. Their original
+qualitative descriptions and synthetic indices are retained only in the privileged
+generation report, not in student Markdown or SVG metadata. Known January–June labels
+are retained for the chocolate-sales example; unspecified years become relative year labels.
+
+All 48 assets are local SVGs with actual SHA-256, byte size and pixel viewport dimensions.
+No external resource, script, style block, active object or event handler occurs in an SVG.
+Image alt text is neutral, e.g. "Graphique A", rather than a textual statement of the trend.
+The manifest uses existing private-storage interfaces when eventually imported; package
+paths are never trusted server object keys.
+
+### Source boundaries and delivery
+
+Only CANDIDATE blocks contribute to the presentation. REVIEW_ONLY tables, graph trend
+descriptions, explanations, answer keys, item levels, skill tags, source metadata and
+review notes are not copied into the student view. One compiler/editorial suffix embedded
+inside source sentence B34 is excluded from its presentation, with the exact removed span
+recorded privately in `presentation-report.json`. Its original canonical block is unchanged.
+
+`student-stimuli.json` is the allowlisted document-content projection. The full authoring
+bank MUST NOT be serialized to learners. Actual delivery must still enforce authorization,
+private asset access and feedback-release policy. Local staging assets are not a deployed
+public resource and this package does not mark any item as editorially approved.
+
+## Application taxonomy and delivery
+
+The portable source binding above remains V1 for imported source identity. The
+application's active diagnostic release is `v2-diagnostic`. The importer can stage
+archived source tags in drafts, with an explicit warning. Publication requires
+reviewed targets from the active taxonomy. Apply the
+[diagnostic contract](../DIAGNOSTIC_TAXONOMY_V2.md) for active leaves, evidence types,
+and question-wide weights. Preserve original portable snapshots and record
+retagging as a reviewed versioned authoring action.

@@ -234,7 +234,7 @@ async def recommendation(db, user_id, coverage):
     }
 
 
-async def full_content(db):
+async def full_content(db, user_id=None):
     from app.modules.speaking.exam_service import (
         SECTION_A_DURATION_SECONDS,
         SECTION_B_DURATION_SECONDS,
@@ -257,11 +257,17 @@ async def full_content(db):
         .order_by(WritingTask.updated_at.desc(), WritingTask.id)
         .limit(1)
     )
+    from app.modules.speaking.studio import pair_for
+
+    pair = await pair_for(db, user_id) if user_id else None
+    if not pair:
+        return None
     scenes = {}
     for section in ("section_a", "section_b"):
         scene = await db.scalar(
             select(SpeakingScenario)
             .where(SpeakingScenario.is_active.is_(True), SpeakingScenario.section == section)
+            .where(SpeakingScenario.id == pair[1][section] if pair else True)
             .order_by(SpeakingScenario.updated_at.desc(), SpeakingScenario.id)
             .limit(1)
         )
@@ -278,7 +284,7 @@ async def full_content(db):
 
 
 async def quote_full(db, user):
-    content = await full_content(db)
+    content = await full_content(db, user.id)
     if not content:
         return {
             "allowed": False,
@@ -349,7 +355,7 @@ async def start_full(db, user, request_id, confirmed_quote):
         return await view_run(db, existing)
     if active := await active_view(db, user.id):
         return active
-    content = await full_content(db)
+    content = await full_content(db, user.id)
     if not content:
         raise AppException(
             "Les quatre épreuves publiées sont nécessaires.", "SIMULATION_CONTENT_UNAVAILABLE", 409
@@ -541,7 +547,11 @@ async def view_run(db, run):
                     if status != "expired" or exam.started_at
                     else None
                 )
-                if evaluation and evaluation.evaluator_type != SpeakingEvaluatorType.MOCK:
+                if (
+                    evaluation
+                    and evaluation.estimated_level != "N/D"
+                    and evaluation.evaluator_type != SpeakingEvaluatorType.MOCK
+                ):
                     bands["speaking"] = evaluation.estimated_level
                     band_dates["speaking"] = evaluation.created_at
         elif part.activity_id:
@@ -628,7 +638,9 @@ async def close_run(db, run):
             select(LearningUsage).where(
                 LearningUsage.user_id == run.user_id,
                 LearningUsage.reference == part.usage_reference,
-                LearningUsage.feature == COMPONENT_FEATURE[part.kind],
+                LearningUsage.feature.in_(("oral_practice_session", "ai_speaking"))
+                if part.kind == "speaking"
+                else LearningUsage.feature == COMPONENT_FEATURE[part.kind],
                 LearningUsage.status == "reserved",
             )
         )

@@ -22,6 +22,7 @@ from app.modules.speaking.enums import (
 
 
 class SpeakingSessionCreate(BaseModel):
+    coach: bool = False
     scenario_id: uuid.UUID | None = None
     confirm_credit_spend: bool = False
     request_key: str | None = Field(default=None, min_length=1, max_length=80)
@@ -81,12 +82,12 @@ class SpeakingEvaluationResponse(BaseModel):
     evaluation_prompt: str | None = None
     evidence_snapshot: dict[str, Any] | None = None
     estimated_level: str
-    fluency: float
-    vocabulary: float
-    grammar: float
-    coherence: float
-    pronunciation: float
-    overall_score: float
+    fluency: float | None
+    vocabulary: float | None
+    grammar: float | None
+    coherence: float | None
+    pronunciation: float | None
+    overall_score: float | None
     strengths: list[str] = Field(default_factory=list)
     weaknesses: list[str] = Field(default_factory=list)
     recommendations: list[str] = Field(default_factory=list)
@@ -96,6 +97,9 @@ class SpeakingEvaluationResponse(BaseModel):
 
 
 class SpeakingSessionResponse(BaseModel):
+    voice_mode: str | None = None
+    consent_given: bool = False
+    can_replay: bool = False
     """Summary of speaking session."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -171,6 +175,10 @@ class SpeakingTurnResponse(BaseModel):
 
     @model_validator(mode="after")
     def populate_turn_aliases(self) -> SpeakingTurnResponse:
+        if self.turn_metadata and self.turn_metadata.get("voice_only"):
+            self.audio_key = None
+            self.audio_storage_key = None
+            self.turn_metadata = None
         if self.audio_key is None and self.audio_storage_key is not None:
             self.audio_key = self.audio_storage_key
         elif self.audio_storage_key is None and self.audio_key is not None:
@@ -210,6 +218,7 @@ class SpeakingTurnAudioResponse(BaseModel):
 
 
 class SpeakingSectionResponse(BaseModel):
+    image_url: str | None = None
     """Section task information with duration, status, and turn exchanges."""
 
     model_config = ConfigDict(from_attributes=True)

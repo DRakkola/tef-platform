@@ -340,17 +340,12 @@ class LearningAccess:
 
     @classmethod
     async def allowances(cls, db: AsyncSession, user: User):
-        features = ("exercises", "mock_tests", "ai_writing", "ai_speaking")
-        if await cls.uses_oral_minutes(db, user):
-            features += (ORAL_PRACTICE,)
+        features = ("exercises", "mock_tests", "ai_writing", "ai_speaking", ORAL_PRACTICE)
         return [await cls.decision(db, user, feature) for feature in features]
 
     @classmethod
     async def uses_oral_minutes(cls, db: AsyncSession, user: User) -> bool:
-        if not settings.LEARNING_PAID_PACKAGES_ENABLED:
-            return False
-        subscription = await cls.membership(db, user.id)
-        return subscription is None or subscription.product.sku in LEARNING_PLAN_SKUS
+        return True
 
     @classmethod
     async def reserve_oral_connection(
@@ -370,7 +365,7 @@ class LearningAccess:
                 )
             )
         ).all()
-        reservations = await pack_allocations(db, pending)
+        reservations = await pack_allocations(db, list(pending))
         if any(
             utc(record.created_at)
             + dt.timedelta(

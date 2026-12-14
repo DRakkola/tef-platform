@@ -3,7 +3,7 @@
 import datetime
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -58,8 +58,7 @@ class SpeakingService:
         if payload.session_type == SpeakingSessionType.AI:
             from app.modules.billing.learning_access import ORAL_PRACTICE
 
-            metered = await LearningAccess.uses_oral_minutes(db, user)
-            feature = "oral_practice_session" if metered else "ai_speaking"
+            feature = "oral_practice_session"
             used = await db.scalar(
                 select(LearningUsage).where(
                     LearningUsage.user_id == user.id,
@@ -71,7 +70,10 @@ class SpeakingService:
                 previous = await SpeakingService.get_session_by_id(db, used.target_id, user)
                 if (
                     used.source_entity_id != payload.scenario_id
-                    or previous.duration_minutes != payload.duration_minutes
+                    or (
+                        not payload.scenario_id
+                        and previous.duration_minutes != payload.duration_minutes
+                    )
                     or (
                         not payload.scenario_id
                         and (previous.topic != payload.topic or previous.level != payload.level)
@@ -83,26 +85,15 @@ class SpeakingService:
                         409,
                     )
                 return previous
-            if metered:
-                decision = await LearningAccess.decision(db, user, ORAL_PRACTICE)
-                if not decision["allowed"]:
-                    raise AppException(
-                        "Temps de pratique orale indisponible.", "LEARNING_LIMIT_REACHED", 402
-                    )
-                usage = LearningUsage(
-                    user_id=user.id, feature=feature, reference=reference, period="session", units=0
+            decision = await LearningAccess.decision(db, user, ORAL_PRACTICE)
+            if not decision["allowed"]:
+                raise AppException(
+                    "Temps de pratique orale indisponible.", "LEARNING_LIMIT_REACHED", 402
                 )
-                db.add(usage)
-            else:
-                usage = await LearningAccess.consume(
-                    db,
-                    user,
-                    "ai_speaking",
-                    reference,
-                    confirmed=payload.confirm_credit_spend,
-                    reserve=True,
-                    allow_referral=False,
-                )
+            usage = LearningUsage(
+                user_id=user.id, feature=feature, reference=reference, period="session", units=0
+            )
+            db.add(usage)
         if payload.scenario_id:
             from app.modules.admin.speaking_scenario_models import SpeakingScenario
 
@@ -132,6 +123,9 @@ class SpeakingService:
         if payload.session_type == SpeakingSessionType.AI:
             usage.target_id = session.id
             usage.source_entity_id = payload.scenario_id
+            from .studio import practice
+
+            await practice(db, session, payload)
         # 1. Primary student participant
         student_participant = SpeakingParticipant(
             session_id=session.id,
@@ -143,11 +137,6 @@ class SpeakingService:
 
         # 2. Add counter-participant depending on session type
         if payload.session_type == SpeakingSessionType.AI:
-            from app.core.beta_limits import BetaLimitsService
-
-            if not metered:
-                await BetaLimitsService.check_and_increment(user.id, "ai_oral")
-
             ai_participant = SpeakingParticipant(
                 session_id=session.id,
                 user_id=None,
@@ -228,7 +217,9 @@ class SpeakingService:
     async def list_user_sessions(
         db: AsyncSession,
         user: User,
-    ) -> list[SpeakingSession]:
+        limit: int = 25,
+        offset: int = 0,
+    ) -> tuple[list[SpeakingSession], int]:
         """List speaking sessions where the user is a participant or creator."""
         stmt = (
             select(SpeakingSession)
@@ -238,7 +229,9 @@ class SpeakingService:
                 selectinload(SpeakingSession.participants),
                 selectinload(SpeakingSession.evaluation),
             )
-            .order_by(SpeakingSession.created_at.desc())
+            .order_by(SpeakingSession.created_at.desc(), SpeakingSession.id)
+            .limit(limit)
+            .offset(offset)
         )
         result = await db.execute(stmt)
         sessions = list(result.scalars().unique().all())
@@ -246,7 +239,12 @@ class SpeakingService:
         # Enforce server expiration on all fetched sessions
         for s in sessions:
             await SpeakingService.check_and_expire(db, s)
-        return sessions
+        total = await db.scalar(
+            select(func.count())
+            .select_from(SpeakingParticipant)
+            .where(SpeakingParticipant.user_id == user.id)
+        )
+        return sessions, total or 0
 
     @staticmethod
     async def start_session(
@@ -268,6 +266,15 @@ class SpeakingService:
                 status_code=400,
             )
 
+        if (
+            session.exam
+            and session.exam.voice_plan
+            and session.exam.voice_plan["mode"] == "simulation"
+        ):
+            from .exam_service import SpeakingExamService
+
+            await SpeakingExamService.start_exam(db, session.exam.id, user.id)
+            return await SpeakingService.get_session_by_id(db, session_id, user)
         if session.status != SpeakingSessionState.ACTIVE:
             from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess
             from app.modules.billing.learning_access_models import LearningUsage
@@ -280,6 +287,8 @@ class SpeakingService:
                 .join(SimulationPart, SimulationPart.activity_id == SpeakingExam.id)
                 .where(SpeakingExam.session_id == session.id, SimulationPart.kind == "speaking")
             )
+            if session.exam and (session.exam.voice_plan or {}).get("mode") == "simulation":
+                exam_id = session.exam.id
             if exam_id:
                 await SpeakingExamService.start_exam(db, exam_id, user.id)
                 return await SpeakingService.get_session_by_id(db, session_id, user)
@@ -298,11 +307,27 @@ class SpeakingService:
                         "Temps de pratique orale épuisé.", "LEARNING_LIMIT_REACHED", 402
                     )
                 if not decision["unlimited"]:
-                    duration_seconds = min(duration_seconds, decision["remaining"])
+                    duration_seconds = min(
+                        duration_seconds, decision["remaining"] + decision["pack_remaining"]
+                    )
             now_utc = datetime.datetime.now(datetime.UTC)
             session.starts_at = now_utc
             session.expires_at = now_utc + datetime.timedelta(seconds=duration_seconds)
             session.status = SpeakingSessionState.ACTIVE
+            if session.exam and session.exam.voice_plan:
+                from .enums import ExamSectionType, SpeakingExamState, SpeakingSectionState
+
+                exam = session.exam
+                exam.started_at = now_utc
+                exam.status = (
+                    SpeakingExamState.SECTION_B_ACTIVE
+                    if exam.current_section_type == ExamSectionType.SECTION_B
+                    else SpeakingExamState.SECTION_A_ACTIVE
+                )
+                sec = (await exam.awaitable_attrs.sections)[0]
+                sec.started_at = now_utc
+                sec.expires_at = session.expires_at
+                sec.status = SpeakingSectionState.ACTIVE
             await db.commit()
             await db.refresh(session)
 
@@ -315,6 +340,17 @@ class SpeakingService:
         if session.status == SpeakingSessionState.ACTIVE and expires_at:
             now_utc = datetime.datetime.now(datetime.UTC)
             if now_utc > expires_at:
+                if session.exam and session.exam.voice_plan:
+                    from .exam_service import SpeakingExamService
+
+                    if session.exam.voice_plan.get("mode") != "simulation":
+                        from .enums import SpeakingSectionState
+
+                        sec = (await session.exam.awaitable_attrs.sections)[0]
+                        sec.expires_at = expires_at
+                        sec.status = SpeakingSectionState.ACTIVE
+                    await SpeakingExamService.get_exam(db, session.exam.id)
+                    return session.status != SpeakingSessionState.ACTIVE
                 session.status = SpeakingSessionState.EXPIRED
                 session.ended_at = expires_at
                 media_room_provider.close_room(session.room_id)
@@ -336,6 +372,15 @@ class SpeakingService:
 
         session.status = SpeakingSessionState.COMPLETED
         session.ended_at = datetime.datetime.now(datetime.UTC)
+        if session.exam and session.exam.voice_plan:
+            from .enums import SpeakingExamState, SpeakingSectionState
+
+            session.exam.status = SpeakingExamState.EVALUATING
+            session.exam.completed_at = session.ended_at
+            for section in await session.exam.awaitable_attrs.sections:
+                if section.status == SpeakingSectionState.ACTIVE:
+                    section.status = SpeakingSectionState.COMPLETED
+                    section.completed_at = session.ended_at
         media_room_provider.close_room(session.room_id)
 
         from app.modules.billing.learning_access_models import LearningUsage
@@ -404,6 +449,12 @@ class SpeakingService:
         )
         if usage and usage.status == "reserved":
             await LearningAccess.release(db, user.id, "ai_speaking", usage.reference)
+        if session.exam and session.exam.voice_plan:
+            from .enums import SpeakingExamState
+
+            session.exam.status = SpeakingExamState.CANCELLED
+            session.exam.completed_at = datetime.datetime.now(datetime.UTC)
+            session.exam.replay_until = None
         session.status = SpeakingSessionState.CANCELLED
         media_room_provider.close_room(session.room_id)
         await db.commit()
@@ -533,7 +584,7 @@ class SpeakingService:
         user_id = uuid.UUID(user_id_str)
         user_stmt = select(User).where(User.id == user_id)
         user = (await db.execute(user_stmt)).scalar_one_or_none()
-        if not user:
+        if not user or not user.is_active:
             raise AppException(
                 message="User not found",
                 code="USER_NOT_FOUND",

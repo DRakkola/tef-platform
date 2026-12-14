@@ -409,22 +409,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         skill_codes: ["identify_specific_detail", "locate_information"],
       },
       {
-        prompt: "Complétez : « Bien qu'il ___ très tard, le directeur a relu le rapport. »",
-        question_type: "gap_fill",
-        modality: "lexique_structure",
-        level: "B2",
-        difficulty: 3,
-        options: [
-          { content: "soit", is_correct: true },
-          { content: "est", is_correct: false },
-          { content: "sera", is_correct: false },
-          { content: "était", is_correct: false },
-        ],
-        stimulus_title: "Exercice de grammaire",
-        stimulus_text: "Emploi du subjonctif après « bien que ».",
-        skill_codes: ["mood_selection", "subordination_and_coordination"],
-      },
-      {
         stimulus_title: "Aménagement urbain : Les nouvelles pistes cyclables",
         stimulus_text: "La transition vers les mobilités douces s'accélère. [1], de nombreux usagers privilégient désormais le vélo. Cette évolution a été [2] par la multiplication des pistes sécurisées. Cependant, certains commerçants redoutent que la piétonnisation vienne [3] leur chiffre d'affaires. La mairie a mis en place des mesures afin de [4] leurs inquiétudes.",
         prompt: "Complétez le texte en choisissant l'option appropriée pour chaque trou numéroté.",
@@ -528,39 +512,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         stimulus_title: "Guide d'inscription",
         stimulus_text: "Commencez par créer votre compte, déposez vos pièces, payez puis téléchargez la convocation.",
         skill_codes: ["understand_sequence", "discourse_connectors"],
-      },
-      {
-        prompt: "Rédigez une lettre argumentée au maire (180 mots min.) sur l'aménagement de pistes cyclables.",
-        question_type: "long_text",
-        modality: "writing",
-        level: "B2",
-        difficulty: 4,
-        options: [],
-        stimulus_title: "Section B — Lettre ouverte",
-        stimulus_text: "Faut-il limiter la place des voitures en centre-ville ?",
-        skill_codes: ["identify_claim", "discourse_connectors", "register_and_formality"],
-      },
-      {
-        prompt: "Présentez les avantages et les inconvénients du télétravail (2 à 3 minutes).",
-        question_type: "spoken_response",
-        modality: "speaking",
-        level: "B2",
-        difficulty: 3,
-        options: [],
-        stimulus_title: "Exposé oral",
-        stimulus_text: "Le télétravail s'est largement généralisé dans les entreprises de services.",
-        skill_codes: ["identify_supporting_reason", "discourse_connectors", "phonological_control"],
-      },
-      {
-        prompt: "Appelez l'organisateur du séjour linguistique à Montréal pour poser une dizaine de questions.",
-        question_type: "interaction",
-        modality: "speaking",
-        level: "B1",
-        difficulty: 2,
-        options: [],
-        stimulus_title: "Section A — Prise d'informations",
-        stimulus_text: "Séjour intensif de français à Montréal : cours le matin, activités l'après-midi.",
-        skill_codes: ["identify_communicative_intention", "register_and_formality", "sentence_structure"],
       },
     ];
     const blob = new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" });
@@ -816,7 +767,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                     Besoin d'un modèle d'import ou de la liste des valeurs ENUMS ?
                   </div>
                   <div className="text-2xs text-muted-foreground">
-                    Nos gabarits incluent un exemple pour chaque type de question (`single_choice`, `multiple_choice`, `gap_fill`, `short_text`, `matching`, `ordering`, `long_text`, `spoken_response`, `interaction`).
+                    Nos gabarits incluent un exemple pour chaque type de question (`single_choice`, `multiple_choice`, `gap_fill`, `short_text`, `matching`, `ordering`).
                   </div>
                 </div>
 

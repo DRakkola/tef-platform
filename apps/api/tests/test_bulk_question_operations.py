@@ -159,8 +159,8 @@ async def test_csv_template_generation() -> None:
     assert "identify_main_idea" in csv_str
 
     parsed = BulkQuestionService.parse_import_file(csv_str.encode("utf-8"), "template.csv")
-    assert parsed.total_parsed == 9
-    assert parsed.valid_count == 9
+    assert parsed.total_parsed == 7
+    assert parsed.valid_count == 7
     assert parsed.invalid_count == 0
     response_types = {item.response_type for item in parsed.items}
     assert response_types == {
@@ -170,19 +170,15 @@ async def test_csv_template_generation() -> None:
         "short_text",
         "matching",
         "ordering",
-        "long_text",
-        "spoken_response",
-        "interaction",
     }
     task_types = {item.task_type_code for item in parsed.items}
     assert "daily_document" in task_types
     assert "press_article" in task_types
-    assert "sentence_gap" in task_types
+    assert "text_gap" in task_types
     assert "document_matching" in task_types
     assert "text_ordering" in task_types
-    assert "opinion_letter" in task_types
-    assert "persuasive_argumentation" in task_types
-    assert "information_gathering" in task_types
+    assert {item.modality for item in parsed.items} == {"reading", "listening"}
+    assert "radio_interview" in task_types
 
     complexities = {item.cognitive_complexity for item in parsed.items}
     assert "recall_recognition" in complexities

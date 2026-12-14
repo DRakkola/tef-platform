@@ -52,7 +52,7 @@ it("sends the chosen modality and ignores an older response after switching filt
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "listening" }));
+  fireEvent.click(screen.getByRole("button", { name: "Écoute · CO" }));
   await waitFor(() =>
     expect(fetch).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -63,7 +63,7 @@ it("sends the chosen modality and ignores an older response after switching filt
     ),
   );
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "listening" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Écoute · CO" })).toHaveAttribute(
       "aria-pressed",
       "true",
     ),

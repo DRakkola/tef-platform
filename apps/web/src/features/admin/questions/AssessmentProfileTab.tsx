@@ -114,8 +114,6 @@ export const AssessmentProfileTab: React.FC<AssessmentProfileTabProps> = ({
             >
               <option value="reading">Compréhension écrite (Reading)</option>
               <option value="listening">Compréhension orale (Listening)</option>
-              <option value="writing">Expression écrite (Writing)</option>
-              <option value="speaking">Expression orale (Speaking)</option>
             </select>
           </div>
 

@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -344,19 +345,18 @@ function PracticeSession({ id }: { id?: string }) {
                   </article>
                 )}
               {item.question.media_url && session.modality === "listening" && (
-                <audio
+                <AudioPlayer
                   key={item.id}
-                  controls
+                  title="Document sonore"
+                  allowSpeed
                   onLoadedData={() =>
                     setAudioState({ itemId: item.id, status: "ready" })
                   }
-                  onError={() =>
+                  onMediaError={() =>
                     setAudioState({ itemId: item.id, status: "failed" })
                   }
                   preload="auto"
                   src={mediaUrl(item.question.media_url)}
-                  className="w-full"
-                  aria-label="Document sonore"
                 />
               )}
               {needsAudio && !audioReady && (

@@ -6,6 +6,8 @@ import {
   diagnosticNextSchema,
 } from "./diagnosticContracts";
 
+type DiagnosticAnswer = { questionId: string; selectedOptionId: string };
+
 export function useDiagnosticAttempt(attemptId?: string) {
   const base = `/guest/diagnostic/attempts/${attemptId}`;
   const next = useQuery({
@@ -24,23 +26,23 @@ export function useDiagnosticAttempt(attemptId?: string) {
     gcTime: 0,
   });
   const answer = useMutation({
-    mutationFn: async ({
-      questionId,
-      selectedOptionId,
-    }: {
-      questionId: string;
-      selectedOptionId: string;
-    }) => {
-      await apiClient(`${base}/answers/${questionId}`, {
-        method: "PUT",
-        credentials: "include",
-        body: JSON.stringify({ selected_option_id: selectedOptionId }),
-      });
-      telemetry.track("diagnostic_answer_submitted", { attemptId, questionId });
-      return questionId;
+    mutationFn: async (answers: DiagnosticAnswer[]) => {
+      // The attempt advances only after all unanswered items in the set are saved.
+      for (const { questionId, selectedOptionId } of answers) {
+        await apiClient(`${base}/answers/${questionId}`, {
+          method: "PUT",
+          credentials: "include",
+          body: JSON.stringify({ selected_option_id: selectedOptionId }),
+        });
+        telemetry.track("diagnostic_answer_submitted", {
+          attemptId,
+          questionId,
+        });
+      }
+      return answers;
     },
-    onSuccess: () => {
-      void next.refetch();
+    onSuccess: async () => {
+      await next.refetch();
     },
   });
   const completion = useQuery({
@@ -69,7 +71,11 @@ export function useDiagnosticAttempt(attemptId?: string) {
     ].includes(failure.code);
   return {
     question: next.data?.question,
-    questions: next.data?.questions.length ? next.data.questions : next.data?.question ? [next.data.question] : [],
+    questions: next.data?.questions.length
+      ? next.data.questions
+      : next.data?.question
+        ? [next.data.question]
+        : [],
     savedAnswers: next.data?.saved_answers ?? {},
     orderIndex: next.data?.order_index,
     progress: next.data?.progress,
@@ -80,17 +86,19 @@ export function useDiagnosticAttempt(attemptId?: string) {
     isSubmittingAnswer: answer.isPending,
     isSubmitting: completion.isFetching,
     answerSaved: Boolean(
-      next.data?.question && answer.data === next.data.question.id,
+      answer.data?.some(
+        ({ questionId }) => questionId === next.data?.question?.id,
+      ),
     ),
-    savedQuestionId: answer.data,
     error: failure?.message,
     terminal,
     retry: () => {
-      answer.reset();
       if (next.data?.finished) void completion.refetch();
-      else void next.refetch();
+      else
+        void next.refetch().then(({ isSuccess }) => {
+          if (isSuccess) answer.reset();
+        });
     },
-    answerQuestion: (questionId: string, selectedOptionId: string) =>
-      answer.mutate({ questionId, selectedOptionId }),
+    confirmAnswers: answer.mutate,
   };
 }

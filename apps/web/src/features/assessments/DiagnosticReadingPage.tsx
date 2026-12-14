@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
 import {
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { AnswerGroup } from "./components/AnswerGroup";
 import { QuestionDocuments } from "./components/QuestionDocuments";
 import { diagnosticDate } from "./diagnosticContracts";
@@ -29,7 +30,7 @@ export function DiagnosticReadingPage() {
     state.questions,
   );
   const question = visibleQuestions[0] ?? state.question;
-  const visibleQuestionId = question ? String(question.id) : null;
+  const visibleQuestionId = question?.id ?? null;
   const onDocumentReady = useCallback(
     (ready: boolean) => setReadyQuestionId(ready ? visibleQuestionId : null),
     [visibleQuestionId],
@@ -37,18 +38,44 @@ export function DiagnosticReadingPage() {
   const busy =
     state.isLoading || state.isSubmittingAnswer || state.isSubmitting;
   const { documents, owners } = unitDocuments(visibleQuestions);
+  const grouped = visibleQuestions.length > 1;
   const disabled =
-    busy || Boolean(documents.length && readyQuestionId !== question?.id);
-  const resultsPath = `/diagnostic/${attemptId}/results`;
+    busy ||
+    Boolean(state.error) ||
+    Boolean(documents.length && readyQuestionId !== visibleQuestionId);
+  const pendingQuestions = visibleQuestions.filter(
+    (item) => !state.savedAnswers[item.id],
+  );
+  const canConfirm =
+    pendingQuestions.length > 0 &&
+    pendingQuestions.every((item) => selections[item.id]);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const previousQuestionId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      previousQuestionId.current &&
+      previousQuestionId.current !== visibleQuestionId
+    ) {
+      headingRef.current?.focus();
+      headingRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+    previousQuestionId.current = visibleQuestionId;
+  }, [visibleQuestionId]);
 
   return (
-    <main className="min-h-dvh bg-background px-4 py-6 sm:py-10">
-      <div className="mx-auto max-w-4xl space-y-6">
+    <main className="min-h-dvh bg-background px-4 py-3 sm:px-6 sm:py-5 lg:px-8">
+      <div
+        className={cn(
+          "mx-auto space-y-4",
+          documents.length > 1 ? "max-w-7xl" : "max-w-5xl",
+        )}
+      >
         <nav
           aria-label="Navigation du diagnostic"
-          className="flex items-center justify-between gap-4"
+          className="flex flex-wrap items-center justify-between gap-x-3"
         >
-          <Button asChild variant="ghost" className="min-h-11">
+          <Button asChild variant="ghost" className="min-h-11 px-2">
             <Link to="/diagnostic">Quitter et reprendre plus tard</Link>
           </Button>
           <span className="text-sm text-muted-foreground">
@@ -56,9 +83,11 @@ export function DiagnosticReadingPage() {
           </span>
         </nav>
         {state.terminal ? (
-          <Card className="rounded-2xl border-0">
+          <Card className="mx-auto max-w-lg">
             <CardHeader>
-              <CardTitle>Session de diagnostic expirée</CardTitle>
+              <CardTitle as="h1" className="text-h2">
+                Session de diagnostic expirée
+              </CardTitle>
               <CardDescription>
                 Cette session ne peut plus être reprise. Un diagnostic incomplet
                 ne donne pas de niveau estimé.
@@ -71,9 +100,9 @@ export function DiagnosticReadingPage() {
             </CardFooter>
           </Card>
         ) : state.completion ? (
-          <Card className="mx-auto max-w-lg rounded-2xl border-0 shadow-sm">
+          <Card className="mx-auto max-w-lg">
             <CardHeader>
-              <CardTitle className="text-2xl font-semibold">
+              <CardTitle as="h1" className="text-h2">
                 {state.completion.completed
                   ? "Diagnostic de niveau - Lecture terminé"
                   : "Diagnostic incomplet"}
@@ -89,7 +118,11 @@ export function DiagnosticReadingPage() {
             <CardFooter>
               <Button asChild className="min-h-11 w-full">
                 <Link
-                  to={state.completion.completed ? resultsPath : "/diagnostic"}
+                  to={
+                    state.completion.completed
+                      ? `/diagnostic/${attemptId}/results`
+                      : "/diagnostic"
+                  }
                 >
                   {state.completion.completed
                     ? "Voir le résultat"
@@ -100,46 +133,14 @@ export function DiagnosticReadingPage() {
           </Card>
         ) : (
           <>
-            {state.error && (
-              <Alert variant="destructive">
-                <AlertTitle>
-                  {state.answerSaved
-                    ? "Réponse sauvegardée, chargement interrompu"
-                    : "Connexion interrompue"}
-                </AlertTitle>
-                <AlertDescription>
-                  Vos réponses validées restent sauvegardées. Réessayez pour
-                  continuer.
-                </AlertDescription>
-                <Button
-                  variant="outline"
-                  className="mt-3 min-h-11"
-                  disabled={busy}
-                  onClick={state.retry}
-                >
-                  Réessayer
-                </Button>
-              </Alert>
-            )}
-            {!question ? (
-              state.error ? null : (
-                <Skeleton
-                  className="h-80 rounded-2xl"
-                  aria-label={
-                    state.finished
-                      ? "Finalisation de votre diagnostic"
-                      : "Chargement du diagnostic de lecture"
-                  }
-                />
-              )
-            ) : (
-              <>
-                <header className="space-y-3">
-                  <h1 className="text-2xl font-semibold">
-                    Diagnostic de lecture
-                  </h1>
+            <header className="space-y-2">
+              <h1 ref={headingRef} tabIndex={-1} className="text-h2">
+                Diagnostic de lecture
+              </h1>
+              {question && (
+                <>
                   <p className="text-sm text-muted-foreground">
-                    {visibleQuestions.length > 1
+                    {grouped
                       ? `Questions ${(state.orderIndex ?? 0) + 1} à ${(state.orderIndex ?? 0) + visibleQuestions.length}`
                       : `Question ${(state.orderIndex ?? 0) + 1}`}{" "}
                     · Entre {state.progress?.min_items} et{" "}
@@ -161,109 +162,152 @@ export function DiagnosticReadingPage() {
                       {diagnosticDate(state.expiresAt)}.
                     </p>
                   )}
-                </header>
-                <div
-                  className={
-                    documents.length
-                      ? "grid items-start gap-6 lg:grid-cols-2"
-                      : ""
-                  }
-                >
-                  {documents.length > 0 && attemptId && (
-                    <QuestionDocuments
-                      key={question.id}
-                      documents={documents}
-                      documentOwners={owners}
-                      attemptId={attemptId}
-                      questionId={question.id}
-                      onReady={onDocumentReady}
-                    />
-                  )}
-                  <div className="space-y-6">
-                    {question.group_instruction && (
-                      <p className="text-sm leading-relaxed">
+                </>
+              )}
+            </header>
+            {state.error && (
+              <Alert variant="destructive">
+                <AlertTitle>
+                  {state.answerSaved
+                    ? grouped
+                      ? "Réponses sauvegardées, chargement interrompu"
+                      : "Réponse sauvegardée, chargement interrompu"
+                    : "Connexion interrompue"}
+                </AlertTitle>
+                <AlertDescription>
+                  Vos réponses validées restent sauvegardées. Réessayez pour
+                  continuer.
+                  <Button
+                    variant="outline"
+                    className="mt-3 flex min-h-11"
+                    disabled={busy}
+                    onClick={state.retry}
+                  >
+                    Réessayer
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            {!question ? (
+              state.error ? null : (
+                <div role="status">
+                  <span className="sr-only">
+                    {state.finished
+                      ? "Finalisation de votre diagnostic"
+                      : "Chargement du diagnostic de lecture"}
+                  </span>
+                  <Skeleton className="h-80 rounded-xl" />
+                </div>
+              )
+            ) : (
+              <div
+                className={cn(
+                  "grid items-start gap-4 lg:gap-6",
+                  documents.length > 1 &&
+                    "md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]",
+                  documents.length === 1 && "md:grid-cols-2",
+                  !documents.length && "mx-auto max-w-2xl",
+                )}
+              >
+                {documents.length > 0 && attemptId && (
+                  <QuestionDocuments
+                    key={question.id}
+                    documents={documents}
+                    documentOwners={owners}
+                    attemptId={attemptId}
+                    questionId={question.id}
+                    onReady={onDocumentReady}
+                    layout="reading"
+                  />
+                )}
+                <Card className="@container min-w-0">
+                  {question.group_instruction && (
+                    <CardHeader className="p-4 sm:p-5">
+                      <CardDescription className="text-foreground">
                         {question.group_instruction}
-                      </p>
-                    )}
-                    {visibleQuestions.map((item) => {
-                      const saved = Boolean(
-                        state.savedAnswers[item.id] ||
-                        state.savedQuestionId === item.id,
-                      );
-                      const selected =
-                        state.savedAnswers[item.id] ||
-                        selections[item.id] ||
-                        null;
+                      </CardDescription>
+                    </CardHeader>
+                  )}
+                  <CardContent className="divide-y divide-border p-0 sm:p-0">
+                    {visibleQuestions.map((item, index) => {
+                      const saved = state.savedAnswers[item.id];
                       return (
-                        <Card
+                        <section
                           key={item.id}
-                          className="rounded-2xl border-0 shadow-sm"
+                          className={cn(
+                            "space-y-3 p-4 sm:p-5",
+                            index === 0 &&
+                              question.group_instruction &&
+                              "pt-0 sm:pt-0",
+                          )}
                         >
-                          <CardHeader>
-                            <CardTitle className="whitespace-pre-wrap text-lg font-medium leading-relaxed">
+                          <div className="space-y-1">
+                            <h2 className="whitespace-pre-wrap text-base leading-relaxed font-semibold text-pretty sm:text-lg">
                               {item.prompt}
-                            </CardTitle>
+                            </h2>
                             {item.instructions && (
-                              <CardDescription className="whitespace-pre-wrap">
+                              <p className="whitespace-pre-wrap text-sm text-muted-foreground">
                                 {item.instructions}
-                              </CardDescription>
+                              </p>
                             )}
-                          </CardHeader>
-                          <CardContent>
-                            <AnswerGroup
-                              questionId={item.id}
-                              prompt={item.prompt}
-                              options={item.options}
-                              selectedOptionId={selected}
-                              onSelect={(optionId) =>
-                                setSelections((previous) => ({
-                                  ...previous,
-                                  [item.id]: optionId,
-                                }))
-                              }
-                              disabled={disabled || saved}
-                              assetEndpoint={attemptId ? `/guest/diagnostic/attempts/${attemptId}/questions/${item.id}/assets` : undefined}
-                            />
-                          </CardContent>
-                          <CardFooter className="flex flex-col items-stretch gap-3">
-                            <p
-                              role="status"
-                              aria-live="polite"
-                              className="flex items-center gap-2 text-xs text-muted-foreground"
-                            >
-                              {saved ? (
-                                <>
-                                  <Check className="size-4" />
-                                  Réponse sauvegardée.
-                                </>
-                              ) : state.isSubmittingAnswer ? (
-                                "Enregistrement…"
-                              ) : (
-                                "Une fois validée, votre réponse devient définitive."
-                              )}
+                          </div>
+                          <AnswerGroup
+                            questionId={item.id}
+                            prompt={item.prompt}
+                            options={item.options}
+                            selectedOptionId={saved || selections[item.id]}
+                            onSelect={(optionId) =>
+                              setSelections((previous) => ({
+                                ...previous,
+                                [item.id]: optionId,
+                              }))
+                            }
+                            disabled={disabled || Boolean(saved)}
+                            compact={grouped || documents.length > 1}
+                            assetEndpoint={
+                              attemptId
+                                ? `/guest/diagnostic/attempts/${attemptId}/questions/${item.id}/assets`
+                                : undefined
+                            }
+                          />
+                          {saved && (
+                            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                              <Check className="size-4" aria-hidden="true" />
+                              Réponse sauvegardée.
                             </p>
-                            <Button
-                              className="min-h-11 gap-2"
-                              disabled={!selected || disabled || saved}
-                              onClick={() =>
-                                selected &&
-                                state.answerQuestion(item.id, selected)
-                              }
-                            >
-                              {state.isSubmittingAnswer
-                                ? "Enregistrement…"
-                                : saved
-                                  ? "Réponse validée"
-                                  : "Valider et continuer"}
-                              <ArrowRight className="size-4" />
-                            </Button>
-                          </CardFooter>
-                        </Card>
+                          )}
+                        </section>
                       );
                     })}
-                  </div>
-                </div>
-              </>
+                  </CardContent>
+                  <CardFooter className="flex-col items-stretch gap-2 px-4 pb-4 sm:px-5 sm:pb-5">
+                    <p role="status" className="text-xs text-muted-foreground">
+                      {state.isSubmittingAnswer
+                        ? "Enregistrement…"
+                        : grouped
+                          ? "Répondez à toutes les questions pour valider. Vos réponses seront définitives."
+                          : "Une fois validée, votre réponse devient définitive."}
+                    </p>
+                    <Button
+                      className="min-h-11 gap-2"
+                      disabled={!canConfirm || disabled}
+                      onClick={() =>
+                        state.confirmAnswers(
+                          pendingQuestions.map((item) => ({
+                            questionId: item.id,
+                            selectedOptionId: selections[item.id],
+                          })),
+                        )
+                      }
+                    >
+                      {state.isSubmittingAnswer
+                        ? "Enregistrement…"
+                        : "Valider et continuer"}
+                      <ArrowRight className="size-4" aria-hidden="true" />
+                    </Button>
+                  </CardFooter>
+                </Card>
+              </div>
             )}
           </>
         )}

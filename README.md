@@ -1,144 +1,61 @@
-# TEF Platform — Production Foundation
+# TEF preparation platform
 
-A production-grade preparation platform for the French **TEF (Test d'Évaluation de Français)** examination, engineered as a modular monolith adhering to the [`AGENTS.md`](./AGENTS.md) permanent engineering contract.
+FastAPI modular monolith and React SPA. PostgreSQL stores authoritative business
+data, Redis provides ephemeral transport/cache state, and private S3-compatible
+storage holds files and audio. Read [AGENTS.md](AGENTS.md) before making changes.
 
----
+## Local development
 
-## 🏛️ Architecture & Infrastructure Baselines
+The API uses Python 3.14 and uv. From `apps/api`, run `uv sync --all-groups`,
+then `uv run uvicorn app.main:app --reload --port 8000`. Create the gitignored
+`apps/api/.env` from the appropriate example before starting the API or Compose.
 
-| Component | Technology | Version / Image Tag | Role & Storage Pattern |
-|---|---|---|---|
-| **Backend API** | Python / FastAPI | Python 3.14 (`python:3.14-slim`) | Async REST API, Non-root container (`appuser:10001`) |
-| **Database** | PostgreSQL | `postgres:18.0-alpine3.22` | **System of Record** (UUID PKs, asyncpg, Alembic) |
-| **Cache & Queue** | Redis | `redis:7.4.2-alpine` | **Ephemeral infrastructure** (AOF, password auth) |
-| **Workers** | Celery | Python 3.14 | Background task processing (AI correction, emails) |
-| **Object Storage** | MinIO (S3 API) | `minio/minio:RELEASE.2025-02-18T16-25-55Z` | Binary data & audio, private-by-default, server UUID keys |
-| **Bucket Init** | MinIO Client | `minio/mc:RELEASE.2025-02-21T16-00-46Z` | Automated dev bucket setup & access policy enforcement |
-| **Frontend Web** | React / Vite | Node 24 LTS (`node:24-alpine`) | Vite + React 19 + TypeScript + Tailwind v4 + shadcn/ui |
+The frontend has its own lockfile. From `apps/web`, run `pnpm install` and
+`pnpm dev`. Vite proxies `/api` to `http://127.0.0.1:8000`, configurable through
+`VITE_API_PROXY_TARGET`.
 
----
+For the complete local stack, run from the repository root:
 
-## 📁 Repository Structure
-
-```
-tef-platform/
-├── apps/
-│   ├── api/                          # FastAPI modular backend
-│   │   ├── app/
-│   │   │   ├── core/                 # Config, DB, Redis, Celery, Storage, Middleware
-│   │   │   ├── modules/              # Domain modules (auth, users, assessments, etc.)
-│   │   │   ├── workers/              # Celery background tasks
-│   │   │   └── main.py               # Application factory & health endpoints
-│   │   ├── alembic/                  # Database migrations (asyncpg)
-│   │   ├── tests/                    # Backend pytest suite (health, db, redis, celery, storage)
-│   │   └── Dockerfile                # Production multi-stage minimal Dockerfile
-│   └── web/                          # Vite + React frontend
-│       ├── src/
-│       │   ├── core/                 # Config & centralized API client
-│       │   ├── providers/            # TanStack Query client & provider
-│       │   ├── components/           # ErrorBoundary, LoadingState, NotFoundPage, shadcn UI
-│       │   ├── routes/               # AppRoutes & HomePage
-│       │   └── test/                 # Vitest & React Testing Library tests
-│       └── Dockerfile                # Multi-stage nginx static runtime
-├── infra/
-│   ├── docker-compose.yml            # Complete development stack
-│   ├── postgres/init-user-db.sh      # Dedicated DB & role setup script
-│   └── minio/init-buckets.sh         # Development bucket initialization script
-├── scripts/
-│   └── check.ps1                     # PowerShell quality gate runner
-├── .github/workflows/
-│   └── ci.yml                        # GitHub Actions CI pipeline
-├── Makefile                          # Task runner
-├── .env.example                      # Complete environment baseline
-├── AGENTS.md                         # Permanent Engineering Contract
-└── README.md                         # Project documentation
+```sh
+docker compose --profile local-infra up -d
 ```
 
----
+The `local-infra` profile starts PostgreSQL, MinIO, and bucket initialization.
+The plain `make up` / `docker compose up -d` paths require external database and
+storage services. The frontend is on port 5173 and API on 8000. Health probes are
+`/health/live` and `/health/ready`.
 
-## 🚀 Quick Start
+## Essential references
 
-### 1. Environment Configuration
-Copy the example environment file:
-```bash
-cp .env.example .env
-```
+| Work | Primary reference |
+| --- | --- |
+| Engineering, security, commands, and tracking | [AGENTS.md](AGENTS.md) |
+| Visual identity and required design guides | [design.md](design.md) and [UI rules](.agents/rules/ui.md) |
+| Account entry, public diagnostic, and admin setup | [Reading diagnostic](docs/DIAGNOSTIC_READING_FLOW.md) |
+| Student practice, progress, writing, speaking, and bookings | [Learning workflows](docs/LEARNING_ENGINE.md) |
+| Assessment composition, attempts, navigation, and results | [Assessment management](docs/ASSESSMENT_MANAGEMENT.md) |
+| Subscriptions, entitlements, credits, referrals, and payments | [Billing](docs/BILLING_SYSTEM_GUIDE.md) |
+| Anonymous peer audio and signaling | [Practice pool](docs/PRACTICE_POOL.md) |
+| Taxonomy, skill identity, and evidence | [Skill system](TEF_SKILL_SYSTEM_REFERENCE.md) |
+| Active diagnostic leaves and weighting | [Diagnostic taxonomy](docs/data-standard/DIAGNOSTIC_TAXONOMY_V2.md) |
+| Question import, authoring, versions, validation, and scoring | [Question bank](docs/architecture/QUESTION_BANK_FOUNDATION.md) |
+| AI question authoring jobs and wizard | [Generation pipeline](docs/architecture/TEF_AI_QUESTION_GENERATION_PIPELINE.md) |
+| Portable data preparation and validation | [Data contracts](docs/data-standard/README.md) |
+| Exercise-generation prompt | [Gemini exercise prompt](docs/prompts/gemini_tef_question_generator.md) |
+| Listening source transcripts and image prompts | [Listening source batch](docs/question-bank/listening/listening-practice-2026-12-04/README.md) |
+| Deployment and environments | [Deployment](docs/DEPLOYMENT.md), [Render](docs/RENDER_DEPLOYMENT.md), [Vercel](docs/VERCEL_DEPLOYMENT.md) |
+| Monitoring, backup, restore, incident handling, and rollback | [Operations](docs/OPERATIONS.md) |
+| Data handling and retention verification | [Privacy](docs/PRIVACY_DATA_MAP.md) |
+| Release acceptance and open verification work | [Release checklist](RELEASE_CHECKLIST.md), [Debt register](docs/TECHNICAL_DEBT.md) |
+| Cloudflare image worker | [Worker README](infra/cloudflare/image-generation/README.md) |
 
-### 2. Infrastructure & Application with Docker Compose
-Start all services (PostgreSQL 18, Redis 7.4, MinIO, MinIO-Init, API, Celery Worker, Web):
-```bash
-# Using Makefile
-make up
+## Quality checks
 
-# Or directly with Docker Compose
-docker compose -f infra/compose/docker-compose.yml up -d
-```
+Run `make check` for the configured lint, typecheck, test, and audit gates.
+Backend pytest uses in-memory SQLite and mocked storage. Frontend commands run
+inside `apps/web`. CI additionally builds the frontend and container images and
+runs secret scanning. Use the commands and environment details in AGENTS.md.
 
-Access services:
-- **Frontend Web**: [http://localhost:5173](http://localhost:5173)
-- **Backend API**: [http://localhost:8000](http://localhost:8000)
-- **API Health Liveness**: [http://localhost:8000/health/live](http://localhost:8000/health/live)
-- **API Health Readiness**: [http://localhost:8000/health/ready](http://localhost:8000/health/ready)
-- **MinIO Console**: [http://localhost:9001](http://localhost:9001)
-
----
-
-## 🧪 Local Development & Quality Gates
-
-### Backend (`apps/api`)
-```bash
-cd apps/api
-# Setup virtual environment and sync all dependencies
-uv sync --all-groups
-
-# Run tests
-uv run pytest -v
-
-# Run linters & type checkers
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy app
-uv run bandit -r app
-uv run pip-audit
-```
-
-### Frontend (`apps/web`)
-```bash
-cd apps/web
-# Install dependencies
-pnpm install
-
-# Run unit & component tests
-pnpm test
-
-# Run build & lint
-pnpm exec tsc -b
-pnpm build
-pnpm lint
-```
-
-### Running All Quality Gates
-```bash
-# Linux / macOS
-make check
-
-# Windows PowerShell
-powershell -ExecutionPolicy Bypass -File scripts/check.ps1
-```
-
----
-
-## 🧠 Student Learning Loop & Intelligence System
-
-The TEF platform incorporates an end-to-end pedagogical intelligence engine:
-- **Time-Decayed Bayesian Mastery**: Deterministic, sample-calibrated rolling skill mastery calculation.
-- **CEFR & Canadian NCLC Levels**: Real-time indicative level estimation with official simulation disclaimers.
-- **Target Gap Analysis**: Score gap, level step distance, and exam countdown urgency classification.
-- **Personalized Daily Study Plan**: Real-time 4-part practice recommendations with progress tracking.
-- **Recommendation Engine V2**: Weakness remediation, target gap priority boosts (+25), and 48-hour exercise cooldown.
-- **Immutable Progress Timeline**: Append-only activity and assessment snapshots guaranteeing audit integrity.
-
-For technical deep-dives:
-- [Student Assessment Experience Specification](docs/STUDENT_ASSESSMENT_EXPERIENCE.md)
-- [Learning Engine & Skill Intelligence Specification](docs/LEARNING_ENGINE.md)
-
+Keep one primary guide per domain, executable schemas/tests beside the relevant
+code, and source-content records with their assets. Record completed work in the
+project tracker. Git history retains superseded implementation reports.

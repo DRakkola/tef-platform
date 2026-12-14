@@ -37,3 +37,35 @@ Simulation recommendations explain readiness and show access separately. Opening
 The progression page leads with a labeled before-and-recent comparison on a shared scale and a next practice action. The saved CEFR estimate has its own source, date, and result link. A disclosure holds the evidence counts and reliability. Modality, skill, period, and history page live in the URL so practice links and Back recover the same view.
 
 Motivation comes from a seven-day row of actual practice dates and one evidence milestone for the selected modality. Completion marks reflect local calendar days. On mobile, activity and the next simulation follow the comparison and estimated level. The desktop layout places those supporting sections beside the comparison and history. The feedback control sits inline beneath the history so it stays clear of the primary action and bottom navigation.
+
+## Listening transcript audio
+
+The Audio tab shows the attached recording next to the action to add or replace it. The upload dialog identifies the selected transcript and shows the accepted formats and limits before submission. Successful uploads create a document revision and can be reviewed in the inline player. The media catalog’s import action creates a transcript from a recording.
+
+## Shared audio player
+
+Use `AudioPlayer` in a titled panel when listening is the main task. The waveform fills as the clip plays and supports pointer and keyboard seeking when the activity allows it. Supply `waveformPeaks` when the recording has amplitude metadata. A stylized waveform shows time progress when that metadata is unavailable. Restricted listening uses the same shape with read-only progress.
+
+Use the `inline` variant within a row, answer choice, or dialog that already identifies the recording. A ring around the play button shows progress without adding a full-width timeline. The elapsed and total time stays visible beside the ring and opens a compact seek slider when seeking is available.
+
+Practice may opt into a speed menu. The calling feature supplies the recording URL, appropriate transcript access, and the permitted pause, seek, and replay behavior. Assessment features own attempt timing and playback rules across questions, navigation, and reloads. The player applies the supplied controls within the mounted recording. Changing the source starts a fresh player state. Playback starts on request and only one shared player plays at a time on the page.
+
+The public home page uses the waveform player for a short French train announcement generated with Gemini Live. The recorded take uses the Achird voice with brief pauses and emphasis on the new departure time and platform. Playback starts on request and the transcript opens below the player. Practice uses the waveform for active listening. Assessment documents, saved corrections, and admin previews use the compact player within their existing content. The design preview at `/tests/fixtures/audio-player.html` runs with the web development server and uses local samples.
+
+## Reading diagnostic documents and answer sets
+
+Keep the source text at its full reading width and arrange chart previews in a two-column grid so learners can compare them beside the question on wider screens. On narrow screens the same grid sits above the question, and each preview opens at a larger size. A shared answer set keeps all prompts together with one confirmation action. Its compact answer grid preserves full choice text and 44 px touch targets.
+
+## AI speaking sessions
+
+The speaking workspace uses [ChatCN Voice Session](https://chatcn.dev/docs/components/voice-session) with the shared particle orb, local shadcn controls and the application theme. A student answers aloud, so the only text in the conversation is the optional transcript. Conversation practice starts with captions visible. Evaluations and full simulations start with captions hidden. On desktop, the task stays beside the conversation so students can consult the document while speaking. On smaller screens, the mission stays above the orb and the document expands on request.
+
+The session header shows the server’s remaining time. Section durations appear only for timed sections and preparation. The microphone test runs locally before the student joins. Leaving and submitting have separate controls.
+
+## AI speaking authoring and evidence
+
+Students can open captions in either mode. Practice starts with captions visible. Simulations start with captions hidden. The exercise stays beside the animated orb on desktop. On small screens the mission stays above the orb while the student can expand the supporting document. A reply is always spoken.
+
+The speaking studio uses tabs for the parts of one scenario. A shared persona is copied into the form so an author can change the voice or temperament for one scene. Publishing freezes the changes for new sessions. The private laboratory combines the student view with stage and policy diagnostics, which are visible only to administrators. The feedback control stays in the page flow so it cannot cover Publish on small screens.
+
+The report separates estimated language skills from scenario points. Uncertain transcriptions show both readings when available. Corrections link to the original answer. Audio controls appear only with active replay consent.

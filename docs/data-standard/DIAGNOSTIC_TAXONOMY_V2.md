@@ -5,7 +5,7 @@ V2 was staged on 19 November, then explicitly activated after the 80 published
 legacy exercises were migrated. V1 is deprecated and retained for historical
 records. All 214 imported questions have confirmed V2 targets and were published
 after automated validation and five explicitly approved, versioned corrections. See
-[the rollout and inline review workflow](../architecture/DIAGNOSTIC_TAXONOMY_ROLLOUT.md).
+[the rollout and inline review workflow](../../TEF_SKILL_SYSTEM_REFERENCE.md).
 
 Release: `v2-diagnostic`, UUID `f8f352b8-f56f-4ed3-bf7d-e74c2fb8a8b1`.
 Question weighting contract: `question_diagnostic_v1`.

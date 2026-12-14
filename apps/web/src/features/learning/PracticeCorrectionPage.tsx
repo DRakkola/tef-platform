@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -45,11 +46,11 @@ export function PracticeCorrectionPage() {
             )}
             {item.question.media_url &&
               item.question.modality === "listening" && (
-                <audio
-                  controls
+                <AudioPlayer
+                  variant="inline"
                   src={mediaUrl(item.question.media_url)}
-                  className="w-full"
-                  aria-label="Document sonore"
+                  title="Document sonore"
+                  allowSpeed
                 />
               )}
             <p className="font-medium">{item.question.prompt}</p>

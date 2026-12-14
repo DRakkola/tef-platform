@@ -123,6 +123,7 @@ class TranscriptResponse(BaseModel):
     model: str
     latest_job_id: uuid.UUID | None = None
     attached_job_id: uuid.UUID | None = None
+    audio_media_asset_id: uuid.UUID | None = None
     linked_question_count: int = Field(default=0, ge=0)
     uploaded_audio: bool = False
 

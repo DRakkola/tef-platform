@@ -15,6 +15,7 @@ const transcriptSchema = z.object({
   model: z.string(),
   latest_job_id: z.string().nullable(),
   attached_job_id: z.string().nullish(),
+  audio_media_asset_id: z.string().nullish(),
   uploaded_audio: z.boolean().default(false),
   linked_question_count: z.number().int().nonnegative().default(0),
 });
@@ -136,6 +137,24 @@ export async function uploadTranscription(
   body.append("upload_id", uploadId);
   return audioJobSchema.parse(
     await apiClient("/admin/content/listening-transcriptions", {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
+export async function uploadTranscriptAudio(
+  id: string,
+  version: number,
+  file: File,
+  uploadId: string,
+) {
+  const body = new FormData();
+  body.append("expected_version", String(version));
+  body.append("upload_id", uploadId);
+  body.append("file", file);
+  return stimulusSchema.parse(
+    await apiClient(`/admin/content/stimuli/${id}/transcript/audio`, {
       method: "POST",
       body,
     }),

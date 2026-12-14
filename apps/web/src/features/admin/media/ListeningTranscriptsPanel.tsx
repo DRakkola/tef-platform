@@ -1,3 +1,4 @@
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -77,6 +78,7 @@ import {
   ListeningAudioProfileSummary,
 } from "./ListeningAudioProfileFields";
 import { UploadListeningAudio } from "./UploadListeningAudio";
+import { AttachListeningAudio } from "./AttachListeningAudio";
 import { TranscriptRemovalAction } from "./TranscriptRemovalAction";
 import { ListeningDialogueField } from "./ListeningDialogueField";
 import {
@@ -251,6 +253,7 @@ function TranscriptEditor({
   });
   const [jobId, setJobId] = useState<string>();
   const [notice, setNotice] = useState("");
+  const [audioNotice, setAudioNotice] = useState("");
   const [speakerOptions, setSpeakerOptions] = useState(
     () => new Map<string, AudioOptions>(),
   );
@@ -295,8 +298,17 @@ function TranscriptEditor({
     }
   }, [job.data?.id, job.data?.status, client, id]);
   const transcriptionJob = job.data?.operation === "transcription";
+  const attachedAsset = transcript.data?.audio_media_asset_id;
+  const attachedPreview = useQuery({
+    queryKey: ["listening-audio-preview", attachedAsset],
+    queryFn: () => getMediaPresignedUrl(attachedAsset!, 300),
+    enabled: view === "audio" && Boolean(attachedAsset),
+    staleTime: 120_000,
+    refetchInterval: 240_000,
+  });
   const previewAsset =
-    job.data?.status === "succeeded" || transcriptionJob
+    (job.data?.status === "succeeded" || transcriptionJob) &&
+    job.data?.media_asset_id !== attachedAsset
       ? job.data?.media_asset_id
       : undefined;
   const preview = useQuery({
@@ -343,6 +355,7 @@ function TranscriptEditor({
       }),
     onSuccess: (row) => {
       setNotice("");
+      setAudioNotice("");
       client.setQueryData(["listening-audio-job", row.id], row);
       setJobId(row.id);
       void client.invalidateQueries({ queryKey: ["admin-ai-jobs"] });
@@ -381,7 +394,7 @@ function TranscriptEditor({
     transcript.data.profile_generation_available !== false;
   const questionCount = transcript.data.linked_question_count;
   const hasAudio =
-    Boolean(transcript.data.attached_job_id) || transcript.data.uploaded_audio;
+    Boolean(attachedAsset || transcript.data.attached_job_id) || transcript.data.uploaded_audio;
   return (
     <Card className="min-w-0 gap-0 rounded-2xl border-border bg-card py-0 shadow-none">
       <CardHeader className="gap-3 px-4 py-5 sm:px-6">
@@ -512,6 +525,38 @@ function TranscriptEditor({
             {save.isError && <BankError error={save.error} />}
           </TabsContent>
           <TabsContent value="audio" className="space-y-5 px-4 py-5 sm:px-6">
+            <section aria-labelledby="attached-audio-heading" className="space-y-3 rounded-2xl border bg-surface-muted p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 id="attached-audio-heading" className="text-base font-semibold">Enregistrement du transcript</h3>
+                <AttachListeningAudio
+                  stimulusId={id}
+                  title={title || "Support d’écoute"}
+                  version={transcript.data.version}
+                  hasAudio={hasAudio}
+                  disabled={busy || dirty || !transcript.data.supported || !transcript.data.transcript.trim()}
+                  onAttached={() => {
+                    setAudioNotice("Audio joint au transcript.");
+                    refresh();
+                    void client.invalidateQueries({ queryKey: ["admin-media-assets"] });
+                  }}
+                  onReload={() => void transcript.refetch()}
+                />
+              </div>
+              {audioNotice && <p role="status" className="text-sm font-medium">{audioNotice}</p>}
+              {!hasAudio && !audioNotice && <p className="text-sm text-muted-foreground">Aucun enregistrement joint.</p>}
+              {attachedAsset && attachedPreview.isPending && <Skeleton className="h-12" aria-label="Chargement de l’audio joint" />}
+              {attachedPreview.isError && (
+                <BankError error={attachedPreview.error} onRetry={() => void attachedPreview.refetch()} />
+              )}
+              {attachedPreview.data && (
+                <AudioPlayer
+                  variant="inline"
+                  key={attachedAsset}
+                  src={attachedPreview.data.url}
+                  title={isAttached && !transcriptionJob ? "Aperçu de l’audio généré" : "Écouter l’audio joint"}
+                />
+              )}
+            </section>
             <fieldset
               className="min-w-0 space-y-4"
               disabled={busy || !transcript.data.supported}
@@ -582,7 +627,7 @@ function TranscriptEditor({
               <Alert>
                 <AlertTitle>Modifications non enregistrées</AlertTitle>
                 <AlertDescription>
-                  Enregistrez le transcript avant la génération.
+                  Enregistrez le transcript avant de joindre un fichier ou de générer un audio.
                   <Button
                     type="button"
                     variant="outline"
@@ -680,12 +725,10 @@ function TranscriptEditor({
                   />
                 )}
                 {preview.data && (
-                  <audio
-                    controls
-                    preload="none"
-                    className="w-full"
+                  <AudioPlayer
+                    variant="inline"
                     src={preview.data.url}
-                    aria-label={
+                    title={
                       transcriptionJob
                         ? "Aperçu de l’audio importé"
                         : "Aperçu de l’audio généré"
@@ -1045,12 +1088,10 @@ export function ListeningTranscriptsPanel() {
                                   onRetry={() => void audioPreview.refetch()}
                                 />
                               ) : previewUrl && safeMediaUrl(previewUrl) ? (
-                                <audio
-                                  controls
-                                  preload="none"
+                                <AudioPlayer
+                                  variant="inline"
                                   src={previewUrl}
-                                  aria-label={`Audio · ${document.title}`}
-                                  className="w-full max-w-lg"
+                                  title={`Audio · ${document.title}`}
                                 />
                               ) : (
                                 <span

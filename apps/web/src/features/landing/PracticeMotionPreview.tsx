@@ -1,25 +1,13 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
-import { Headphones, Pause, Play, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Pause, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ParticlesOrb } from "@/registry/orbe/particles-orb/particles-orb";
 
-const listeningDuration = 12;
 const speakingDuration = 16;
 const motionQuery = "(prefers-reduced-motion: reduce)";
-const listeningHeights = [
-  18, 32, 52, 28, 67, 89, 52, 30, 55, 80, 100, 65, 37, 21, 42, 74, 61, 36, 22,
-  47, 57, 83, 96, 68, 51, 74, 90, 58, 39, 28, 48, 65, 44, 26, 16,
-];
 function usePreviewPlayback(
   ref: RefObject<HTMLDivElement | null>,
   duration: number,
-  onProgress?: (progress: number) => void,
 ) {
   const [visible, setVisible] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(
@@ -72,7 +60,6 @@ function usePreviewPlayback(
         Math.max(position.current, (timestamp - startedAt) / 1_000),
       );
       position.current = seconds;
-      onProgress?.(seconds / duration);
 
       const wholeSecond = Math.floor(seconds);
       if (wholeSecond !== lastSecond) {
@@ -83,12 +70,11 @@ function usePreviewPlayback(
     }
 
     return () => cancelAnimationFrame(frame);
-  }, [duration, onProgress, running]);
+  }, [duration, running]);
 
   function toggle() {
     if (finished) {
       position.current = 0;
-      onProgress?.(0);
       setElapsedSeconds(0);
     }
     setPaused(!finished && !paused);
@@ -124,82 +110,6 @@ function PreviewControl({
     >
       <Icon className="size-4" aria-hidden="true" />
     </Button>
-  );
-}
-
-const listeningBars = listeningHeights.map((height, index) => (
-  <span key={index} style={{ height: `${height}%` }} />
-));
-
-function formatExcerptTime(seconds: number) {
-  return `00:${String(seconds).padStart(2, "0")}`;
-}
-
-export function ListeningPlaybackPreview() {
-  const ref = useRef<HTMLDivElement>(null);
-  const waveform = useRef<HTMLDivElement>(null);
-  const updateWaveform = useCallback((progress: number) => {
-    waveform.current?.style.setProperty(
-      "--playback-progress",
-      String(progress),
-    );
-  }, []);
-  const playback = usePreviewPlayback(ref, listeningDuration, updateWaveform);
-  const elapsedSeconds = playback.reducedMotion
-    ? listeningDuration / 2
-    : playback.elapsedSeconds;
-
-  return (
-    <div
-      ref={ref}
-      className="space-y-3 rounded-2xl border bg-surface-muted p-3 sm:p-4"
-    >
-      <div className="flex items-center gap-3 text-left">
-        {playback.reducedMotion ? (
-          <span className="public-primary flex size-11 shrink-0 items-center justify-center rounded-full">
-            <Headphones className="size-5" aria-hidden="true" />
-          </span>
-        ) : (
-          <PreviewControl
-            label="l’aperçu audio"
-            paused={playback.paused}
-            finished={playback.finished}
-            onClick={playback.toggle}
-          />
-        )}
-        <div className="min-w-0">
-          <p className="text-sm font-bold">Compréhension orale</p>
-          <p className="text-xs text-muted-foreground">
-            Aperçu silencieux · Section B
-          </p>
-        </div>
-      </div>
-      <div
-        ref={waveform}
-        className="landing-playback-wave relative h-9 overflow-hidden"
-        data-reduced-motion={playback.reducedMotion}
-        aria-hidden="true"
-      >
-        <div className="landing-playback-track">{listeningBars}</div>
-        <div className="landing-playback-reveal">
-          <div className="landing-playback-track landing-playback-track-played">
-            {listeningBars}
-          </div>
-          <span className="landing-playback-head" />
-        </div>
-      </div>
-      <div
-        className="flex justify-between text-xs font-semibold tabular-nums"
-        aria-hidden="true"
-      >
-        <span className="text-primary-text">
-          {formatExcerptTime(elapsedSeconds)}
-        </span>
-        <span className="text-muted-foreground">
-          {formatExcerptTime(listeningDuration)}
-        </span>
-      </div>
-    </div>
   );
 }
 

@@ -223,6 +223,10 @@ class BankContentService:
 
     @staticmethod
     def _prepare(data: dict[str, Any]) -> dict[str, Any]:
+        if data.get("modality") not in ("reading", "listening"):
+            raise AppException(
+                "Les documents sont réservés à la CE et la CO.", "INVALID_MODALITY", 422
+            )
         try:
             fields = StimulusBankFields.model_validate(
                 {k: data.get(k) for k in StimulusBankFields.model_fields}
@@ -497,6 +501,8 @@ class BankContentService:
     async def write_group(
         db: AsyncSession, payload: QuestionGroupWrite, actor_id=None, group_id=None
     ) -> QuestionGroupVersion:
+        if payload.modality not in ("reading", "listening"):
+            raise AppException("Seules la CE et la CO sont acceptées.", "INVALID_MODALITY", 422)
         if payload.task_type_id:
             task = await db.get(TaskType, payload.task_type_id)
             if not task or not task.is_active or task.modality != payload.modality:
@@ -682,11 +688,12 @@ class BankContentService:
         stimulus_id=None,
     ):
         filters = [
+            QuestionGroup.modality.in_(("reading", "listening")),
             ~exists().where(
                 QuestionGroupStimulus.group_id == QuestionGroup.id,
                 Stimulus.id == QuestionGroupStimulus.stimulus_id,
                 Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_not(None),
-            )
+            ),
         ]
         if modality:
             filters.append(QuestionGroup.modality == modality)

@@ -49,6 +49,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin/assessments": "Simulations & Épreuves",
   "/admin/diagnostic": "Diagnostic de lecture",
   "/admin/questions": "Banque de Questions",
+  "/admin/speaking":"Expression orale",
   "/admin/questions/groups": "Groupes de questions",
   "/admin/questions/documents": "Documents partagés",
   "/admin/exercises": "Exercices Drill",

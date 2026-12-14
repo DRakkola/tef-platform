@@ -67,6 +67,11 @@ Target WCAG 2.2 Level AA for the application and public landing experience. Acce
 
 ## Accessibility testing expectations
 
+Provide a keyboard-visible “Aller au contenu principal” link targeting the main
+content landmark. Announce save, connection, submission, and remaining-play changes
+with suitable status/live regions. Keep timers readable without announcing every
+second. Radio options expose their group, accessible name, and checked state.
+
 For a representative page or interaction, verify:
 
 - Keyboard-only completion of the main task.

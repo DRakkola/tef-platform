@@ -1,3 +1,4 @@
+import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget";
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
@@ -98,7 +99,7 @@ export const QuestionsListPage: React.FC = () => {
 
   useEffect(() => {
     fetchTaskTypes(modality !== "all" ? modality : undefined)
-      .then((tt) => setTaskTypes(tt))
+      .then((tt) => setTaskTypes(tt.filter((t) => ['reading', 'listening'].includes(t.modality))))
       .catch(() => {});
   }, [modality]);
 
@@ -307,9 +308,6 @@ export const QuestionsListPage: React.FC = () => {
     if (rType === "matching") return "Appariement";
     if (rType === "ordering") return "Ordonnancement";
     if (rType === "short_text") return "Réponse courte";
-    if (rType === "long_text") return "Production écrite";
-    if (rType === "spoken_response") return "Production orale";
-    if (rType === "interaction") return "Interaction dialoguée";
     return rType || "Format non défini";
   };
 
@@ -527,7 +525,7 @@ export const QuestionsListPage: React.FC = () => {
 
             {/* Quick Modality Filter */}
             <div className="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto">
-              {["all", "reading", "listening", "writing", "speaking"].map((mod) => (
+              {["all", "reading", "listening"].map((mod) => (
                 <Button
                   key={mod}
                   type="button"
@@ -539,13 +537,13 @@ export const QuestionsListPage: React.FC = () => {
                     setSelectedIds(new Set());
                     setPage(1);
                   }}
-                  className={`min-h-11 px-3 rounded-lg font-medium transition capitalize text-xs whitespace-nowrap ${
+                  className={`min-h-11 px-3 rounded-lg font-medium transition text-xs whitespace-nowrap ${
                     modality === mod
                       ? "bg-primary text-primary-foreground shadow-2xs"
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {mod === "all" ? "Toutes modalités" : mod}
+                  {mod === "all" ? "Toutes" : mod === "reading" ? "Lecture · CE" : "Écoute · CO"}
                 </Button>
               ))}
             </div>
@@ -1042,6 +1040,7 @@ export const QuestionsListPage: React.FC = () => {
           onClose={() => setIsGuideModalOpen(false)}
         />
       </div>
+      <div className="flex justify-end"><MicroFeedbackWidget inline /></div>
     </AdminLayout>
   );
 };

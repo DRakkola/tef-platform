@@ -127,7 +127,7 @@ async def seed_mock(db):
 
 @pytest.mark.asyncio
 async def test_simulation_quote_and_confirm_are_atomic(
-    client, db_session, test_student, test_teacher, monkeypatch
+    speaking_pair, client, db_session, test_student, test_teacher, monkeypatch
 ):
     monkeypatch.setattr(settings, "LEARNING_PAID_PACKAGES_ENABLED", False)
     monkeypatch.setattr(settings, "LEARNING_REFERRALS_ENABLED", False)

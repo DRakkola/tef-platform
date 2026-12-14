@@ -1,3 +1,5 @@
+import {QueryClient,QueryClientProvider} from "@tanstack/react-query"
+import {SpeakingLaunchPage} from "../src/features/learning/SpeakingLaunchPage"
 /**
  * Test suite for Student Speaking Workspace & Real-Time Speaking Experience.
  * Verifies microphone permissions, server-authoritative countdown timer,
@@ -32,7 +34,7 @@ describe("Speaking Workspace Unit & Component Tests", () => {
       render(<SpeakingTimer remainingSeconds={290} />)
       const timer = screen.getByRole("timer")
       expect(timer).toHaveTextContent("04:50")
-      expect(timer.className).toContain("text-amber-600")
+      expect(timer.className).toContain("text-warning")
     })
 
     it("displays critical state when remaining seconds is under 1 minute", () => {
@@ -328,16 +330,16 @@ describe("Speaking Workspace Integration & Journey Tests", () => {
     }) as any
 
     render(
-      <MemoryRouter initialEntries={["/speaking"]}>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/speaking"]}>
         <Routes>
-          <Route path="/speaking" element={<SpeakingSessionPage />} />
+          <Route path="/speaking" element={<SpeakingLaunchPage />} />
         </Routes>
-      </MemoryRouter>
+      </MemoryRouter></QueryClientProvider>
     )
 
     await waitFor(() => {
-      expect(screen.getByText("Speaking Workspace")).toBeInTheDocument()
-      expect(screen.getByText("Nouvelle Simulation")).toBeInTheDocument()
+      expect(screen.getByText("Mes séances")).toBeInTheDocument()
+      expect(screen.getByText("Reprendre")).toHaveAttribute("href","/speaking/sessions/sess-100")
       expect(screen.getByText("TEF Section A Simulation")).toBeInTheDocument()
     })
   })
@@ -396,7 +398,7 @@ describe("Speaking Workspace Integration & Journey Tests", () => {
     }) as any
 
     render(
-      <MemoryRouter initialEntries={["/speaking/sessions/sess-200"]}>
+      <MemoryRouter initialEntries={["/speaking/sessions/sess-200?mode=practice"]}>
         <Routes>
           <Route path="/speaking/sessions/:sessionId" element={<SpeakingSessionPage />} />
         </Routes>
@@ -428,6 +430,8 @@ describe("Speaking Workspace Integration & Journey Tests", () => {
     await waitFor(() => {
       expect(screen.getAllByText("TEF Expression Orale — Section A (Prise d'information)")[0]).toBeInTheDocument()
       expect(screen.getByText("Examinateur Virtuel TEF")).toBeInTheDocument()
+      expect(screen.getByRole("log",{name:"Transcription indicative"})).toBeInTheDocument()
+      expect(screen.queryByRole("textbox")).toBeNull()
       expect(screen.getAllByRole("button", { name: /Couper le micro/i })[0]).toBeInTheDocument()
       expect(screen.getByRole("button", { name: /Terminer l'entretien/i })).toBeInTheDocument()
     })

@@ -215,6 +215,7 @@ const adminContentNavigation = [
     url: "/admin/questions",
     icon: HelpCircle,
   },
+  {title:"Expression orale",url:"/admin/speaking",icon:Mic},
   {
     title: "Exercices Drill",
     url: "/admin/exercises",

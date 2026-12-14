@@ -1,30 +1,39 @@
-import React from "react"
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 export interface FocusedSpeakingShellProps {
-  topBar: React.ReactNode
-  reconnectBanner?: React.ReactNode
-  children: React.ReactNode
+  topBar: ReactNode;
+  reconnectBanner?: ReactNode;
+  children: ReactNode;
+  wide?: boolean;
 }
 
 export function FocusedSpeakingShell({
   topBar,
   reconnectBanner,
   children,
+  wide,
 }: FocusedSpeakingShellProps) {
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col antialiased">
-      {/* Sticky Compact Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-border/80 bg-card/90 backdrop-blur-md shadow-xs">
-        {topBar}
-      </header>
-
-      {/* Non-blocking Reconnect Banner */}
+    <div className="flex min-h-dvh flex-col bg-surface-muted text-foreground">
+      <a
+        href="#speaking-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-card focus:p-3 focus:ring-2 focus:ring-ring"
+      >
+        Aller au contenu principal
+      </a>
+      <header className="sticky top-0 z-30 border-b bg-card">{topBar}</header>
       {reconnectBanner}
-
-      {/* Centered Main Speaking Area */}
-      <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 md:p-8 max-w-4xl mx-auto w-full">
+      <main
+        id="speaking-content"
+        tabIndex={-1}
+        className={cn(
+          "mx-auto flex w-full flex-1 scroll-mt-16 flex-col items-center justify-center gap-4 p-4 sm:p-6 lg:p-8",
+          wide ? "max-w-7xl" : "max-w-4xl",
+        )}
+      >
         {children}
       </main>
     </div>
-  )
+  );
 }

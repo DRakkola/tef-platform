@@ -1,8 +1,16 @@
 # Guide d'Ingénierie de Prompt — Générateur de Questions TEF avec Gemini
 
-Ce guide fournit le modèle de prompt officiel, rigoureusement calibré pour générer des séries de questions d'entraînement TEF (Test d'Évaluation de Français) au format **`tef.exercise.import.v1`**.
+Ce guide fournit un modèle de prompt pour générer des séries de questions d'entraînement TEF (Test d'Évaluation de Français) au format **`tef.exercise.import.v1`**.
 
-Le document JSON produit est directement importable par simple copier-coller dans le **Mass Exercise Import Studio** de la plateforme TEF.
+Le document JSON produit peut être analysé dans le **Mass Exercise Import Studio**.
+La validation, la revue de taxonomie et le commit restent nécessaires.
+
+Utilisez les codes du catalogue actif `v2-diagnostic`, décrit dans
+[le contrat diagnostique](../data-standard/DIAGNOSTIC_TAXONOMY_V2.md). Vérifiez la
+version et les codes dans le catalogue de votre environnement avant génération.
+Le schéma de transport reste `tef.exercise.import.v1`. Pour les groupes et
+documents de la banque, utilisez le
+[contrat de banque 2.1](../data-standard/v2.1/TEF_CANADA_DATA_STANDARD.md).
 
 ---
 
@@ -13,8 +21,8 @@ Le document JSON produit est directement importable par simple copier-coller dan
 | `{{NUMBER_OF_QUESTIONS}}` | Entier (1 à 20) | Nombre de questions à générer | `5` ou `10` |
 | `{{CEFR_MIN_LEVEL}}` | Chaîne | Niveau CECRL de départ | `A2` ou `B1` |
 | `{{CEFR_MAX_LEVEL}}` | Chaîne | Niveau CECRL d'arrivée (progression croissante) | `B2` ou `C1` |
-| `{{SKILL_NAME}}` | Chaîne | Nom de la compétence canonique TEF | `Compréhension écrite : Vocabulaire contextualisé` |
-| `{{SKILL_CODE}}` | Chaîne | Code canonique de la compétence | `CE_VOC` |
+| `{{SKILL_NAME}}` | Chaîne | Nom de la compétence canonique TEF | `Sélection des modes` |
+| `{{SKILL_CODE}}` | Chaîne | Code canonique de la compétence | `mood_selection` |
 | `{{LOCKED_CATEGORY}}` | Chaîne | Catégorie verrouillée compatible avec la compétence | `reading` ou `grammar` |
 | `{{SKILL_DOMAIN}}` | Chaîne | Domaine thématique | `général`, `professionnel`, `administratif` |
 | `{{SUBSKILLS_DIRECTIVE}}` | Texte | Directives de répartition sur les sous-compétences | *(Voir exemples ci-dessous)* |
@@ -44,8 +52,11 @@ RÈGLES PÉDAGOGIQUES ET PSYCHOMÉTRIQUES OBLIGATOIRES :
    - 2 à 3 distracteurs plausibles (is_correct: false) reflétant des erreurs réelles et fréquentes d'apprenants (confusion temporelle, faux-amis, sur-généralisation, mauvaise déduction textuelle).
    - Chaque distracteur DOIT comporter un "distractor_rationale" pédagogique expliquant la méprise de l'apprenant.
    - Fournis une "explanation" globale claire et synthétique explicitant la règle ou la justification textuelle.
-4. SOUS-COMPÉTENCES :
-   - Si une liste de sous-compétences est fournie, tu DOIS répartir équitablement les questions entre ces sous-compétences et renseigner pour chaque question le bloc taxonomy {"primary_skill": "...", "subskill": "..."}.
+4. TAXONOMIE ACTIVE :
+   - Utilise uniquement les codes fournis depuis le catalogue actif.
+   - taxonomy.primary_skill désigne la famille parente et taxonomy.subskill une feuille évaluable de cette famille.
+   - Répartis les questions sur les cibles demandées. Ne crée aucun code de compétence.
+   - Les niveaux et difficultés sont des cibles éditoriales estimées. Ils nécessitent une revue pédagogique.
 
 FORMAT DE SORTIE STRICT :
 Tu dois impérativement répondre UNIQUEMENT par un objet JSON valide conforme au schéma tef.exercise.import.v1, sans balises Markdown ```json ni texte explicatif autour :
@@ -113,14 +124,14 @@ Génère maintenant le document JSON complet au format tef.exercise.import.v1.
 
 ## 4. Exemple Concret Prêt à l'Emploi
 
-### Cas A : Génération avec sous-compétences (Progression B1 à B2 sur le Subjonctif)
+### Cas A — Cible diagnostique V2, progression B1 à B2 sur le subjonctif
 
 ```text
 Génère un lot de 6 exercices TEF selon les spécifications suivantes :
 
 1. COMPÉTENCE PRINCIPALE CIBLE :
-- Nom : Subjonctif Présent et Connecteurs
-- Code : GRAM_SUBJ
+- Nom : Sélection des modes
+- Code : mood_selection
 - Catégorie imposée (obligatoire) : grammar
 - Domaine : général
 
@@ -129,10 +140,10 @@ Génère un lot de 6 exercices TEF selon les spécifications suivantes :
 - Consigne de progression : Répartis les 6 questions de manière croissante du niveau B1 (questions 1 à 3) au niveau B2 (questions 4 à 6) avec difficulté 3 pour B1 et 4 pour B2.
 
 3. COUVERTURE DES SOUS-COMPÉTENCES :
-Répartis équitablement les questions sur les sous-compétences suivantes et renseigne le code correspondant dans taxonomy.subskill :
-- SUBJ_VOLONTE : Verbes de volonté et d'obligation (ex: vouloir que, exiger que, il faut que)
-- SUBJ_SENTIMENT : Expressions de doute et sentiment (ex: douter que, avoir peur que)
-- SUBJ_CONNECT : Conjonctions imposant le subjonctif (ex: bien que, afin que, à moins que)
+Pour chaque exercice, renseigne taxonomy.primary_skill = "mood_selection"
+et taxonomy.subskill = "mood_selection.governed_subjunctive".
+Cette cible porte sur le choix du subjonctif après une expression qui le commande.
+Varie les contextes de volonté, nécessité et sentiment sans créer de nouveaux codes.
 
 4. CONSIGNES PARTICULIÈRES :
 - Contexte varié : vie quotidienne, échanges professionnels et correspondance formelle.
@@ -149,4 +160,6 @@ Une fois le JSON généré par Gemini :
 2. Cliquez sur l'onglet **"Coller du JSON"**.
 3. Collez la réponse brute de Gemini dans la zone de texte.
 4. Cliquez sur **"Analyser et importer le JSON"**.
-5. Le lot apparaît instantanément en statut validé, prêt pour la vérification de taxonomie, la détection des doublons et le commit sécurisé.
+5. Consultez les erreurs et avertissements de chaque ligne. Vérifiez la taxonomie
+   active, les doublons, les bonnes réponses et les distracteurs avant le commit.
+   Une réponse JSON valide peut encore nécessiter des corrections éditoriales.

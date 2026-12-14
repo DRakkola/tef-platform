@@ -14,6 +14,7 @@ export interface AnswerGroupProps {
   onSelect: (optionId: string) => void
   disabled?: boolean
   className?: string
+  compact?: boolean
   assetEndpoint?: string
   multiple?: boolean
   selectedOptionIds?: string[]
@@ -27,6 +28,7 @@ export const AnswerGroup: React.FC<AnswerGroupProps> = ({
   onSelect,
   disabled = false,
   className,
+  compact = false,
   assetEndpoint,
   multiple = false,
   selectedOptionIds = [],
@@ -81,7 +83,11 @@ export const AnswerGroup: React.FC<AnswerGroupProps> = ({
         role={multiple ? "group" : "radiogroup"}
         aria-label={prompt}
         onKeyDown={handleKeyDown}
-        className={cn(media.images.size ? "grid gap-3 sm:grid-cols-2" : "space-y-3", className)}
+        className={cn(
+          media.images.size ? "grid gap-3 sm:grid-cols-2" :
+            compact ? "grid gap-2 @min-[18rem]:grid-cols-2" : "space-y-3",
+          className,
+        )}
       >
         {options.map((option, idx) => {
           const letter = String.fromCharCode(65 + idx)
@@ -98,6 +104,7 @@ export const AnswerGroup: React.FC<AnswerGroupProps> = ({
               disabled={choicesDisabled}
               type={multiple ? "checkbox" : "radio"}
               image={media.images.get(option.id)}
+              className={compact ? "gap-2 px-2.5 py-2 [&>span]:text-sm" : undefined}
             />
           )
         })}

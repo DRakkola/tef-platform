@@ -1,3 +1,4 @@
+import { AudioPlayer } from "@/components/common/AudioPlayer";
 import React, { useState, useMemo, useEffect } from "react";
 import {
   UserCheck,
@@ -278,16 +279,14 @@ export const QuestionStudentSimulatorTab: React.FC<QuestionStudentSimulatorTabPr
       {/* Main Authentic Exam Container */}
       <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
         {/* Exam Section Header */}
-        <div className="p-4 bg-muted/20 border-b border-border flex items-center justify-between text-xs text-muted-foreground">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-surface-muted p-4 text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="font-bold text-foreground uppercase tracking-wide text-2xs">
               Épreuve de {modalityStr}
             </span>
-            <span>•</span>
             <span className="px-2 py-0.5 rounded bg-muted font-bold text-2xs">
               Niveau {question.target_cefr || question.level || "B1"}
             </span>
-            <span>•</span>
             <span className="px-2 py-0.5 rounded bg-primary/10 text-primary font-bold text-2xs">
               {effectiveType}
             </span>
@@ -302,13 +301,11 @@ export const QuestionStudentSimulatorTab: React.FC<QuestionStudentSimulatorTabPr
           {audioUrl && (
             <div className="p-4 rounded-xl border border-border bg-muted/30 flex items-center gap-3">
               <Headphones className="h-5 w-5 text-primary shrink-0" />
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <span className="text-xs font-semibold text-foreground block mb-1">
                   Document audio d'examen
                 </span>
-                <audio controls className="w-full h-8" src={audioUrl}>
-                  Votre navigateur ne supporte pas l'élément audio.
-                </audio>
+                <AudioPlayer variant="inline" title="Document audio d’examen" src={audioUrl} />
               </div>
             </div>
           )}

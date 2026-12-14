@@ -509,6 +509,26 @@ class PublishingValidationEngine:
         return is_valid, errors, warnings
 
 
+BANK_MODALITIES = ("reading", "listening")
+PRODUCTION_TYPES = ("long_text", "spoken_response", "interaction")
+
+
+async def validate_bank_content(db, payload):
+    from app.modules.assessments.models import TaskType
+
+    for model, key in ((TaskType, payload.task_type_id), (Stimulus, payload.stimulus_id)):
+        if (
+            key
+            and (await db.scalar(select(model.modality).where(model.id == key)))
+            not in BANK_MODALITIES
+        ):
+            raise AppException(
+                "La banque est réservée à la CE et à la CO.", "INVALID_MODALITY", 422
+            )
+    if payload.response_type in PRODUCTION_TYPES or payload.question_type in PRODUCTION_TYPES:
+        raise AppException("Type de réponse hors CE et CO.", "INVALID_RESPONSE_TYPE", 422)
+
+
 class AdminContentService:
     """Production-grade content management service with lifecycle & versioning."""
 
@@ -1005,6 +1025,7 @@ class AdminContentService:
         payload: AdminQuestionCreate,
         actor_id: uuid.UUID | None = None,
     ) -> Question:
+        await validate_bank_content(db, payload)
         if section_id is not None:
             from app.modules.admin.assessment_management import require_editable
 
@@ -1214,7 +1235,23 @@ class AdminContentService:
             selectinload(Question.validations),
         )
         count_stmt = select(func.count(Question.id))
+        from app.modules.assessments.models import TaskType
 
+        bank = and_(
+            Question.response_type.not_in(PRODUCTION_TYPES),
+            or_(
+                Question.task_type.has(TaskType.modality.in_(BANK_MODALITIES)),
+                and_(
+                    Question.task_type_id.is_(None),
+                    or_(
+                        Question.stimulus_id.is_(None),
+                        Question.stimulus.has(Stimulus.modality.in_(BANK_MODALITIES)),
+                    ),
+                ),
+            ),
+        )
+        stmt = stmt.where(bank)
+        count_stmt = count_stmt.where(bank)
         if status is None:
             visible = ~Question.stimulus.has(
                 Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_not(None)
@@ -1225,8 +1262,6 @@ class AdminContentService:
         if modality:
             # A classified task is authoritative; unclassified items use their
             # shared stimulus. EXISTS avoids duplicating rows and pagination.
-            from app.modules.assessments.models import TaskType
-
             modality_clause = or_(
                 Question.task_type.has(TaskType.modality == modality),
                 and_(
@@ -1344,7 +1379,10 @@ class AdminContentService:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Stimulus], int]:
-        visible = Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_(None)
+        visible = and_(
+            Stimulus.modality.in_(BANK_MODALITIES),
+            Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_(None),
+        )
         stmt = select(Stimulus).where(visible).order_by(Stimulus.created_at.desc(), Stimulus.id)
         count_stmt = select(func.count(Stimulus.id)).where(visible)
         if modality:
@@ -1376,6 +1414,7 @@ class AdminContentService:
         payload: AdminStandaloneQuestionUpdate,
         actor_id: uuid.UUID | None = None,
     ) -> Question:
+        await validate_bank_content(db, payload)
         q = await AdminContentService.get_question(db, question_id, for_update=True)
         published = q.status == ContentStatus.PUBLISHED.value
         if not published and q.status not in EDITABLE_DRAFT_STATUSES:

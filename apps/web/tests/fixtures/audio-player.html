@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lecteur audio · Prep Your TEF</title>
+  </head>
+  <body class="bg-surface-muted font-sans text-foreground">
+    <div id="root"></div>
+    <script type="module">
+      import { createElement as h, useState } from "react";
+      import { createRoot } from "react-dom/client";
+      import { AudioPlayer } from "@/components/common/AudioPlayer";
+      import { Button } from "@/components/ui/button";
+      import "@/index.css";
+
+      // Local PCM tones make the preview playable without an account or an API.
+      function sample(seconds) {
+        const rate = 8000;
+        const length = rate * seconds * 2;
+        const peaks = Array(48).fill(0);
+        const wav = new DataView(new ArrayBuffer(44 + length));
+        wav.setUint32(0, 0x52494646);
+        wav.setUint32(4, 36 + length, true);
+        wav.setUint32(8, 0x57415645);
+        wav.setUint32(12, 0x666d7420);
+        wav.setUint32(16, 16, true);
+        wav.setUint16(20, 1, true);
+        wav.setUint16(22, 1, true);
+        wav.setUint32(24, rate, true);
+        wav.setUint32(28, rate * 2, true);
+        wav.setUint16(32, 2, true);
+        wav.setUint16(34, 16, true);
+        wav.setUint32(36, 0x64617461);
+        wav.setUint32(40, length, true);
+        for (let index = 0; index < length / 2; index++) {
+          const time = index / rate;
+          const pulse = Math.max(0, Math.sin((Math.PI * time) / 1.8));
+          const envelope = 0.16 + 0.84 * Math.sin(time * 0.57) ** 2;
+          const amplitude =
+            pulse * envelope * Math.sin(2 * Math.PI * 440 * time);
+          const bar = Math.floor((time / seconds) * peaks.length);
+          peaks[bar] = Math.max(peaks[bar], Math.abs(amplitude));
+          wav.setInt16(44 + index * 2, 2500 * amplitude, true);
+        }
+        return {
+          src: URL.createObjectURL(new Blob([wav], { type: "audio/wav" })),
+          waveformPeaks: peaks,
+        };
+      }
+
+      const practice = sample(84);
+      const exam = sample(4);
+      const preview = sample(32);
+      const showFailures = new URLSearchParams(location.search).has("failures");
+      document.documentElement.classList.toggle(
+        "dark",
+        new URLSearchParams(location.search).has("dark"),
+      );
+
+      function Example({ title, children }) {
+        return h(
+          "section",
+          { className: "space-y-3" },
+          h("h2", { className: "text-sm font-bold" }, title),
+          children,
+        );
+      }
+
+      function Preview() {
+        const [dark, setDark] = useState(
+          document.documentElement.classList.contains("dark"),
+        );
+        return h(
+          "main",
+          {
+            className:
+              "mx-auto grid max-w-4xl gap-7 px-4 py-8 sm:px-8 sm:py-12",
+          },
+          h(
+            "header",
+            { className: "flex flex-wrap items-center justify-between gap-3" },
+            h("h1", { className: "text-h1" }, "Lecteur audio"),
+            h(
+              Button,
+              {
+                type: "button",
+                variant: "outline",
+                className: "min-h-11",
+                onClick: () => {
+                  document.documentElement.classList.toggle("dark", !dark);
+                  setDark(!dark);
+                },
+              },
+              dark ? "Thème clair" : "Thème sombre",
+            ),
+          ),
+          h(
+            Example,
+            { title: "Entraînement" },
+            h(AudioPlayer, {
+              ...practice,
+              title: "Annonce en gare",
+              description: "Exemple sonore avec réglage de la vitesse.",
+              allowSpeed: true,
+            }),
+          ),
+          h(
+            Example,
+            { title: "Aperçu compact" },
+            h(
+              "div",
+              {
+                className:
+                  "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-4 py-2.5",
+              },
+              h(
+                "p",
+                { className: "min-w-0 wrap-break-word text-sm font-medium" },
+                "Entretien avec une bénévole",
+              ),
+              h(AudioPlayer, {
+                variant: "inline",
+                src: preview.src,
+                title: "Entretien avec une bénévole",
+              }),
+            ),
+          ),
+          h(
+            Example,
+            { title: "Écoute encadrée" },
+            h(AudioPlayer, {
+              ...exam,
+              title: "Message sur le répondeur",
+              description: "Une seule écoute, sans pause.",
+              allowPause: false,
+              allowSeek: false,
+              allowReplay: false,
+            }),
+          ),
+          showFailures &&
+            h(
+              Example,
+              { title: "États de récupération" },
+              h(
+                "div",
+                { className: "grid gap-3" },
+                h(AudioPlayer, { title: "Enregistrement manquant" }),
+                h(AudioPlayer, {
+                  title: "Enregistrement à recharger",
+                  src: "/tests/fixtures/audio-player-retry.wav",
+                }),
+              ),
+            ),
+        );
+      }
+
+      createRoot(document.getElementById("root")).render(h(Preview));
+    </script>
+  </body>
+</html>

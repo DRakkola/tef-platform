@@ -1,3 +1,4 @@
+import {Studio} from "@/features/admin/oral/Studio"
 /**
  * Application route configurations.
  */
@@ -150,6 +151,8 @@ function RouteFeedbackWidget() {
     /^\/speaking\/(sessions\/)?[^/]+\/?$/.test(pathname) ||
     pathname.startsWith("/diagnostic/") ||
     pathname.startsWith("/admin/assessments") ||
+    pathname.startsWith("/admin/speaking") ||
+    /^\/admin\/questions\/?$/.test(pathname) ||
     pathname.startsWith("/assessments") ||
     /^\/attempts\/[^/]+$/.test(pathname)
   )
@@ -395,6 +398,7 @@ export const AppRoutes: React.FC = () => {
             </ProtectedRoute>
           }
         />
+        <Route path="/admin/speaking" element={<ProtectedRoute requiredRole="admin"><Studio /></ProtectedRoute>} />
         <Route path="/admin/questions" element={<QuestionsListPage />} />
         <Route
           path="/admin/questions/groups"

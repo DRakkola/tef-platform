@@ -15,7 +15,7 @@ Render provides native support for containerized web services, background worker
 | **`tef-postgres`** | Managed PostgreSQL (v16) | High-performance relational database with automated backups. |
 | **`tef-redis`** | Managed Redis | In-memory store used as the Celery task broker and application cache. |
 
-*(For the frontend, we recommend hosting on **Vercel** via [docs/VERCEL_DEPLOYMENT.md](file:///C:/Users/MSI/Documents/tef-platform/docs/VERCEL_DEPLOYMENT.md) for global Edge CDN performance, and pointing it to your Render backend).*
+*(For the frontend, we recommend hosting on **Vercel** via [docs/VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for global Edge CDN performance, and pointing it to your Render backend).*
 
 ---
 

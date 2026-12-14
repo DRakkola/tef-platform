@@ -134,7 +134,7 @@ describe("useDuplexAudioEngine Unit & Acoustic Bleed Gating Tests", () => {
     expect(result.current.aiState).toBe("listening")
   })
 
-  it("enforces Push-to-Talk gating and flushes silence burst on turn release", async () => {
+  it("enforces Push-to-Talk gating and sends a speech boundary on turn release", async () => {
     const { result } = renderHook(() =>
       useDuplexAudioEngine({
         wsUrl: "ws://localhost:8000/api/v1/test",
@@ -158,25 +158,15 @@ describe("useDuplexAudioEngine Unit & Acoustic Bleed Gating Tests", () => {
     expect(result.current.isPttActive).toBe(true)
     expect(result.current.activeTurn).toBe("student")
 
-    // Toggle PTT OFF -> flushes 25 silence chunks to complete Gemini server VAD turn
+    // Toggle PTT OFF -> ends recognition without streaming artificial audio
     act(() => {
       result.current.togglePtt()
     })
     expect(result.current.isPttActive).toBe(false)
     expect(result.current.aiState).toBe("thinking")
 
-    const silenceChunks = ws.sentData.filter((raw) => {
-      try {
-        const parsed = JSON.parse(raw)
-        return (
-          parsed.action === "audio_chunk" &&
-          parsed.mime_type === "audio/pcm;rate=16000"
-        )
-      } catch {
-        return false
-      }
-    })
-    expect(silenceChunks.length).toBe(25)
+    expect(ws.sentData.map(raw=>JSON.parse(raw)).filter(m=>m.action==="candidate_turn_complete")).toHaveLength(1)
+    expect(ws.sentData.map(raw=>JSON.parse(raw)).filter(m=>m.action==="audio_chunk")).toHaveLength(0)
   })
 
   it("supports global keyboard 'T' shortcut for PTT", async () => {
