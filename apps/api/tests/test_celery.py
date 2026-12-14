@@ -27,6 +27,12 @@ def test_embedded_production_schedule(tmp_path):
     worker.write_text(
         """#!/bin/sh
 set -eu
+test "$TEF_EMBEDDED_BEAT" = 1
+case " $* " in
+    *" -B "*) exit 1 ;;
+    *" --pool=threads "*) ;;
+    *) exit 1 ;;
+esac
 while [ "$1" != "--schedule" ]; do shift; done
 test -w "$(dirname "$2")"
 touch "$2"

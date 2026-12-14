@@ -1,8 +1,9 @@
 """Celery application configuration with Redis broker and backend."""
 
+import os
 import ssl
 
-from celery import Celery
+from celery import Celery, bootsteps
 from kombu import Queue
 
 from app.core.config import settings
@@ -109,3 +110,19 @@ if settings.CELERY_BEAT_TASKS:
         for name, entry in celery_app.conf.beat_schedule.items()
         if entry["task"] in settings.CELERY_BEAT_TASKS
     }
+
+
+if os.getenv("TEF_EMBEDDED_BEAT") == "1":
+    from celery.beat import EmbeddedService
+
+    class EmbeddedSchedule(bootsteps.StartStopStep):
+        """Use the worker lifecycle to run a single scheduler thread."""
+
+        def create(self, worker):
+            if worker.beat:
+                raise RuntimeError("Embedded Beat cannot be combined with -B")
+            return EmbeddedService(
+                worker.app, thread=True, schedule_filename=worker.schedule_filename
+            )
+
+    celery_app.steps["worker"].add(EmbeddedSchedule)

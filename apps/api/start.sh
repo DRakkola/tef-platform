@@ -70,7 +70,10 @@ if [ -n "$REDIS_URL" ] && [ "${EMBEDDED_CELERY_ENABLED:-true}" = "true" ]; then
     if [ "$ENVIRONMENT" = "production" ] && [ -z "$CELERY_BEAT_TASKS" ]; then
         export CELERY_BEAT_TASKS='["tasks.process_learning_feedback","tasks.project_student_learning","tasks.purge_speaking_audio"]'
     fi
-    celery -A app.core.celery_app worker -B --schedule "$beat_dir/schedule" -l INFO -c 1 &
+    # Keep the worker separate from HTTP, with one job at a time. Avoid two
+    # additional forked Python interpreters on the shared 512 MiB instance.
+    TEF_EMBEDDED_BEAT=1 celery -A app.core.celery_app worker --pool=threads \
+        --schedule "$beat_dir/schedule" --without-gossip --without-mingle -l INFO -c 1 &
 fi
 
 RELOAD_ARGS=""
