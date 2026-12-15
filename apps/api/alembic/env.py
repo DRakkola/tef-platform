@@ -21,6 +21,7 @@ import app.modules.billing.learning_access_models
 import app.modules.billing.models
 import app.modules.learning.journey_models
 import app.modules.learning.models
+import app.modules.learning.profile_models
 import app.modules.practice_pool.models
 import app.modules.speaking.models
 import app.modules.teachers.models

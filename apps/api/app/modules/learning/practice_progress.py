@@ -3,11 +3,17 @@
 from app.modules.billing.learning_access import utc
 
 
-def comparable_trend(scoped):
+def comparable_trend(scoped, *, require_verified=False):
     comparable = {}
     for ev in sorted(scoped, key=lambda row: utc(row.observed_at)):
         meta = ev.metadata_payload or {}
-        if not meta.get("level"):
+        if not meta.get("level") or meta.get("assisted") or meta.get("independent") is False:
+            continue
+        if require_verified and (
+            meta.get("assisted") is not False
+            or meta.get("difficulty") is None
+            or not (meta.get("form") or meta.get("exercise_version_id"))
+        ):
             continue
         group = (
             ev.skill_id,
@@ -15,6 +21,10 @@ def comparable_trend(scoped):
             meta["level"],
             ev.source_type,
             ev.calculation_version,
+            meta.get("mode"),
+            meta.get("difficulty"),
+            meta.get("rubric"),
+            meta.get("coach"),
         )
         document = meta.get(
             "document_cluster",

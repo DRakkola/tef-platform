@@ -474,6 +474,12 @@ async def snapshot(db, scene, mode, coach=False):
             rubric = await published(db, uuid.UUID(data["rubric_id"]), "rubric")
             data["rules"] = rubric["rules"] + data["rules"]
             data["rubric_scope"] = rubric["scope"]
+            import hashlib
+            import json
+
+            data["rubric_version"] = hashlib.sha256(
+                json.dumps(rubric, sort_keys=True).encode()
+            ).hexdigest()[:16]
     elif scene:
         data.update(
             id=str(scene.id),
@@ -495,7 +501,10 @@ async def snapshot(db, scene, mode, coach=False):
             temperament=scene.temperament,
             address="tu" if scene.register == "informal" else "vous",
         )
+    from app.modules.learning.concepts import VERSION
+
     data.update(
+        profile_version=VERSION,
         contextual=True,
         mode=mode,
         coach=coach and mode == "free",
@@ -590,10 +599,28 @@ async def practice(db, session, payload):
     scene = await db.get(SpeakingScenario, payload.scenario_id) if payload.scenario_id else None
     mode = scene.section if scene else "free"
     config = await snapshot(db, scene, mode, payload.coach)
-    if mode == "free" and payload.coach:
+    from app.modules.learning.unified import active
+
+    if mode == "free" and (payload.coach or active()):
         from .progress import coach_context
 
         config["priorities"] = await coach_context(db, session.created_by_user_id, payload.focus)
+        if active():
+            from app.modules.learning.unified import profile
+
+            state = await profile(db, session.created_by_user_id)
+            oral = next(m for m in state["modalities"] if m["modality"] == "speaking")
+            config["objectif"] = state["target"]
+            config["niveau_observé"] = (oral["current"] or {}).get("band")
+            config["progrès"] = [
+                s["label"]
+                for s in oral["skills"]
+                if s["previous"] is not None and s["current"] > s["previous"]
+            ][:2]
+            if not payload.coach:
+                config["priorities"] = [
+                    {"area": p["area"], "drill": p["drill"]} for p in config["priorities"]
+                ]
 
     section = ExamSectionType.SECTION_B if mode == "section_b" else ExamSectionType.SECTION_A
     minutes = {"section_a": 5, "section_b": 10}.get(

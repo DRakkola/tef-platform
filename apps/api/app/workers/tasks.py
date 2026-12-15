@@ -464,6 +464,9 @@ def purge_speaking_audio():
         from app.modules.speaking.incidents import purge_incidents
 
         async with sessions() as db:
+            from app.modules.students.learning_privacy import purge_files
+
+            await purge_files(db)
             await purge_incidents(db)
             await purge(db)
 
@@ -921,6 +924,18 @@ async def evaluate_speaking_exam_core(db: AsyncSession, exam_id: Any) -> dict[st
             student_id=exam.student_id,
             section_context="both",
         )
+    elif exam.voice_plan:
+        # A short or guided conversation may still contain verified practice.
+        from app.modules.learning.journey_service import JourneyService
+
+        await JourneyService.complete(
+            db,
+            exam.student_id,
+            "feedback",
+            evaluation.id,
+            exam.session_id or evaluation.id,
+            "speaking",
+        )
 
     await db.commit()
     if exam.consent_at:
@@ -1052,6 +1067,10 @@ def project_student_learning_task():
                         )
                     await db.commit()
                 logger.exception("learning_projection_failed", user_id=str(user_id))
+        from app.modules.learning.unified import refresh_due
+
+        async with sessions() as db:
+            await refresh_due(db)
         return {"students": len(user_ids)}
 
     return _run_learning_job(drain)

@@ -77,9 +77,28 @@ export async function changePassword(
 }
 
 export async function exportStudentData(): Promise<StudentDataExportResponse> {
-  return apiClient<StudentDataExportResponse>("/students/me/export", {
-    method: "POST",
-  });
+  type Page = StudentDataExportResponse & {
+    next_offset: number | null;
+    learning: Record<string, unknown[]>;
+    assessments: unknown[];
+    learning_activities: unknown[];
+    teacher_bookings: unknown[];
+    billing_summary: { orders: unknown[]; total_orders_count: number };
+  };
+  const load = (offset:number) => apiClient<Page>("/students/me/export?offset="+offset, {method:"POST"});
+  const all=await load(0);
+  let offset=0;
+  while(all.next_offset != null && all.next_offset>offset){
+    offset=all.next_offset;
+    const page=await load(offset);
+    for(const key of ["assessments","writing_submissions","speaking_sessions","teacher_bookings","learning_activities"] as const) all[key].push(...page[key]);
+    for(const [key,items] of Object.entries(page.learning)) (all.learning[key]??=[]).push(...items);
+    all.billing_summary.orders.push(...page.billing_summary.orders);
+    all.billing_summary.total_orders_count=all.billing_summary.orders.length;
+    all.next_offset=page.next_offset;
+  }
+  all.assessments_history=all.assessments;
+  return all;
 }
 
 export async function deleteStudentAccount(

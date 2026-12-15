@@ -1,3 +1,4 @@
+import { ProfileOverview } from "./UnifiedProfile";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { BookOpen, CalendarDays, Target } from "lucide-react";
@@ -213,7 +214,7 @@ export function TodayPage() {
               />
             </div>
           )}
-          <section
+          {data.learning_profile ? <ProfileOverview profile={data.learning_profile} /> : <section
             aria-label="Votre profil"
             className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
           >
@@ -268,7 +269,7 @@ export function TodayPage() {
                 </Card>
               );
             })}
-          </section>
+          </section>}
           <SimulationRecommendation simulation={data.simulation} />
           {data.feedback_pending && data.feedback_path && (
             <Alert>

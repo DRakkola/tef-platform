@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.learning.schemas import ExerciseAttemptRequest, ExerciseAttemptResponse
 
+from .profile_schemas import Summary
+
 Modality = Literal["reading", "listening", "writing", "speaking"]
 
 
@@ -129,6 +131,7 @@ class WeeklySummary(BaseModel):
 
 
 class JourneyResponse(BaseModel):
+    learning_profile: Summary | None = None
     goal: GoalProgress | None = None
     reading_diagnostic: ReadingDiagnosticSummary | None = None
     feedback_pending: bool = False

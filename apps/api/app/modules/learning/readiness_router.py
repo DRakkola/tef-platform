@@ -24,6 +24,7 @@ from app.modules.learning.readiness_engine import ReadinessEngine
 from app.modules.learning.readiness_schemas import (
     AdminReadinessStatsResponse,
     BlockingSkillResponse,
+    DailyPlanTaskResponse,
     DailyPlanV2Response,
     LearningPathMilestoneResponse,
     LearningPathResponse,
@@ -79,6 +80,18 @@ async def get_my_readiness(
         else str(profile.readiness_band)
     )
 
+    from .unified import active
+    from .unified import profile as shared_profile
+
+    if active():
+        report = await shared_profile(db, current_user.id)
+        band_val = (
+            "insufficient_data"
+            if report["assessed"] < 4
+            else "target_consistent"
+            if report["ready"] == 4
+            else "progressing"
+        )
     return ReadinessProfileResponse(
         student_id=profile.student_id,
         target_exam=profile.target_exam,
@@ -86,8 +99,8 @@ async def get_my_readiness(
         target_date=profile.target_date.isoformat() if profile.target_date else None,
         days_remaining=days_remaining,
         urgency=urgency,
-        overall_estimate=profile.overall_estimate,
-        estimated_level=profile.estimated_level,
+        overall_estimate=None if active() else profile.overall_estimate,
+        estimated_level=None if active() else profile.estimated_level,
         confidence=profile.confidence,
         confidence_label=profile.confidence_label,
         readiness_band=band_val,
@@ -156,13 +169,17 @@ async def get_my_readiness_skills(
         skill_evs = ev_by_skill.get(s.id, [])
 
         trend_data = ReadinessEngine.calculate_trends_and_velocity(skill_evs)
-        cat = s.category.value if s.category and hasattr(s.category, "value") else str(s.category or "general")
+        cat = (
+            s.category.value
+            if s.category and hasattr(s.category, "value")
+            else str(s.category or "general")
+        )
 
         last_obs = None
         if cached_data.get("last_observed_at"):
             try:
                 last_obs = datetime.datetime.fromisoformat(cached_data["last_observed_at"])
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 last_obs = None
 
         dim_val = s.dimension.value if hasattr(s, "dimension") and s.dimension else None
@@ -306,7 +323,11 @@ async def get_my_skill_trends(
     results: list[SkillTrendResponse] = []
     for s in all_skills:
         skill_evs = ev_by_skill.get(s.id, [])
-        cat = s.category.value if s.category and hasattr(s.category, "value") else str(s.category or "general")
+        cat = (
+            s.category.value
+            if s.category and hasattr(s.category, "value")
+            else str(s.category or "general")
+        )
         trend_calc = ReadinessEngine.calculate_trends_and_velocity(skill_evs)
 
         results.append(
@@ -426,7 +447,9 @@ async def get_my_learning_path(
         profile = await ReadinessEngine.recalculate_student_readiness(db, current_user.id)
 
     target_level = profile.target_level or "B2"
-    current_level = profile.estimated_level or "A1"
+    from .unified import active
+
+    current_level = None if active() else profile.estimated_level
     band_val = (
         profile.readiness_band.value
         if hasattr(profile.readiness_band, "value")
@@ -449,8 +472,12 @@ async def get_my_learning_path(
             milestone_number=2,
             title="Consolidation des compétences bloquantes",
             description=f"Levée active des freins majeurs identifiés : {', '.join(blocker_names) if blocker_names else 'Compétences clés'}.",
-            focus_skills=blocker_names if blocker_names else ["Compréhension écrite", "Compréhension orale"],
-            suggested_activities=[{"type": "exercise", "title": "Entraînements ciblés de remédiation"}],
+            focus_skills=blocker_names
+            if blocker_names
+            else ["Compréhension écrite", "Compréhension orale"],
+            suggested_activities=[
+                {"type": "exercise", "title": "Entraînements ciblés de remédiation"}
+            ],
             is_completed=band_val in ["progressing", "near_target", "target_consistent"],
         ),
         LearningPathMilestoneResponse(
@@ -469,7 +496,9 @@ async def get_my_learning_path(
             title="Simulations formatives en condition réelle",
             description="Épreuves blanches complètes pour stabiliser la performance au seuil cible.",
             focus_skills=["Compréhension globale", "Gestion du temps"],
-            suggested_activities=[{"type": "assessment", "title": "Simulation complète TEF Canada"}],
+            suggested_activities=[
+                {"type": "assessment", "title": "Simulation complète TEF Canada"}
+            ],
             is_completed=band_val == "target_consistent",
         ),
     ]
@@ -515,7 +544,7 @@ async def get_my_daily_plan(
     return DailyPlanV2Response(
         daily_minutes_available=raw_plan["daily_minutes_available"],
         total_estimated_minutes=raw_plan["total_estimated_minutes"],
-        tasks=tasks,
+        tasks=[DailyPlanTaskResponse.model_validate(t) for t in tasks],
         completed_count=raw_plan["completed_tasks"],
         total_count=raw_plan["total_tasks"],
         date=raw_plan["date"],
@@ -575,7 +604,10 @@ async def update_my_daily_budget(
     summary="Evaluate reassessment readiness trigger",
 )
 async def evaluate_reassessment_trigger(
-    skill_id: uuid.UUID | None = Query(None, description="Optional target canonical skill to evaluate validation checkpoint eligibility"),
+    skill_id: uuid.UUID | None = Query(
+        None,
+        description="Optional target canonical skill to evaluate validation checkpoint eligibility",
+    ),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ReassessmentRecommendationResponse:
@@ -614,13 +646,17 @@ async def get_admin_readiness_stats(
     total_conf = 0.0
 
     for p in profiles:
-        band_str = p.readiness_band.value if hasattr(p.readiness_band, "value") else str(p.readiness_band)
+        band_str = (
+            p.readiness_band.value if hasattr(p.readiness_band, "value") else str(p.readiness_band)
+        )
         band_counts[band_str] = band_counts.get(band_str, 0) + 1
         total_conf += p.confidence
 
     total_evidences = (await db.scalar(select(func.count(SkillEvidence.id)))) or 0
     insufficient_count = band_counts["insufficient_data"]
-    insufficient_rate = round((insufficient_count / total_profiles) * 100.0, 1) if total_profiles > 0 else 0.0
+    insufficient_rate = (
+        round((insufficient_count / total_profiles) * 100.0, 1) if total_profiles > 0 else 0.0
+    )
     avg_ev = round(total_evidences / total_profiles, 1) if total_profiles > 0 else 0.0
     avg_conf = round(total_conf / total_profiles, 2) if total_profiles > 0 else 0.0
 

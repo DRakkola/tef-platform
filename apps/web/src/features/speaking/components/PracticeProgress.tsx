@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { request } from "@/features/learning/api";
 
 export const skills: Record<string, string> = {
+  inquiry: "Questions et relances",
+  persuasion: "Argumentation",
   interaction: "Interaction",
   grammar: "Grammaire",
   vocabulary: "Lexique",
@@ -18,6 +20,8 @@ export const skills: Record<string, string> = {
 };
 const scores = z.record(z.string(), z.number());
 export const progressSchema = z.object({
+  guided: z.boolean().optional(),
+  repeat: z.boolean().optional(),
   current: scores,
   baseline: scores,
   previous: scores,
@@ -85,6 +89,7 @@ export function PracticeProgress({
 }: {
   value: z.infer<typeof progressSchema>;
 }) {
+  if(p.guided) return <p>Vous avez utilisé une aide. Cette séance reste dans votre historique et ne modifie pas votre progression autonome.</p>;
   if (!Object.keys(p.current).length)
     return (
       <p>
@@ -96,8 +101,8 @@ export function PracticeProgress({
     <section className="space-y-3 rounded-2xl bg-surface-muted p-4">
       <h3 className="text-lg font-bold">Ma progression</h3>
       <p>
-        {Object.keys(p.previous).length
-          ? "Évolution sur 100, d’après vos réponses autonomes."
+        {p.repeat ? "Sujet déjà travaillé. La progression sur des sujets inédits reste inchangée." : Object.keys(p.previous).length
+          ? "Évolution sur 100, à difficulté comparable sur des sujets inédits."
           : "Cette séance servira de point de départ pour vos prochaines conversations."}
       </p>
       {Object.entries(p.current).map(([k, n]) => {

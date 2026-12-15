@@ -1,3 +1,4 @@
+import { ProfileOverview, ProfileDetails } from "./UnifiedProfile";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, BookOpen, Headphones, Mic, PenLine } from "lucide-react";
 import { useRef } from "react";
@@ -126,6 +127,7 @@ export function LearningProgressPage() {
 
   return (
     <Frame title="Ma progression">
+      {data?.learning_profile && <ProfileOverview profile={data.learning_profile} selected={modality} />}
       <Tabs
         value={modality}
         onValueChange={(value) => changeFilters({ nextModality: modalitySchema.parse(value), nextSkill: null })}
@@ -196,7 +198,8 @@ export function LearningProgressPage() {
 
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
             <div className="min-w-0 space-y-4">
-              <ProgressComparison
+              {data?.learning_profile && <ProfileDetails profile={data.learning_profile} key={modality} modality={modality} />}
+              {(!data?.learning_profile || filtered) && <ProgressComparison
                 modality={modality}
                 comparison={filtered ? evidence.data?.comparison : coverage}
                 skill={skill}
@@ -205,7 +208,7 @@ export function LearningProgressPage() {
                 retry={filtered
                   ? evidence.isError ? () => void evidence.refetch() : undefined
                   : journey.isError ? () => void journey.refetch() : undefined}
-              />
+              />}
               {data && <ProgressLevel band={band} coverage={coverage} feedbackPath={feedbackPath} />}
               {data && data.projection_status !== "current" && (
                 <p role="status" className="text-sm text-muted-foreground">

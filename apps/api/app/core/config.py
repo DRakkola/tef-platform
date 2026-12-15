@@ -269,6 +269,7 @@ class Settings(BaseSettings):
     # Server-Side Feature Flags & Emergency Safety Switches
     BETA_ENABLED: bool = True
     PRACTICE_POOL_ENABLED: bool = True
+    LEARNING_PROFILE_MODE: Literal["off", "shadow", "active"] = "shadow"
     LEARNING_REMINDERS_ENABLED: bool = False
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587

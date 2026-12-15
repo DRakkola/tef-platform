@@ -33,6 +33,11 @@ class EvaluationSkillMapper:
     """Canonical mapping engine translating oral and written evaluation criteria to taxonomy skills."""
 
     SPEAKING_CRITERION_MAP: ClassVar[dict[str, list[str]]] = {
+        "interaction": ["speaking_interaction"],
+        "task": ["speaking_expression", "speaking_task_completion"],
+        "register": ["lang_register_and_style"],
+        "inquiry": ["speaking_section_a_inquiries"],
+        "persuasion": ["speaking_section_b_persuasion", "speaking_rebuttal_objections"],
         "fluency": [
             "speaking_fluency_phonetics",
             "speaking_fluency",
@@ -162,7 +167,7 @@ class EvaluationSkillMapper:
         # b. Exact domain match or category match
         if sk_domain == mod:
             return True
-        if hasattr(skill.category, "value") and skill.category.value == mod:
+        if skill.category and skill.category.value == mod:
             return True
 
         # c. Transversal language competencies (vocabulary, grammar, conjugation, syntax, discourse)
@@ -193,6 +198,7 @@ class EvaluationSkillMapper:
         modality: str,
         criterion: str,
         task_context: str | None = None,
+        strict: bool = False,
     ) -> list[Skill]:
         """Resolve active canonical skills mapped to an evaluator criterion."""
         mod = modality.lower().strip()
@@ -252,7 +258,7 @@ class EvaluationSkillMapper:
                         break
 
         # Fallback if no specific candidate was found in DB
-        if not resolved_skills:
+        if not resolved_skills and not strict:
             mod_skills = await TaxonomyService.get_skills_by_modality(db, mod)
             for sk in mod_skills:
                 if (
@@ -280,17 +286,35 @@ class EvaluationSkillMapper:
             for key in ("fluency", "vocabulary", "grammar", "coherence", "pronunciation")
             if getattr(evaluation, key) is not None
         }
+        from app.modules.speaking.models import SpeakingExam
+
+        from .concepts import AREAS
+        from .unified import active
+
+        sections = (evaluation.evidence_snapshot or {}).get("sections", [])
+        exam = await db.get(SpeakingExam, evaluation.exam_id) if evaluation.exam_id else None
+        plan = exam.voice_plan if exam and exam.voice_plan else {}
+        cfg = plan.get("section_a") or plan.get("section_b") or {}
+        assisted = any(t.get("assisted") for s in sections for t in s.get("turns", []))
+        if active() and plan:
+            for name in AREAS:
+                values = [
+                    s["ratings"][name]["score"] for s in sections if name in s.get("ratings", {})
+                ]
+                if values:
+                    criteria_scores[name] = sum(values) / len(values)
         # Track skill to criterion scores mapping
         skill_evidence_map: dict[uuid.UUID, tuple[Skill, list[float], list[str]]] = {}
 
         for crit, score in criteria_scores.items():
-            if score is None or score <= 0.0:
+            if score is None or (score <= 0.0 and not active()):
                 continue
             skills = await cls.resolve_canonical_skills_for_criterion(
                 db=db,
                 modality="speaking",
                 criterion=crit,
                 task_context=section_context,
+                strict=active() and bool(plan),
             )
             for sk in skills:
                 if sk.id not in skill_evidence_map:
@@ -301,6 +325,7 @@ class EvaluationSkillMapper:
         # Fallback: if no criteria mapped, map overall score to speaking modality skills
         if (
             not skill_evidence_map
+            and not (active() and plan)
             and evaluation.overall_score is not None
             and evaluation.overall_score > 0.0
         ):
@@ -384,6 +409,17 @@ class EvaluationSkillMapper:
                             "session_id": str(evaluation.session_id),
                             "criteria": crit_names,
                             "modality": "speaking",
+                            "level": cfg.get("level"),
+                            "difficulty": cfg.get("difficulty"),
+                            "mode": plan.get("mode"),
+                            "coach": cfg.get("coach"),
+                            "rubric": cfg.get("rubric_version"),
+                            "form": cfg.get("version"),
+                            "document_cluster": plan.get("pair")
+                            or cfg.get("id")
+                            or str(evaluation.id),
+                            "independent": bool(cfg.get("profile_version") and not assisted),
+                            "assisted": assisted,
                             "evaluator": "teacher"
                             if is_teacher
                             else (evaluation.evaluator_model or "ai"),
@@ -532,7 +568,6 @@ class EvaluationSkillMapper:
                     level=cefr_lvl,
                     feedback=f"Évaluation sur {', '.join(crit_names)} : {mean_score}/100 ({cefr_lvl})",
                 )
-                c_skill.skill = skill
                 db.add(c_skill)
                 created_correction_skills.append(c_skill)
 

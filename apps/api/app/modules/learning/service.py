@@ -237,6 +237,9 @@ class LearningService:
                         "question_id": str(question.id),
                         "document_cluster": document_cluster(question, ans),
                         "level": question.level,
+                        "difficulty": question.difficulty,
+                        "form": str(attempt.assessment_version_id or ""),
+                        "assisted": False,
                         "attempt_id": str(attempt.id),
                         "modality": modality,
                         "role": tag_value(tag, "role", "primary").value
@@ -509,11 +512,16 @@ class LearningService:
             .where(SkillEvidence.student_id == user_id)
             .group_by(SkillEvidence.skill_id)
         )
-        ev_counts = dict((await db.execute(ev_count_stmt)).all())
+        ev_counts = {k: v for k, v in await db.execute(ev_count_stmt)}
+        from .unified import active
 
         now = datetime.datetime.now(datetime.UTC)
         for s in skills:
-            est_level = s.estimated_level or LevelEstimationService.estimate_cefr(s.mastery_score)
+            est_level = (
+                None
+                if active()
+                else s.estimated_level or LevelEstimationService.estimate_cefr(s.mastery_score)
+            )
             accuracy = (
                 round(s.successful_attempts / s.attempts_count, 2) if s.attempts_count > 0 else 0.0
             )
@@ -1183,11 +1191,13 @@ class LearningService:
                     "document_cluster": exercise_document_cluster(active_version),
                     "exercise_version_id": str(active_version.id),
                     "level": active_version.level,
+                    "difficulty": active_version.difficulty,
                     "exercise_version": active_version.version,
+                    "assisted": False,
                     "is_correct": is_correct,
-                    "role": getattr(es, "role", "primary").value
-                    if hasattr(getattr(es, "role", "primary"), "value")
-                    else str(getattr(es, "role", "primary")),
+                    "role": getattr(es.role, "value", str(es.role))
+                    if hasattr(es, "role")
+                    else "primary",
                     **(
                         {
                             "weighting_model": "question_diagnostic_v1",

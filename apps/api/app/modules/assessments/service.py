@@ -2306,6 +2306,8 @@ class AssessmentService:
                 SimulationPart.activity_id == attempt.id, SimulationPart.kind == "comprehension"
             )
         )
+        from app.modules.learning.unified import assessment_band
+
         return {
             "attempt_id": attempt.id,
             "assessment_id": attempt.assessment_id,
@@ -2325,8 +2327,10 @@ class AssessmentService:
                 "is_passed": attempt.score.is_passed
                 if diagnostic_report is None or diagnostic_report.complete
                 else None,
-                "estimated_level": attempt.score.estimated_level
-                if diagnostic_report is None or diagnostic_report.complete
+                "estimated_level": assessment_band(attempt.score)
+                if diagnostic_report is None
+                else attempt.score.estimated_level
+                if diagnostic_report.complete
                 else None,
                 "skill_scores": attempt.score.skill_scores,
                 "modality_estimates": attempt.score.modality_estimates,
@@ -2438,7 +2442,9 @@ class AssessmentService:
                 if (a.submitted_at and a.started_at)
                 else None
             )
-            est_level = a.score.estimated_level if a.score else None
+            from app.modules.learning.unified import assessment_band
+
+            est_level = assessment_band(a.score)
 
             items.append(
                 {

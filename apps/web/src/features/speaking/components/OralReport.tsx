@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { PracticeProgress, progressSchema } from "./PracticeProgress";
 import { useState } from "react";
 import { z } from "zod";
@@ -122,6 +123,10 @@ export function OralReport({
   const audio = session.can_replay && !erase.isSuccess;
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <p>Estimation pédagogique sur les réponses vérifiées de cette séance.</p>
+        <Button asChild variant="outline" className="min-h-11"><Link to="/progress?modality=speaking">Voir mon évolution à l’oral</Link></Button>
+      </div>
       {data.sections.map((s, i) => {
         const link = (n: number) => (
           <a

@@ -72,6 +72,12 @@ async def project_student(db, user_id):
             for estimate in values.values():
                 estimate.pop("last_observed_at", None)
         profile.summary_skills = {**(profile.summary_skills or {}), "_modalities": modalities}
+    from app.core.config import settings
+
+    from .unified import project
+
+    if settings.LEARNING_PROFILE_MODE != "off":
+        await project(db, user_id, pending)
     await RecommendationEngineV2.generate_recommendations(db, user_id)
     # Referral locking is performed after the user projection transaction commits in the worker.
     for event in pending:

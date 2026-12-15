@@ -222,7 +222,9 @@ async def reviews(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(student),
 ):
-    base = select(SpacedReviewItem).where(SpacedReviewItem.user_id == user.id)
+    base = select(SpacedReviewItem).where(
+        SpacedReviewItem.user_id == user.id, SpacedReviewItem.entity_type != "concept"
+    )
     total = await db.scalar(select(func.count()).select_from(base.subquery())) or 0
     rows = (
         await db.scalars(
@@ -334,7 +336,8 @@ async def evidence(
         "page": page,
         "page_size": page_size,
         "comparison": comparable_trend(
-            (await db.scalars(base.order_by(SkillEvidence.observed_at.desc()).limit(5000))).all()
+            (await db.scalars(base.order_by(SkillEvidence.observed_at.desc()).limit(5000))).all(),
+            require_verified=settings.LEARNING_PROFILE_MODE == "active",
         )
         if skill_id or range != "all"
         else None,
@@ -755,7 +758,7 @@ async def learning_packages(db: AsyncSession = Depends(get_db)):
         )
         .order_by(ProductPrice.created_at.desc(), ProductPrice.id)
     )
-    configured = {}
+    configured: dict[str, tuple[uuid.UUID, int, str | None]] = {}
     for sku, price_id, amount, provider_price_id in rows:
         configured.setdefault(sku, (price_id, amount, provider_price_id))
     enabled = settings.LEARNING_PAID_PACKAGES_ENABLED and learning_ai_available()

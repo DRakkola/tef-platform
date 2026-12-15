@@ -53,6 +53,7 @@ from app.modules.exercises.router import (
     router as exercises_router,
 )
 from app.modules.learning.journey_api import router as journey_router
+from app.modules.learning.profile_api import router as profile_router
 from app.modules.learning.readiness_router import (
     admin_readiness_router,
     student_readiness_router,
@@ -215,6 +216,7 @@ api_v1_router.include_router(auth_router)
 api_v1_router.include_router(assessments_router)
 api_v1_router.include_router(guest_diagnostic_router)
 api_v1_router.include_router(journey_router)
+api_v1_router.include_router(profile_router)
 api_v1_router.include_router(learning_router)
 api_v1_router.include_router(exercises_router)
 api_v1_router.include_router(exercise_attempts_router)

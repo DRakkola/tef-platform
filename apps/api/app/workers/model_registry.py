@@ -19,6 +19,7 @@ MODEL_MODULES = (
     "billing.models",
     "billing.learning_access_models",
     "learning.models",
+    "learning.profile_models",
     "learning.journey_models",
     "learning.readiness_models",
     "notifications.models",

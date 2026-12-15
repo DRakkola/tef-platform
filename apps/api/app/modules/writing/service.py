@@ -448,7 +448,10 @@ class WritingService:
             attempt.submitted_at = now
 
             # Create submission record
+            from app.modules.learning.concepts import VERSION
+
             submission = WritingSubmission(
+                learning_version=VERSION,
                 id=submission_id,
                 attempt_id=attempt.id,
                 task_id=attempt.task_id,

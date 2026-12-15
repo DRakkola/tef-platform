@@ -24,15 +24,17 @@ class TargetGapService:
     ) -> dict[str, Any]:
         """Compute complete target gap analysis for student."""
         # 1. Fetch student profile
-        profile = await db.scalar(
-            select(StudentProfile).where(StudentProfile.user_id == user_id)
-        )
+        profile = await db.scalar(select(StudentProfile).where(StudentProfile.user_id == user_id))
         target_exam = profile.target_exam if profile else "TEF Canada"
         target_cefr = (
-            (profile.target_cefr_level or profile.target_level)
-            if profile and (profile.target_cefr_level or profile.target_level)
-            else "B2"
-        ).strip().upper()
+            (
+                (profile.target_cefr_level or profile.target_level)
+                if profile and (profile.target_cefr_level or profile.target_level)
+                else "B2"
+            )
+            .strip()
+            .upper()
+        )
         target_nclc = (
             profile.target_nclc_level
             if profile and profile.target_nclc_level
@@ -54,9 +56,7 @@ class TargetGapService:
 
         # Compute current overall readiness
         valid_scores = [s.mastery_score for s in skills]
-        current_score = (
-            round(sum(valid_scores) / len(valid_scores), 1) if valid_scores else 0.0
-        )
+        current_score = round(sum(valid_scores) / len(valid_scores), 1) if valid_scores else 0.0
         current_cefr = LevelEstimationService.estimate_cefr(current_score) if valid_scores else "A1"
         current_nclc = (
             LevelEstimationService.estimate_nclc(current_score, current_cefr)
@@ -93,7 +93,7 @@ class TargetGapService:
                 s_name = s.skill.name if s.skill else "Compétence"
                 s_cat = (
                     s.skill.category.value
-                    if s.skill and hasattr(s.skill.category, "value")
+                    if s.skill and s.skill.category is not None
                     else str(s.skill.category if s.skill else "general")
                 )
                 priority_deficits.append(
@@ -110,16 +110,23 @@ class TargetGapService:
         # Sort deficits largest first
         priority_deficits.sort(key=lambda x: x["deficit"], reverse=True)
 
+        from .unified import active
+        from .unified import profile as shared_profile
+
+        shared = await shared_profile(db, user_id) if active() else None
+        if shared:
+            is_target_met = shared["ready"] == 4
+            level_distance = max((m["gap"] or 0 for m in shared["modalities"]), default=0)
         return {
             "target_exam": target_exam,
             "target_cefr_level": target_cefr,
-            "target_nclc_level": target_nclc,
+            "target_nclc_level": shared["nclc_target"] if shared else target_nclc,
             "target_date": target_date.isoformat() if target_date else None,
             "days_remaining": days_remaining,
             "urgency": urgency,
             "current_score": current_score,
-            "current_cefr_level": current_cefr,
-            "current_nclc_level": current_nclc,
+            "current_cefr_level": None if shared else current_cefr,
+            "current_nclc_level": None if shared else current_nclc,
             "target_threshold_score": target_threshold,
             "score_gap": score_gap,
             "level_distance": level_distance,
@@ -139,9 +146,7 @@ class TargetGapService:
         target_date: datetime.date | None = None,
     ) -> dict[str, Any]:
         """Update or create student target profile goals."""
-        profile = await db.scalar(
-            select(StudentProfile).where(StudentProfile.user_id == user.id)
-        )
+        profile = await db.scalar(select(StudentProfile).where(StudentProfile.user_id == user.id))
         if not profile:
             profile = StudentProfile(
                 user_id=user.id,

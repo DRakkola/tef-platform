@@ -299,6 +299,7 @@ class JourneyService:
                         select(SpacedReviewItem)
                         .where(
                             SpacedReviewItem.user_id == user.id,
+                            SpacedReviewItem.entity_type != "concept",
                             SpacedReviewItem.next_review_at <= dt.datetime.now(dt.UTC),
                         )
                         .order_by(SpacedReviewItem.next_review_at)
@@ -356,7 +357,15 @@ class JourneyService:
                 (projected.summary_skills or {}).get("_modalities", {}) if projected else {}
             )
 
+            from .unified import active as profile_active
+            from .unified import priorities
+
+            focus_drills = await priorities(db, user.id) if profile_active() else []
+            focus_skills = {d.data.get("skill") for d in focus_drills}
+
             def rank(exercise):
+                if any(str(tag.skill_id) in focus_skills for tag in exercise.skills):
+                    return -1
                 tags = [
                     modality_estimates.get(exercise.domain, {}).get(str(tag.skill_id))
                     for tag in exercise.skills
@@ -376,6 +385,7 @@ class JourneyService:
                 if profile
                 else ["reading", "listening"]
             )
+            focus = [*focus, *(d.modality for d in focus_drills)]
             if "writing" in focus:
                 from app.modules.writing.models import WritingTask
 
@@ -695,7 +705,9 @@ class JourneyService:
         if body.review_id:
             review = await db.scalar(
                 select(SpacedReviewItem).where(
-                    SpacedReviewItem.id == body.review_id, SpacedReviewItem.user_id == user.id
+                    SpacedReviewItem.id == body.review_id,
+                    SpacedReviewItem.user_id == user.id,
+                    SpacedReviewItem.entity_type != "concept",
                 )
             )
             if not review:
@@ -951,7 +963,11 @@ class JourneyService:
         await cls.lock_user(db, user.id)
         row = await db.scalar(
             select(SpacedReviewItem)
-            .where(SpacedReviewItem.id == review_id, SpacedReviewItem.user_id == user.id)
+            .where(
+                SpacedReviewItem.id == review_id,
+                SpacedReviewItem.user_id == user.id,
+                SpacedReviewItem.entity_type != "concept",
+            )
             .with_for_update()
         )
         if not row:
@@ -1224,6 +1240,8 @@ class JourneyService:
 
         target_level = (profile.target_cefr_level or profile.target_level) if profile else "B2"
         target_threshold = default_mapping_provider.get_target_threshold(target_level)
+        from .unified import active
+
         goal_gaps = []
         coverage = []
         for modality in MODALITIES:
@@ -1265,7 +1283,7 @@ class JourneyService:
             enough = [estimate for estimate in estimates if not estimate["insufficient_data"]]
             coverage.append(
                 {
-                    **comparable_trend(scoped),
+                    **comparable_trend(scoped, require_verified=active()),
                     "modality": modality,
                     "state": "not_assessed"
                     if not scoped
@@ -1327,9 +1345,23 @@ class JourneyService:
         )
         from app.modules.learning.simulations import latest_bands, recommendation
 
-        bands = await latest_bands(db, user.id)
+        from .profile_schemas import present
+        from .unified import priorities as current_priorities
+        from .unified import profile as shared_profile
+
+        state_profile = None
+        if active():
+            state_profile = await shared_profile(db, user.id)
+            state_profile["priorities"] = [
+                present(d) for d in await current_priorities(db, user.id)
+            ]
+            bands = {
+                m["modality"]: m["current"] for m in state_profile["modalities"] if m["current"]
+            }
+        else:
+            bands = await latest_bands(db, user.id)
         reading_diagnostic = await cls.reading_diagnostic_summary(db, baseline)
-        if reading_diagnostic and baseline.score and baseline.submitted_at:
+        if not active() and reading_diagnostic and baseline.score and baseline.submitted_at:
             bands.setdefault(
                 "reading",
                 {
@@ -1339,6 +1371,21 @@ class JourneyService:
                     "path": f"/diagnostic/{baseline.id}/results",
                 },
             )
+        if state_profile:
+            for item in coverage:
+                mode = item["modality"]
+                current = next(m for m in state_profile["modalities"] if m["modality"] == mode)
+                independent = [s for s in current["skills"] if s["observations"]]
+                item["state"] = (
+                    "estimated"
+                    if current["current"]
+                    else "preliminary"
+                    if independent or item["state"] != "not_assessed"
+                    else "not_assessed"
+                )
+                item["independent_observations"] = max(
+                    (s["observations"] for s in independent), default=0
+                )
         for item in coverage:
             if band := bands.get(item["modality"]):
                 item["estimated_level"] = band["band"]
@@ -1351,6 +1398,7 @@ class JourneyService:
         return {
             "reading_diagnostic": reading_diagnostic,
             "cefr_bands": bands,
+            "learning_profile": state_profile,
             "simulation": await recommendation(db, user.id, coverage),
             "goal": {
                 "target_level": target_level,

@@ -150,7 +150,7 @@ async def get_my_skill_detail(
         "skill_code": student_skill.skill.code if student_skill.skill else "",
         "category": (
             student_skill.skill.category.value
-            if student_skill.skill and hasattr(student_skill.skill.category, "value")
+            if student_skill.skill and student_skill.skill.category is not None
             else "general"
         ),
         "mastery_score": round(student_skill.mastery_score, 1),
@@ -341,12 +341,16 @@ async def delete_my_student_account(
     summary="Export all student personal data (GDPR Right to Data Portability)",
 )
 async def export_my_student_data(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
     current_user: User = Depends(require_role(UserRole.STUDENT, UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> StudentDataExportResponse:
     """Generate a structured machine-readable archive of all student data."""
     return await PrivacyService.export_student_data(
         db=db,
+        offset=offset,
+        limit=limit,
         current_user=current_user,
     )
 

@@ -148,6 +148,10 @@ class RecommendationEngineV2:
 
         and deduplication, and persist recommendations.
         """
+        from .unified import active, priorities
+
+        drills = await priorities(db, user_id) if active() else []
+        targets = {d.data["skill"]: d for d in drills if d.data.get("skill")}
         if taxonomy_version_id is None:
             taxonomy_version_id = await db.scalar(
                 select(TaxonomyVersion.id)
@@ -493,6 +497,9 @@ class RecommendationEngineV2:
                 modality_names=modality_names,
             )
 
+            if selected := targets.get(str(ss.skill_id)):
+                priority = max(priority, 95 - selected.data["rank"])
+                reason = selected.data["reason"] + " · " + selected.data["drill"]
             # 10. Search exercises hierarchically (direct skill -> parent -> children)
             target_skill_ids = [ss.skill_id]
             if not diagnostic and ss.skill and ss.skill.parent_id:

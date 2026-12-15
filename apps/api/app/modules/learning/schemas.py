@@ -110,10 +110,8 @@ class ExerciseResponse(BaseModel):
                 data.setdefault("domain", dom)
                 data.setdefault("category", dom)
         elif hasattr(data, "category") and not getattr(data, "domain", None):
-            try:
-                data.domain = getattr(data, "category", None)
-            except Exception:
-                pass
+            if hasattr(data, "__dict__"):
+                return {**vars(data), "domain": data.category, "category": data.category}
         return data
 
 
@@ -222,13 +220,13 @@ class PrioritySkillDeficit(BaseModel):
 class TargetGapResponse(BaseModel):
     target_exam: str
     target_cefr_level: str
-    target_nclc_level: str
+    target_nclc_level: str | None
     target_date: str | None = None
     days_remaining: int | None = None
     urgency: str
     current_score: float
-    current_cefr_level: str
-    current_nclc_level: str
+    current_cefr_level: str | None
+    current_nclc_level: str | None
     target_threshold_score: float
     score_gap: float
     level_distance: int

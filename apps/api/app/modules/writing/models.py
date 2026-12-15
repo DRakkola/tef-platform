@@ -32,7 +32,6 @@ from app.modules.writing.enums import (
 
 if TYPE_CHECKING:
     from app.modules.admin.models import WritingTaskVersion
-    from app.modules.learning.models import Skill
     from app.modules.users.models import User
 
 
@@ -206,6 +205,8 @@ class WritingSubmission(TimeStampedUUIDModel):
     """Submitted writing essay stored in MinIO and queued/assigned for correction."""
 
     __tablename__ = "writing_submissions"
+
+    learning_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     attempt_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

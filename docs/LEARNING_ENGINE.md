@@ -2,6 +2,8 @@
 
 The student home is **Today** (`/dashboard`). It connects the existing guest diagnostic and account flows to goals, durable practice, corrections, reviews, progress, simulations, and production feedback. Reading and listening use the same exercise and assessment engines.
 
+See the [unified profile rollout and evidence rules](UNIFIED_PROFILE.md) for the shared calculations, backfill, independent estimates and rollback procedure.
+
 ## Entry and goals
 
 Visitors can take the diagnostic before registration or create an account first. Email verification and sign-in preserve the original destination. Claiming a completed guest diagnostic attaches its existing result to the verified student; it does not create a second attempt. Incomplete diagnostics remain preliminary and other modalities remain unassessed.

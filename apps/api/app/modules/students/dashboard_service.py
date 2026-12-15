@@ -50,6 +50,8 @@ class StudentDashboardService:
         now_utc = datetime.datetime.now(datetime.UTC)
 
         # 1. Target Gap and Readiness Analysis
+        from app.modules.learning.unified import active, assessment_band
+
         target_gap = await TargetGapService.get_target_gap(db, user.id)
 
         # 2. Student Skills and Trajectory Analysis
@@ -67,7 +69,9 @@ class StudentDashboardService:
                 confidence_label=s["confidence_label"],
                 insufficient_data=s["insufficient_data"],
                 trend=s["trend"],
-                estimated_level=LevelEstimationService.estimate_cefr(s["mastery_score"]),
+                estimated_level=None
+                if active()
+                else LevelEstimationService.estimate_cefr(s["mastery_score"]),
                 attempts_count=s["attempts_count"],
                 last_assessed_at=s["last_assessed_at"],
             )
@@ -174,7 +178,7 @@ class StudentDashboardService:
                         assessment_type=a_type,
                         score_percentage=round(a.score.percentage, 1),
                         passed=bool(a.score.is_passed),
-                        estimated_level=a.score.estimated_level,
+                        estimated_level=assessment_band(a.score),
                         submitted_at=a.submitted_at,
                     )
                 )
@@ -266,7 +270,11 @@ class StudentDashboardService:
         total_practice_mins = 0
 
         for sp in speaking_sessions:
-            score = round(sp.evaluation.overall_score, 1) if sp.evaluation else None
+            score = (
+                round(sp.evaluation.overall_score, 1)
+                if sp.evaluation and sp.evaluation.overall_score is not None
+                else None
+            )
             level = sp.evaluation.estimated_level if sp.evaluation else None
             if sp.status == SpeakingSessionState.COMPLETED:
                 total_practice_mins += sp.duration_minutes
@@ -329,7 +337,7 @@ class StudentDashboardService:
         profile = await db.scalar(select(StudentProfile).where(StudentProfile.user_id == user.id))
         native_lang = profile.native_language if profile else None
         has_skills = len(skill_metrics) > 0
-        overall_readiness = target_gap["current_score"] if has_skills else None
+        overall_readiness = target_gap["current_score"] if has_skills and not active() else None
         curr_cefr = target_gap["current_cefr_level"] if has_skills else None
         curr_nclc = target_gap["current_nclc_level"] if has_skills else None
         # 12. Deterministic Behavioral Segment & Engagement Health Status
@@ -482,6 +490,8 @@ class StudentDashboardService:
 
         evaluations = (await db.execute(speaking_stmt)).scalars().all()
         for ev in evaluations:
+            if ev.overall_score is None:
+                continue
             topic = ev.session.topic if ev.session else "Expression Orale"
             timeline.append(
                 ProgressDataPoint(

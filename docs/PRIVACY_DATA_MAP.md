@@ -1,7 +1,7 @@
 # Privacy Architecture & Data Classification Map
 
 This document records data categories, access boundaries, and target retention and
-deletion policies. Review date is 12 December 2026. Verify deployment settings,
+deletion policies. Review date is 15 December 2026. Verify deployment settings,
 provider terms, and scheduled cleanup before treating a policy target as enforced
 behavior. Outstanding verification is tracked in the
 [technical debt register](TECHNICAL_DEBT.md).
@@ -14,12 +14,13 @@ behavior. Outstanding verification is tracked in the
 |:---|:---|:---|:---|:---|:---|:---|
 | **Account Credentials** | Email, Argon2id password hash, role, active status | Identity, authentication, and RBAC | PostgreSQL (`users`) | Duration of account lifecycle | Account owner, Admin | **Anonymized**: Email replaced with `deleted_{uuid}@anonymized.local`, hash cleared |
 | **Student Profile** | Target CEFR/NCLC level, exam target date | Study planning and personalization | PostgreSQL (`student_profiles`) | Duration of account lifecycle | Account owner, assigned teachers | **Hard Delete** upon account deletion |
-| **Assessment Attempts** | Selected answers, section timestamps, calculated scores | Skill assessment & diagnostic testing | PostgreSQL (`attempts`, `attempt_answers`, `attempt_scores`) | Account lifecycle + 180 days | Student, Admin | Anonymized; aggregated scores preserved for curriculum calibration |
+| **Assessment Attempts** | Selected answers, section timestamps, calculated scores | Skill assessment & diagnostic testing | PostgreSQL (`attempts`, `attempt_answers`, `attempt_scores`) | Account lifecycle | Student, Admin | Delete owned attempts and dependent answers and scores on erasure |
 | **Writing Drafts & Revisions** | In-progress draft revisions, autosave timestamps | Exam resilience and stale-write defense | PostgreSQL (`writing_draft_revisions`) | 7 days from revision creation | Student | General retention worker deletes revisions older than seven days |
-| **Writing Submissions** | Submitted essay text, word counts, timestamps | Teacher/AI correction and evaluation | MinIO (`writing/{id}.txt`) & PostgreSQL (`writing_submissions`) | Account lifecycle + 1 year | Student, assigned Teacher, Evaluator | **Hard Delete** from MinIO; DB row metadata retained anonymized |
-| **Speaking Audio Recordings** | WebM/WAV student audio files | AI scoring and human teacher evaluation | MinIO (`audio/speaking/{id}.webm`) | **30 days** maximum post-session | Student, correcting Teacher | Target deletion after 30 days, automation requires verification |
-| **Audio Transcripts** | STT transcription of speaking responses | Pedagogical feedback and error highlights | PostgreSQL (`speaking_evaluations`) | Account lifecycle + 90 days | Student, correcting Teacher | Anonymized on account deletion |
-| **AI Evaluations** | LLM feedback tokens, subskill scores, recommendations | Formative feedback and learning roadmap | PostgreSQL (`writing_corrections`, `ai_usage_records`) | Account lifecycle + 180 days | Student, Admin | Disassociated from user UUID |
+| **Writing Submissions** | Submitted essay text, word counts, timestamps | Teacher/AI correction and evaluation | MinIO (`writing/{id}.txt`) & PostgreSQL (`writing_submissions`) | Account lifecycle | Student, assigned Teacher, Evaluator | Delete submissions, draft text and corrections. Queue removal of private files |
+| **AI speaking recordings** | Candidate audio clips | Verification, pronunciation and optional replay | Private object storage | Temporary processing or 30-day opt-in replay | Candidate and authorized processors | Delete after grading or consent expiry. Queue remaining keys on erasure |
+| **Audio transcripts and evaluations** | Speaking turns, ratings, corrections and feedback | Reports and coaching | PostgreSQL | Account lifecycle | Owner and authorized processors | Delete on account erasure |
+| **Learning profile** | Verified observations, declared levels, skills, corrections, state changes, priorities and outcomes | Learning and spaced retrieval | PostgreSQL | Account lifecycle | Student owner and authorized application services | Include in paged export and remove on erasure |
+| **File erasures** | Private object key | Retry deletion after database commit | PostgreSQL | Until successful deletion | Worker | Delete queue entry after storage acknowledges removal |
 | **Teacher Bookings** | Slot start/end, timezone, meeting URL | Scheduling 1-on-1 speaking coaching | PostgreSQL (`teacher_bookings`) | 1 year (for dispute resolution) | Booking Student, Teacher, Admin | Student reference anonymized |
 | **Billing & Financial Ledger**| Cents amounts, ledger type, provider transaction ID, order number | Double-entry accounting & tax compliance | PostgreSQL (`orders`, `billing_ledger_entries`, `teacher_earnings`) | Policy target of 7 years, confirm applicable obligations | Financial Admin, Auditor | Preserve immutable ledger rows under the approved retention policy and anonymize user references |
 | **Security Audit Logs** | IP address, user agent, actor ID, action type | Tamper detection, forensic security audits | PostgreSQL (`audit_events`) | **1 year** | Security Admin | IP addresses truncated/anonymized after 90 days |
@@ -28,11 +29,7 @@ behavior. Outstanding verification is tracked in the
 
 ## 2. Audio Minimization & Strict Retention
 
-1. **Audio retention target.** The target recorded here is 30 days for private
-   speaking recordings. The inspected `cleanup_retention_artifacts_core` worker
-   removes writing draft revisions older than seven days and redacts audit IPs
-   older than 90 days. Verify a separate object lifecycle or cleanup mechanism for
-   audio and confirm deletion of database references and private objects together.
+1. **AI speaking audio** follows recording consent. Grading purges temporary files. Celery schedules expiry and queued private-file removal every five minutes. Check worker availability, provider deletion behavior and backlog in each deployed environment. Replay is separately authorized at request time.
 2. **Audio-Only Principle**: Video tracks are rejected at the WebRTC signaling negotiation layer; zero video files or camera data are ever ingested or stored.
 
 ---
@@ -44,12 +41,12 @@ When a student executes an account deletion request via `DELETE /api/v1/students
 1. **Authentication Re-Verification**: Student must provide their current password to confirm authorization.
 2. **PII Scrubbing**:
    - `users.email` is scrambled to `deleted_<uuid>@anonymized.local`.
-   - `users.password_hash` is cleared.
+   - Password verification uses the identity provider. Check the provider’s separate account lifecycle and erasure process.
    - `users.is_active` is set to `False`.
-   - Refresh tokens and active session JWTs are immediately revoked.
+   - Application refresh sessions are revoked and inactive accounts are denied API access.
 3. **Data Deletion**:
    - `student_profiles` row is hard-deleted.
-   - Stored audio files and writing text in MinIO are deleted.
+   - Learning records and personal corrections are deleted transactionally. A durable queue retries private audio and writing file removal after commit.
    - Open bookings in the future are cancelled.
 4. **Financial and audit retention**
    - Preserve `orders` and `billing_ledger_entries` with anonymized user references according to the approved retention policy.

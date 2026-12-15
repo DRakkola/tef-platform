@@ -70,7 +70,20 @@ export const savedBandSchema = z.object({
   recorded_at: z.string(),
   path: z.string(),
 });
+export const prioritySchema = z.object({
+  id:z.uuid(), modality:z.string(), area:z.string(), name:z.string(), reason:z.string(), drill:z.string(),
+  completed_at:z.string().nullable(), outcome:z.object({result:z.string(),at:z.string()}).nullable()
+});
+export const learningProfileSchema=z.object({
+  target:z.string(),nclc_target:z.string().nullable(), assessed:z.number(), ready:z.number(),
+  modalities:z.array(z.object({
+    modality:z.enum(["reading","listening","writing","speaking"]),current:savedBandSchema.nullable(),previous:savedBandSchema.nullable(),baseline:savedBandSchema.nullable(),
+    target:z.string(),confidence:z.string(),readiness:z.string(),volume:z.number(),gap:z.number().nullable(),
+    skills:z.array(z.object({code:z.string(),label:z.string(),mastery:z.number(),observations:z.number(),guided:z.number(),baseline:z.number().nullable(),previous:z.number().nullable(),current:z.number().nullable(),at:z.string()}))
+  })),priorities:z.array(prioritySchema)
+});
 export const journeySchema = z.object({
+  learning_profile:learningProfileSchema.nullish(),
   simulation: z.object({
     kind: z.enum(["practice", "comprehension", "full"]),
     path: z.string().nullable(),

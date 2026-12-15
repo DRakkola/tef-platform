@@ -170,7 +170,8 @@ async def decide(d, text, overlap):
         "blocked": blocked,
         "reminded": d.reminded,
         "privacy": privacy,
-        "assisted": assisted or helped,
+        "assisted": assisted or (coach and helped),
+        "requested_help": helped,
         "spoken": d.spoken,
     }
     if blocked or privacy:
