@@ -194,6 +194,18 @@ def key_for(uid, mode, code):
     return uuid.uuid5(uid, f"{mode}/{code}")
 
 
+def snapshot_skills(rows, now):
+    """Bounded mastery view shared by projection and read-only verification."""
+    skills = {}
+    for modality in MODES:
+        skill_rows = performance(
+            [row for row in rows if row.modality == modality and row.kind in ("rating", "item")],
+            now,
+        )
+        skills[modality] = [{**r, "at": r["at"].isoformat()} for r in skill_rows[:20]]
+    return skills
+
+
 async def consolidate(db, uid):
     now = dt.datetime.now(dt.UTC)
     rows = list(
@@ -209,13 +221,7 @@ async def consolidate(db, uid):
     # All mastery weights decay at the same rate. Their normalized mean only
     # changes when new evidence arrives, so compute it once in the worker.
     refresh = None
-    skills = {}
-    for modality in MODES:
-        skill_rows = performance(
-            [row for row in rows if row.modality == modality and row.kind in ("rating", "item")],
-            now,
-        )
-        skills[modality] = [{**r, "at": r["at"].isoformat()} for r in skill_rows[:20]]
+    skills = snapshot_skills(rows, now)
     candidates = []
     state_profile = await profile(db, uid, now)
     gaps = {m["modality"]: m["gap"] for m in state_profile["modalities"]}

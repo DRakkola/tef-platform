@@ -47,4 +47,21 @@ The [privacy data map](PRIVACY_DATA_MAP.md) covers export and deletion. Erased a
 
 ## Verification
 
+After the backfill and once the projection queue has drained, run this from `apps/api`.
+
+```sh
+uv run python -m app.cli.learning_profile --verify
+```
+
+Use `--student UUID` to narrow the check. Verification and `--apply` are mutually exclusive. Each student is checked in a separate read-only, repeatable-read PostgreSQL transaction. The verifier reconstructs expected observations from source records, compares ownership, source, date, activity, skill and full evidence metadata, and recalculates the practice summary. It prints aggregate counts only. It never runs the projector, updates records or calls a grading provider.
+
+A nonzero exit indicates no matching active students, pending completions, a missing or stale snapshot, duplicate source events, or missing, changed or unexpected observations. If projections are pending, let the worker catch up and rerun the check. Investigate remaining discrepancies against the source records before activation. Repeated material with separate source IDs is valid history. Reconciliation checks data integrity and cannot establish transcription accuracy or grading validity.
+
 Use `uv run pytest tests/test_unified_profile.py` and run the existing journey, speaking, assessment, writing and privacy suites in both activation modes. From `apps/web`, run `LEARNING_QA_URL=http://127.0.0.1:5173 node tests/unified-profile.browser.mjs` against the local Vite server. The browser test uses fixture responses and writes screenshots to `test-results/unified`. Use the existing speaking voice browser test for launch, coaching and reports. Live provider accuracy, accent handling and thresholds need separate validation with consenting speakers.
+
+## Release checks
+
+- Set `VERIFY_PRIVATE_STORAGE_ON_START=true` for the validation deployment in shadow mode. The startup check exercises a disposable silent WAV with a random key, verifies its signed URL and denial without the signature, deletes it and checks that authenticated retrieval fails. Disable the flag after verification. For a manual check run `uv run python -m app.cli.verify_private_storage` with the target environment. Never use a student recording for this check.
+- Supabase deployments with a service key use the authenticated Storage API for all operations. The bucket must already be private. S3-compatible deployments without that key use the S3 client. A denied bucket check never authorizes creation.
+- For an already seeded deployment, `AUTO_SEED=false` avoids replaying the catalog seeder on every cold start. Alembic still runs. The API and embedded worker read the same profile mode. Check both readiness and actual worker completions after deployment.
+- If French captions and verbatim batch text disagree, an additional Google transcription pass receives only the disputed clips. It never receives candidate answers as reference text. A full token match with one earlier reading is required. Unknown, assisted, sensitive and unresolved evidence stays out of independent grading. Delay or failure of the extra pass preserves uncertainty. Live captions remain unchanged. Two agreeing models can still miss the same sound.

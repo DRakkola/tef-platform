@@ -4,8 +4,8 @@
  * QuestionRenderer, QuestionNavigator, SubmitAssessmentDialog, and AssessmentTakingPage.
  */
 
+import { renderWithQuery as render } from "./renderWithQuery";
 import {
-  render,
   screen,
   cleanup,
   fireEvent,

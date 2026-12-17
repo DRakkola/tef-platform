@@ -2,7 +2,8 @@
  * Comprehensive frontend tests for Question Authoring & Review Workspace (Phase 6).
  */
 
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithQuery as render } from "./renderWithQuery";
+import { screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QuestionsListPage } from "@/features/admin/QuestionsListPage";

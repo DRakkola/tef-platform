@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
 import pytest
 
 from app.core.celery_app import celery_app
@@ -60,25 +61,75 @@ def test_supabase_private_playback_uses_rest_signing_even_when_s3_signer_returns
     storage.s3_client.generate_presigned_url.return_value = "https://invalid-s3-signature.test"
     requests = []
 
-    def sign(request, timeout):
+    def sign(method, url, *, content, headers, **kwargs):
+        request = httpx.Request(method, url, headers=headers, content=content)
+        assert not kwargs["follow_redirects"]
         requests.append(request)
-        return io.BytesIO(
-            json.dumps({"signedURL": "/object/sign/tef-private/audio.wav?token=test"}).encode()
+        return httpx.Response(
+            200,
+            request=request,
+            json={"signedURL": "/object/sign/tef-private/audio.wav?token=test"},
         )
 
-    monkeypatch.setattr("urllib.request.urlopen", sign)
+    monkeypatch.setattr("httpx.request", sign)
     assert (
         storage.generate_presigned_url("audio.wav", 300)
         == "https://project.supabase.co/storage/v1/object/sign/tef-private/audio.wav?token=test"
     )
-    assert json.loads(requests[0].data) == {"expiresIn": 300}
+    assert json.loads(requests[0].content) == {"expiresIn": 300}
     storage.s3_client.generate_presigned_url.assert_not_called()
 
 
 def test_supabase_signing_fails_closed_instead_of_returning_an_unusable_s3_url(monkeypatch):
     storage = supabase_storage(monkeypatch)
-    monkeypatch.setattr("urllib.request.urlopen", Mock(side_effect=OSError("Signing unavailable")))
+    monkeypatch.setattr("httpx.request", Mock(side_effect=OSError("Signing unavailable")))
     with pytest.raises(AppException) as error:
         storage.generate_presigned_url("audio.wav", 300)
     assert error.value.code == "STORAGE_SIGN_FAILED"
     storage.s3_client.generate_presigned_url.assert_not_called()
+
+
+def test_managed_bucket_uses_private_rest_for_whole_lifecycle(monkeypatch):
+    storage = supabase_storage(monkeypatch)
+    clip = b"RIFF" + bytes(4) + b"WAVEfmt " + bytes(38)
+    calls = []
+
+    def rest(method, url, *, content, headers, **kwargs):
+        request = httpx.Request(method, url, headers=headers, content=content)
+        assert not kwargs["follow_redirects"]
+        calls.append(request)
+        if "/bucket/" in url:
+            return httpx.Response(200, request=request, json={"id": "tef-private", "public": False})
+        return httpx.Response(200, request=request, content=clip if method == "GET" else b"{}")
+
+    monkeypatch.setattr("httpx.request", rest)
+    storage.ensure_bucket_exists()
+    assert storage.check_health()
+    key = storage.upload_file(io.BytesIO(clip), "audio/wav", "speaking", ".wav")
+    assert calls[-1].content == clip and str(calls[-1].url).endswith("/tef-private/" + key)
+    assert storage.download_file(key) == clip
+    assert "/object/authenticated/" in str(calls[-1].url)
+    assert storage.delete_file(key)
+    assert json.loads(calls[-1].content) == {"prefixes": [key]}
+    assert [request.method for request in calls] == ["GET", "POST", "GET", "DELETE"]
+    assert storage.s3_client.mock_calls == []
+
+
+def test_storage_never_creates_bucket_on_auth_error(monkeypatch):
+    from botocore.exceptions import ClientError
+
+    storage = supabase_storage(monkeypatch)
+    monkeypatch.setattr(
+        "httpx.request",
+        lambda method, url, **kw: httpx.Response(
+            200, request=httpx.Request(method, url), json={"id": "tef-private", "public": True}
+        ),
+    )
+    assert not storage.check_health()
+    monkeypatch.setattr(settings, "SUPABASE_SERVICE_ROLE_KEY", None)
+    for code in ["403", "SignatureDoesNotMatch", "404"]:
+        storage.s3_client.head_bucket.side_effect = ClientError(
+            {"Error": {"Code": code}}, "HeadBucket"
+        )
+        storage.ensure_bucket_exists()
+        assert storage.s3_client.create_bucket.call_count == int(code == "404")

@@ -22,6 +22,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.modules.admin.enums import (
     CEFRBand,
     SkillDimension,
@@ -323,11 +324,15 @@ async def test_insufficient_evidence_recommendations(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["shadow", "active"])
 async def test_cefr_estimation_and_descriptors(
     db_session: AsyncSession,
     test_student: User,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
 ):
-    """CEFR level estimation correctly matches SkillLevelDescriptor can-do statements."""
+    """Legacy descriptors stay available on rollback, never as unified exam evidence."""
+    monkeypatch.setattr(settings, "LEARNING_PROFILE_MODE", mode)
     tv = await _create_test_taxonomy(db_session)
     skill = await _create_test_skill(
         db_session, tv.id, f"desc-{uuid.uuid4().hex[:4]}", "Compréhension B2"
@@ -341,7 +346,7 @@ async def test_cefr_estimation_and_descriptors(
     )
     db_session.add(desc)
 
-    # 70% score -> B2 level
+    # A dated legacy estimate derived from practice mastery.
     ss = StudentSkill(
         user_id=test_student.id,
         skill_id=skill.id,
@@ -357,8 +362,10 @@ async def test_cefr_estimation_and_descriptors(
     skills_data = await LearningService.get_student_skills(db_session, test_student.id)
     matching = next((s for s in skills_data if s["skill_id"] == skill.id), None)
     assert matching is not None
-    assert matching["estimated_level"] == "B2"
-    assert matching["descriptor"] == desc.descriptor
+    assert matching["estimated_level"] == ("B2" if mode == "shadow" else None)
+    assert matching["descriptor"] == (desc.descriptor if mode == "shadow" else None)
+    await db_session.refresh(ss)
+    assert ss.estimated_level == "B2"
 
 
 # ---------------------------------------------------------------------------
@@ -590,11 +597,15 @@ async def test_reasoning_vs_language_dimension_separation(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["shadow", "active"])
 async def test_complete_student_skill_tracking_fields(
     db_session: AsyncSession,
     test_student: User,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
 ):
     """StudentSkill tracks all 8 required fields: attempts, accuracy, mastery, confidence, recency, evidence count, level, time."""
+    monkeypatch.setattr(settings, "LEARNING_PROFILE_MODE", mode)
     tv = await _create_test_taxonomy(db_session)
     skill = await _create_test_skill(
         db_session, tv.id, f"trk-{uuid.uuid4().hex[:4]}", "Tracking Skill", SkillDimension.REASONING
@@ -641,6 +652,8 @@ async def test_complete_student_skill_tracking_fields(
     assert matching["confidence_label"] == "High"
     assert matching["recency_days"] is not None
     assert matching["evidence_count"] == 2
-    assert matching["estimated_level"] == "B1"
+    assert matching["estimated_level"] == ("B1" if mode == "shadow" else None)
+    await db_session.refresh(ss)
+    assert ss.estimated_level == "B1"
     assert matching["last_assessed_at"] is not None
     assert matching["dimension"] == "reasoning"

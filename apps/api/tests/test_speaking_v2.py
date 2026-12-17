@@ -57,6 +57,38 @@ async def test_verification_bounds_retries(monkeypatch, code, hint, calls):
 
 
 @pytest.mark.asyncio
+async def test_missing_hesitation_in_live_caption_cannot_become_exam_evidence(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.modules.speaking.enums import SpeakingTurnSpeaker
+
+    live = "Je voudrais, je voudrais savoir combien ça coûte."
+    checked = "Je voudrais euh, je voudrais savoir combien ça coûte."
+    turn = SimpleNamespace(
+        id=uuid.uuid4(),
+        turn_number=1,
+        audio_storage_key="clip",
+        content_text=live,
+        speaker=SpeakingTurnSpeaker.CANDIDATE,
+        turn_metadata={},
+    )
+    section = SimpleNamespace(turns=[turn], started_at=None, prompt_topic="Tarifs")
+    storage = MagicMock()
+    storage.download_file.return_value = b"audio"
+    monkeypatch.setattr(grading, "verify", AsyncMock(return_value=(checked, [])))
+    monkeypatch.setattr(grading, "blind_transcripts", AsyncMock(return_value=[live]))
+    evaluator = AsyncMock()
+    monkeypatch.setattr(grading, "evaluate_parts", evaluator)
+    report = await grading.review_section(None, section, {"section": "section_a"}, storage)
+    evaluator.assert_not_awaited()
+    evidence = report["turns"][0]
+    assert evidence["uncertain"] and evidence["verification"] == checked
+    assert evidence["text"] == live == turn.content_text
+    assert report["level"] is None and not report["ratings"]
+    assert not report["demonstrations"] and not report["corrections"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status", [429, 503])
 async def test_grading_retry_reuses_verified_turns(monkeypatch, status):
     from types import SimpleNamespace
@@ -427,3 +459,58 @@ async def test_reload_cannot_extend_preparation(
     state = (await client.get(root + "/exams/" + str(exam_id), headers=student_auth_headers)).json()
     assert state["state"] == "section_b_active"
     assert 580 <= state["sections"][1]["remaining_seconds"] <= 585
+
+
+@pytest.mark.asyncio
+async def test_independent_audio_agreement_preserves_verbatim_evidence(monkeypatch):
+    from types import SimpleNamespace
+
+    def clip(live, batch):
+        return ({"uncertain": True, "text": live, "verification": batch, "words": ["stamp"]}, "wav")
+
+    live = "Si je serai libre"
+    batch = "Si je serais libre"
+    recordings = [
+        clip("Je voudrais", "Euh, je voudrais"),
+        clip("Je suis là", "Je suis la"),
+        clip(live, batch),
+        clip("Je je veux", "Je veux"),
+        clip("J'aime ça", "J'aime cela"),
+        clip("Je suis", "Je sais"),
+    ]
+    turns = [SimpleNamespace(turn_metadata={}) for _ in recordings]
+    turns[-1].turn_metadata["uncertain"] = True
+    check = AsyncMock(
+        return_value=[
+            "Euh, je voudrais.",
+            "Je suis là",
+            "Je suis libre",
+            "Je veux",
+            "Mon mot de passe",
+        ]
+    )
+    monkeypatch.setattr(grading, "blind_transcripts", check)
+    await grading.resolve_disputes(None, turns, recordings)
+    check.assert_awaited_once_with(None, ["wav"] * 5)
+    first, second, third, fourth, fifth, sixth = [item for item, _ in recordings]
+    assert first["text"] == "Euh, je voudrais" and not first["uncertain"]
+    assert first["live_caption"] == "Je voudrais"
+    assert not second["uncertain"] and second["words"] == []
+    assert third["uncertain"] and fourth["uncertain"] and sixth["uncertain"]
+    assert fifth["privacy"] and fifth["uncertain"]
+
+
+@pytest.mark.asyncio
+async def test_timeout_retry_and_optional_recheck_failure(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    operation = AsyncMock(side_effect=[httpx.ReadTimeout("timeout"), "ok"])
+    assert await grading.RateLimitWindow().run(operation) == "ok"
+    assert operation.await_count == 2
+    item = {"text": "Oui", "verification": "Non", "uncertain": True}
+    monkeypatch.setattr(
+        grading, "blind_transcripts", AsyncMock(side_effect=httpx.ReadTimeout("timeout"))
+    )
+    await grading.resolve_disputes(None, [SimpleNamespace(turn_metadata={})], [(item, "audio")])
+    assert item == {"text": "Oui", "verification": "Non", "uncertain": True}

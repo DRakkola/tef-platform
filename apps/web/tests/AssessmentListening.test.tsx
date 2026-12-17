@@ -4,7 +4,8 @@
  * ListeningPlayer, ListeningLayout, and AssessmentTakingPage listening flow.
  */
 
-import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react"
+import { renderWithQuery as render } from "./renderWithQuery";
+import { screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { ListeningAudioStatus } from "@/features/assessments/components/ListeningAudioStatus"

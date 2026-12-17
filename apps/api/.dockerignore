@@ -9,3 +9,8 @@ __pycache__
 .idea
 *.log
 
+
+.env
+.env.*
+!.env.example
+!.env.*.example

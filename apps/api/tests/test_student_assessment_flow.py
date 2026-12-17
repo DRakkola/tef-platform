@@ -245,9 +245,7 @@ async def test_timer_expiration_rejects_answers(
 
     # Force expiration in database
     past_time = datetime.datetime.now(datetime.UTC) - datetime.timedelta(seconds=10)
-    attempt_db = await db_session.scalar(
-        select(Attempt).where(Attempt.id == uuid.UUID(attempt_id))
-    )
+    attempt_db = await db_session.scalar(select(Attempt).where(Attempt.id == uuid.UUID(attempt_id)))
     assert attempt_db is not None
     attempt_db.expires_at = past_time
     await db_session.commit()
@@ -354,18 +352,29 @@ async def test_full_submission_mistakes_and_recommendations(
 
     # 5. Verify database side-effects
     mistakes = (
-        await db_session.execute(select(Mistake).where(Mistake.user_id == student1.id))
-    ).scalars().all()
+        (await db_session.execute(select(Mistake).where(Mistake.user_id == student1.id)))
+        .scalars()
+        .all()
+    )
     assert len(mistakes) >= 1
 
+    # Submission persists evidence first. The worker owns mastery projection.
+    from app.modules.learning.journey_projection import project_student
+
+    await project_student(db_session, student1.id)
     skills = (
-        await db_session.execute(select(StudentSkill).where(StudentSkill.user_id == student1.id))
-    ).scalars().all()
+        (await db_session.execute(select(StudentSkill).where(StudentSkill.user_id == student1.id)))
+        .scalars()
+        .all()
+    )
     assert len(skills) >= 1
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["shadow", "active"])
 async def test_end_to_end_complete_student_lifecycle(
+    mode: str,
+    monkeypatch: pytest.MonkeyPatch,
     client: AsyncClient,
     seeded_data: tuple[Assessment, User, User],
 ) -> None:
@@ -374,6 +383,9 @@ async def test_end_to_end_complete_student_lifecycle(
     -> poll state/timer -> answer questions -> submit -> view results
     -> see mistakes & skill analysis -> start recommended exercise -> view updated dashboard.
     """
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "LEARNING_PROFILE_MODE", mode)
     reading, _, _ = seeded_data
     unique_email = f"student_lifecycle_{uuid.uuid4().hex[:8]}@example.com"
     password = "StrongPassword123!"
@@ -447,7 +459,11 @@ async def test_end_to_end_complete_student_lifecycle(
     results = submit_resp.json()
 
     # 8. Verify results: CEFR level, official disclaimer, mistakes, recommendations
-    assert results["score"]["estimated_level"] is not None
+    # This fixture has no per-modality calibration. Rollback must still expose its legacy estimate.
+    if mode == "active":
+        assert results["score"]["estimated_level"] is None
+    else:
+        assert results["score"]["estimated_level"] is not None
     assert "disclaimer" in results
     assert "CCI Paris" in results["disclaimer"]
     assert len(results["sections"]) >= 1

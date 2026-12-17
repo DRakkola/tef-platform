@@ -296,7 +296,7 @@ describe("Complete student learning journey", () => {
     const writes: RequestInit[] = [];
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.includes("/access/"))
+      if (url.endsWith("/automated-feedback/access"))
         return json({
           ...access,
           feature: "ai_writing",
@@ -362,8 +362,8 @@ describe("Complete student learning journey", () => {
       }),
     );
     show(<ReferralPage />, "/referrals");
-    expect(await screen.findByText(/5\/20 crédits gagnés/)).toBeInTheDocument();
-    expect(screen.getByText(/Pratique : 3\/3 jours/)).toBeInTheDocument();
+    expect(await screen.findByText(/5 \/ 20 crédits gagnés ce mois-ci/)).toBeInTheDocument();
+    expect(screen.getByText(/Pratique 3\/3 jours/)).toBeInTheDocument();
     expect(
       (screen.getByLabelText("Lien à partager") as HTMLInputElement).value,
     ).toContain("?ref=referral-fixture");

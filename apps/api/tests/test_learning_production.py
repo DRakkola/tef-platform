@@ -185,6 +185,14 @@ async def test_speaking_worker_survives_core_session_refresh_and_consumes_reserv
     assert access.json()["covered_by_session"]
     assert access.json()["credit_cost"] == 0
     job_id = uuid.UUID(job_response.json()["id"])
+    # New sessions bill elapsed minutes. Recreate the legacy reservation
+    # explicitly to exercise the worker's backward-compatible settlement.
+    usage = await LearningAccess.consume(
+        db_session, test_student, "ai_speaking", "legacy-worker-session", reserve=True
+    )
+    usage.target_id = uuid.UUID(session_id)
+    await db_session.commit()
+    assert usage.status == "reserved"
     result_id = uuid.uuid4()
 
     async def evaluated(db, exam_id):
@@ -197,6 +205,8 @@ async def test_speaking_worker_survives_core_session_refresh_and_consumes_reserv
     await FeedbackService.process(db_session, job, app.dependency_overrides[get_storage]())
     assert job.status == "completed" and job.result_id == result_id
     await db_session.refresh(test_student)
+    await db_session.refresh(usage)
+    assert usage.status == "consumed"
     assert (await LearningAccess.decision(db_session, test_student, "ai_speaking"))[
         "remaining"
     ] == 0

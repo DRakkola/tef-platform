@@ -1,5 +1,6 @@
 """FastAPI application entrypoint for TEF Platform."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -88,7 +89,7 @@ async def lifespan(app: FastAPI):
         version="0.1.0",
         python_baseline="3.14",
     )
-    storage_service.ensure_bucket_exists()
+    await asyncio.to_thread(storage_service.ensure_bucket_exists)
     yield
     logger.info("tef_api_shutting_down")
     await redis_service.close()
@@ -146,9 +147,9 @@ async def health_live() -> dict[str, str]:
 @app.get("/health/ready", tags=["Health"])
 async def health_ready(request: Request) -> JSONResponse:
     """Readiness probe checking database, redis, and storage dependencies."""
-    db_healthy = await check_db_health()
-    redis_healthy = await check_redis_health()
-    storage_healthy = check_storage_health()
+    db_healthy, redis_healthy, storage_healthy = await asyncio.gather(
+        check_db_health(), check_redis_health(), asyncio.to_thread(check_storage_health)
+    )
 
     all_healthy = db_healthy and redis_healthy and storage_healthy
     status_code = status.HTTP_200_OK if all_healthy else status.HTTP_503_SERVICE_UNAVAILABLE

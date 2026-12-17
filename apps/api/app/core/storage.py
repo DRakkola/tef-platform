@@ -1,14 +1,18 @@
 """S3 / MinIO storage abstraction and service implementation."""
 
 import io
+import json
 import re
 import uuid
 from abc import ABC, abstractmethod
 from typing import BinaryIO
+from urllib.parse import quote
 
 import boto3
+import httpx
 import structlog
 from botocore.client import Config
+from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import settings
 from app.core.exceptions import AppException
@@ -96,7 +100,11 @@ class S3StorageService(StorageService):
 
     @property
     def _is_supabase(self) -> bool:
-        return bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY and "supabase" in (self.endpoint or ""))
+        return bool(
+            settings.SUPABASE_URL
+            and settings.SUPABASE_SERVICE_ROLE_KEY
+            and "supabase" in (self.endpoint or "")
+        )
 
     @staticmethod
     def _validate_object_key(object_key: str) -> None:
@@ -156,97 +164,76 @@ class S3StorageService(StorageService):
         else:
             object_key = f"{clean_folder}/{uuid.uuid4()}{ext_suffix}"
 
-        payload_bytes = file_obj.read()
-        file_obj.seek(0)
-
         try:
-            self.s3_client.upload_fileobj(
-                file_obj,
-                self.bucket_name,
-                object_key,
-                ExtraArgs={
-                    "ContentType": normalized_content_type,
-                },
-            )
-            logger.info("file_uploaded", object_key=object_key, bucket=self.bucket_name, size=file_size)
+            if self._is_supabase:
+                self._rest(
+                    "POST",
+                    f"object/{self.bucket_name}/{object_key}",
+                    file_obj.read(),
+                    normalized_content_type,
+                )
+            else:
+                self.s3_client.upload_fileobj(
+                    file_obj,
+                    self.bucket_name,
+                    object_key,
+                    ExtraArgs={"ContentType": normalized_content_type},
+                )
             return object_key
         except Exception as exc:
-            if self._is_supabase:
-                try:
-                    import urllib.request
-                    url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{self.bucket_name}/{object_key}"
-                    req = urllib.request.Request(
-                        url,
-                        data=payload_bytes,
-                        headers={
-                            "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                            "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                            "Content-Type": normalized_content_type,
-                        },
-                        method="POST",
-                    )
-                    with urllib.request.urlopen(req, timeout=10) as resp:
-                        if resp.status in (200, 201):
-                            logger.info("file_uploaded_via_supabase_rest", object_key=object_key, bucket=self.bucket_name, size=file_size)
-                            return object_key
-                except Exception as rest_exc:
-                    logger.error("supabase_rest_upload_failed", error=str(rest_exc))
-            logger.error("file_upload_failed", object_key=object_key, error=str(exc))
-            raise AppException(message="Failed to upload file to storage", code="UPLOAD_FAILED", status_code=500) from exc
+            logger.error("file_upload_failed", error_type=type(exc).__name__)
+            raise AppException(
+                message="Failed to upload file to storage", code="UPLOAD_FAILED", status_code=500
+            ) from exc
+
+    def _rest(
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        content_type: str = "application/json",
+    ) -> bytes:
+        """Use one credential and transport for Supabase private storage."""
+        key = settings.SUPABASE_SERVICE_ROLE_KEY
+        base = settings.SUPABASE_URL.rstrip("/")
+        if not key or not base.startswith("https://"):
+            raise ValueError("Invalid managed storage configuration")
+        url = f"{base}/storage/v1/{quote(path, safe='/')}"
+        headers = {"apikey": key, "Content-Type": content_type}
+        if not key.startswith("sb_secret_"):
+            headers["Authorization"] = f"Bearer {key}"
+        response = httpx.request(
+            method, url, content=body, headers=headers, timeout=10, follow_redirects=False
+        )
+        response.raise_for_status()
+        return response.content
 
     def download_file(self, object_key: str) -> bytes:
         self._validate_object_key(object_key)
         try:
+            if self._is_supabase:
+                return self._rest("GET", f"object/authenticated/{self.bucket_name}/{object_key}")
             buffer = io.BytesIO()
             self.s3_client.download_fileobj(self.bucket_name, object_key, buffer)
-            buffer.seek(0)
-            return buffer.read()
+            return buffer.getvalue()
         except Exception as exc:
-            if self._is_supabase:
-                try:
-                    import urllib.request
-                    url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/authenticated/{self.bucket_name}/{object_key}"
-                    req = urllib.request.Request(
-                        url,
-                        headers={
-                            "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                            "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                        },
-                    )
-                    with urllib.request.urlopen(req, timeout=10) as resp:
-                        return resp.read()
-                except Exception as rest_exc:
-                    logger.error("supabase_rest_download_failed", error=str(rest_exc))
-            raise AppException(message=f"File '{object_key}' not found or inaccessible", code="FILE_NOT_FOUND", status_code=404) from exc
+            logger.debug("file_download_failed", error_type=type(exc).__name__)
+            raise AppException(
+                message="File not found or inaccessible",
+                code="FILE_NOT_FOUND",
+                status_code=404,
+            ) from exc
 
-    def generate_presigned_url(
-        self,
-        object_key: str,
-        expiration_seconds: int = 3600,
-    ) -> str:
+    def generate_presigned_url(self, object_key: str, expiration_seconds: int = 3600) -> str:
         self._validate_object_key(object_key)
         capped_expiry = min(max(60, expiration_seconds), MAX_PRESIGNED_URL_EXPIRY_SECONDS)
         try:
             if self._is_supabase:
-                # Upload/download can authenticate through the REST API even
-                # when separate S3 credentials are not configured. Offline S3
-                # signing would still return a URL, but that URL cannot play.
-                import json
-                import urllib.request
-
-                url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/sign/{self.bucket_name}/{object_key}"
-                req = urllib.request.Request(
-                    url,
-                    data=json.dumps({"expiresIn": capped_expiry}).encode(),
-                    headers={
-                        "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                        "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                        "Content-Type": "application/json",
-                    },
-                    method="POST",
+                path = f"object/sign/{self.bucket_name}/{object_key}"
+                response = self._rest(
+                    "POST", path, json.dumps({"expiresIn": capped_expiry}).encode()
                 )
-                with urllib.request.urlopen(req, timeout=5) as response:
-                    signed_path = json.loads(response.read()).get("signedURL")
+                signed_path = json.loads(response).get("signedURL")
                 if not isinstance(signed_path, str) or not signed_path.startswith("/object/sign/"):
                     raise ValueError("Invalid storage signing response")
                 return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed_path}"
@@ -257,74 +244,55 @@ class S3StorageService(StorageService):
             )
         except Exception as exc:
             logger.error("presigned_url_generation_failed", error_type=type(exc).__name__)
-            raise AppException(message="Failed to generate presigned URL", code="STORAGE_SIGN_FAILED", status_code=500) from exc
+            raise AppException(
+                message="Failed to generate presigned URL",
+                code="STORAGE_SIGN_FAILED",
+                status_code=500,
+            ) from exc
 
     def delete_file(self, object_key: str) -> bool:
         self._validate_object_key(object_key)
         try:
-            self.s3_client.delete_object(Bucket=self.bucket_name, Key=object_key)
-            logger.info("file_deleted", object_key=object_key)
-            return True
-        except Exception as exc:
             if self._is_supabase:
-                try:
-                    import json
-                    import urllib.request
-                    url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{self.bucket_name}"
-                    data = json.dumps({"prefixes": [object_key]}).encode()
-                    req = urllib.request.Request(
-                        url,
-                        data=data,
-                        headers={
-                            "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                            "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                            "Content-Type": "application/json",
-                        },
-                        method="DELETE",
-                    )
-                    with urllib.request.urlopen(req, timeout=5) as resp:
-                        if resp.status in (200, 204):
-                            logger.info("file_deleted_via_supabase_rest", object_key=object_key)
-                            return True
-                except Exception as rest_exc:
-                    logger.error("supabase_rest_delete_failed", error=str(rest_exc))
-            logger.error("file_deletion_failed", object_key=object_key, error=str(exc))
+                self._rest(
+                    "DELETE",
+                    f"object/{self.bucket_name}",
+                    json.dumps({"prefixes": [object_key]}).encode(),
+                )
+            else:
+                self.s3_client.delete_object(Bucket=self.bucket_name, Key=object_key)
+            return True
+        except (OSError, BotoCoreError, ClientError, ValueError, httpx.HTTPError) as exc:
+            logger.error("file_deletion_failed", error_type=type(exc).__name__)
             return False
 
     def check_health(self) -> bool:
         try:
+            if self._is_supabase:
+                bucket = json.loads(self._rest("GET", f"bucket/{self.bucket_name}"))
+                return bucket.get("public") is False and bucket.get("id") == self.bucket_name
             self.s3_client.head_bucket(Bucket=self.bucket_name)
             return True
-        except Exception as exc:  # noqa: BLE001
-            if self._is_supabase:
-                try:
-                    import urllib.request
-                    url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/bucket/{self.bucket_name}"
-                    req = urllib.request.Request(
-                        url,
-                        headers={
-                            "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                            "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                        },
-                    )
-                    with urllib.request.urlopen(req, timeout=5) as resp:
-                        if resp.status == 200:
-                            return True
-                except Exception:
-                    pass
-            logger.warning("storage_health_check_failed", error=str(exc))
+        except (OSError, BotoCoreError, ClientError, ValueError, httpx.HTTPError) as exc:
+            logger.warning("storage_health_check_failed", error_type=type(exc).__name__)
             return False
 
     def ensure_bucket_exists(self) -> None:
-        """Ensures the configured bucket exists, creating it if necessary."""
+        """Managed buckets are provisioned externally and checked by readiness."""
+        if self._is_supabase:
+            return
         try:
             self.s3_client.head_bucket(Bucket=self.bucket_name)
-        except Exception:
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") not in {"404", "NoSuchBucket", "NotFound"}:
+                logger.warning("storage_bucket_check_failed", error_type=type(exc).__name__)
+                return
             try:
                 self.s3_client.create_bucket(Bucket=self.bucket_name)
-                logger.info("storage_bucket_created", bucket=self.bucket_name)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("storage_bucket_creation_failed", error=str(exc))
+            except (OSError, BotoCoreError, ClientError) as error:
+                logger.warning("storage_bucket_creation_failed", error_type=type(error).__name__)
+        except (OSError, BotoCoreError, ValueError) as exc:
+            logger.warning("storage_bucket_check_failed", error_type=type(exc).__name__)
 
 
 # Global default storage service instance

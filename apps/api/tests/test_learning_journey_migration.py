@@ -37,6 +37,14 @@ def test_learning_migration_matches_models_and_preserves_legacy_rows():
             patch.object(module.context, "is_offline_mode", return_value=False),
         ):
             module.upgrade()
+            # Compare the frozen revision with today's models, accounting for
+            # exactly the columns added by 0060, 0061 and 0063.
+            later_columns = {
+                "learning_usage": {"referral_redemption_id", "referral_scope"},
+                "learning_referrals": {"invitee_reward_grant_id"},
+                "learning_practice_sessions": {"mode"},
+                "learning_practice_items": {"is_review"},
+            }
             names = [
                 name
                 for name in Base.metadata.tables
@@ -58,9 +66,10 @@ def test_learning_migration_matches_models_and_preserves_legacy_rows():
                     "auth_refresh_sessions",
                 }:
                     continue
-                assert {
-                    column["name"] for column in sa.inspect(connection).get_columns(name)
-                } == set(Base.metadata.tables[name].columns.keys())
+                actual = {c["name"] for c in sa.inspect(connection).get_columns(name)}
+                added = later_columns.get(name, set())
+                assert actual.isdisjoint(added)
+                assert actual | added == set(Base.metadata.tables[name].columns.keys())
             connection.execute(
                 sa.text("INSERT INTO credit_grants VALUES (:id,:amount,:features)"),
                 {"id": "restricted", "amount": 5, "features": json.dumps(["ai_writing"])},
