@@ -458,7 +458,12 @@ async def test_learning_ingests_frozen_weighted_items_once_without_blame_on_supp
             question_id=question.id, version=1, snapshot_payload=snapshot
         ),
     )
-    attempt = SimpleNamespace(id=uuid.uuid4(), user_id=user.id, assessment_id=uuid.uuid4())
+    attempt = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        assessment_id=uuid.uuid4(),
+        assessment_version_id=uuid.uuid4(),
+    )
     assessment = SimpleNamespace(
         id=attempt.assessment_id,
         title="Diagnostic",

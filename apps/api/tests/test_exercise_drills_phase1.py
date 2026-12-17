@@ -70,9 +70,7 @@ async def seeded_exercise_env(db_session: AsyncSession) -> tuple[Skill, Skill, E
     )
     assert parent_skill is not None, "Parent grammar skill must exist"
 
-    subskill = await db_session.scalar(
-        select(Skill).where(Skill.parent_id == parent_skill.id)
-    )
+    subskill = await db_session.scalar(select(Skill).where(Skill.parent_id == parent_skill.id))
     if not subskill:
         # Create explicit child subskill for deterministic hierarchy testing
         subskill = Skill(
@@ -346,37 +344,54 @@ async def test_idempotent_duplicate_submission(
 
     # Verify database counts: exactly ONE attempt record exists
     attempts = (
-        await db_session.execute(
-            select(ExerciseAttempt).where(
-                ExerciseAttempt.user_id == phase1_student.id,
-                ExerciseAttempt.exercise_id == exercise.id,
+        (
+            await db_session.execute(
+                select(ExerciseAttempt).where(
+                    ExerciseAttempt.user_id == phase1_student.id,
+                    ExerciseAttempt.exercise_id == exercise.id,
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(attempts) == 1
 
     # Verify exactly ONE SkillAssessment snapshot exists
     assessments = (
-        await db_session.execute(
-            select(SkillAssessment).where(
-                SkillAssessment.user_id == phase1_student.id,
-                SkillAssessment.source_id == uuid.UUID(data1["id"]),
+        (
+            await db_session.execute(
+                select(SkillAssessment).where(
+                    SkillAssessment.user_id == phase1_student.id,
+                    SkillAssessment.source_id == uuid.UUID(data1["id"]),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(assessments) == 1
 
     # Verify exactly ONE SkillEvidence record ingested
     evidences = (
-        await db_session.execute(
-            select(SkillEvidence).where(
-                SkillEvidence.student_id == phase1_student.id,
-                SkillEvidence.source_id == uuid.UUID(data1["id"]),
+        (
+            await db_session.execute(
+                select(SkillEvidence).where(
+                    SkillEvidence.student_id == phase1_student.id,
+                    SkillEvidence.source_id == uuid.UUID(data1["id"]),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(evidences) == 1
 
+    # Project twice to verify both submission and projection idempotency.
+    from app.modules.learning.journey_projection import project_student
+
+    await project_student(db_session, phase1_student.id)
+    await project_student(db_session, phase1_student.id)
     # Verify StudentSkill attempts_count was incremented exactly once (attempts_count == 1)
     student_skill = await db_session.scalar(
         select(StudentSkill).where(
@@ -542,4 +557,3 @@ async def test_migration_0041_structure_and_reversibility() -> None:
     assert mod.down_revision == "0040_ai_generation_jobs"
     assert callable(mod.upgrade)
     assert callable(mod.downgrade)
-

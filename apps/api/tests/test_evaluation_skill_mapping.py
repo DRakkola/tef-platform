@@ -414,13 +414,22 @@ async def test_writing_evaluation_task_context_and_criterion_breakdown(
         is_teacher=False,
     )
 
-    skill_codes_a = {s.skill.code for s in skills_a}
+    async def mapped_codes(rows):
+        result = await db_session.execute(
+            select(Skill.id, Skill.code).where(Skill.id.in_([s.skill_id for s in rows]))
+        )
+        return {skill_id: code for skill_id, code in result}
+
+    mapping_a = await mapped_codes(skills_a)
+    skill_codes_a = set(mapping_a.values())
     # Section A must tag narrative fait divers, not Section B letter
     assert "writing_narrative_fait_divers" in skill_codes_a
     assert "writing_persuasive_letter" not in skill_codes_a
 
     # Verify task_completion score matches 90.0
-    fait_divers_skill = next(s for s in skills_a if s.skill.code == "writing_narrative_fait_divers")
+    fait_divers_skill = next(
+        s for s in skills_a if mapping_a[s.skill_id] == "writing_narrative_fait_divers"
+    )
     assert fait_divers_skill.score == 90.0
 
     # 2. Section B correction (Lettre argumentative)
@@ -454,7 +463,7 @@ async def test_writing_evaluation_task_context_and_criterion_breakdown(
         is_teacher=True,
     )
 
-    skill_codes_b = {s.skill.code for s in skills_b}
+    skill_codes_b = set((await mapped_codes(skills_b)).values())
     # Section B must tag persuasive letter, not Section A fait divers
     assert "writing_persuasive_letter" in skill_codes_b
     assert "writing_narrative_fait_divers" not in skill_codes_b

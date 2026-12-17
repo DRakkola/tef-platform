@@ -73,3 +73,43 @@ async def test_verification_fails_closed():
     assert cli.verification_failed(Counter(students=1, duplicate=1))
     with pytest.raises(ValueError, match="read-only"):
         await cli.run(apply=True, verify=True)
+
+
+@pytest.mark.asyncio
+async def test_accuracy_repair_requires_matching_denominator_and_missing_count(
+    db_session, test_student
+):
+    from app.modules.learning.models import StudentSkill
+
+    db = db_session
+    await exercises(db, 1)
+    skill = await db.scalar(select(Skill).where(Skill.name == "Lecture ciblée"))
+    uid = test_student.id
+    row = StudentSkill(user_id=uid, skill_id=skill.id, attempts_count=2, successful_attempts=0)
+    db.add(row)
+    for _ in range(2):
+        db.add(
+            SkillEvidence(
+                student_id=uid,
+                skill_id=skill.id,
+                source_type="exercise",
+                source_id=uuid.uuid4(),
+                raw_score=1,
+                normalized_score=100,
+                observed_at=dt.datetime.now(dt.UTC),
+                metadata_payload={"question_id": "repeat"},
+            )
+        )
+    await db.flush()
+    assert (await cli.repair_accuracy(db, uid, apply=True))["incompatible"] == 1
+    assert row.successful_attempts == 0
+    row.attempts_count = 1
+    await db.flush()
+    assert (await cli.repair_accuracy(db, uid, apply=False))["missing_counts"] == 1
+    assert row.successful_attempts == 0
+    assert (await cli.repair_accuracy(db, uid, apply=True))["successes"] == 1
+    assert row.successful_attempts == 1
+    await db.flush()
+    assert (await cli.repair_accuracy(db, uid, apply=True))["unchanged"] == 1
+    assert row.attempts_count == 1 and row.successful_attempts == 1
+    assert list(await db.scalars(select(SkillEvidence.normalized_score))) == [100, 100]

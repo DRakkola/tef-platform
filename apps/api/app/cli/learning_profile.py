@@ -11,8 +11,10 @@ from sqlalchemy import func, select, text
 from app.core.database import async_session_factory
 from app.modules.billing.learning_access import utc
 from app.modules.learning.journey_models import LearningCompletion
+from app.modules.learning.models import SkillEvidence, StudentSkill
 from app.modules.learning.profile_models import Observation, ProfileSnapshot
 from app.modules.learning.profile_sources import sources
+from app.modules.learning.readiness_engine import ReadinessEngine
 from app.modules.learning.simulations import latest_bands
 from app.modules.learning.unified import profile, project, snapshot_skills
 from app.modules.users.models import User, UserRole
@@ -79,8 +81,52 @@ def verification_failed(counts):
     )
 
 
-async def run(apply=False, student=None, *, verify=False):
-    if apply and verify:
+async def repair_accuracy(db, uid, *, apply):
+    """Repair only missing success counts where the projection denominator reconciles."""
+    if apply:
+        await db.scalar(select(User.id).where(User.id == uid).with_for_update())
+    counts = Counter(students=1)
+    if await db.scalar(
+        select(LearningCompletion.id)
+        .where(LearningCompletion.user_id == uid, LearningCompletion.projected_at.is_(None))
+        .limit(1)
+    ):
+        counts["pending"] += 1
+        return counts
+    evidence = (
+        await db.scalars(
+            select(SkillEvidence)
+            .where(SkillEvidence.student_id == uid)
+            .order_by(SkillEvidence.observed_at.desc())
+            .limit(10001)
+        )
+    ).all()
+    if len(evidence) > 10000:
+        counts["oversized"] += 1
+        return counts
+    groups = {}
+    for row in evidence:
+        groups.setdefault(row.skill_id, []).append(row)
+    query = select(StudentSkill).where(StudentSkill.user_id == uid)
+    for skill in await db.scalars(query.with_for_update() if apply else query):
+        estimate = ReadinessEngine.calculate_skill_estimate(groups.get(skill.skill_id, []))
+        success = estimate["successful_observations"]
+        if skill.attempts_count != estimate["observation_count"]:
+            counts["incompatible"] += 1
+        elif skill.successful_attempts == success:
+            counts["unchanged"] += 1
+        elif skill.successful_attempts != 0:
+            counts["conflicting"] += 1
+        else:
+            counts["missing_counts"] += 1
+            counts["successes"] += success
+            if apply:
+                skill.successful_attempts = success
+    return counts
+
+
+async def run(apply=False, student=None, *, verify=False, accuracy=False):
+    if (apply or accuracy) and verify:
         raise ValueError("Verification is read-only")
     register_domain_models()
     totals = Counter()
@@ -97,6 +143,11 @@ async def run(apply=False, student=None, *, verify=False):
             break
         for uid in users:
             async with async_session_factory() as db:
+                if accuracy:
+                    totals.update(await repair_accuracy(db, uid, apply=apply))
+                    if apply:
+                        await db.commit()
+                    continue
                 if verify:
                     totals.update(await verify_student(db, uid))
                     continue
@@ -136,8 +187,15 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--verify", action="store_true")
+    parser.add_argument(
+        "--accuracy",
+        action="store_true",
+        help="Audit practice success counts only. Add --apply to restore missing counts.",
+    )
     parser.add_argument("--student", type=uuid.UUID)
     options = parser.parse_args()
-    result = asyncio.run(run(options.apply, options.student, verify=options.verify))
+    result = asyncio.run(
+        run(options.apply, options.student, verify=options.verify, accuracy=options.accuracy)
+    )
     if options.verify and verification_failed(result):
         raise SystemExit(1)

@@ -174,8 +174,8 @@ def test_alembic_metadata_contains_all_models() -> None:
         assert f"import {module}" in env_content, f"alembic/env.py missing import of {module}"
 
     table_names = set(Base.metadata.tables.keys())
-    assert len(table_names) == 126, (
-        f"Expected 126 tables in Base.metadata, found {len(table_names)}"
+    assert len(table_names) == 139, (
+        f"Expected 139 tables in Base.metadata, found {len(table_names)}"
     )
 
     expected_tables = {
@@ -214,6 +214,11 @@ def test_alembic_metadata_contains_all_models() -> None:
         "attempt_answers",
         "attempt_scores",
         "student_skills",
+        "learning_observations",
+        "learning_profile_snapshots",
+        "learning_difficulties",
+        "learning_drills",
+        "learning_file_erasures",
         "skill_assessments",
         "mistakes",
         "exercises",

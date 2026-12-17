@@ -48,6 +48,7 @@ async def project_student(db, user_id):
         current.mastery_score = estimate["estimate"] or 0
         current.confidence = estimate["confidence"]
         current.attempts_count = estimate["observation_count"]
+        current.successful_attempts = estimate["successful_observations"]
         current.estimated_level = estimate["estimated_level"]
         current.last_assessed_at = estimate["last_observed_at"]
     await db.flush()

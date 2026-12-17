@@ -67,15 +67,15 @@ async def test_private_assets_are_restricted_to_owned_attempt_and_assigned_quest
     ).json()
     calls = []
 
-    async def resolve(db, storage, stimulus_id, version, page, page_size):
-        calls.append((stimulus_id, version))
+    async def resolve(db, storage, question, page, page_size):
+        calls.append((question.id, question.stimulus.content_text))
         return ResolvedBankAssetList(items=[], total=0, page=page, page_size=page_size)
 
-    monkeypatch.setattr(routes, "resolve_stimulus_assets", resolve)
+    monkeypatch.setattr(routes, "resolve_document_assets", resolve)
     endpoint = f"/api/v1/attempts/{attempt['id']}/questions/{ids[0]}/assets"
     allowed = await client.get(endpoint, headers=auth(test_student))
     assert allowed.status_code == 200, allowed.text
-    assert calls[0][1] == 1
+    assert calls == [(ids[0], "Texte original du document.")]
     assert (await client.get(endpoint, headers=auth(test_teacher))).status_code == 403
     assert (
         await client.get(

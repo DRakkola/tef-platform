@@ -86,6 +86,7 @@ async def lifespan(app: FastAPI):
     logger.info(
         "tef_api_starting",
         environment=settings.ENVIRONMENT,
+        learning_profile_mode=settings.LEARNING_PROFILE_MODE,
         version="0.1.0",
         python_baseline="3.14",
     )

@@ -200,6 +200,7 @@ class ReadinessEngine:
                 "confidence_label": "insufficient_data",
                 "insufficient_data": True,
                 "observation_count": 0,
+                "successful_observations": 0,
                 "sources_summary": {},
                 "last_observed_at": None,
                 "explanation": "Aucune observation enregistrée pour cette compétence.",
@@ -325,6 +326,10 @@ class ReadinessEngine:
             "confidence_label": conf_label,
             "insufficient_data": insufficient_data,
             "observation_count": len(evidence_clusters),
+            # Use the same document unit for both sides of the accuracy ratio.
+            "successful_observations": sum(
+                score >= SkillEngine.PRACTICE_SUCCESS_THRESHOLD for score in scores
+            ),
             "diagnostic_document_count": len(diagnostic_clusters),
             "diagnostic_effective_exposure": round(effective_exposure, 4),
             "sources_summary": sources_summary,

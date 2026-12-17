@@ -15,6 +15,7 @@ class SkillEngine:
 
     # Half-life of 45 days for recency weighting
     HALF_LIFE_DAYS = 45.0
+    PRACTICE_SUCCESS_THRESHOLD = 65.0
     DECAY_LAMBDA = math.log(2.0) / HALF_LIFE_DAYS
 
     # Prior settings (Bayesian prior equivalent to 2 prior attempts at 50% baseline)
@@ -133,7 +134,8 @@ class SkillEngine:
         if attempts_count == 0:
             prior_weight = cls.PRIOR_WEIGHT
             new_mastery = round(
-                (cls.PRIOR_MEAN * prior_weight + new_score * eff_weight) / (prior_weight + eff_weight),
+                (cls.PRIOR_MEAN * prior_weight + new_score * eff_weight)
+                / (prior_weight + eff_weight),
                 2,
             )
         else:
@@ -198,9 +200,7 @@ class SkillEngine:
             conf_sum += c_conf
 
         rollup_mastery = (
-            round(weighted_mastery_sum / mastery_weight_sum, 2)
-            if mastery_weight_sum > 0
-            else 0.0
+            round(weighted_mastery_sum / mastery_weight_sum, 2) if mastery_weight_sum > 0 else 0.0
         )
         rollup_mastery = max(0.0, min(100.0, rollup_mastery))
 
@@ -281,7 +281,9 @@ class SkillEngine:
         now_dt = _to_utc(now)
         sorted_evs = sorted(evidences, key=lambda e: _to_utc(e.observed_at))
 
-        successful_count = sum(1 for e in sorted_evs if float(e.normalized_score) >= 65.0)
+        successful_count = sum(
+            1 for e in sorted_evs if float(e.normalized_score) >= cls.PRACTICE_SUCCESS_THRESHOLD
+        )
         attempts_count = len(sorted_evs)
         accuracy = round(successful_count / attempts_count, 2) if attempts_count > 0 else 0.0
 

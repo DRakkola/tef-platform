@@ -78,6 +78,34 @@ def test_teacher_review_replaces_ai_observation_without_counting_a_new_performan
     )
     assert estimate["observation_count"] == 1
     assert estimate["estimate"] == 80
+    assert estimate["successful_observations"] == 1
+
+
+def test_accuracy_counts_each_document_once_and_keeps_the_practice_threshold():
+    now = dt.datetime.now(dt.UTC)
+    evidence = [
+        SkillEvidence(
+            source_id=uuid.uuid4(),
+            source_type="exercise",
+            normalized_score=score,
+            observed_at=now,
+            weight=1,
+            confidence=1,
+            metadata_payload={"document_cluster": document},
+        )
+        for document, score in [
+            ("mixed", 0),
+            ("mixed", 100),
+            ("repeat", 100),
+            ("repeat", 100),
+            ("threshold", 65),
+            ("below", 64),
+        ]
+    ]
+    estimate = ReadinessEngine.calculate_skill_estimate(evidence, now)
+    assert estimate["observation_count"] == 4
+    assert estimate["successful_observations"] == 2
+    assert ReadinessEngine.calculate_skill_estimate([], now)["successful_observations"] == 0
 
 
 @pytest.mark.asyncio
