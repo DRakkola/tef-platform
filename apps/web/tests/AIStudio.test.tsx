@@ -13,6 +13,7 @@ import {
   TemplatesPage,
   AIStudioAdminPage,
 } from "@/features/admin/ai-studio";
+import { AuthProvider } from "@/features/auth/AuthContext";
 import { AppRoutes } from "@/routes/AppRoutes";
 
 describe("TEF AI Studio Suite", () => {
@@ -142,6 +143,15 @@ describe("TEF AI Studio Suite", () => {
     vi.spyOn(global, "fetch").mockImplementation(
       async (url: any, opts: any) => {
         const urlStr = String(url);
+        if (urlStr.endsWith("/auth/me")) {
+          return Response.json({
+            id: "34311196-d611-4a44-ae91-e03a194aab65",
+            email: "admin@example.test",
+            role: "admin",
+            first_name: "Admin",
+            last_name: "Fixture",
+          });
+        }
         if (urlStr.includes("/admin/ai-sandbox/benchmarks")) {
           return {
             ok: true,
@@ -375,19 +385,21 @@ describe("TEF AI Studio Suite", () => {
     fireEvent.click(simBtn);
   });
 
-  it("redirects legacy /admin/ai-sandbox to /admin/ai-studio", async () => {
+  it("redirects legacy /admin/ai-sandbox to protected usage reporting", async () => {
     setupFetchMock();
     window.history.pushState({}, "Legacy Sandbox", "/admin/ai-sandbox");
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <AppRoutes />
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
       </QueryClientProvider>,
     );
 
     await waitFor(() => {
-      expect(window.location.pathname).toBe("/admin/ai-studio");
+      expect(window.location.pathname).toBe("/admin/usage");
       expect(
-        screen.getByText("Vue d'ensemble — TEF AI Studio"),
+        screen.getByRole("heading", { name: "Consommation IA" }),
       ).toBeInTheDocument();
     });
   });

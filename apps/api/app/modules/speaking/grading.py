@@ -18,6 +18,7 @@ from sqlalchemy import and_, or_, select
 from app.core.config import settings
 from app.core.exceptions import AppException
 from app.core.storage import get_storage
+from app.modules.costs import meter
 from app.modules.learning.concepts import CONCEPTS, Demonstration, verified_signals
 
 from .dialogue import words
@@ -72,7 +73,7 @@ class Review(BaseModel):
 
 
 async def verify(client, audio):
-    response = await client.post(
+    response = await meter.post(client,settings.SPEAKING_BATCH_MODEL,"oral_verification",
         "interactions",
         json={
             "model": settings.SPEAKING_BATCH_MODEL,
@@ -117,7 +118,7 @@ async def blind_transcripts(client, clips):
         parts.extend(
             [{"text": f"index {i}"}, {"inlineData": {"data": clip, "mimeType": "audio/wav"}}]
         )
-    response = await client.post(
+    response = await meter.post(client,settings.GEMINI_TRANSCRIPTION_MODEL,"oral_transcription",
         "models/"
         + settings.GEMINI_TRANSCRIPTION_MODEL.removeprefix("models/")
         + ":generateContent",
@@ -234,7 +235,7 @@ def prompt(cfg):
 
 
 async def evaluate_parts(client, parts):
-    response = await client.post(
+    response = await meter.post(client,settings.GEMINI_EVAL_MODEL,"oral_evaluation",
         "models/" + settings.GEMINI_EVAL_MODEL.removeprefix("models/") + ":generateContent",
         json={
             "contents": [{"parts": parts}],
@@ -420,6 +421,7 @@ async def review_section(client, section, cfg, storage, window=None):
 
 
 async def grade(exam):
+    meter.identify("student",exam.student_id,exam.session_id)
     sections = []
     window = RateLimitWindow()
     async with httpx.AsyncClient(

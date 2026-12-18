@@ -17,6 +17,7 @@ function renderJourney(path = "/") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  client.setQueryData(["release"], { stage: "paid_launch", live: true });
   return render(
     <QueryClientProvider client={client}>
       <AuthProvider>

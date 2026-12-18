@@ -652,6 +652,8 @@ async def live_speaking_sandbox_ws(
             coerced_model=resolved_model,
         )
 
+    from app.modules.costs import meter
+    meter.identify("admin",uuid.UUID(user_id_str),uuid.uuid4())
     examiner = GeminiLiveExaminer(
         session_id=uuid.uuid4(),
         topic=topic,

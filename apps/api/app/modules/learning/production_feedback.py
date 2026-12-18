@@ -148,8 +148,7 @@ class FeedbackService:
             referral_only=referral_only,
             referral_scope=scope,
         )
-        if reservation:
-            usage.target_id = submission_id
+        usage.target_id = submission_id
         job.status = "queued"
         job.error_code = None
         submission.status = WritingSubmissionStatus.QUEUED

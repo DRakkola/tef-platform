@@ -9,7 +9,6 @@ import uuid
 from typing import Any, ClassVar
 
 import structlog
-from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -65,12 +64,10 @@ class ExerciseTaxonomyService:
 
         primary_input: str | None = None
         subskill_input: str | None = None
-        secondary_inputs: list[dict[str, Any]] = []
 
         if isinstance(tax_payload, dict):
             primary_input = tax_payload.get("primary_skill")
             subskill_input = tax_payload.get("subskill")
-            secondary_inputs = tax_payload.get("secondary_skills") or []
         elif isinstance(row.raw_payload, dict):
             primary_input = row.raw_payload.get("primary_skill")
             subskill_input = row.raw_payload.get("subskill")
@@ -127,7 +124,7 @@ class ExerciseTaxonomyService:
         tags_to_audit: list[dict[str, Any]] = [
             {"skill_id": primary_skill.id, "role": SkillTagRole.PRIMARY.value, "weight": 1.0}
         ]
-        resolved_skills_list, tag_issues = await TaggingValidationEngine.audit_skill_tags(
+        _resolved_skills_list, tag_issues = await TaggingValidationEngine.audit_skill_tags(
             db=db,
             tags=tags_to_audit,
             task_type_id=None,
@@ -296,6 +293,7 @@ class ExerciseTaxonomyService:
         if not use_simulation and api_key:
             try:
                 raw_output_text, _, _ = await AISandboxService._call_gemini_api(
+                    feature="taxonomy",
                     api_key=api_key,
                     model=model,
                     system_prompt=system_prompt,
@@ -447,13 +445,13 @@ class ExerciseTaxonomyService:
         try:
             data = json.loads(cleaned)
             return AITaxonomyClassifierOutput.model_validate(data)
-        except Exception as e:
-            logger.warning("ai_taxonomy_parse_failed", error=str(e), raw_snippet=raw_output[:200])
+        except ValueError:
+            logger.warning("ai_taxonomy_parse_failed")
             return AITaxonomyClassifierOutput(
                 suggested_primary_code=None,
                 suggested_subskill_code=None,
                 confidence=0.0,
-                rationale=f"Échec de décodage de la réponse du modèle IA : {e!s}",
+                rationale="Échec de décodage de la réponse du modèle IA.",
                 unclassifiable=True,
             )
 
@@ -482,6 +480,8 @@ class ExerciseTaxonomyService:
         )
         rows = list((await db.execute(stmt)).scalars().all())
 
+        from app.modules.costs import meter
+        meter.identify("admin",actor_id or job.created_by_user_id,job.id)
         rows_for_ai: list[ExerciseImportRow] = []
 
         for row in rows:

@@ -40,8 +40,6 @@ from app.modules.analytics.schemas import (
 )
 from app.modules.assessments.models import Assessment, Attempt, AttemptStatus, Question
 from app.modules.billing.models import (
-    AIUsageRecord,
-    CreditAccount,
     CreditConsumption,
     Order,
     OrderStatus,
@@ -49,7 +47,6 @@ from app.modules.billing.models import (
 )
 from app.modules.learning.models import (
     ExerciseAttempt,
-    SkillAssessment,
     StudentSkill,
 )
 from app.modules.practice_pool.models import (
@@ -463,18 +460,8 @@ class AnalyticsService:
         ) or 0
         total_revenue = round(total_cents / 100.0, 2)
 
-        # AI estimated cost: writing AI corrections + speaking AI evaluations
-        writing_ai_count = await db.scalar(
-            select(func.count(WritingCorrection.id)).where(
-                WritingCorrection.provider == CorrectionProviderType.AI
-            )
-        ) or 0
-        speaking_ai_count = await db.scalar(
-            select(func.count(SpeakingEvaluation.id)).where(
-                SpeakingEvaluation.evaluator_type == SpeakingEvaluatorType.AI
-            )
-        ) or 0
-        ai_cost = round((writing_ai_count * 0.05) + (speaking_ai_count * 0.15), 2)
+        from app.modules.costs.models import Receipt
+        ai_cost=float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
 
         return AnalyticsOverviewResponse(
             total_registered_users=total_registered,
@@ -847,8 +834,11 @@ class AnalyticsService:
             )
         ) or 1
 
-        total_cost = round((writing_jobs * 0.05) + (speaking_evals * 0.15), 2)
-        cost_per_student = round(total_cost / max(total_active_students, 1), 2)
+        from app.modules.costs.models import ProviderAttempt as PaidAttempt
+        from app.modules.costs.models import Receipt
+        total_cost=float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
+        direct=float(await db.scalar(select(func.sum(Receipt.usd)).join(PaidAttempt, PaidAttempt.id==Receipt.attempt_id).where(PaidAttempt.category=="student")) or 0)
+        cost_per_student = round(direct / max(total_active_students, 1), 2)
 
         return AIAnalyticsResponse(
             total_ai_writing_jobs=writing_jobs,

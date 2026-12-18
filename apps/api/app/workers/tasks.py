@@ -101,6 +101,8 @@ def run_listening_audio_job_task(self, job_id: str) -> dict[str, Any]:
         )
         try:
             factory = async_sessionmaker(worker_engine, expire_on_commit=False, autoflush=False)
+            from app.modules.costs import meter
+            meter.sessions.set(factory)
             async with factory() as db:
                 job = await run_audio_job(db, uuid.UUID(job_id), get_storage())
                 return {"job_id": str(job.id), "status": job.status}
@@ -444,10 +446,12 @@ def _run_learning_job(drain):
     async def run():
         register_domain_models()
         engine = create_async_engine(
-            settings.DATABASE_URL, connect_args=connect_args, pool_size=1, max_overflow=0
+            settings.DATABASE_URL, connect_args=connect_args, pool_size=2, max_overflow=2
         )
         try:
             sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+            from app.modules.costs import meter
+            meter.sessions.set(sessions)
             return await drain(sessions)
         finally:
             await engine.dispose()
@@ -870,6 +874,8 @@ async def evaluate_speaking_exam_core(db: AsyncSession, exam_id: Any) -> dict[st
             SpeakingEvaluatorType.AI if settings.GEMINI_API_KEY else SpeakingEvaluatorType.MOCK
         )
 
+        from app.modules.costs import meter
+        meter.identify("student",exam.student_id,exam.session_id)
         eval_result = await evaluator.evaluate_session(
             topic=exam.topic,
             level=exam.target_level,
@@ -1256,3 +1262,15 @@ def qualify_learning_referrals_task():
             await engine.dispose()
 
     return run_async(qualify())
+
+
+@celery_app.task(name="tasks.monitor_operations")
+def monitor_operations():
+    from app.modules.costs.tasks import monitor
+    return _run_learning_job(monitor)
+
+
+@celery_app.task(name="tasks.import_google_billing")
+def import_google_billing():
+    from app.modules.costs.tasks import sync
+    return _run_learning_job(sync)

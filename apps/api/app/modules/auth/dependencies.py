@@ -72,6 +72,8 @@ async def get_current_user(
         user_uuid,
         options=[selectinload(User.student_profile), selectinload(User.teacher_profile)],
     )
+    from app.modules.costs.policy import check_admission
+    await check_admission(db,user)
     if not user and payload.get("email"):
         request.state.provider_profile_provisioned = True
         # Just-in-Time provisioning from verified Supabase token
@@ -137,6 +139,8 @@ async def get_current_user(
 
     # Attach auth context to request state
     request.state.is_cookie_auth = is_cookie_auth
+    from app.modules.costs import meter
+    meter.identify(user.role.value,user.id,uuid.uuid4())
     request.state.current_user = user
     request.state.access_token_jti = jti
 
@@ -206,25 +210,3 @@ async def verify_csrf_if_cookie(request: Request) -> None:
                 code="CSRF_VALIDATION_FAILED",
                 status_code=403,
             )
-
-
-async def require_beta_access(
-    current_user: User = Depends(get_current_user),
-) -> User:
-    """Verify that the user is authorized for private beta features."""
-    from app.core.config import settings
-
-    if not settings.BETA_ENABLED:
-        return current_user
-
-    if current_user.role in (UserRole.ADMIN, UserRole.TEACHER):
-        return current_user
-
-    if not getattr(current_user, "is_beta_user", False):
-        raise AppException(
-            message="Accès réservé aux participants de la Bêta Privée TEF Canada.",
-            code="BETA_ACCESS_REQUIRED",
-            status_code=403,
-        )
-
-    return current_user

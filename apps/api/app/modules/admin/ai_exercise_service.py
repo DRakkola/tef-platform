@@ -152,6 +152,7 @@ class AIExerciseGenerationService:
             use_simulation = False
             try:
                 raw_output_text, _, _ = await AISandboxService._call_gemini_api(
+                    feature="exercise",
                     api_key=api_key,
                     model=request.model,
                     system_prompt=system_prompt,
@@ -791,6 +792,7 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
 
             try:
                 raw_output_text, _, _ = await AISandboxService._call_gemini_api(
+                    feature="exercise_batch",
                     api_key=api_key,
                     model=request.model,
                     system_prompt=system_prompt,

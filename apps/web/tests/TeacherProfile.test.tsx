@@ -269,7 +269,10 @@ describe("Page 14 — Teacher Profile / Detail (/teachers/:id)", () => {
     const onRefreshSlots = vi.fn()
     const onOpenChange = vi.fn()
 
+    const client = createTestQueryClient()
+    client.setQueryData(["release"], { stage: "closed_alpha", live: false })
     render(
+      <QueryClientProvider client={client}>
       <TeacherBookingModal
         isOpen={true}
         onOpenChange={onOpenChange}
@@ -285,6 +288,7 @@ describe("Page 14 — Teacher Profile / Detail (/teachers/:id)", () => {
         onRefreshSlots={onRefreshSlots}
         onNavigateDashboard={vi.fn()}
       />
+      </QueryClientProvider>
     )
 
     expect(screen.getByRole("alert")).toBeInTheDocument()

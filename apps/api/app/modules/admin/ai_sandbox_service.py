@@ -39,6 +39,7 @@ from app.modules.admin.speaking_scenario_schemas import (
     SpeakingScenarioCreateRequest,
     SpeakingScenarioUpdateRequest,
 )
+from app.modules.costs import meter
 from app.modules.writing.models import WritingSubmission
 
 logger = structlog.get_logger("tef-api.ai_sandbox")
@@ -328,6 +329,7 @@ Consignes strictes :
         if not use_simulation and api_key:
             try:
                 raw_output_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                    feature="writing_test",
                     api_key=api_key,
                     model=request.model,
                     system_prompt=system_prompt,
@@ -425,6 +427,7 @@ Consignes strictes :
         if not use_simulation and api_key:
             try:
                 raw_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                    feature="oral_turn_test",
                     api_key=api_key,
                     model=request.model,
                     system_prompt=system_prompt,
@@ -513,6 +516,7 @@ Consignes strictes :
             try:
                 eval_model = settings.GEMINI_EVAL_MODEL if "live" in request.model.lower() else request.model
                 raw_output_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                    feature="oral_grading_test",
                     api_key=api_key,
                     model=eval_model,
                     system_prompt=system_prompt,
@@ -599,6 +603,7 @@ Consignes strictes :
         if not use_simulation and api_key:
             try:
                 output_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                    feature="prompt_test",
                     api_key=api_key,
                     model=request.model,
                     system_prompt=request.system_prompt,
@@ -803,9 +808,10 @@ Consignes strictes :
         user_prompt: str,
         temperature: float = 0.7,
         max_tokens: int = 2048,
+        feature: str = "generation",
     ) -> tuple[str, int, int]:
         clean_model = model.replace("models/", "")
-        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
 
         # Gemini 2.5/3.x "thinking" tokens count against maxOutputTokens. Without a large reserve,
         # the visible JSON answer gets truncated (finishReason=MAX_TOKENS).
@@ -828,7 +834,7 @@ Consignes strictes :
             attempt = 0
             while True:
                 attempt += 1
-                resp = await client.post(endpoint, json=payload)
+                resp = await meter.post(client,clean_model,feature,endpoint,headers={"x-goog-api-key":api_key},json=payload)
                 if resp.status_code == 200:
                     break
                 gen_cfg = payload["generationConfig"]
@@ -850,10 +856,10 @@ Consignes strictes :
                 logger.error(
                     "gemini.api_call_failed",
                     status=resp.status_code,
-                    body=resp.text[:2000],
+
                     model=clean_model,
                 )
-                raise RuntimeError(f"Gemini API returned status {resp.status_code}: {resp.text[:500]}")
+                raise RuntimeError(f"Gemini API returned status {resp.status_code}")
 
             data = resp.json()
             candidates = data.get("candidates", [])

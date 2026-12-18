@@ -1,3 +1,4 @@
+import { useRelease } from "@/core/useRelease";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
@@ -86,6 +87,8 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   const hasDiagnostic = isDiagnosticResultPath(returnTo);
   const isRegister = mode === "register";
   const search = new URLSearchParams(location.search);
+  const release = useRelease(isRegister);
+  const inviteRequired = release.data && release.data.stage !== "paid_launch";
   const invitationCode = search.get("invitation_code") || "";
   const [showPassword, setShowPassword] = useState(false);
   const [invitationOpen, setInvitationOpen] = useState(Boolean(invitationCode));
@@ -177,6 +180,15 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
           });
           navigate(authDestination(profile, mode, returnTo), { replace: true });
         } else {
+          if (inviteRequired && !values.invitationCode?.trim()) {
+            setInvitationOpen(true);
+            form.setError(
+              "invitationCode",
+              { message: "Saisissez le code reçu avec votre invitation." },
+              { shouldFocus: true },
+            );
+            return;
+          }
           const result = await createAccount({
             email: values.email,
             password: values.password,
@@ -541,7 +553,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                               </p>
                             </div>
                             <Collapsible
-                              open={invitationOpen}
+                              open={Boolean(inviteRequired || invitationOpen)}
                               onOpenChange={setInvitationOpen}
                             >
                               <CollapsibleTrigger asChild>
@@ -555,7 +567,9 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                                     className="size-4 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
                                     aria-hidden="true"
                                   />
-                                  J’ai un code d’invitation
+                                  {inviteRequired
+                                    ? "Inscription sur invitation"
+                                    : "J’ai un code d’invitation"}
                                 </Button>
                               </CollapsibleTrigger>
                               <CollapsibleContent className="grid gap-2 pt-2">
@@ -564,6 +578,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                                 </Label>
                                 <Input
                                   id="auth-invitation"
+                                  aria-required={Boolean(inviteRequired)}
                                   className="text-base"
                                   disabled={pending}
                                   autoComplete="off"

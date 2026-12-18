@@ -66,7 +66,7 @@ import {
 } from "@/features/writing";
 import { SpeakingSessionPage } from "@/features/speaking";
 import {
-  AdminDashboardPage,
+
   AdminDiagnosticPage,
   SkillsManagerPage,
   AssessmentsListPage as AdminAssessmentsPage,
@@ -101,23 +101,8 @@ import {
   AdminBillingPage,
 } from "@/features/billing";
 
-import { AdminAnalyticsPage } from "@/features/admin/analytics/AdminAnalyticsPage";
-import { AIJobsPage } from "@/features/admin/ai-jobs/AIJobsPage";
-import { AdminHealthPage } from "@/features/admin/health/AdminHealthPage";
-import { AdminExperimentsPage } from "@/features/admin/experiments/AdminExperimentsPage";
+import { Operations } from "@/features/admin/operations/Operations";
 import { AdminSupportPage } from "@/features/admin/support/AdminSupportPage";
-import { AdminBetaControlPage } from "@/features/admin/beta/AdminBetaControlPage";
-import {
-  OverviewPage as AIStudioOverviewPage,
-  AssessmentWritingPage,
-  AssessmentSpeakingPage,
-  ExaminerStudioPage,
-  PromptLabPage,
-  RunsPage as AIStudioRunsPage,
-  TemplatesPage as AIStudioTemplatesPage,
-  AIStudioAdminPage,
-} from "@/features/admin/ai-studio";
-import { ScenariosPage } from "@/features/admin/ai-studio/scenarios/ScenariosPage";
 import { MicroFeedbackWidget } from "@/features/feedback/MicroFeedbackWidget";
 
 import { NotificationsPage } from "@/features/notifications";
@@ -150,6 +135,7 @@ function RouteFeedbackWidget() {
     /^\/(pricing|speaking)\/?$/.test(pathname) ||
     /^\/speaking\/(sessions\/)?[^/]+\/?$/.test(pathname) ||
     pathname.startsWith("/diagnostic/") ||
+    /^\/admin(\/(access|usage|expenses|forecast|services))?\/?$/.test(pathname) ||
     pathname.startsWith("/admin/assessments") ||
     pathname.startsWith("/admin/speaking") ||
     /^\/admin\/questions\/?$/.test(pathname) ||
@@ -335,42 +321,19 @@ export const AppRoutes: React.FC = () => {
         />
 
         {/* Content Studio Admin Routes */}
-        <Route path="/admin" element={<AdminDashboardPage />} />
-        <Route path="/admin/beta" element={<AdminBetaControlPage />} />
-        <Route path="/admin/ai-jobs" element={<ProtectedRoute requiredRole="admin"><AIJobsPage /></ProtectedRoute>} />
-        <Route
-          path="/admin/ai-sandbox"
-          element={<Navigate to="/admin/ai-studio" replace />}
-        />
-
-        {/* TEF AI Studio Routes */}
-        <Route path="/admin/ai-studio" element={<AIStudioOverviewPage />} />
-        <Route
-          path="/admin/ai-studio/assessment/writing"
-          element={<AssessmentWritingPage />}
-        />
-        <Route
-          path="/admin/ai-studio/assessment/speaking"
-          element={<AssessmentSpeakingPage />}
-        />
-        <Route
-          path="/admin/ai-studio/examiner"
-          element={<ExaminerStudioPage />}
-        />
-        <Route path="/admin/ai-studio/scenarios" element={<ScenariosPage />} />
-        <Route path="/admin/ai-studio/prompt-lab" element={<PromptLabPage />} />
-        <Route path="/admin/ai-studio/runs" element={<AIStudioRunsPage />} />
-        <Route
-          path="/admin/ai-studio/templates"
-          element={<AIStudioTemplatesPage />}
-        />
-        <Route
-          path="/admin/ai-studio/administration"
-          element={<AIStudioAdminPage />}
-        />
-        <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
-        <Route path="/admin/health" element={<AdminHealthPage />} />
-        <Route path="/admin/experiments" element={<AdminExperimentsPage />} />
+        <Route path="/admin" element={<ProtectedRoute requiredRole="admin"><Operations page="overview" /></ProtectedRoute>} />
+        <Route path="/admin/access" element={<ProtectedRoute requiredRole="admin"><Operations page="access" /></ProtectedRoute>} />
+        <Route path="/admin/usage" element={<ProtectedRoute requiredRole="admin"><Operations page="usage" /></ProtectedRoute>} />
+        <Route path="/admin/expenses" element={<ProtectedRoute requiredRole="admin"><Operations page="expenses" /></ProtectedRoute>} />
+        <Route path="/admin/forecast" element={<ProtectedRoute requiredRole="admin"><Operations page="forecast" /></ProtectedRoute>} />
+        <Route path="/admin/services" element={<ProtectedRoute requiredRole="admin"><Operations page="services" /></ProtectedRoute>} />
+        <Route path="/admin/beta" element={<Navigate to="/admin/access" replace />} />
+        <Route path="/admin/ai-jobs" element={<Navigate to="/admin/services" replace />} />
+        <Route path="/admin/ai-sandbox" element={<Navigate to="/admin/usage" replace />} />
+        <Route path="/admin/ai-studio/*" element={<Navigate to="/admin/usage" replace />} />
+        <Route path="/admin/analytics" element={<Navigate to="/admin/forecast" replace />} />
+        <Route path="/admin/health" element={<Navigate to="/admin/services" replace />} />
+        <Route path="/admin/experiments" element={<Navigate to="/admin/forecast" replace />} />
         <Route path="/admin/support" element={<AdminSupportPage />} />
         <Route path="/admin/billing" element={<AdminBillingPage />} />
         <Route path="/admin/skills" element={<SkillsManagerPage />} />

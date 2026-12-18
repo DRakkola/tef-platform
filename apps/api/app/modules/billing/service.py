@@ -167,6 +167,9 @@ class BillingService:
         base_url: str = "http://localhost:5173",
     ) -> CheckoutResponse:
         """Create order and launch hosted payment checkout session with price integrity."""
+        from app.modules.costs.policy import enforce, payment_mode
+        await enforce(db,"checkout")
+        environment=await payment_mode(db)
         # 1. Resolve Price and Product server-side (Never trust client prices)
         price_stmt = (
             select(ProductPrice)
@@ -374,6 +377,7 @@ class BillingService:
         order_number = f"TEF-ORD-{today_str}-{uuid.uuid4().hex[:8].upper()}"
 
         order = Order(
+            payment_environment=environment,
             order_number=order_number,
             user_id=user.id,
             status=OrderStatus.PENDING,
@@ -479,6 +483,10 @@ class BillingService:
         if event_payload.provider != provider_name:
             raise AppException("Prestataire de paiement invalide.", "INVALID_PAYMENT_PROVIDER", 400)
         is_stripe = event_payload.provider == "stripe"
+        from app.modules.costs.policy import payment_mode
+        environment=await payment_mode(db) if is_stripe else "mock"
+        if is_stripe and event_payload.raw_payload.get("livemode",False) is not (environment=="live"):
+            raise AppException("Environnement de paiement invalide.","PAYMENT_MODE_MISMATCH",400)
 
         # 1. Idempotency Check via unique provider_event_id
         payload_hash = hashlib.sha256(raw_body).hexdigest()
@@ -493,6 +501,7 @@ class BillingService:
 
         # 2. Persist event receipt
         webhook_record = PaymentWebhookEvent(
+            payment_environment=environment,
             provider=provider_name,
             provider_event_id=event_payload.event_id,
             event_type=event_payload.event_type,
@@ -542,7 +551,8 @@ class BillingService:
                 order = (await db.execute(order_stmt)).scalar_one_or_none()
                 if is_stripe and order:
                     checkout_paid = (
-                        order.provider == provider_name
+                        order.payment_environment in (environment,"unknown")
+                        and order.provider == provider_name
                         and session_id == order.provider_order_reference
                         and session_obj.get("payment_status") in ("paid", "no_payment_required")
                         and session_obj.get("amount_total") == order.total_cents
@@ -552,12 +562,14 @@ class BillingService:
                         order = None
 
                 if order and order.status == OrderStatus.PENDING:
+                    order.payment_environment=environment
                     order.status = OrderStatus.PAID
                     order.paid_at = now_utc
 
                     # Record payment in ledger
                     db.add(
                         BillingLedgerEntry(
+                            payment_environment=environment,
                             user_id=order.user_id,
                             entry_type=LedgerEntryType.PAYMENT,
                             amount_cents=order.total_cents,
@@ -613,6 +625,7 @@ class BillingService:
                                     current_period_start=now_utc,
                                     current_period_end=sub_period_end,
                                 )
+                            sub.payment_environment=environment
                             db.add(sub)
 
                             try:
@@ -730,7 +743,10 @@ class BillingService:
                         )
                         .with_for_update()
                     )
+                    if sub and is_stripe and sub.payment_environment not in ("unknown",environment):
+                        raise AppException("Abonnement incompatible.","PAYMENT_MODE_MISMATCH",409)
                     if sub and is_stripe:
+                        sub.payment_environment=environment
                         cls.sync_subscription(sub, await provider.get_subscription(prov_sub_id))
                     elif sub and event_payload.event_type == "customer.subscription.deleted":
                         sub.status = SubscriptionStatus.CANCELLED

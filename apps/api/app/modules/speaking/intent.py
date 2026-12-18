@@ -8,6 +8,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
+from app.modules.costs import meter
 
 
 class Intent(BaseModel):
@@ -53,7 +54,7 @@ addressed = indices à partir de zéro des objections réellement traitées par 
     )
     try:
         async with asyncio.timeout(1.6), httpx.AsyncClient() as client:
-            r = await client.post(
+            r = await meter.post(client,settings.GEMINI_EVAL_MODEL,"oral_intent",
                 "https://generativelanguage.googleapis.com/v1beta/models/"
                 + settings.GEMINI_EVAL_MODEL.removeprefix("models/")
                 + ":generateContent",

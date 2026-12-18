@@ -738,7 +738,7 @@ function TranscriptEditor({
                 {transcriptionJob &&
                   ["failed", "cancelled"].includes(job.data.status) && (
                     <Button asChild variant="outline" className="min-h-11">
-                      <Link to="/admin/ai-jobs">Ouvrir les tâches IA</Link>
+                      <Link to="/admin/services">Ouvrir les tâches IA</Link>
                     </Button>
                   )}
                 {isAttached && (

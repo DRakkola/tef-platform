@@ -50,6 +50,8 @@ celery_app.conf.update(
     task_default_retry_delay=30,  # Default retry delay in seconds
     task_max_retries=3,  # Cap default retries
     beat_schedule={
+        "monitor-operations": {"task": "tasks.monitor_operations", "schedule": 300.0},
+        "import-google-billing": {"task": "tasks.import_google_billing", "schedule": 21600.0},
         "qualify-learning-referrals": {
             "task": "tasks.qualify_learning_referrals",
             "schedule": 300.0,

@@ -16,6 +16,7 @@ import structlog
 import websockets
 
 from app.core.config import settings
+from app.modules.costs import meter
 from app.modules.speaking.abstractions import EvaluationResult, SpeakingEvaluationProvider
 from app.modules.speaking.providers.mock import MockSpeakingProvider
 
@@ -241,6 +242,7 @@ class GeminiLiveExaminer:
         if live_model.startswith("models/"):
             live_model = live_model.replace("models/", "")
         self.model: str = live_model
+        self.meter=meter.Stream(self.model,"oral_examiner")
         self.voice_persona = voice_persona or "Aoede"
         self.scepticism_level = scepticism_level
         self.temperature = temperature
@@ -283,12 +285,13 @@ class GeminiLiveExaminer:
             return True
 
         url = (
-            f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha"
-            f".GenerativeService.BidiGenerateContent?key={api_key}"
+            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha"
+            ".GenerativeService.BidiGenerateContent"
         )
 
         try:
-            self.ws = await websockets.connect(url, ping_interval=20, ping_timeout=20)
+            await self.meter.start()
+            self.ws = await websockets.connect(url,additional_headers={"x-goog-api-key":api_key}, ping_interval=20, ping_timeout=20)
             model_name = self.model.removeprefix("models/")
             setup_payload = {
                 "setup": {
@@ -533,6 +536,9 @@ class GeminiLiveExaminer:
                 )
 
                 # 0. Candidate voice activity detection (VAD events from Gemini)
+                if self.meter.row is None and msg.get("serverContent"):
+                    await self.meter.start()
+                await self.meter.event(msg)
                 if "voiceActivity" in msg:
                     va = msg["voiceActivity"]
                     va_type = va.get("type")
@@ -635,6 +641,7 @@ class GeminiLiveExaminer:
             self._is_connected = False
 
     async def close(self) -> None:
+        await self.meter.end()
         """Cleanly close Gemini Live WebSocket."""
         self._is_connected = False
         if self.ws:
@@ -708,7 +715,7 @@ Renvoie UNIQUEMENT un objet JSON valide et strict respectant scrupuleusement ce 
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
+                resp = await meter.post(client,model,"oral_evaluation",
                     url,
                     headers={"x-goog-api-key": api_key},
                     json={

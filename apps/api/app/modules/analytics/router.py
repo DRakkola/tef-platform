@@ -405,9 +405,10 @@ async def get_practice_pool_analytics(
     summary="Operational health checks across all subsystems",
 )
 async def get_admin_health_status(
+    db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_role(UserRole.ADMIN)),
 ) -> HealthDashboardResponse:
-    return await HealthService.check_platform_health()
+    return await HealthService.check_platform_health(db)
 
 
 @admin_ops_router.get(

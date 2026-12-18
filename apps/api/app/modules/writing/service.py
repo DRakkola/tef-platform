@@ -1143,9 +1143,8 @@ class WritingService:
             return existing
 
         # Enforce beta quota limits
-        from app.core.beta_limits import BetaLimitsService
-
-        await BetaLimitsService.check_and_increment(submission.user_id, "ai_writing")
+        from app.modules.costs.policy import enforce
+        await enforce(db,"ai_writing",submission.user_id)
 
         # Transition status to processing
         submission.status = WritingSubmissionStatus.PROCESSING

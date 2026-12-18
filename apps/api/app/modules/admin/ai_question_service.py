@@ -338,6 +338,8 @@ class AIQuestionGenerationService:
 
         try:
             request = AIQuestionGenerationRequest.model_validate(job.request_payload)
+            from app.modules.costs import meter
+            meter.identify("admin",job.created_by_user_id,job.id)
             batch = await cls.generate_candidates(
                 db=db,
                 request=request,
@@ -559,6 +561,7 @@ class AIQuestionGenerationService:
             )
             try:
                 raw_text, prompt_tok, comp_tok = await AISandboxService._call_gemini_api(
+                    feature="stimulus",
                     api_key=request.api_key_override or settings.GEMINI_API_KEY or "",
                     model=request.model,
                     system_prompt=sys_prompt,
@@ -882,6 +885,7 @@ class AIQuestionGenerationService:
         if not use_simulation and api_key:
             try:
                 raw_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                    feature="question",
                     api_key=api_key,
                     model=request.model,
                     system_prompt=system_prompt,
@@ -1903,6 +1907,7 @@ class AIQuestionGenerationService:
 
             try:
                 raw_text, _, _ = await AISandboxService._call_gemini_api(
+                    feature="question_check",
                     api_key=api_key,
                     model=settings.GEMINI_EVAL_MODEL,
                     system_prompt=system_prompt,
@@ -2316,6 +2321,7 @@ class AIQuestionGenerationService:
         if not use_simulation and api_key:
             try:
                 raw_text, _, _ = await AISandboxService._call_gemini_api(
+                    feature="regeneration",
                     api_key=api_key,
                     model=request.model,
                     system_prompt=cls._build_regeneration_system_prompt(request.component, spec),

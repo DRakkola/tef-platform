@@ -16,6 +16,7 @@ import httpx
 import structlog
 
 from app.core.config import settings
+from app.modules.costs import meter
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 MAX_AUDIO_SECONDS = 600
@@ -82,12 +83,24 @@ def post_speech_request(
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("Gemini speech generation exceeded its time budget")
+        loop=meter.worker_loop.get()
+        row=None
+        if loop:
+            model=payload.get("model") or payload["voice"]["model"]
+            feature="voice_design" if path=="voices" else "listening" if "response_format" in payload else "listening_transcription"
+            row=meter.sync_bridge(loop,meter.begin(model,feature))
+        started=time.monotonic()
         with client.stream(
             "POST", f"{GEMINI_API}/{path}", timeout=min(timeout, remaining), json=payload
         ) as response:
+            if row and response.status_code>=400:
+                meter.sync_bridge(loop,meter.finish(row,started,{},"failed"))
             if response.status_code != 429 or backoff is None:
                 response.raise_for_status()
-                return read_json(response, max_bytes)
+                result=read_json(response,max_bytes)
+                if row:
+                    meter.sync_bridge(loop,meter.finish(row,started,result))
+                return result
             delay = max(backoff, rate_limit_delay(response))
             if delay > MAX_RATE_LIMIT_DELAY_SECONDS:
                 response.raise_for_status()

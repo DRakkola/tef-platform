@@ -19,6 +19,7 @@ import app.modules.assessments.models
 import app.modules.auth.models
 import app.modules.billing.learning_access_models
 import app.modules.billing.models
+import app.modules.costs.models
 import app.modules.learning.journey_models
 import app.modules.learning.models
 import app.modules.learning.profile_models

@@ -267,7 +267,11 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str | None = None
 
     # Server-Side Feature Flags & Emergency Safety Switches
-    BETA_ENABLED: bool = True
+    GOOGLE_BILLING_TABLE: str | None = None
+    GOOGLE_TEF_PROJECT: str | None = None
+    GOOGLE_BILLING_SKUS: list[str] = []
+    GOOGLE_BILLING_CREDENTIALS: str | None = None
+    OPERATIONS_EMAILS: list[str] = []
     PRACTICE_POOL_ENABLED: bool = True
     LEARNING_PROFILE_MODE: Literal["off", "shadow", "active"] = "shadow"
     LEARNING_REMINDERS_ENABLED: bool = False
@@ -316,7 +320,7 @@ class Settings(BaseSettings):
     GEMINI_PRICE_OUTPUT_PER_MTOK: float = 2.50
 
     # System Release Metadata
-    APP_VERSION: str = "0.1.0-beta.1"
+    APP_VERSION: str = "0.1.0"
     GIT_COMMIT: str = "HEAD"
     BUILD_TIMESTAMP: str = "2026-09-18T17:00:00Z"
 

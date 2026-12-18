@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.exceptions import AppException
+from app.modules.costs import meter
 from app.modules.learning.levels import LevelEstimationService
 from app.modules.writing.enums import CorrectionProviderType
 from app.modules.writing.providers.base import CorrectionProvider, CorrectionResult
@@ -52,7 +53,8 @@ class AICorrectionProvider(CorrectionProvider):
             "texte": text_content,
         }
         async with httpx.AsyncClient(timeout=90) as client:
-            response = await client.post(
+            meter.identify("student",submission.user_id,submission.id)
+            response = await meter.post(client,model,"writing",
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": self.api_key},
                 json={

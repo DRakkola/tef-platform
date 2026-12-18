@@ -38,15 +38,15 @@ from app.modules.admin.beta_schemas import (
 from app.modules.admin.models import AuditEvent
 from app.modules.analytics.models import SupportTicket
 from app.modules.assessments.models import Attempt
-from app.modules.auth.dependencies import require_role
-from app.modules.billing.models import AIUsageRecord, Order
+from app.modules.auth.dependencies import require_role, verify_csrf_if_cookie
+from app.modules.billing.models import Order
 from app.modules.practice_pool.models import PracticeSession
 from app.modules.speaking.models import SpeakingSession
 from app.modules.teachers.models import TeacherBooking
 from app.modules.users.models import User, UserRole
 from app.modules.writing.models import WritingSubmission
 
-router = APIRouter(prefix="/admin/beta", tags=["Admin Beta Operations"])
+router = APIRouter(prefix="/admin/beta",dependencies=[Depends(verify_csrf_if_cookie)], tags=["Admin Beta Operations"])
 logger = structlog.get_logger("tef-api.admin_beta")
 
 
@@ -94,13 +94,8 @@ async def get_beta_overview(
     ) or 0
 
     # 6. AI cost
-    ai_cost_usd = 0.0
-    try:
-        ai_records = (await db.execute(select(AIUsageRecord))).scalars().all()
-        for rec in ai_records:
-            ai_cost_usd += (rec.units * 0.02) + ((rec.audio_seconds or 0) * 0.001)
-    except Exception:  # noqa: BLE001
-        ai_cost_usd = 0.0
+    from app.modules.costs.models import Receipt
+    ai_cost_usd=float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
 
     # 7. Support tickets
     open_tickets = (
@@ -113,7 +108,8 @@ async def get_beta_overview(
 
     # 8. Feature flags
     flags = await FeatureFlagManager.get_all_flags()
-    flags["beta_enabled"] = settings.BETA_ENABLED
+    from app.modules.costs.policy import release
+    flags["beta_enabled"] = (await release(db))["stage"]=="invited_beta"
     flags["billing_production_enabled"] = settings.BILLING_PRODUCTION_ENABLED
 
     return BetaOverviewResponse(
@@ -141,9 +137,10 @@ async def get_beta_overview(
     summary="List all beta cohorts",
 )
 async def list_cohorts(
+    page: int=Query(1,ge=1),
     db: AsyncSession = Depends(get_db),
 ) -> list[BetaCohortResponse]:
-    stmt = select(BetaCohort).options(selectinload(BetaCohort.users)).order_by(BetaCohort.created_at.desc())
+    stmt = select(BetaCohort).options(selectinload(BetaCohort.users)).order_by(BetaCohort.created_at.desc()).offset((page-1)*50).limit(50)
     cohorts = (await db.execute(stmt)).scalars().all()
 
     resp: list[BetaCohortResponse] = []
@@ -235,12 +232,13 @@ async def create_cohort(
     summary="List generated beta invitations",
 )
 async def list_invitations(
+    page: int=Query(1,ge=1),
     db: AsyncSession = Depends(get_db),
 ) -> list[BetaInvitationResponse]:
     stmt = (
         select(BetaInvitation)
         .options(selectinload(BetaInvitation.cohort))
-        .order_by(BetaInvitation.created_at.desc())
+        .order_by(BetaInvitation.created_at.desc()).offset((page-1)*50).limit(50)
     )
     invites = (await db.execute(stmt)).scalars().all()
 

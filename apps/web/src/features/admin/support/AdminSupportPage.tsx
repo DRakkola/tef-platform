@@ -141,7 +141,7 @@ export const AdminSupportPage: React.FC = () => {
             <span>Support Client & Triage Opérationnel</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">
-            File de Support et Incidents Beta
+            Support et incidents
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
             Traitement des signalements d'utilisateurs, escalades et notes techniques internes.

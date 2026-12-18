@@ -161,7 +161,7 @@ function JobRow({
   );
 }
 
-export function AIJobsPage() {
+export function AIJobsPage({embedded=false}:{embedded?:boolean}={}) {
   const client = useQueryClient();
   const [kind, setKind] = useState<JobKind | "all">("all");
   const [status, setStatus] = useState<JobStatus | "all">("all");
@@ -200,8 +200,8 @@ export function AIJobsPage() {
     setSelection(next);
   };
 
-  return (
-    <AdminLayout headerTitle="Tâches IA">
+  const content = (
+    <>
       <Card className="rounded-xl shadow-none">
         <CardHeader className="gap-2">
           <CardTitle className="text-xl">Tâches IA</CardTitle>
@@ -340,6 +340,7 @@ export function AIJobsPage() {
           </AlertDialogContent>
         )}
       </AlertDialog>
-    </AdminLayout>
+    </>
   );
+  return embedded ? content : <AdminLayout headerTitle="Tâches IA">{content}</AdminLayout>;
 }

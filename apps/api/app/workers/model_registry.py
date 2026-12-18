@@ -17,6 +17,7 @@ MODEL_MODULES = (
     "assessments.bank_models",
     "auth.models",
     "billing.models",
+    "costs.models",
     "billing.learning_access_models",
     "learning.models",
     "learning.profile_models",

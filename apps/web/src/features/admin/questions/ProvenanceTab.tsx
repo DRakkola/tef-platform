@@ -48,7 +48,7 @@ export const ProvenanceTab: React.FC<ProvenanceTabProps> = ({
               className="w-full mt-1 rounded-md border border-border bg-background p-2 text-xs text-foreground focus:ring-1 focus:ring-primary"
             >
               <option value="human">Auteur humain (Concepteur pédagogique / Enseignant)</option>
-              <option value="ai">Génération assistée par IA (TEF AI Studio)</option>
+              <option value="ai">Génération assistée par IA</option>
               <option value="imported">Importation externe / Annales partenaires</option>
             </select>
           </div>

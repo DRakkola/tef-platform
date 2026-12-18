@@ -1,5 +1,6 @@
 """Operational Health Service: deep dependency probes and system status aggregation."""
 
+import asyncio
 import datetime
 import time
 
@@ -21,7 +22,7 @@ class HealthService:
     """Probes all platform infrastructure components and third-party integrations."""
 
     @classmethod
-    async def check_platform_health(cls) -> HealthDashboardResponse:
+    async def check_platform_health(cls, db=None) -> HealthDashboardResponse:
         """Executes active probes across API, PostgreSQL, Redis, MinIO, Celery, AI, and Payment subsystems."""
         now = datetime.datetime.now(datetime.UTC)
         subsystems: list[HealthCheckSubsystem] = []
@@ -31,7 +32,7 @@ class HealthService:
             HealthCheckSubsystem(
                 name="api_core",
                 status="healthy",
-                latency_ms=0.1,
+                latency_ms=None,
                 message=f"Environment: {settings.ENVIRONMENT}, Version: {settings.APP_VERSION}",
                 last_checked_at=now,
             )
@@ -46,7 +47,9 @@ class HealthService:
                 name="database_postgresql",
                 status="healthy" if db_ok else "failed",
                 latency_ms=db_latency,
-                message="PostgreSQL connection pool responsive" if db_ok else "Database connection timeout or error",
+                message="PostgreSQL connection pool responsive"
+                if db_ok
+                else "Database connection timeout or error",
                 last_checked_at=now,
             )
         )
@@ -67,7 +70,7 @@ class HealthService:
 
         # 4. Storage (MinIO / S3)
         t0 = time.perf_counter()
-        storage_ok = check_storage_health()
+        storage_ok = await asyncio.to_thread(check_storage_health)
         storage_latency = round((time.perf_counter() - t0) * 1000, 2)
         subsystems.append(
             HealthCheckSubsystem(
@@ -79,52 +82,98 @@ class HealthService:
             )
         )
 
-        # 5. Celery Worker & Asynchronous Tasks
-        # Celery uses Redis as broker; if redis is up, worker broker is available
-        celery_status = "healthy" if redis_ok else "degraded"
-        subsystems.append(
-            HealthCheckSubsystem(
-                name="celery_workers",
-                status=celery_status,
-                latency_ms=0.8,
-                message="Celery task broker ready" if redis_ok else "Celery broker unreachable",
-                last_checked_at=now,
-            )
-        )
+        from sqlalchemy import select
 
-        # 6. AI Evaluation Provider (Writing & Speaking)
-        subsystems.append(
-            HealthCheckSubsystem(
-                name="ai_provider",
-                status="healthy",
-                latency_ms=12.4,
-                message="AI model evaluation pipeline online",
-                last_checked_at=now,
-            )
-        )
+        from app.modules.billing.learning_access import utc
+        from app.modules.billing.models import PaymentWebhookEvent
+        from app.modules.costs.models import Control, ProviderAttempt, Receipt
 
-        # 7. Payment Gateway (Stripe / Mock Provider)
-        subsystems.append(
-            HealthCheckSubsystem(
-                name="payment_gateway",
-                status="healthy",
-                latency_ms=4.5,
-                message="Payment gateway mock/live adapter operational",
-                last_checked_at=now,
+        def add(name, at, ok, max_age, latency=None):
+            fresh = at and now - utc(at) < max_age
+            subsystems.append(
+                HealthCheckSubsystem(
+                    name=name,
+                    status=("healthy" if ok else "failed") if fresh else "unknown",
+                    latency_ms=latency if fresh else None,
+                    last_checked_at=utc(at) if at else now,
+                    message="Dernière activité observée" if fresh else "Aucune observation récente",
+                )
             )
-        )
 
-        # 8. WebSockets / Practice Pool Real-Time
-        subsystems.append(
-            HealthCheckSubsystem(
-                name="practice_pool_websockets",
-                status="healthy" if redis_ok else "degraded",
-                latency_ms=0.5,
-                message="WebSocket matchmaking channels ready" if redis_ok else "Matchmaking channel degraded",
-                last_checked_at=now,
+        beat = await db.get(Control, "worker") if db else None
+        add(
+            "celery_workers",
+            datetime.datetime.fromisoformat(beat.value["at"]) if beat else None,
+            True,
+            datetime.timedelta(minutes=12),
+        )
+        ai = (
+            (
+                await db.execute(
+                    select(ProviderAttempt.performed_at, Receipt.outcome, Receipt.latency_ms)
+                    .join(Receipt, Receipt.attempt_id == ProviderAttempt.id)
+                    .order_by(ProviderAttempt.performed_at.desc())
+                    .limit(1)
+                )
+            ).first()
+            if db
+            else None
+        )
+        add(
+            "ai_provider",
+            ai[0] if ai else None,
+            ai and ai[1] == "ok",
+            datetime.timedelta(hours=1),
+            ai[2] if ai else None,
+        )
+        payment = (
+            await db.scalar(
+                select(PaymentWebhookEvent)
+                .where(PaymentWebhookEvent.provider == "stripe")
+                .order_by(PaymentWebhookEvent.received_at.desc())
+                .limit(1)
             )
+            if db
+            else None
         )
+        add(
+            "payment_gateway",
+            payment.received_at if payment else None,
+            payment and payment.processed_at,
+            datetime.timedelta(days=1),
+        )
+        add("practice_pool_websockets", None, False, datetime.timedelta())
+        add("smtp", None, False, datetime.timedelta())
+        if db:
+            from sqlalchemy import func, union_all
 
+            from app.modules.admin.enums import AIGenerationJobStatus
+            from app.modules.admin.listening_models import ListeningAudioJob
+            from app.modules.admin.models import AIGenerationJob
+            from app.modules.learning.journey_models import ProductionFeedbackJob
+
+            queue = union_all(
+                select(AIGenerationJob.created_at).where(
+                    AIGenerationJob.status == AIGenerationJobStatus.QUEUED
+                ),
+                select(ListeningAudioJob.created_at).where(ListeningAudioJob.status == "queued"),
+                select(ProductionFeedbackJob.created_at).where(
+                    ProductionFeedbackJob.status == "queued"
+                ),
+            ).subquery()
+            size, oldest = (
+                await db.execute(select(func.count(), func.min(queue.c.created_at)))
+            ).one()
+            minutes = max(0, int((now - utc(oldest)).total_seconds() / 60)) if oldest else 0
+            subsystems.append(
+                HealthCheckSubsystem(
+                    name="ai_queue",
+                    status="degraded" if minutes >= 15 else "healthy",
+                    latency_ms=None,
+                    message=f"{size} en attente · plus ancienne tâche {minutes} min",
+                    last_checked_at=now,
+                )
+            )
         # Determine overall status
         failed_critical = not (db_ok and redis_ok)
         any_failed = any(s.status == "failed" for s in subsystems)

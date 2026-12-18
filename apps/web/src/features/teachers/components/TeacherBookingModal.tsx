@@ -1,3 +1,4 @@
+import { useRelease } from "@/core/useRelease"
 import { CheckCircle2, Sparkles, AlertTriangle, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -42,6 +43,7 @@ export function TeacherBookingModal({
   onRefreshSlots,
   onNavigateDashboard,
 }: TeacherBookingModalProps) {
+  const release=useRelease(isOpen)
   const isCovered = selectedService?.isCoveredByPlan
 
   return (
@@ -162,14 +164,7 @@ export function TeacherBookingModal({
               </div>
             </div>
 
-            {/* Private Beta Sandbox Notice */}
-            <div className="flex items-start gap-2 p-2.5 rounded-xl bg-primary/5 border border-primary/20 text-[11px] text-muted-foreground">
-              <Sparkles className="size-3.5 text-primary shrink-0 mt-0.5" />
-              <span>
-                En bêta privée : Mode bac à sable de paiement. Aucun débit bancaire réel ne sera prélevé.
-              </span>
-            </div>
-
+            {release.data?.live === false && <p className="text-sm text-muted-foreground">Paiement en mode test. Aucun débit bancaire réel.</p>}
             <DialogFooter className="pt-3 flex items-center justify-end gap-2">
               <Button
                 variant="outline"

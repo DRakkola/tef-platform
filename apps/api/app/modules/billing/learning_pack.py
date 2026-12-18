@@ -61,6 +61,8 @@ async def pack_balances(
     db: AsyncSession, user_id: uuid.UUID, feature: str
 ) -> list[tuple[uuid.UUID, int]]:
     """Oldest paid packs spend first. Released generations do not reduce capacity."""
+    from app.modules.costs.policy import release
+    live=(await release(db))["live"]
     valid_usage = and_(
         LearningUsage.id == LearningPackAllocation.usage_id,
         LearningUsage.user_id == user_id,
@@ -80,6 +82,7 @@ async def pack_balances(
         .outerjoin(LearningUsage, valid_usage)
         .where(
             Order.user_id == user_id,
+            Order.payment_environment=="live" if live else Order.payment_environment!="live",
             Order.status.in_((OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED)),
             Product.sku == URGENCY_PACK_SKU,
         )

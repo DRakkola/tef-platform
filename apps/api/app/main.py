@@ -47,6 +47,8 @@ from app.modules.billing.router import (
     router as billing_router,
 )
 from app.modules.bookings.router import router as bookings_router
+from app.modules.costs.router import public as release_router
+from app.modules.costs.router import router as operations_router
 from app.modules.exercises.router import (
     exercise_attempts_router,
 )
@@ -250,6 +252,8 @@ api_v1_router.include_router(support_router)
 api_v1_router.include_router(analytics_router)
 api_v1_router.include_router(admin_analytics_router)
 api_v1_router.include_router(admin_ops_router)
+api_v1_router.include_router(operations_router)
+api_v1_router.include_router(release_router)
 api_v1_router.include_router(beta_router)
 api_v1_router.include_router(ai_sandbox_router)
 api_v1_router.include_router(ai_jobs_router)

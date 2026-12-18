@@ -328,11 +328,14 @@ async def speaking_webrtc_signaling_ws(
         return
 
     try:
+        from app.modules.costs.policy import check_admission
+
         session, user, participant = await SpeakingService.authorize_room_connection(
             db=db,
             room_id=room_id,
             token=auth_token,
         )
+        await check_admission(db, user)
     except AppException as exc:
         logger.warning(
             "webrtc_ws_auth_rejected",

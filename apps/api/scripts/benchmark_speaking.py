@@ -12,9 +12,13 @@ import httpx
 import websockets
 
 from app.core.config import settings
+from app.modules.costs import meter
+from app.workers.model_registry import register_domain_models
 
 
 async def measure(path: Path):
+    register_domain_models()
+    meter.identify("admin",None)
     with wave.open(str(path)) as f:
         assert (f.getframerate(), f.getnchannels(), f.getsampwidth()) == (16000, 1, 2)
         pcm = f.readframes(f.getnframes())
@@ -42,7 +46,7 @@ async def measure(path: Path):
                 inputAudioTranscription={},
             )
         url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-        async with websockets.connect(url, additional_headers=headers) as ws:
+        async with meter.measure(setup["model"],"oral_benchmark") as usage, websockets.connect(url, additional_headers=headers) as ws:
             await ws.send(json.dumps({"setup": setup}))
             assert "setupComplete" in json.loads(await ws.recv())
 
@@ -74,6 +78,7 @@ async def measure(path: Path):
                         if sender.done():
                             break
                         continue
+                    if "usageMetadata" in event: usage["usageMetadata"]=event["usageMetadata"]
                     c = event.get("serverContent", {})
                     if c.get("modelTurn") and first:
                         print(
@@ -126,7 +131,7 @@ async def measure(path: Path):
             req["stream"] = True
         async with httpx.AsyncClient(timeout=30) as client:
             start = time.monotonic()
-            async with client.stream(
+            async with meter.measure(req["model"],"oral_benchmark") as usage, client.stream(
                 "POST",
                 "https://generativelanguage.googleapis.com/v1beta/interactions",
                 headers=headers,
@@ -136,9 +141,14 @@ async def measure(path: Path):
                     print(req["model"], resp.status_code)
                     return
                 if stt:
-                    print("Batch", (await resp.aread())[:760])
+                    result=json.loads(await resp.aread())
+                    usage.update(result)
+                    print("Batch",result.get("status"))
                 else:
                     async for line in resp.aiter_lines():
+                        if line.startswith("data: {"):
+                            event=json.loads(line[6:])
+                            usage["usage"]=event.get("usage") or event.get("interaction",{}).get("usage")
                         if len(line) > 900:
                             print("TTS first audio", round(time.monotonic() - start, 2))
                             break

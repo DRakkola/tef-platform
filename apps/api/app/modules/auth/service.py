@@ -127,6 +127,11 @@ class AuthService:
         provider_user = data.get("user") or data
         # A verification-required signup never receives a native session.
         if not data.get("access_token"):
+            if is_beta_user and provider_user.get("id"):
+                pending = await db.get(User, uuid.UUID(provider_user["id"]))
+                if pending and pending.email == clean_email:
+                    pending.is_beta_user = True
+                    pending.beta_cohort_id=beta_cohort_id
             if referral_token and provider_user.get("id"):
                 from app.modules.billing.learning_referrals import ReferralService
 
@@ -287,20 +292,23 @@ class AuthService:
         # Controlled Beta Invitation check
         beta_cohort_id = None
         is_beta_user = False
+        from app.modules.costs.policy import release
+        stage=(await release(db))["stage"]
         if req.invitation_code:
             import hashlib
 
             from app.modules.admin.beta_models import BetaInvitation
 
             code_hash = hashlib.sha256(req.invitation_code.strip().encode()).hexdigest()
-            inv_stmt = select(BetaInvitation).where(
+            inv_stmt = select(BetaInvitation).with_for_update().where(
+                BetaInvitation.role == role,
                 BetaInvitation.token_hash == code_hash,
                 BetaInvitation.is_revoked.is_(False),
             )
             invitation = (await db.execute(inv_stmt)).scalar_one_or_none()
             if not invitation:
                 raise AppException(
-                    message="Code d'invitation bêta invalide ou révoqué.",
+                    message="Code d'invitation invalide ou révoqué.",
                     code="INVALID_BETA_INVITATION",
                     status_code=400,
                 )
@@ -310,13 +318,13 @@ class AuthService:
                 exp_at = exp_at.replace(tzinfo=datetime.UTC)
             if exp_at < now:
                 raise AppException(
-                    message="Ce code d'invitation bêta a expiré.",
+                    message="Ce code d'invitation a expiré.",
                     code="BETA_INVITATION_EXPIRED",
                     status_code=400,
                 )
             if invitation.used_count >= invitation.max_uses:
                 raise AppException(
-                    message="Ce code d'invitation bêta a atteint son nombre maximal d'utilisations.",
+                    message="Ce code d'invitation a atteint son nombre maximal d'utilisations.",
                     code="BETA_INVITATION_EXHAUSTED",
                     status_code=400,
                 )
@@ -324,11 +332,11 @@ class AuthService:
             invitation.used_count += 1
             beta_cohort_id = invitation.cohort_id
             is_beta_user = True
-        elif settings.BETA_ENABLED:
+        elif stage != "paid_launch":
             # During production beta, require explicit invitation code unless running in dev/test
             if settings.ENVIRONMENT not in ("testing", "development"):
                 raise AppException(
-                    message="La plateforme est en phase de Bêta Privée. Un code d'invitation valide est requis pour s'inscrire.",
+                    message="Un code d’invitation valide est requis pour cette phase.",
                     code="BETA_INVITATION_REQUIRED",
                     status_code=403,
                 )
@@ -492,6 +500,8 @@ class AuthService:
         except Exception:  # noqa: BLE001
             _failed_logins_in_memory.pop(clean_email, None)
 
+        from app.modules.costs.policy import check_admission
+        await check_admission(db,user)
         if not user.is_active:
             logger.warning("audit_login_inactive_user", user_id=str(user.id))
             raise AppException(

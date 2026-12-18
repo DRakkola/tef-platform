@@ -22,16 +22,12 @@ import {
   ShieldAlert,
   Sliders,
   Sparkles,
-  Flame,
   Activity,
   BarChart3,
-  FlaskConical,
   GitBranch,
   Image as ImageIcon,
   ExternalLink,
-  ChevronRight,
   Upload,
-  ListChecks,
 } from "lucide-react"
 import {
   Sidebar,
@@ -44,17 +40,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubItem,
-  SidebarMenuSubButton,
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -114,84 +102,13 @@ const secondaryNavigation = [
 ]
 
 const adminPilotNavigation = [
-  {
-    title: "Tableau de bord",
-    url: "/admin",
-    icon: LayoutDashboard,
-  },
-  {
-    title: "Contrôle Bêta & Quotas",
-    url: "/admin/beta",
-    icon: Flame,
-  },
-  {
-    title: "TEF AI Studio",
-    url: "/admin/ai-studio",
-    icon: Sparkles,
-    items: [
-      {
-        title: "Vue d'ensemble",
-        url: "/admin/ai-studio",
-      },
-      {
-        title: "Expression Écrite",
-        url: "/admin/ai-studio/assessment/writing",
-      },
-      {
-        title: "Expression Orale",
-        url: "/admin/ai-studio/assessment/speaking",
-      },
-      {
-        title: "Examinateur Live",
-        url: "/admin/ai-studio/examiner",
-      },
-      {
-        title: "Scénarios & Garde-fous",
-        url: "/admin/ai-studio/scenarios",
-      },
-      {
-        title: "Prompt Lab",
-        url: "/admin/ai-studio/prompt-lab",
-      },
-      {
-        title: "Runs & Comparateur",
-        url: "/admin/ai-studio/runs",
-      },
-      {
-        title: "Templates de Prompts",
-        url: "/admin/ai-studio/templates",
-      },
-      {
-        title: "Administration & Clés",
-        url: "/admin/ai-studio/administration",
-      },
-    ],
-  },
-  {
-    title: "Tâches IA",
-    url: "/admin/ai-jobs",
-    icon: ListChecks,
-  },
-  {
-    title: "Product Analytics",
-    url: "/admin/analytics",
-    icon: BarChart3,
-  },
-  {
-    title: "Santé Système",
-    url: "/admin/health",
-    icon: Activity,
-  },
-  {
-    title: "Expérimentations A/B",
-    url: "/admin/experiments",
-    icon: FlaskConical,
-  },
-  {
-    title: "Support & Triage",
-    url: "/admin/support",
-    icon: LifeBuoy,
-  },
+  { title: "Tableau de bord", url: "/admin", icon: LayoutDashboard },
+  { title: "Accès et utilisateurs", url: "/admin/access", icon: Users },
+  { title: "Consommation IA", url: "/admin/usage", icon: Sparkles },
+  { title: "Dépenses et facturation", url: "/admin/expenses", icon: CreditCard },
+  { title: "Prévisions", url: "/admin/forecast", icon: BarChart3 },
+  { title: "Services et tâches", url: "/admin/services", icon: Activity },
+  { title: "Support et incidents", url: "/admin/support", icon: LifeBuoy },
 ]
 
 const adminContentNavigation = [
@@ -256,28 +173,7 @@ const adminGovernanceNavigation = [
   },
 ]
 
-const adminNavigation = [
-  {
-    title: "Tableau de bord Admin",
-    url: "/admin",
-    icon: ShieldAlert,
-  },
-  {
-    title: "Gestion des épreuves",
-    url: "/admin/assessments",
-    icon: FileCheck2,
-  },
-  {
-    title: "Contrôle Bêta",
-    url: "/admin/beta",
-    icon: Sliders,
-  },
-  {
-    title: "TEF AI Studio",
-    url: "/admin/ai-studio",
-    icon: Sparkles,
-  },
-]
+const adminNavigation = adminPilotNavigation
 
 const teacherPrimaryNavigation = [
   {
@@ -397,7 +293,7 @@ export function AppSidebar({
                 <img src="/brand/mark.png" width={64} height={64} alt="" className="size-8 shrink-0" />
                 <div className="grid flex-1 text-left text-xs leading-tight">
                   <span className="truncate font-semibold text-sidebar-foreground text-sm">
-                    {isAdminView ? "Content Studio & Ops" : isTeacherView ? "Portail Enseignant" : "Portail TEF"}
+                    {isAdminView ? "Administration" : isTeacherView ? "Portail Enseignant" : "Portail TEF"}
                   </span>
                   <span className="truncate text-sidebar-foreground/70 font-mono">
                     {isAdminView ? "Console Admin" : isTeacherView ? "Espace Professeur" : `Objectif : ${user?.target_level || targetLevel || "À définir"}`}
@@ -413,69 +309,18 @@ export function AppSidebar({
       <SidebarContent className="px-2 py-3 gap-4">
         {isAdminView ? (
           <>
-            {/* Admin Pilotage & IA */}
+            {/* Admin Pilotage */}
             <SidebarGroup>
               <SidebarGroupLabel className="text-[11px] font-medium tracking-wider uppercase text-sidebar-foreground/50 px-2 mb-1">
-                Pilotage & IA
+                Pilotage
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {adminPilotNavigation.map((item) => {
-                    const hasSubItems = Boolean((item as any).items && (item as any).items.length > 0)
                     const isActive =
                       item.url === "/admin"
                         ? location.pathname === "/admin"
                         : location.pathname.startsWith(item.url)
-
-                    if (hasSubItems) {
-                      const isAnySubActive = location.pathname.startsWith(item.url)
-                      return (
-                        <Collapsible
-                          key={item.title}
-                          asChild
-                          defaultOpen={isAnySubActive}
-                          className="group/collapsible"
-                        >
-                          <SidebarMenuItem>
-                            <CollapsibleTrigger asChild>
-                              <SidebarMenuButton
-                                tooltip={item.title}
-                                isActive={isAnySubActive}
-                                className="text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-muted/60 data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground data-[active=true]:font-medium transition-colors"
-                              >
-                                <item.icon className="size-4 shrink-0 text-sidebar-foreground/70 group-data-[active=true]/menu-button:text-teal" />
-                                <span>{item.title}</span>
-                                <ChevronRight className="ml-auto size-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-                              </SidebarMenuButton>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                              <SidebarMenuSub>
-                                {(item as any).items.map((subItem: any) => {
-                                  const isSubActive =
-                                    subItem.url === "/admin/ai-studio"
-                                      ? location.pathname === "/admin/ai-studio" || location.pathname === "/admin/ai-studio/"
-                                      : location.pathname.startsWith(subItem.url)
-                                  return (
-                                    <SidebarMenuSubItem key={subItem.title}>
-                                      <SidebarMenuSubButton asChild isActive={isSubActive}>
-                                        <Link
-                                          to={subItem.url}
-                                          onClick={() => {
-                                            if (isMobile) setOpenMobile(false)
-                                          }}
-                                        >
-                                          <span>{subItem.title}</span>
-                                        </Link>
-                                      </SidebarMenuSubButton>
-                                    </SidebarMenuSubItem>
-                                  )
-                                })}
-                              </SidebarMenuSub>
-                            </CollapsibleContent>
-                          </SidebarMenuItem>
-                        </Collapsible>
-                      )
-                    }
 
                     return (
                       <SidebarMenuItem key={item.title}>

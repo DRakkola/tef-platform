@@ -39,6 +39,7 @@ function renderAuth(path = "/register?next=/diagnostic/attempt-1/results") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  client.setQueryData(["release"], { stage: "paid_launch", live: true });
   return render(
     <QueryClientProvider client={client}>
       <AuthProvider>
