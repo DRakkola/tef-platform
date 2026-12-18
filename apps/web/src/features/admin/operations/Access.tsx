@@ -1,8 +1,34 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import {
+  Users,
+  CreditCard,
+  Target,
+  EllipsisVertical,
+  UserPlus,
+  Search,
+  Check,
+  Pause,
+} from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
 import {
   AlertDialog,
   AlertDialogContent,
@@ -13,8 +39,26 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { planName, stages, type State, usd, useAction, useData } from "./data";
-import { Choice, Field, Feedback, Grid, Notice, Pager, Panel } from "./shared";
+import {
+  dateLabel,
+  planName,
+  stages,
+  type State,
+  usd,
+  useAction,
+  useData,
+} from "./data";
+import {
+  Stats,
+  Pair,
+  Choice,
+  Field,
+  Feedback,
+  Grid,
+  Notice,
+  Pager,
+  Panel,
+} from "./shared";
 const features = {
   ai: "Toute l’IA",
   ai_writing: "Correction écrite",
@@ -166,7 +210,7 @@ export function Settings({
             >
               <span>{label}</span>
               <Button
-                variant="outline"
+                variant={paused.includes(key) ? "outline" : "secondary"}
                 aria-label={label}
                 aria-pressed={!paused.includes(key)}
                 onClick={() =>
@@ -177,13 +221,23 @@ export function Settings({
                   )
                 }
               >
-                {paused.includes(key) ? "En pause" : "Activé"}
+                {paused.includes(key) ? (
+                  <>
+                    <Pause />
+                    En pause
+                  </>
+                ) : (
+                  <>
+                    <Check />
+                    Activé
+                  </>
+                )}
               </Button>
             </div>
           ))}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="pilot-fields">
           <Choice
             label="Phase"
             value={phase}
@@ -231,10 +285,7 @@ function Detail({ id }: { id: string }) {
   const [page, setPage] = useState(1);
   const { data, error } = useData("/students/" + id + "?page=" + page, history);
   return (
-    <Panel
-      title="Solde et historique"
-      hint="Temps oral en secondes. Les droits sont issus du catalogue de l’abonnement."
-    >
+    <div className="space-y-4 min-w-0">
       {error ? (
         <Notice error>{error.message}</Notice>
       ) : !data ? (
@@ -242,6 +293,7 @@ function Detail({ id }: { id: string }) {
       ) : (
         <>
           <Grid
+            stack
             head={[
               "Droit",
               "Solde inclus",
@@ -263,17 +315,18 @@ function Detail({ id }: { id: string }) {
               r.included_limit ?? "Illimité",
               r.pack_remaining,
               r.referral_remaining,
-              r.reset_at?.slice(0, 10),
+              r.reset_at ? dateLabel(r.reset_at) : "—",
             ])}
           />
           <Grid
+            stack
             head={["Abonnement", "État", "Paiement", "Début", "Fin"]}
             rows={data.history.map(([p, s, m, a, b]) => [
               planName(p),
               s,
               m,
-              a.slice(0, 10),
-              b.slice(0, 10),
+              a ? dateLabel(a) : "—",
+              b ? dateLabel(b) : "—",
             ])}
           />
           <Pager page={page} set={setPage} more={data.history.length === 20} />
@@ -284,15 +337,23 @@ function Detail({ id }: { id: string }) {
           </Button>
         </>
       )}
-    </Panel>
+    </div>
   );
 }
 export function Access({ state }: { state: State }) {
+  const location = useLocation();
+  useEffect(() => {
+    if (location.hash === "#invitations") {
+      document
+        .getElementById("invitations")
+        ?.scrollIntoView({ block: "center" });
+      document.getElementById("invitations")?.focus({ preventScroll: true });
+    }
+  }, [location]);
   const [page, setPage] = useState(1),
     [ip, setIp] = useState(1),
     [cp, setCp] = useState(1);
   const [q, search] = useState(""),
-    [id, select] = useState(""),
     [cohort, setCohort] = useState("none"),
     [name, setName] = useState("");
   const [token, setToken] = useState("");
@@ -305,10 +366,9 @@ export function Access({ state }: { state: State }) {
   const invitations = useData("/admin/beta/invitations?page=" + ip, invites);
   const groups = useData("/admin/beta/cohorts?page=" + cp, cohorts);
   const control = (uid: string, email: string, k: keyof typeof labels) => (
-    <Button
-      variant="outline"
+    <DropdownMenuItem
       disabled={action.isPending}
-      onClick={() =>
+      onSelect={() =>
         confirm({
           title: labels[k],
           message:
@@ -324,175 +384,285 @@ export function Access({ state }: { state: State }) {
       }
     >
       {labels[k]}
-    </Button>
+    </DropdownMenuItem>
   );
+  const section = location.hash;
   return (
     <>
-      <Settings state={state} key={state.revision} />
-      <Panel
-        title={"Élèves · " + (students.data?.total ?? "…")}
-        hint="Coûts directs cumulés depuis le début du suivi."
-      >
-        <Field
-          label="Rechercher par e-mail"
-          value={q}
-          set={(v) => {
-            search(v);
-            setPage(1);
-            select("");
-          }}
-        />
-        {students.error && <Notice error>{students.error.message}</Notice>}
-        {students.data && (
-          <>
-            <Grid
-              head={[
-                "Compte",
-                "Accès",
-                "Formule",
-                "Stripe",
-                "Échéance",
-                "Coût IA",
-                "Actions",
-              ]}
-              rows={students.data.items.map((r) => [
-                <Button
-                  key="student"
-                  variant="link"
-                  onClick={() => select(r.id)}
-                >
-                  {r.email}
-                </Button>,
-                <Badge key="state" variant="secondary">
-                  {r.active ? (r.invited ? "Invité" : "Actif") : "Suspendu"}
-                </Badge>,
-                planName(r.plan),
-                r.mode,
-                r.renews?.slice(0, 10),
-                usd(r.usd),
-                <div key="actions" className="flex gap-2">
-                  {control(r.id, r.email, r.paused ? "resume" : "pause")}
-                  {control(r.id, r.email, r.active ? "suspend" : "restore")}
-                </div>,
-              ])}
-            />
-            <Pager
-              page={page}
-              set={(p) => {
-                setPage(p);
-                select("");
-              }}
-              more={page * 20 < students.data.total}
-            />
-          </>
-        )}
-        <Feedback action={action} />
-      </Panel>
-      {id && <Detail key={id} id={id} />}
-      <Panel
-        title="Cohortes et invitations"
-        hint="Chaque code est valable 30 jours pour une inscription. Copiez-le dès sa création."
-      >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
-          <Field label="Nouvelle cohorte" value={name} set={setName} />
-          <Button
-            variant="outline"
-            disabled={name.trim().length < 2 || action.isPending}
-            onClick={() =>
-              action.mutate(
-                { path: "/admin/beta/cohorts", body: { name } },
-                {
-                  onSuccess: () => {
-                    setName("");
-                    setCp(1);
-                  },
-                },
-              )
-            }
-          >
-            Créer la cohorte
-          </Button>
-          <Choice
-            label="Cohorte de l’invitation"
-            value={cohort}
-            set={setCohort}
-            options={{
-              none: "Sans cohorte",
-              ...Object.fromEntries(
-                (groups.data ?? []).map((c) => [c.id, c.name]),
-              ),
-            }}
-          />
-          <Button
-            disabled={action.isPending}
-            onClick={() =>
-              action.mutate(
-                {
-                  path: "/admin/beta/invitations",
-                  body: { cohort_id: cohort === "none" ? null : cohort },
-                },
-                {
-                  onSuccess: (r) => {
-                    setToken(
-                      z.object({ plaintext_token: z.string() }).parse(r)
-                        .plaintext_token,
-                    );
-                    setIp(1);
-                  },
-                },
-              )
-            }
-          >
-            Créer une invitation
-          </Button>
-        </div>
-        {(cp > 1 || groups.data?.length === 50) && (
-          <Pager page={cp} set={setCp} more={groups.data?.length === 50} />
-        )}
-        {token && (
-          <Notice>
-            <code className="break-all select-all">{token}</code>
-            <Button variant="outline" onClick={() => setToken("")}>
-              Masquer le code
+      <div className="admin-tools">
+        <nav aria-label="Gestion des accès" className="admin-tabs">
+          {Object.entries({
+            "": "Élèves",
+            "#invitations": "Invitations",
+            "#phase": "Phase et paiements",
+          }).map(([hash, label]) => (
+            <Link
+              key={hash}
+              to={"/admin/access" + hash}
+              aria-current={section === hash ? "page" : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+        {section !== "#invitations" && (
+          <div>
+            <Button asChild>
+              <Link to="/admin/access#invitations">
+                <UserPlus />
+                Inviter
+              </Link>
             </Button>
-          </Notice>
+          </div>
         )}
-        {(invitations.error || groups.error) && (
-          <Notice error>Impossible de charger les invitations.</Notice>
-        )}
-        <Grid
-          head={["Code", "Cohorte", "Utilisations", "Échéance", "État"]}
-          rows={(invitations.data ?? []).map((r) => [
-            r.token_prefix,
-            r.cohort_name,
-            r.used_count + " / " + r.max_uses,
-            r.expires_at.slice(0, 10),
-            r.is_revoked ? (
-              "Révoquée"
-            ) : r.used_count >= r.max_uses ? (
-              "Utilisée"
-            ) : (
-              <Button
-                key="revoke"
-                variant="outline"
-                onClick={() =>
-                  confirm({
-                    title: "Révoquer cette invitation ?",
-                    message: r.token_prefix,
-                    run: () =>
-                      action.mutate({
-                        path: "/admin/beta/invitations/" + r.id + "/revoke",
-                      }),
-                  })
-                }
-              >
-                Révoquer
+      </div>
+      <Stats
+        items={[
+          ["Élèves actifs", state.students, Users, stages[state.stage]],
+          [
+            "Abonnements",
+            state.subscriptions,
+            CreditCard,
+            state.live ? "Stripe réel" : "Stripe test",
+          ],
+          [
+            "Objectif Gemini",
+            state.target ? usd(state.target) : "—",
+            Target,
+            "Par mois",
+          ],
+        ]}
+      />
+      {section === "#phase" ? (
+        <Settings state={state} key={state.revision} />
+      ) : section !== "#invitations" ? (
+        <>
+          <Panel
+            title={"Élèves · " + (students.data?.total ?? "…")}
+            hint="Sélectionnez un compte pour consulter ses droits et son historique. Les coûts IA sont cumulés."
+            actions={
+              <div className="relative">
+                <Search
+                  className="absolute top-1/2 -translate-y-1/2 left-3 text-muted-foreground"
+                  size={16}
+                />
+                <Input
+                  type="search"
+                  aria-label="Rechercher par e-mail"
+                  placeholder="Rechercher par e-mail"
+                  className="pl-9"
+                  value={q}
+                  onChange={(e) => {
+                    search(e.target.value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+            }
+          >
+            {students.error && <Notice error>{students.error.message}</Notice>}
+            {students.data && (
+              <>
+                <Grid
+                  stack
+                  head={[
+                    "Compte",
+                    "Accès",
+                    "Formule",
+                    "Stripe",
+                    "Échéance",
+                    "Coût IA",
+                    "Actions",
+                  ]}
+                  rows={students.data.items.map((r) => [
+                    <Dialog key={r.id}>
+                      <DialogTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          className="px-0 text-foreground"
+                        >
+                          <Avatar aria-hidden>
+                            <AvatarFallback className="bg-accent text-primary-text">
+                              {r.email[0]?.toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <Pair title={r.email} detail={r.cohort} />
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="admin-operations max-h-[90dvh] overflow-auto sm:max-w-3xl">
+                        <DialogHeader>
+                          <DialogTitle>Solde et historique</DialogTitle>
+                          <DialogDescription className="[overflow-wrap:anywhere]">
+                            {r.email} · {planName(r.plan)} · Temps oral en
+                            secondes
+                          </DialogDescription>
+                        </DialogHeader>
+                        <Detail id={r.id} />
+                      </DialogContent>
+                    </Dialog>,
+                    <Pair
+                      key="state"
+                      title={
+                        <span className="pilot-status" data-alert={!r.active}>
+                          {r.active
+                            ? r.invited
+                              ? "Invité"
+                              : "Actif"
+                            : "Suspendu"}
+                        </span>
+                      }
+                      detail={r.paused ? "IA en pause" : null}
+                    />,
+                    planName(r.plan),
+                    r.mode === "sandbox"
+                      ? "Test"
+                      : r.mode === "live"
+                        ? "Réel"
+                        : r.mode,
+                    r.renews ? dateLabel(r.renews) : "—",
+                    usd(r.usd),
+                    <DropdownMenu key="actions">
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          aria-label={"Actions pour " + r.email}
+                        >
+                          <EllipsisVertical />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent className="min-w-52" align="end">
+                        {control(r.id, r.email, r.paused ? "resume" : "pause")}
+                        {control(
+                          r.id,
+                          r.email,
+                          r.active ? "suspend" : "restore",
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>,
+                  ])}
+                />
+                <Pager
+                  page={page}
+                  set={(p) => {
+                    setPage(p);
+                  }}
+                  more={page * 20 < students.data.total}
+                />
+              </>
+            )}
+            <Feedback action={action} />
+          </Panel>
+        </>
+      ) : (
+        <Panel
+          title="Cohortes et invitations"
+          hint="Chaque code est valable 30 jours pour une inscription. Copiez-le dès sa création."
+        >
+          <div className="grid gap-3 sm:grid-cols-2 items-end">
+            <Field label="Nouvelle cohorte" value={name} set={setName} />
+            <Button
+              variant="outline"
+              disabled={name.trim().length < 2 || action.isPending}
+              onClick={() =>
+                action.mutate(
+                  { path: "/admin/beta/cohorts", body: { name } },
+                  {
+                    onSuccess: () => {
+                      setName("");
+                      setCp(1);
+                    },
+                  },
+                )
+              }
+            >
+              Créer la cohorte
+            </Button>
+            <Choice
+              label="Cohorte de l’invitation"
+              value={cohort}
+              set={setCohort}
+              options={{
+                none: "Sans cohorte",
+                ...Object.fromEntries(
+                  (groups.data ?? []).map((c) => [c.id, c.name]),
+                ),
+              }}
+            />
+            <Button
+              id="invitations"
+              disabled={action.isPending}
+              onClick={() =>
+                action.mutate(
+                  {
+                    path: "/admin/beta/invitations",
+                    body: { cohort_id: cohort === "none" ? null : cohort },
+                  },
+                  {
+                    onSuccess: (r) => {
+                      setToken(
+                        z.object({ plaintext_token: z.string() }).parse(r)
+                          .plaintext_token,
+                      );
+                      setIp(1);
+                    },
+                  },
+                )
+              }
+            >
+              Créer une invitation
+            </Button>
+          </div>
+          {(cp > 1 || groups.data?.length === 50) && (
+            <Pager page={cp} set={setCp} more={groups.data?.length === 50} />
+          )}
+          {token && (
+            <Notice>
+              <code className="break-all select-all">{token}</code>
+              <Button variant="outline" onClick={() => setToken("")}>
+                Masquer le code
               </Button>
-            ),
-          ])}
-        />
-        <Pager page={ip} set={setIp} more={invitations.data?.length === 50} />
-      </Panel>
+            </Notice>
+          )}
+          {(invitations.error || groups.error) && (
+            <Notice error>Impossible de charger les invitations.</Notice>
+          )}
+          <Grid
+            stack
+            head={["Code", "Cohorte", "Utilisations", "Échéance", "État"]}
+            rows={(invitations.data ?? []).map((r) => [
+              r.token_prefix,
+              r.cohort_name,
+              r.used_count + " / " + r.max_uses,
+              dateLabel(r.expires_at),
+              r.is_revoked ? (
+                "Révoquée"
+              ) : r.used_count >= r.max_uses ? (
+                "Utilisée"
+              ) : (
+                <Button
+                  key="revoke"
+                  variant="outline"
+                  onClick={() =>
+                    confirm({
+                      title: "Révoquer cette invitation ?",
+                      message: r.token_prefix,
+                      run: () =>
+                        action.mutate({
+                          path: "/admin/beta/invitations/" + r.id + "/revoke",
+                        }),
+                    })
+                  }
+                >
+                  Révoquer
+                </Button>
+              ),
+            ])}
+          />
+          <Pager page={ip} set={setIp} more={invitations.data?.length === 50} />
+          <Feedback action={action} />
+        </Panel>
+      )}
       <Confirm value={value} close={() => confirm(undefined)} />
     </>
   );

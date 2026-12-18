@@ -1,3 +1,5 @@
+import { Info, CircleAlert, type LucideIcon } from "lucide-react";
+import "./pilot.css";
 import type { useAction } from "./data";
 import { useId, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -35,8 +37,15 @@ export function Notice({
   error?: boolean;
 }) {
   return (
-    <Alert variant={error ? "destructive" : "default"}>
-      <AlertTitle>{error ? "Action impossible" : "À savoir"}</AlertTitle>
+    <Alert
+      className="pilot-message"
+      role={error ? "alert" : "note"}
+      variant={error ? "destructive" : "default"}
+    >
+      {error ? <CircleAlert /> : <Info />}
+      <AlertTitle className={error ? "" : "sr-only"}>
+        {error ? "Action impossible" : "À savoir"}
+      </AlertTitle>
       <AlertDescription>{children}</AlertDescription>
     </Alert>
   );
@@ -56,18 +65,23 @@ export function Feedback({ action }: { action: ReturnType<typeof useAction> }) {
 }
 export function Panel({
   title,
+  actions,
   hint,
   children,
 }: {
   title: string;
+  actions?: ReactNode;
   hint?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <Card className="min-w-0 shadow-none">
+    <Card className="pilot-panel min-w-0 shadow-none">
       <CardHeader>
-        <CardTitle className="text-lg">{title}</CardTitle>
-        {hint && <CardDescription>{hint}</CardDescription>}
+        <div className="min-w-0">
+          <CardTitle as="h2">{title}</CardTitle>
+          {hint && <CardDescription>{hint}</CardDescription>}
+        </div>
+        {actions && <div className="pilot-actions">{actions}</div>}
       </CardHeader>
       <CardContent className="min-w-0 space-y-4">{children}</CardContent>
     </Card>
@@ -75,11 +89,11 @@ export function Panel({
 }
 export function Metrics({ values }: { values: [string, ReactNode][] }) {
   return (
-    <dl className="grid divide-y rounded-2xl border bg-card sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
+    <dl className="pilot-metrics">
       {values.map(([term, value]) => (
-        <div key={term} className="min-w-0 p-4 sm:border-e last:border-e-0">
+        <div key={term} className="min-w-0">
           <dt className="text-sm text-muted-foreground">{term}</dt>
-          <dd className="mt-1 break-words text-xl font-extrabold tabular-nums">
+          <dd className="mt-1 break-words text-lg font-semibold tabular-nums">
             {value}
           </dd>
         </div>
@@ -87,13 +101,23 @@ export function Metrics({ values }: { values: [string, ReactNode][] }) {
     </dl>
   );
 }
-export function Grid({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+export function Grid({
+  head,
+  rows,
+  stack = false,
+}: {
+  head: string[];
+  rows: ReactNode[][];
+  stack?: boolean;
+}) {
   return (
-    <Table>
+    <Table className={stack ? "pilot-records" : undefined}>
       <TableHeader>
         <TableRow>
           {head.map((h) => (
-            <TableHead key={h}>{h}</TableHead>
+            <TableHead scope="col" key={h}>
+              {h}
+            </TableHead>
           ))}
         </TableRow>
       </TableHeader>
@@ -102,6 +126,11 @@ export function Grid({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
           <TableRow key={i}>
             {row.map((cell, j) => (
               <TableCell className="tabular-nums" key={j}>
+                {stack && (
+                  <span aria-hidden="true" className="pilot-label hidden">
+                    {head[j]}
+                  </span>
+                )}
                 {cell ?? "—"}
               </TableCell>
             ))}
@@ -139,7 +168,7 @@ export function Pager({
       >
         Précédent
       </Button>
-      {page}
+      <span className="px-2 text-muted-foreground">Page {page}</span>
       <Button variant="outline" disabled={!more} onClick={() => set(page + 1)}>
         Suivant
       </Button>
@@ -201,6 +230,55 @@ export function Choice({
           ))}
         </SelectContent>
       </Select>
+    </div>
+  );
+}
+
+export function Stats({
+  items,
+}: {
+  items: [string, ReactNode, LucideIcon, ReactNode][];
+}) {
+  return (
+    <div className="pilot-stats">
+      {items.map(([label, value, Icon, hint]) => (
+        <Card key={label}>
+          <CardHeader>
+            <CardTitle as="h2">{label}</CardTitle>
+            <Icon size={19} strokeWidth={1.65} aria-hidden />
+          </CardHeader>
+          <CardContent>
+            <strong>{value}</strong>
+            <span>{hint}</span>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+export function Lines({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <dl className="pilot-lines">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value ?? "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+export function Pair({
+  title,
+  detail,
+}: {
+  title: ReactNode;
+  detail: ReactNode;
+}) {
+  return (
+    <div className="pilot-pair">
+      {title}
+      {detail != null && <small>{detail}</small>}
     </div>
   );
 }

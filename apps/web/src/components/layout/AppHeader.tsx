@@ -1,3 +1,4 @@
+import { AdminHeader } from "./AdminHeader";
 import * as React from "react";
 import { useLocation, Link } from "react-router-dom";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -59,11 +60,12 @@ const ROUTE_LABELS: Record<string, string> = {
 };
 
 export interface AppHeaderProps {
+  admin?: boolean;
   title?: string;
   children?: React.ReactNode;
 }
 
-export function AppHeader({ title, children }: AppHeaderProps) {
+export function AppHeader({ title, children, admin }: AppHeaderProps) {
   const location = useLocation();
   const currentLabel =
     title ||
@@ -76,6 +78,8 @@ export function AppHeader({ title, children }: AppHeaderProps) {
     (location.pathname.startsWith("/admin")
       ? "Console Admin"
       : "Portail Candidat");
+
+  if (admin) return <AdminHeader title={currentLabel}>{children}</AdminHeader>;
 
   const isAdminSubpage =
     location.pathname.startsWith("/admin") && location.pathname !== "/admin";

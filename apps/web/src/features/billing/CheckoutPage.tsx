@@ -398,16 +398,19 @@ export const CheckoutPage: React.FC = () => {
           <Button
             onClick={handleLaunchCheckout}
             disabled={isSubmitting}
-            className="w-full py-3.5 px-4 rounded-xl bg-primary hover:bg-primary text-white font-semibold text-sm transition shadow-sm hover:shadow flex items-center justify-center gap-2 disabled:opacity-50"
+            className="w-full h-auto min-h-11 whitespace-normal px-3 py-3"
           >
             {isSubmitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Initialisation de la passerelle de paiement...
+                Ouverture de Stripe…
               </>
             ) : (
               <>
-                Procéder au paiement sécurisé ({subtotal.toFixed(2)} €)
+                {release.data?.live === false
+                  ? "Tester le paiement"
+                  : "Paiement sécurisé"}{" "}
+                · {subtotal.toFixed(2)} €
                 <ArrowRight className="w-4 h-4" />
               </>
             )}

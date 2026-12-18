@@ -46,7 +46,11 @@ from app.modules.teachers.models import TeacherBooking
 from app.modules.users.models import User, UserRole
 from app.modules.writing.models import WritingSubmission
 
-router = APIRouter(prefix="/admin/beta",dependencies=[Depends(verify_csrf_if_cookie)], tags=["Admin Beta Operations"])
+router = APIRouter(
+    prefix="/admin/beta",
+    dependencies=[Depends(verify_csrf_if_cookie)],
+    tags=["Admin Beta Operations"],
+)
 logger = structlog.get_logger("tef-api.admin_beta")
 
 
@@ -95,7 +99,8 @@ async def get_beta_overview(
 
     # 6. AI cost
     from app.modules.costs.models import Receipt
-    ai_cost_usd=float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
+
+    ai_cost_usd = float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
 
     # 7. Support tickets
     open_tickets = (
@@ -109,7 +114,8 @@ async def get_beta_overview(
     # 8. Feature flags
     flags = await FeatureFlagManager.get_all_flags()
     from app.modules.costs.policy import release
-    flags["beta_enabled"] = (await release(db))["stage"]=="invited_beta"
+
+    flags["beta_enabled"] = (await release(db))["stage"] == "invited_beta"
     flags["billing_production_enabled"] = settings.BILLING_PRODUCTION_ENABLED
 
     return BetaOverviewResponse(
@@ -137,10 +143,16 @@ async def get_beta_overview(
     summary="List all beta cohorts",
 )
 async def list_cohorts(
-    page: int=Query(1,ge=1),
+    page: int = Query(1, ge=1),
     db: AsyncSession = Depends(get_db),
 ) -> list[BetaCohortResponse]:
-    stmt = select(BetaCohort).options(selectinload(BetaCohort.users)).order_by(BetaCohort.created_at.desc()).offset((page-1)*50).limit(50)
+    stmt = (
+        select(BetaCohort)
+        .options(selectinload(BetaCohort.users))
+        .order_by(BetaCohort.created_at.desc())
+        .offset((page - 1) * 50)
+        .limit(50)
+    )
     cohorts = (await db.execute(stmt)).scalars().all()
 
     resp: list[BetaCohortResponse] = []
@@ -232,13 +244,15 @@ async def create_cohort(
     summary="List generated beta invitations",
 )
 async def list_invitations(
-    page: int=Query(1,ge=1),
+    page: int = Query(1, ge=1),
     db: AsyncSession = Depends(get_db),
 ) -> list[BetaInvitationResponse]:
     stmt = (
         select(BetaInvitation)
         .options(selectinload(BetaInvitation.cohort))
-        .order_by(BetaInvitation.created_at.desc()).offset((page-1)*50).limit(50)
+        .order_by(BetaInvitation.created_at.desc())
+        .offset((page - 1) * 50)
+        .limit(50)
     )
     invites = (await db.execute(stmt)).scalars().all()
 

@@ -33,10 +33,16 @@ def stripe_environment():
 async def payment_mode(db):
     state = await release(db)
     expected = "live" if state["live"] else "sandbox"
-    if settings.PAYMENT_PROVIDER != "stripe":
+    if (
+        settings.PAYMENT_PROVIDER != "stripe"
+        and not state["live"]
+        and settings.ENVIRONMENT in ("development", "testing")
+    ):
         return "mock"
-    if stripe_environment() != expected or (
-        expected == "live" and not settings.BILLING_PRODUCTION_ENABLED
+    if (
+        settings.PAYMENT_PROVIDER != "stripe"
+        or stripe_environment() != expected
+        or (expected == "live" and not settings.BILLING_PRODUCTION_ENABLED)
     ):
         raise AppException(
             "Configuration de paiement incompatible avec la phase active.",

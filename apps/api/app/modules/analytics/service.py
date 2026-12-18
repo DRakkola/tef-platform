@@ -461,7 +461,8 @@ class AnalyticsService:
         total_revenue = round(total_cents / 100.0, 2)
 
         from app.modules.costs.models import Receipt
-        ai_cost=float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
+
+        ai_cost = float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
 
         return AnalyticsOverviewResponse(
             total_registered_users=total_registered,
@@ -836,8 +837,16 @@ class AnalyticsService:
 
         from app.modules.costs.models import ProviderAttempt as PaidAttempt
         from app.modules.costs.models import Receipt
-        total_cost=float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
-        direct=float(await db.scalar(select(func.sum(Receipt.usd)).join(PaidAttempt, PaidAttempt.id==Receipt.attempt_id).where(PaidAttempt.category=="student")) or 0)
+
+        total_cost = float(await db.scalar(select(func.sum(Receipt.usd))) or 0)
+        direct = float(
+            await db.scalar(
+                select(func.sum(Receipt.usd))
+                .join(PaidAttempt, PaidAttempt.id == Receipt.attempt_id)
+                .where(PaidAttempt.category == "student")
+            )
+            or 0
+        )
         cost_per_student = round(direct / max(total_active_students, 1), 2)
 
         return AIAnalyticsResponse(

@@ -73,7 +73,10 @@ class Review(BaseModel):
 
 
 async def verify(client, audio):
-    response = await meter.post(client,settings.SPEAKING_BATCH_MODEL,"oral_verification",
+    response = await meter.post(
+        client,
+        settings.SPEAKING_BATCH_MODEL,
+        "oral_verification",
         "interactions",
         json={
             "model": settings.SPEAKING_BATCH_MODEL,
@@ -118,7 +121,10 @@ async def blind_transcripts(client, clips):
         parts.extend(
             [{"text": f"index {i}"}, {"inlineData": {"data": clip, "mimeType": "audio/wav"}}]
         )
-    response = await meter.post(client,settings.GEMINI_TRANSCRIPTION_MODEL,"oral_transcription",
+    response = await meter.post(
+        client,
+        settings.GEMINI_TRANSCRIPTION_MODEL,
+        "oral_transcription",
         "models/"
         + settings.GEMINI_TRANSCRIPTION_MODEL.removeprefix("models/")
         + ":generateContent",
@@ -235,7 +241,10 @@ def prompt(cfg):
 
 
 async def evaluate_parts(client, parts):
-    response = await meter.post(client,settings.GEMINI_EVAL_MODEL,"oral_evaluation",
+    response = await meter.post(
+        client,
+        settings.GEMINI_EVAL_MODEL,
+        "oral_evaluation",
         "models/" + settings.GEMINI_EVAL_MODEL.removeprefix("models/") + ":generateContent",
         json={
             "contents": [{"parts": parts}],
@@ -421,7 +430,7 @@ async def review_section(client, section, cfg, storage, window=None):
 
 
 async def grade(exam):
-    meter.identify("student",exam.student_id,exam.session_id)
+    meter.identify("student", exam.student_id, exam.session_id)
     sections = []
     window = RateLimitWindow()
     async with httpx.AsyncClient(

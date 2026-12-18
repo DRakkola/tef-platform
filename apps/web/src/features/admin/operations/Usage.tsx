@@ -2,9 +2,38 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import {
+  Download,
+  ListFilter,
+  Activity,
+  Wallet,
+  BadgeCheck,
+  ChevronRight,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogClose,
+} from "@/components/ui/dialog";
+import { CostChart } from "./CostChart";
 import { apiClient } from "@/core/api";
-import { plans, planName, root, usd, useData } from "./data";
-import { Choice, Field, Grid, Metrics, Notice, Pager, Panel } from "./shared";
+import { dateLabel, plans, planName, root, usd, useData } from "./data";
+import {
+  Choice,
+  Field,
+  Grid,
+  Stats,
+  Pair,
+  Lines,
+  Notice,
+  Pager,
+  Panel,
+} from "./shared";
 
 const schema = z.object({
   total: z.number(),
@@ -65,7 +94,10 @@ export function Usage({ dates }: { dates: string }) {
       value={query.get(key) ?? "all"}
     />
   );
-  const max = Math.max(...(data?.trend.map((a) => a[1]) ?? []), 0.000001);
+  const filters = Array.from(query.keys()).filter(
+    (k) => !["page", "category"].includes(k),
+  );
+  const [advanced, show] = useState(false);
   async function download() {
     if (!data?.total) return;
     setExporting(true);
@@ -113,49 +145,98 @@ export function Usage({ dates }: { dates: string }) {
   }
   return (
     <>
-      <Panel
-        title="Filtrer les appels"
-        hint="Les tests, les reprises et les générations internes restent séparés des abonnements."
-      >
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {choice("category", "Origine", categories)}
-          {choice(
-            "plan",
-            "Formule",
-            Object.fromEntries(plans.map((s) => [s, planName(s)])),
+      <div className="pilot-tools">
+        <div
+          className="pilot-segments"
+          role="group"
+          aria-label="Origine des appels"
+        >
+          {Object.entries({ all: "Tous", ...categories }).map(
+            ([key, label]) => (
+              <Button
+                variant="ghost"
+                key={key}
+                aria-pressed={(query.get("category") ?? "all") === key}
+                onClick={() => set("category")(key)}
+              >
+                {label}
+              </Button>
+            ),
           )}
-          {choice("outcome", "Résultat", outcomes)}
-          {choice("environment", "Paiement", {
-            sandbox: "Test",
-            live: "Réel",
-            unknown: "Non vérifié",
-          })}
-          {Object.entries({
-            feature: "Fonction",
-            model: "Modèle",
-            actor: "Identifiant du compte",
-            operation: "Opération",
-          }).map(([key, label]) => (
-            <Field
-              key={key}
-              label={label}
-              value={query.get(key) ?? ""}
-              set={set(key)}
-            />
-          ))}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setQuery({})}>
-            Réinitialiser
+        <div className="pilot-actions">
+          <Button
+            variant="outline"
+            aria-expanded={advanced}
+            aria-controls="usage-filters"
+            onClick={() => show(!advanced)}
+          >
+            <ListFilter />
+            Filtres {filters.length || ""}
           </Button>
           <Button
             disabled={!data?.items.length || exporting}
             onClick={download}
           >
+            <Download />
             {exporting ? "Export en cours…" : "Exporter en CSV"}
           </Button>
         </div>
-      </Panel>
+      </div>
+      <div id="usage-filters" hidden={!advanced}>
+        <Panel
+          title="Filtrer les appels"
+          actions={
+            <Button variant="outline" onClick={() => setQuery({})}>
+              Réinitialiser
+            </Button>
+          }
+        >
+          <div className="pilot-fields">
+            {choice(
+              "plan",
+              "Formule",
+              Object.fromEntries(plans.map((s) => [s, planName(s)])),
+            )}
+            {choice("outcome", "Résultat", outcomes)}
+            {choice("environment", "Paiement", {
+              sandbox: "Test",
+              live: "Réel",
+              unknown: "Non vérifié",
+            })}
+            {Object.entries({
+              feature: "Fonction",
+              model: "Modèle",
+              actor: "Identifiant du compte",
+              operation: "Opération",
+            }).map(([key, label]) => (
+              <Field
+                key={key}
+                label={label}
+                value={query.get(key) ?? ""}
+                set={set(key)}
+              />
+            ))}
+          </div>
+        </Panel>
+      </div>
+      {!advanced && !!filters.length && (
+        <div className="pilot-actions">
+          {filters.map((k) => (
+            <Button
+              key={k}
+              className="max-w-full"
+              variant="outline"
+              onClick={() => set(k)("")}
+            >
+              <span className="truncate">
+                {k === "plan" ? planName(query.get(k)!) : query.get(k)}
+              </span>{" "}
+              ×
+            </Button>
+          ))}
+        </div>
+      )}
       {error && <Notice error>{error}</Notice>}
       {failure && (
         <Notice error>Vérifiez les filtres et l’identifiant du compte.</Notice>
@@ -163,92 +244,147 @@ export function Usage({ dates }: { dates: string }) {
       {isPending && <p role="status">Recherche des appels…</p>}
       {data && (
         <>
-          <Metrics
-            values={[
-              ["Appels", data.total],
-              ["Coût calculé", usd(data.usd)],
-              ["Sans coût vérifié", data.incomplete],
+          <Stats
+            items={[
+              [
+                "Appels",
+                data.total,
+                Activity,
+                categories[query.get("category") as keyof typeof categories] ??
+                  "Toutes origines",
+              ],
+              ["Coût calculé", usd(data.usd), Wallet, "Appels tarifés"],
               [
                 "Mesures tarifées",
                 data.total
                   ? Math.round(100 * (1 - data.incomplete / data.total)) + " %"
                   : "—",
+                BadgeCheck,
+                data.incomplete + " sans tarif",
               ],
             ]}
           />
-          {!!data.trend.length && (
-            <Panel
-              title="Dépense quotidienne"
-              hint="Jours avec appels, en UTC. Les mesures non tarifées sont exclues."
-            >
-              <div className="flex gap-3 overflow-x-auto">
-                {data.trend.map(([d, n]) => (
-                  <div
-                    key={d}
-                    className="flex min-w-20 flex-1 flex-col items-center justify-end gap-1 text-xs tabular-nums"
-                  >
-                    <span>{usd(n)}</span>
-                    <div
-                      className="w-6 rounded-t bg-primary"
-                      style={{ height: (80 * n) / max }}
-                    />
-                    {d.slice(5)}
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          )}
+          <Panel
+            title="Dépense quotidienne"
+            hint="Jours avec appels en UTC. Les coûts inconnus sont exclus."
+          >
+            <CostChart
+              series={["Coût IA"]}
+              points={data.trend.map(([day, value]) => ({
+                label: day.slice(8) + "/" + day.slice(5, 7),
+                description: dateLabel(day),
+                values: [value],
+              }))}
+            />
+          </Panel>
           <Panel
             title="Journal des appels"
-            hint="Sélectionnez un compte ou une opération pour retrouver les appels liés."
+            hint="Les générations et les tests internes apparaissent sous Administration. Sélectionnez un compte pour filtrer le journal."
           >
             <Grid
+              stack
               head={[
-                "Date UTC",
                 "Compte",
-                "Formule",
                 "Fonction",
-                "Coût calculé",
+                "Date UTC",
                 "Résultat",
-                "Modèle",
-                "Jetons",
-                "Audio (s)",
-                "Durée (ms)",
-                "Paiement",
-                "Opération",
+                "Coût calculé",
+                "Détail",
               ]}
               rows={data.items.map((r) => [
-                r.performed_at.slice(0, 19).replace("T", " "),
-                r.actor_id ? (
-                  <Button
-                    key="actor"
-                    variant="link"
-                    onClick={() => set("actor")(r.actor_id!)}
-                  >
-                    {r.email ?? r.actor_id}
-                  </Button>
-                ) : (
-                  r.category
-                ),
-                planName(r.plan),
-                r.feature,
-                usd(r.usd),
-                outcomes[r.outcome as keyof typeof outcomes] ?? "Sans reçu",
-                r.model,
-                Object.entries(r.tokens ?? {})
-                  .filter(([, n]) => n)
-                  .map(([k, n]) => k + " " + n)
-                  .join(" · ") || "—",
-                r.audio_seconds?.toFixed(1),
-                r.latency_ms,
-                r.environment,
-                <Button
-                  key="operation"
-                  variant="link"
-                  onClick={() => set("operation")(r.operation)}
+                <Pair
+                  key="actor"
+                  title={
+                    r.actor_id ? (
+                      <Button
+                        variant="link"
+                        className="h-auto p-0"
+                        onClick={() => set("actor")(r.actor_id!)}
+                      >
+                        {r.email ?? r.actor_id}
+                      </Button>
+                    ) : (
+                      (categories[r.category as keyof typeof categories] ??
+                      r.category)
+                    )
+                  }
+                  detail={
+                    !r.actor_id
+                      ? null
+                      : r.category === "student"
+                        ? planName(r.plan)
+                        : categories[r.category as keyof typeof categories]
+                  }
+                />,
+                <Pair key="feature" title={r.feature} detail={r.model} />,
+                <Pair
+                  key="date"
+                  title={dateLabel(r.performed_at)}
+                  detail={r.performed_at.slice(11, 19)}
+                />,
+                <span
+                  key="status"
+                  className="pilot-status"
+                  data-muted={r.outcome !== "ok"}
+                  data-alert={r.outcome === "failed"}
                 >
-                  {r.operation}
-                </Button>,
+                  {outcomes[r.outcome as keyof typeof outcomes] ?? "Sans reçu"}
+                </span>,
+                usd(r.usd),
+                <Dialog key={r.id}>
+                  <DialogTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={"Détail de l’appel " + r.feature}
+                    >
+                      <ChevronRight />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-h-[90dvh] overflow-auto">
+                    <DialogHeader>
+                      <DialogTitle>Détail de l’appel</DialogTitle>
+                      <DialogDescription>
+                        {r.feature} · {r.model}
+                      </DialogDescription>
+                    </DialogHeader>
+                    <Lines
+                      items={[
+                        ["Coût calculé", usd(r.usd)],
+                        [
+                          "Formule",
+                          r.plan === "internal"
+                            ? "Usage interne"
+                            : planName(r.plan),
+                        ],
+                        [
+                          "Paiement",
+                          r.environment === "sandbox"
+                            ? "Test"
+                            : r.environment === "live"
+                              ? "Réel"
+                              : "Non vérifié",
+                        ],
+                        [
+                          "Jetons",
+                          Object.entries(r.tokens ?? {})
+                            .map(([k, n]) => k + " " + n)
+                            .join(" · ") || "—",
+                        ],
+                        ["Audio (s)", r.audio_seconds?.toFixed(1)],
+                        ["Durée (ms)", r.latency_ms],
+                        ["Opération", r.operation],
+                      ]}
+                    />
+                    <DialogFooter>
+                      <DialogClose asChild>
+                        <Button onClick={() => set("operation")(r.operation)}>
+                          Filtrer par opération
+                        </Button>
+                      </DialogClose>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>,
               ])}
             />
             <Pager

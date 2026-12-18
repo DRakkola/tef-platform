@@ -191,8 +191,8 @@ class Dialogue:
         self.raised = set()
         self.reminded = False
         self.spoken = 0
-        self.stt_meter=meter.Stream(settings.SPEAKING_STT_MODEL,"oral_stt")
-        self.live_meter=meter.Stream(settings.GEMINI_LIVE_MODEL,"oral_examiner")
+        self.stt_meter = meter.Stream(settings.SPEAKING_STT_MODEL, "oral_stt")
+        self.live_meter = meter.Stream(settings.GEMINI_LIVE_MODEL, "oral_examiner")
 
     async def emit(self, action, **data):
         await self.ws.send_json({"action": action, **data})
@@ -207,9 +207,9 @@ class Dialogue:
             json.dumps({"realtimeInput": {"text": json.dumps(event, ensure_ascii=False)}})
         )
         async for message in self.live:
-            event_data=json.loads(message)
+            event_data = json.loads(message)
             await self.live_meter.event(event_data)
-            c=event_data.get("serverContent",{})
+            c = event_data.get("serverContent", {})
             for part in c.get("modelTurn", {}).get("parts", []):
                 data = part.get("inlineData", {}).get("data")
                 if data:
@@ -304,9 +304,9 @@ class Dialogue:
 
     async def listen(self, stt):
         async for raw in stt:
-            event_data=json.loads(raw)
+            event_data = json.loads(raw)
             await self.stt_meter.event(event_data)
-            c=event_data.get("serverContent",{})
+            c = event_data.get("serverContent", {})
             for key in ("interimInputTranscription", "inputTranscription"):
                 if key in c:
                     await self.events.put((c[key].get("text", ""), key == "inputTranscription"))
@@ -343,7 +343,7 @@ class Dialogue:
         self.generation += 1
         rate = 24000
         async with (
-            meter.measure(request["model"],"oral_preview") as receipt,
+            meter.measure(request["model"], "oral_preview") as receipt,
             httpx.AsyncClient(timeout=20) as client,
             client.stream(
                 "POST",
@@ -356,11 +356,11 @@ class Dialogue:
             async for line in response.aiter_lines():
                 if not line.startswith("data: {"):
                     continue
-                event=json.loads(line[6:])
-                usage=event.get("usage") or event.get("interaction",{}).get("usage")
+                event = json.loads(line[6:])
+                usage = event.get("usage") or event.get("interaction", {}).get("usage")
                 if usage:
-                    receipt["usage"]=usage
-                part=event.get("delta",{})
+                    receipt["usage"] = usage
+                part = event.get("delta", {})
                 if not part.get("data") or not part.get("mime_type", "").startswith("audio/"):
                     continue
                 data = part["data"]
@@ -460,7 +460,7 @@ class Dialogue:
                         del self.input[: -32000 * 65]
                     if self.stt_meter.row is None:
                         await self.stt_meter.start()
-                    self.stt_meter.seconds+=len(pcm)/32000
+                    self.stt_meter.seconds += len(pcm) / 32000
                     await stt.send(
                         json.dumps(
                             {
@@ -591,7 +591,7 @@ async def serve(ws, db, session, user, exam, reference):
         for t in sorted(section.turns, key=lambda t: t.turn_number)
         if not (t.turn_metadata or {}).get("blocked")
     ]
-    meter.identify("student",user.id,session.id)
+    meter.identify("student", user.id, session.id)
     d = Dialogue(ws, cfg, history)
     for sec in exam.sections:
         for previous in sec.turns:

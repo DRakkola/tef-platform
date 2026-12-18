@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Overview } from "./Overview";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,17 +11,16 @@ import { Finance } from "./Finance";
 import { Forecast } from "./Forecast";
 import { Usage } from "./Usage";
 import {
-  planName,
   stageSchema,
   stages,
   type State,
   summary,
-  type Summary,
   today,
-  usd,
   useData,
 } from "./data";
-import { Field, Grid, Metrics, Notice, Panel } from "./shared";
+import { Activity, CircleAlert, PauseCircle, RefreshCw } from "lucide-react";
+import { ReportTools } from "./ReportTools";
+import { Stats, Notice, Panel, Pair } from "./shared";
 const names = {
   overview: "Tableau de bord",
   access: "Accès et utilisateurs",
@@ -47,151 +46,113 @@ const healthLabels: Record<string, string> = {
   degraded: "Dégradé",
   unknown: "Non vérifié",
 };
+const services: Record<string, string> = {
+  api_core: "API TEF",
+  database_postgresql: "Base PostgreSQL",
+  redis_cache: "Cache Redis",
+  storage_minio: "Stockage MinIO",
+  celery_workers: "Traitement Celery",
+  ai_provider: "Fournisseur IA",
+  payment_gateway: "Paiements Stripe",
+  practice_pool_websockets: "Salles de pratique",
+  smtp: "Envoi d’e-mails",
+  ai_queue: "File d’attente IA",
+};
 function Services({ state }: { state: State }) {
   const health = useData("/admin/health", healthSchema);
+  const list = health.data?.subsystems;
+  const count = (...states: string[]) =>
+    list?.filter((r) => states.includes(r.status)).length;
   return (
     <>
-      <Panel
-        title="État des services"
-        hint="Une absence de mesure récente est indiquée comme non vérifiée. Aucun appel IA payant n’est lancé pour ces contrôles."
-      >
-        {health.error ? (
-          <Notice error>{health.error.message}</Notice>
-        ) : health.data ? (
-          <Grid
-            head={["Service", "État", "Durée", "Horodatage", "Détail"]}
-            rows={health.data.subsystems.map((r) => [
-              r.name,
-              <Badge
-                key="state"
-                variant={r.status === "failed" ? "destructive" : "secondary"}
-              >
-                {healthLabels[r.status] ?? r.status}
-              </Badge>,
-              r.latency_ms == null ? "—" : Math.round(r.latency_ms) + " ms",
-              new Date(r.last_checked_at).toLocaleString("fr-FR"),
-              r.message,
-            ])}
-          />
-        ) : (
-          <Skeleton className="h-36" />
-        )}
-      </Panel>
-      <Settings state={state} services key={state.revision} />
-      <AIJobsPage embedded />
-    </>
-  );
-}
-function Overview({ state, data }: { state: State; data: Summary }) {
-  const t = data.totals;
-  const threshold = state.stage === "closed_alpha" ? 10 : 25;
-  const [now] = useState(() => Date.now());
-  const days = Math.max(
-    0,
-    Math.ceil((Date.parse(state.started) + 30 * 86400000 - now) / 86400000),
-  );
-  return (
-    <>
-      {state.stage !== "paid_launch" && state.students >= threshold && (
-        <Notice>
-          Le seuil indicatif de {threshold} élèves est atteint. Les invitations
-          restent ouvertes.
-        </Notice>
-      )}
-      <Metrics
-        values={[
-          ["Élèves actifs", state.students],
-          ["Abonnements", state.subscriptions],
-          ["Dépenses", usd(t.total)],
-          ["Revenus réels", usd(t.live)],
+      <Stats
+        items={[
+          [
+            "Opérationnels",
+            count("healthy") ?? "—",
+            Activity,
+            list
+              ? "Sur " +
+                list.length +
+                (list.length === 1 ? " service" : " services")
+              : "Services",
+          ],
+          [
+            "À surveiller",
+            count("failed", "degraded") ?? "—",
+            CircleAlert,
+            list
+              ? count("unknown") +
+                (count("unknown") === 1 ? " non vérifié" : " non vérifiés")
+              : "Échecs et dégradations",
+          ],
+          ["En pause", state.paused.length, PauseCircle, "Fonctionnalités"],
         ]}
       />
-      <Panel
-        title="Pilotage du mois"
-        hint={
-          days
-            ? "Premier bilan de calibration dans " +
-              days +
-              " jours. Les objectifs déclenchent des alertes sans bloquer les appels."
-            : "Les 30 premiers jours de suivi sont écoulés. Comparez les objectifs aux dépenses."
-        }
-      >
-        <div className="flex flex-wrap justify-between gap-2">
-          <strong>Consommation Gemini</strong>
-          <span className="font-bold tabular-nums">
-            {usd(t.spend)} /{" "}
-            {state.target ? usd(state.target) : "objectif à définir"}
-          </span>
-        </div>
-        {state.target && (
-          <div className="h-2 rounded-full bg-muted overflow-hidden">
-            <div
-              className="h-full bg-primary"
-              style={{
-                width: Math.min(100, (t.spend / state.target) * 100) + "%",
-              }}
-            />
-          </div>
-        )}
-        <Metrics
-          values={[
-            ["Élèves · calcul IA", usd(t.direct)],
-            ["Admin · calcul IA", usd(t.admin)],
-            ["Autres appels", usd(t.other)],
-            ["Ventes simulées", usd(t.simulated)],
-          ]}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link to="/admin/usage">Examiner les appels</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/admin/expenses">Rapprocher les dépenses</Link>
-          </Button>
-        </div>
-      </Panel>
-      <Panel
-        title="Répartition des coûts directs"
-        hint="Les coûts restent rattachés à la formule utilisée. Les effectifs incluent les personnes sans activité IA."
-      >
-        <Grid
-          head={[
-            "Formule",
-            "Élèves",
-            "Actifs IA",
-            "Coût total",
-            "Coût moyen",
-            "Sans tarif",
-          ]}
-          rows={data.plans.map((r) => [
-            planName(r.plan),
-            r.count,
-            r.active,
-            usd(r.total),
-            usd(r.mean),
-            r.missing,
-          ])}
-        />
-        <Button asChild variant="outline">
-          <Link to="/admin/forecast">Simuler la croissance</Link>
-        </Button>
-      </Panel>
-      <Panel title="Gestion des contenus">
-        <div className="flex flex-wrap gap-2">
-          {Object.entries({
-            assessments: "Épreuves",
-            questions: "Questions",
-            exercises: "Exercices",
-            media: "Médias",
-            reviews: "Révisions",
-            "audit-logs": "Journal d’audit",
-          }).map(([slug, label]) => (
-            <Button variant="outline" asChild key={slug}>
-              <Link to={"/admin/" + slug}>{label}</Link>
+      <div className="pilot-split items-start">
+        <Panel
+          title="État des services"
+          hint="Contrôles sans appel IA payant. Les services sans mesure récente restent non vérifiés."
+          actions={
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Actualiser les services"
+              disabled={health.isFetching}
+              onClick={() => void health.refetch()}
+            >
+              <RefreshCw />
             </Button>
-          ))}
-        </div>
-      </Panel>
+          }
+        >
+          {health.error ? (
+            <Notice error>{health.error.message}</Notice>
+          ) : list ? (
+            <ul className="divide-y">
+              {list.map((r) => (
+                <li
+                  key={r.name}
+                  className="flex flex-wrap justify-between gap-2 items-center py-3 text-sm"
+                >
+                  <Pair
+                    title={
+                      <span className="font-medium">
+                        {services[r.name] ?? r.name}
+                      </span>
+                    }
+                    detail={
+                      <>
+                        {r.name} {r.message && <> · {r.message}</>}
+                      </>
+                    }
+                  />
+                  <div className="text-right">
+                    <span
+                      className="pilot-status"
+                      data-muted={r.status === "unknown"}
+                      data-alert={["degraded", "failed"].includes(r.status)}
+                    >
+                      {healthLabels[r.status] ?? r.status}
+                    </span>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {r.latency_ms != null &&
+                        Math.round(r.latency_ms) + " ms · "}
+                      {new Date(r.last_checked_at).toLocaleString("fr-FR", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Skeleton className="h-36" />
+          )}
+        </Panel>
+        <Settings state={state} services key={state.revision} />
+      </div>
+      <AIJobsPage embedded />
     </>
   );
 }
@@ -206,37 +167,29 @@ export function Operations({ page }: { page: keyof typeof names }) {
     d = info.data;
   const invalid = release.error || (needsStats && info.error);
   return (
-    <AdminLayout headerTitle={names[page]}>
-      <div className="min-w-0 space-y-6">
-        <header className="flex flex-wrap justify-between gap-3 items-center">
-          <h1 className="text-h1">{names[page]}</h1>
-          {s && (
-            <div className="flex flex-wrap gap-2">
-              <Badge variant="secondary">{stages[s.stage]}</Badge>
-              <Badge variant="outline">
-                {s.live ? "Stripe réel" : "Stripe test"}
-              </Badge>
-            </div>
-          )}
-        </header>
-        {["usage", "forecast", "expenses"].includes(page) && (
-          <div className="flex flex-wrap items-end gap-3">
-            <Field label="Du (UTC)" type="date" value={start} set={setStart} />
-            <Field label="Au (UTC)" type="date" value={end} set={setEnd} />
-            <Button
-              variant="outline"
-              onClick={() => {
-                setStart(
-                  new Date(Date.now() - 29 * 86400000)
-                    .toISOString()
-                    .slice(0, 10),
-                );
-                setEnd(today());
-              }}
-            >
-              30 derniers jours
-            </Button>
+    <AdminLayout
+      headerTitle={names[page]}
+      headerActions={
+        s && (
+          <div className="admin-mode">
+            <Badge variant="secondary">{stages[s.stage]}</Badge>
+            <Badge variant="outline">
+              {s.live ? "Stripe réel" : "Stripe test"}
+            </Badge>
           </div>
+        )
+      }
+    >
+      <div className="admin-operations min-w-0 space-y-4">
+        {["usage", "forecast", "expenses"].includes(page) && (
+          <ReportTools
+            start={start}
+            end={end}
+            setDates={(a, b) => {
+              setStart(a);
+              setEnd(b);
+            }}
+          />
         )}
         {invalid ? (
           <Notice error>
@@ -258,7 +211,8 @@ export function Operations({ page }: { page: keyof typeof names }) {
             {s.alerts.map((msg) => (
               <Notice key={msg}>{msg}</Notice>
             ))}
-            {needsStats &&
+            {page !== "overview" &&
+              needsStats &&
               d &&
               (d.totals.missing > 0 ||
                 d.totals.unknown > 0 ||
@@ -269,7 +223,18 @@ export function Operations({ page }: { page: keyof typeof names }) {
                   {d.totals.unknown} paiements sans taux ou mode vérifié.
                 </Notice>
               )}
-            {page === "overview" && d && <Overview state={s} data={d} />}
+            {page === "overview" && d && (
+              <Overview
+                state={s}
+                data={d}
+                start={start}
+                end={end}
+                setDates={(a, b) => {
+                  setStart(a);
+                  setEnd(b);
+                }}
+              />
+            )}
             {page === "usage" && <Usage dates={dates} key={dates} />}
             {page === "expenses" && d && <Finance state={s} t={d.totals} />}
             {page === "access" && <Access state={s} />}

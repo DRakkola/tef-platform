@@ -19,7 +19,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       headerActions={headerActions}
       sidebarVariant="admin"
     >
-      <div className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
+      <div className="admin-content flex-1 min-w-0 mx-auto space-y-6">
         {children}
       </div>
     </AppShell>

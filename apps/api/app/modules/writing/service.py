@@ -1144,7 +1144,8 @@ class WritingService:
 
         # Enforce beta quota limits
         from app.modules.costs.policy import enforce
-        await enforce(db,"ai_writing",submission.user_id)
+
+        await enforce(db, "ai_writing", submission.user_id)
 
         # Transition status to processing
         submission.status = WritingSubmissionStatus.PROCESSING

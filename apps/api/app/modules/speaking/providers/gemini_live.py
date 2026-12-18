@@ -242,7 +242,7 @@ class GeminiLiveExaminer:
         if live_model.startswith("models/"):
             live_model = live_model.replace("models/", "")
         self.model: str = live_model
-        self.meter=meter.Stream(self.model,"oral_examiner")
+        self.meter = meter.Stream(self.model, "oral_examiner")
         self.voice_persona = voice_persona or "Aoede"
         self.scepticism_level = scepticism_level
         self.temperature = temperature
@@ -291,7 +291,12 @@ class GeminiLiveExaminer:
 
         try:
             await self.meter.start()
-            self.ws = await websockets.connect(url,additional_headers={"x-goog-api-key":api_key}, ping_interval=20, ping_timeout=20)
+            self.ws = await websockets.connect(
+                url,
+                additional_headers={"x-goog-api-key": api_key},
+                ping_interval=20,
+                ping_timeout=20,
+            )
             model_name = self.model.removeprefix("models/")
             setup_payload = {
                 "setup": {
@@ -715,7 +720,10 @@ Renvoie UNIQUEMENT un objet JSON valide et strict respectant scrupuleusement ce 
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await meter.post(client,model,"oral_evaluation",
+                resp = await meter.post(
+                    client,
+                    model,
+                    "oral_evaluation",
                     url,
                     headers={"x-goog-api-key": api_key},
                     json={

@@ -1,3 +1,4 @@
+import {adminPilotNavigation, adminContentNavigation, adminGovernanceNavigation} from "./adminNavigation"
 import * as React from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import {
@@ -21,13 +22,7 @@ import {
   Mic,
   ShieldAlert,
   Sliders,
-  Sparkles,
-  Activity,
-  BarChart3,
-  GitBranch,
-  Image as ImageIcon,
   ExternalLink,
-  Upload,
 } from "lucide-react"
 import {
   Sidebar,
@@ -41,6 +36,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
 import {
@@ -98,78 +94,6 @@ const secondaryNavigation = [
     title: "Centre d'aide",
     url: "/help",
     icon: HelpCircle,
-  },
-]
-
-const adminPilotNavigation = [
-  { title: "Tableau de bord", url: "/admin", icon: LayoutDashboard },
-  { title: "Accès et utilisateurs", url: "/admin/access", icon: Users },
-  { title: "Consommation IA", url: "/admin/usage", icon: Sparkles },
-  { title: "Dépenses et facturation", url: "/admin/expenses", icon: CreditCard },
-  { title: "Prévisions", url: "/admin/forecast", icon: BarChart3 },
-  { title: "Services et tâches", url: "/admin/services", icon: Activity },
-  { title: "Support et incidents", url: "/admin/support", icon: LifeBuoy },
-]
-
-const adminContentNavigation = [
-  {
-    title: "Diagnostic de lecture",
-    url: "/admin/diagnostic",
-    icon: Sliders,
-  },
-  {
-    title: "Taxonomie Compétences",
-    url: "/admin/skills",
-    icon: GitBranch,
-  },
-  {
-    title: "Simulations & Épreuves",
-    url: "/admin/assessments",
-    icon: FileCheck2,
-  },
-  {
-    title: "Banque de Questions",
-    url: "/admin/questions",
-    icon: HelpCircle,
-  },
-  {title:"Expression orale",url:"/admin/speaking",icon:Mic},
-  {
-    title: "Exercices Drill",
-    url: "/admin/exercises",
-    icon: Dumbbell,
-  },
-  {
-    title: "Lots & Staging IA",
-    url: "/admin/exercises/import",
-    icon: Upload,
-  },
-  {
-    title: "Sujets d'écriture",
-    url: "/admin/writing-tasks",
-    icon: PenTool,
-  },
-  {
-    title: "Médias & Audio",
-    url: "/admin/media",
-    icon: ImageIcon,
-  },
-]
-
-const adminGovernanceNavigation = [
-  {
-    title: "File de Révision",
-    url: "/admin/reviews",
-    icon: Clock,
-  },
-  {
-    title: "Journal d'Audit",
-    url: "/admin/audit-logs",
-    icon: ShieldAlert,
-  },
-  {
-    title: "Système de Design",
-    url: "/admin/design-system",
-    icon: Sliders,
   },
 ]
 
@@ -281,6 +205,15 @@ export function AppSidebar({
       {...props}
     >
       {/* 1. Header: Brand + Exam Target */}
+      {isAdminView ? (
+        <SidebarHeader className="admin-brand">
+          <Link to="/admin" aria-label="Prep Your TEF • Administration" className="flex items-center gap-2.5 min-w-0">
+            <span className="admin-mark"><img src="/brand/mark.png" width={30} height={30} alt="" /></span>
+            <span>Prep Your TEF</span>
+          </Link>
+          <SidebarTrigger aria-label={isMobile ? "Fermer le menu" : "Basculer le menu"} className="size-11 md:size-9" />
+        </SidebarHeader>
+      ) : (
       <SidebarHeader className="p-3 group-data-[collapsible=icon]:p-2">
         <SidebarMenu>
           <SidebarMenuItem>
@@ -289,125 +222,55 @@ export function AppSidebar({
               asChild
               className="hover:bg-sidebar-muted/60 data-[state=open]:bg-sidebar-muted"
             >
-              <Link to={isAdminView ? "/admin" : isTeacherView ? "/teacher" : "/dashboard"} className="flex items-center gap-3">
+              <Link to={isTeacherView ? "/teacher" : "/dashboard"} className="flex items-center gap-3">
                 <img src="/brand/mark.png" width={64} height={64} alt="" className="size-8 shrink-0" />
                 <div className="grid flex-1 text-left text-xs leading-tight">
                   <span className="truncate font-semibold text-sidebar-foreground text-sm">
-                    {isAdminView ? "Administration" : isTeacherView ? "Portail Enseignant" : "Portail TEF"}
+                    {isTeacherView ? "Portail Enseignant" : "Portail TEF"}
                   </span>
                   <span className="truncate text-sidebar-foreground/70 font-mono">
-                    {isAdminView ? "Console Admin" : isTeacherView ? "Espace Professeur" : `Objectif : ${user?.target_level || targetLevel || "À définir"}`}
+                    {isTeacherView ? "Espace Professeur" : `Objectif : ${user?.target_level || targetLevel || "À définir"}`}
                   </span>
                 </div>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-      </SidebarHeader>
+      </SidebarHeader>)}
 
       {/* 2. Main Navigation */}
       <SidebarContent className="px-2 py-3 gap-4">
         {isAdminView ? (
           <>
-            {/* Admin Pilotage */}
-            <SidebarGroup>
-              <SidebarGroupLabel className="text-[11px] font-medium tracking-wider uppercase text-sidebar-foreground/50 px-2 mb-1">
-                Pilotage
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {adminPilotNavigation.map((item) => {
-                    const isActive =
-                      item.url === "/admin"
-                        ? location.pathname === "/admin"
-                        : location.pathname.startsWith(item.url)
-
-                    return (
-                      <SidebarMenuItem key={item.title}>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={isActive}
-                          tooltip={item.title}
-                          className="text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-muted/60 data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground data-[active=true]:font-medium transition-colors"
-                          onClick={() => {
-                            if (isMobile) setOpenMobile(false)
-                          }}
-                        >
-                          <Link to={item.url}>
-                            <item.icon className="size-4 shrink-0 text-sidebar-foreground/70 group-data-[active=true]/menu-button:text-teal" />
-                            <span>{item.title}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-
-            {/* Admin Content & Pedagogy */}
-            <SidebarGroup>
-              <SidebarGroupLabel className="text-[11px] font-medium tracking-wider uppercase text-sidebar-foreground/50 px-2 mb-1">
-                Contenu & Pédagogie
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {adminContentNavigation.map((item) => {
-                    const isActive = location.pathname.startsWith(item.url)
-                    return (
-                      <SidebarMenuItem key={item.title}>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={isActive}
-                          tooltip={item.title}
-                          className="text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-muted/60 data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground transition-colors"
-                          onClick={() => {
-                            if (isMobile) setOpenMobile(false)
-                          }}
-                        >
-                          <Link to={item.url}>
-                            <item.icon className="size-4 shrink-0 text-sidebar-foreground/60" />
-                            <span>{item.title}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-
-            {/* Admin Governance & System */}
-            <SidebarGroup>
-              <SidebarGroupLabel className="text-[11px] font-medium tracking-wider uppercase text-sidebar-foreground/50 px-2 mb-1">
-                Gouvernance & Système
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {adminGovernanceNavigation.map((item) => {
-                    const isActive = location.pathname.startsWith(item.url)
-                    return (
-                      <SidebarMenuItem key={item.title}>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={isActive}
-                          tooltip={item.title}
-                          className="text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-muted/60 data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground transition-colors"
-                          onClick={() => {
-                            if (isMobile) setOpenMobile(false)
-                          }}
-                        >
-                          <Link to={item.url}>
-                            <item.icon className="size-4 shrink-0 text-sidebar-foreground/60" />
-                            <span>{item.title}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
+            {([
+              ["Pilotage", adminPilotNavigation],
+              ["Contenu pédagogique", adminContentNavigation],
+              ["Gouvernance", adminGovernanceNavigation],
+            ] as const).map(([label, items]) => (
+              <SidebarGroup key={label}>
+                <SidebarGroupLabel>{label}</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {items.map((item) => {
+                      const active = location.pathname === item.url ||
+                        (item.url !== "/admin" && location.pathname.startsWith(item.url+"/") &&
+                         !items.some(other => other.url.startsWith(item.url+"/") && location.pathname.startsWith(other.url)))
+                      return (
+                        <SidebarMenuItem key={item.url}>
+                          <SidebarMenuButton asChild isActive={active} tooltip={item.title}
+                            onClick={() => { if (isMobile) setOpenMobile(false) }}>
+                            <Link to={item.url} aria-current={active ? "page" : undefined} aria-label={item.title}>
+                              <item.icon aria-hidden="true" />
+                              <span>{item.title}</span>
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))}
 
             {/* Switch Workspace */}
             <SidebarGroup>

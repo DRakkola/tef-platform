@@ -1,0 +1,415 @@
+.admin-operations {
+  & .pilot-message {
+    padding-block: 11px;
+    align-items: center;
+  }
+  & .pilot-message > svg {
+    color: var(--primary-text);
+    transform: none;
+  }
+  & .pilot-message [data-slot="alert-description"] {
+    font-size: 13px;
+  }
+  & .pilot-message [data-slot="alert-description"] button {
+    margin-inline-start: 8px;
+  }
+  & .pilot-stats,
+  & .pilot-split,
+  & .pilot-fields,
+  & .pilot-metrics {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  & .pilot-split {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+  & .pilot-fields {
+    align-items: end;
+  }
+  & .pilot-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--border);
+  }
+  & .pilot-metrics > div {
+    background: var(--card);
+    padding: 14px;
+  }
+  & :is(.pilot-panel, .pilot-stats) [data-slot="card-header"] {
+    padding: 17px 18px;
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  & .pilot-panel [data-slot="card-header"] > div:first-child {
+    flex: 1 1 180px;
+  }
+  & :is(.pilot-panel, .pilot-stats) [data-slot="card-title"] {
+    font-size: clamp(16px, 1.28vw, 20px);
+    line-height: 1.35;
+  }
+  & .pilot-panel [data-slot="card-description"] {
+    margin-top: 5px;
+    font-size: 13px;
+    max-width: 78ch;
+  }
+  & :is(.pilot-panel, .pilot-stats) [data-slot="card-content"] {
+    padding: 0 18px 17px;
+  }
+  & .pilot-panel [data-slot="table-container"] {
+    margin-inline: -18px;
+    width: calc(100% + 36px);
+  }
+  & .pilot-panel :is(th, td) {
+    white-space: nowrap;
+    height: 52px;
+    font-size: 13px;
+  }
+  & .pilot-panel th {
+    height: 42px;
+  }
+  & .pilot-panel :is(th, td):first-child {
+    padding-left: 18px;
+  }
+  & .pilot-panel :is(th, td):last-child {
+    padding-right: 18px;
+  }
+  & .pilot-stats [data-slot="card"] {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  & .pilot-stats [data-slot="card-header"] {
+    flex-wrap: nowrap;
+    padding-bottom: 23px;
+  }
+  & .pilot-stats [data-slot="card-header"] svg {
+    color: var(--muted-foreground);
+    flex-shrink: 0;
+  }
+  & .pilot-stats [data-slot="card-content"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  & .pilot-stats strong {
+    font-size: clamp(21px, 1.8vw, 30px);
+    font-weight: 620;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  & .pilot-stats [data-slot="card-content"] span {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  & .pilot-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: 100%;
+  }
+  & .pilot-actions input {
+    max-width: 220px;
+  }
+  & [data-slot="tabs-list"],
+  & .pilot-segments {
+    display: inline-flex;
+    flex-wrap: wrap;
+    height: auto;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 10px;
+    background: var(--admin-section);
+  }
+  & [data-slot="tabs-trigger"],
+  & .pilot-segments button {
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--muted-foreground);
+    min-height: 36px;
+  }
+  & [data-slot="tabs-trigger"][data-state="active"],
+  & .pilot-segments button[aria-pressed="true"] {
+    color: var(--foreground);
+    background: var(--card);
+    box-shadow: 0 1px 4px #0002;
+  }
+  & .pilot-pair small {
+    display: block;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    margin-top: 3px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 32ch;
+  }
+  & .pilot-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border-radius: 7px;
+    padding: 4px 9px;
+    font-weight: 500;
+    font-size: 13px;
+    background: var(--accent);
+    color: var(--primary-text);
+  }
+  & .pilot-status::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 100%;
+    background: currentColor;
+  }
+  & .pilot-status[data-muted="true"] {
+    color: var(--muted-foreground);
+    background: var(--admin-section);
+  }
+  & .pilot-status[data-alert="true"] {
+    color: var(--destructive);
+    background: color-mix(in srgb, var(--destructive) 9%, var(--card));
+  }
+  & .pilot-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+.pilot-lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  padding-block: 11px;
+  border-bottom: 1px solid var(--border);
+}
+.pilot-lines > div:last-child {
+  border-bottom: 0;
+}
+.pilot-lines dt {
+  color: var(--muted-foreground);
+}
+.pilot-lines dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  text-align: right;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@container (max-width:880px) {
+  .admin-operations .pilot-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-operations :is(.pilot-fields, .pilot-metrics) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:640px) {
+  .admin-operations .pilot-stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .admin-operations .pilot-stats [data-slot="card"] {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 13px 14px;
+  }
+  .admin-operations
+    .pilot-stats
+    :is([data-slot="card-header"], [data-slot="card-content"]) {
+    padding: 0;
+  }
+  .admin-operations .pilot-stats [data-slot="card-content"] {
+    display: grid;
+    text-align: right;
+    gap: 3px;
+  }
+  .admin-operations .pilot-stats [data-slot="card-title"] {
+    font-size: 14px;
+  }
+  .admin-operations .pilot-stats svg {
+    display: none;
+  }
+  .admin-operations .pilot-panel [data-slot="card-header"] > div:first-child {
+    flex-basis: 100%;
+  }
+  .admin-operations [data-slot="tabs-trigger"],
+  .admin-operations .pilot-segments button {
+    padding-inline: 8px;
+    font-size: 12px;
+    min-height: 44px;
+  }
+}
+@container (max-width:430px) {
+  .admin-operations .pilot-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-operations .admin-tools > div {
+    flex-wrap: wrap;
+  }
+}
+.pilot-chart figcaption {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  margin-bottom: 18px;
+  & span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  & :is(strong, b) {
+    font-weight: 600;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  & i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--admin-blue);
+  }
+  & span:nth-of-type(2) i {
+    background: var(--admin-ink);
+  }
+}
+.pilot-plot {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 5px;
+  padding-top: 3px;
+  background: repeating-linear-gradient(
+      to top,
+      var(--border) 0 1px,
+      transparent 1px 36px
+    )
+    0 0 /100% 148px no-repeat;
+  & button[data-slot="button"] {
+    height: auto;
+    flex: 1 0 48px;
+    max-width: 84px;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0 3px 6px;
+    outline-offset: -2px;
+  }
+  & button span {
+    width: 100%;
+    height: 144px;
+    display: flex;
+    gap: 3px;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  & i {
+    width: 100%;
+    max-width: 48px;
+    border-radius: 7px 7px 2px 2px;
+    background: color-mix(in srgb, var(--admin-blue) 14%, var(--card));
+    box-shadow: inset 0 2px var(--admin-blue);
+  }
+  & i:nth-child(2) {
+    background: var(--admin-silver);
+    box-shadow: inset 0 2px var(--admin-steel);
+  }
+  & button:is(:hover, [aria-pressed="true"]) i {
+    background: var(--admin-blue);
+  }
+  & button:is(:hover, [aria-pressed="true"]) i:nth-child(2) {
+    background: var(--admin-ink);
+  }
+  & small {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  & button[aria-pressed="true"] small {
+    color: var(--primary-text);
+    font-weight: 600;
+  }
+}
+
+/* Operational records keep their actions in view. Comparison tables keep their columns. */
+@container (max-width: 660px) {
+  .admin-operations .pilot-records {
+    display: block;
+    & thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+    & tbody {
+      display: block;
+    }
+    & tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 13px;
+      padding: 16px;
+      border-top: 1px solid var(--border);
+      border-bottom: none;
+    }
+    & tr > td[data-slot="table-cell"] {
+      display: flex;
+      flex-flow: column;
+      align-items: flex-start;
+      padding: 0;
+      height: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      gap: 4px;
+      min-width: 0;
+    }
+    & .pilot-label {
+      display: block;
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+    & td:first-child {
+      grid-column: 1/-1;
+      font-weight: 550;
+    }
+    & td:first-child .pilot-label {
+      display: none;
+    }
+    & td button {
+      max-width: 100%;
+      height: auto;
+      white-space: normal;
+      text-align: left;
+    }
+    & td button:has(svg) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    & .pilot-pair {
+      min-width: 0;
+    }
+  }
+  .admin-operations
+    .pilot-panel
+    [data-slot="table-container"]:has(.pilot-records) {
+    border-bottom: 1px solid var(--border);
+  }
+}

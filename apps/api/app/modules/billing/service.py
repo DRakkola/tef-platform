@@ -168,8 +168,9 @@ class BillingService:
     ) -> CheckoutResponse:
         """Create order and launch hosted payment checkout session with price integrity."""
         from app.modules.costs.policy import enforce, payment_mode
-        await enforce(db,"checkout")
-        environment=await payment_mode(db)
+
+        await enforce(db, "checkout")
+        environment = await payment_mode(db)
         # 1. Resolve Price and Product server-side (Never trust client prices)
         price_stmt = (
             select(ProductPrice)
@@ -192,6 +193,12 @@ class BillingService:
         product = price.product
 
         is_learning_plan = product.sku in LEARNING_PLAN_SKUS
+        if (
+            environment in ("sandbox", "live")
+            and product.product_type == ProductType.SUBSCRIPTION
+            and not is_learning_plan
+        ):
+            raise AppException("Cette formule n’est plus disponible.", "PLAN_RETIRED", 409)
         is_urgency_pack = product.sku == URGENCY_PACK_SKU
         stripe_price_id = (
             learning_stripe_price_id(product.sku, price.provider_price_id)
@@ -293,6 +300,7 @@ class BillingService:
                     .where(
                         Order.user_id == user.id,
                         Order.provider == "stripe",
+                        Order.payment_environment == environment,
                         Order.status == OrderStatus.PENDING,
                         Product.sku.in_(checkout_skus),
                         Order.provider_order_reference.is_not(None),
@@ -484,9 +492,12 @@ class BillingService:
             raise AppException("Prestataire de paiement invalide.", "INVALID_PAYMENT_PROVIDER", 400)
         is_stripe = event_payload.provider == "stripe"
         from app.modules.costs.policy import payment_mode
-        environment=await payment_mode(db) if is_stripe else "mock"
-        if is_stripe and event_payload.raw_payload.get("livemode",False) is not (environment=="live"):
-            raise AppException("Environnement de paiement invalide.","PAYMENT_MODE_MISMATCH",400)
+
+        environment = await payment_mode(db) if is_stripe else "mock"
+        if is_stripe and event_payload.raw_payload.get("livemode", False) is not (
+            environment == "live"
+        ):
+            raise AppException("Environnement de paiement invalide.", "PAYMENT_MODE_MISMATCH", 400)
 
         # 1. Idempotency Check via unique provider_event_id
         payload_hash = hashlib.sha256(raw_body).hexdigest()
@@ -551,7 +562,7 @@ class BillingService:
                 order = (await db.execute(order_stmt)).scalar_one_or_none()
                 if is_stripe and order:
                     checkout_paid = (
-                        order.payment_environment in (environment,"unknown")
+                        order.payment_environment in (environment, "unknown")
                         and order.provider == provider_name
                         and session_id == order.provider_order_reference
                         and session_obj.get("payment_status") in ("paid", "no_payment_required")
@@ -562,7 +573,7 @@ class BillingService:
                         order = None
 
                 if order and order.status == OrderStatus.PENDING:
-                    order.payment_environment=environment
+                    order.payment_environment = environment
                     order.status = OrderStatus.PAID
                     order.paid_at = now_utc
 
@@ -625,7 +636,7 @@ class BillingService:
                                     current_period_start=now_utc,
                                     current_period_end=sub_period_end,
                                 )
-                            sub.payment_environment=environment
+                            sub.payment_environment = environment
                             db.add(sub)
 
                             try:
@@ -743,10 +754,14 @@ class BillingService:
                         )
                         .with_for_update()
                     )
-                    if sub and is_stripe and sub.payment_environment not in ("unknown",environment):
-                        raise AppException("Abonnement incompatible.","PAYMENT_MODE_MISMATCH",409)
+                    if (
+                        sub
+                        and is_stripe
+                        and sub.payment_environment not in ("unknown", environment)
+                    ):
+                        raise AppException("Abonnement incompatible.", "PAYMENT_MODE_MISMATCH", 409)
                     if sub and is_stripe:
-                        sub.payment_environment=environment
+                        sub.payment_environment = environment
                         cls.sync_subscription(sub, await provider.get_subscription(prov_sub_id))
                     elif sub and event_payload.event_type == "customer.subscription.deleted":
                         sub.status = SubscriptionStatus.CANCELLED

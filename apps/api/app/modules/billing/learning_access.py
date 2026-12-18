@@ -66,7 +66,9 @@ class LearningAccess:
             .join(Product, Product.id == Subscription.product_id)
             .where(
                 Subscription.user_id == user_id,
-                Subscription.payment_environment=="live" if live else Subscription.payment_environment!="live",
+                Subscription.payment_environment == "live"
+                if live
+                else Subscription.payment_environment != "live",
                 Subscription.status == SubscriptionStatus.ACTIVE,
                 Subscription.current_period_start <= dt.datetime.now(dt.UTC),
                 Subscription.current_period_end > dt.datetime.now(dt.UTC),
@@ -144,6 +146,7 @@ class LearningAccess:
         feature = ALIASES.get(feature, feature)
         from app.modules.costs.models import Control
         from app.modules.costs.policy import release
+
         if feature not in ("exercises", "mock_tests", ORAL_PRACTICE, *AI_COSTS):
             raise AppException("Fonctionnalité inconnue.", "INVALID_FEATURE", 422)
         now = dt.datetime.now(dt.UTC)
@@ -300,10 +303,15 @@ class LearningAccess:
                 False,
             )
         )
-        if feature in (*AI_COSTS,ORAL_PRACTICE):
-            paused=(await release(db))["paused"]
-            group="ai_writing" if feature=="ai_writing" else "ai_speaking"
-            enabled=enabled and "ai" not in paused and group not in paused and not await db.get(Control,f"pause:{user.id}")
+        if feature in (*AI_COSTS, ORAL_PRACTICE):
+            paused = (await release(db))["paused"]
+            group = "ai_writing" if feature == "ai_writing" else "ai_speaking"
+            enabled = (
+                enabled
+                and "ai" not in paused
+                and group not in paused
+                and not await db.get(Control, f"pause:{user.id}")
+            )
         return {
             "feature": feature,
             "allowed": enabled

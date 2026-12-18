@@ -53,8 +53,11 @@ class AICorrectionProvider(CorrectionProvider):
             "texte": text_content,
         }
         async with httpx.AsyncClient(timeout=90) as client:
-            meter.identify("student",submission.user_id,submission.id)
-            response = await meter.post(client,model,"writing",
+            meter.identify("student", submission.user_id, submission.id)
+            response = await meter.post(
+                client,
+                model,
+                "writing",
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": self.api_key},
                 json={

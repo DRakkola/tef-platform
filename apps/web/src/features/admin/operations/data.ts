@@ -113,3 +113,12 @@ export function useAction() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["operations"] }),
   });
 }
+
+export function dateLabel(day: string) {
+  return new Date(day).toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}

@@ -135,7 +135,7 @@ function RouteFeedbackWidget() {
     /^\/(pricing|speaking)\/?$/.test(pathname) ||
     /^\/speaking\/(sessions\/)?[^/]+\/?$/.test(pathname) ||
     pathname.startsWith("/diagnostic/") ||
-    /^\/admin(\/(access|usage|expenses|forecast|services))?\/?$/.test(pathname) ||
+    /^\/admin(\/(access|usage|expenses|forecast|services|support))?\/?$/.test(pathname) ||
     pathname.startsWith("/admin/assessments") ||
     pathname.startsWith("/admin/speaking") ||
     /^\/admin\/questions\/?$/.test(pathname) ||

@@ -69,3 +69,13 @@ Students can open captions in either mode. Practice starts with captions visible
 The speaking studio uses tabs for the parts of one scenario. A shared persona is copied into the form so an author can change the voice or temperament for one scene. Publishing freezes the changes for new sessions. The private laboratory combines the student view with stage and policy diagnostics, which are visible only to administrators. The feedback control stays in the page flow so it cannot cover Publish on small screens.
 
 The report separates estimated language skills from scenario points. Uncertain transcriptions show both readings when available. Corrections link to the original answer. Audio controls appear only with active replay consent.
+
+## Administration dashboard and navigation
+
+The admin console uses a dense reporting layout based on the administrator’s visual reference. A dark selected navigation item distinguishes location from blue actions. White panels, compact rectangular controls, a persistent account menu and a shared header leave room for long French labels and comparison tables. These tokens apply while the admin workspace is mounted, including its menus and dialogs. Student, teacher and public workspaces keep the standard palette and geometry.
+
+The overview pairs summary values with daily activity, a cost breakdown and a searchable table. A focused chart column exposes numeric values for each source. Missing prices and absent comparison periods have explicit states. Header actions use real support, search, notification and invitation tools. Staff accounts use the signed-in identity without invented team members.
+
+Pilotage uses the same summary cards and report controls across the seven admin pages. Date controls apply to the reporting period, while the operations register retains its all-time scope. Usage filters distinguish student, administrator and system calls. Support counts describe the currently displayed tickets because the ticket endpoint returns a page without aggregate totals.
+
+At narrow content widths, operational tables display each record as labeled fields so its actions stay visible. Forecast and plan comparisons retain scrollable columns for side-by-side reading. The support feedback action stays below the list so it cannot cover tickets.

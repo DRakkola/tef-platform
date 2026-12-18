@@ -109,6 +109,12 @@ async def test_meter_and_reconcile(
     assert result.status_code == 200, result.text
     t = result.json()["totals"]
     assert t["total"] == 4 and t["prepaid"] == 5 and t["direct"] == 0.012975 and t["admin"] > 0
+    trend = await client.get(ROOT + "/trend?" + DATES, headers=admin_auth_headers)
+    assert trend.status_code == 200
+    point = trend.json()["daily"][TODAY]
+    assert point["attempts"] == 3 and point["incomplete"] == 1
+    assert float(point["student"]) == t["direct"] and float(point["admin"]) == t["admin"]
+    assert trend.json()["previous"]["attempts"] == 0
     assert t["balance"] == 4
     assert t["missing"] == 1 and t["attempts"] == 3
 
@@ -165,3 +171,130 @@ async def test_pause_blocks_provider_before_request(db_session, test_student):
     finally:
         meter.sessions.reset(token)
         meter.actor.reset(identity)
+
+
+async def test_sandbox_transition_keeps_charged_plan_and_retires_test_access(
+    client, admin_auth_headers, test_student, db_session, monkeypatch
+):
+    from app.core.config import settings
+    from app.core.exceptions import AppException
+    from app.modules.billing.enums import SubscriptionStatus, WebhookEventStatus
+    from app.modules.billing.learning_access import LearningAccess
+    from app.modules.billing.learning_catalog import LEARNING_PLAN_SKUS
+    from app.modules.billing.models import PaymentWebhookEvent, Subscription
+    from app.modules.costs.policy import payment_mode
+    from app.modules.costs.reports import totals
+    from tests.test_pricing_v2 import configure_rollout, create_plan
+
+    configure_rollout(monkeypatch)
+    monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "stripe")
+    monkeypatch.setattr(settings, "BILLING_PRODUCTION_ENABLED", True)
+    monkeypatch.setattr(
+        settings, "STRIPE_LEARNING_PRICE_IDS", {sku: "price_fixture" for sku in LEARNING_PLAN_SKUS}
+    )
+    monkeypatch.setattr("app.modules.costs.policy.configured_stripe_key", lambda: "sk_test_fixture")
+    assert await payment_mode(db_session) == "sandbox"
+    price = await create_plan(db_session)
+    now = dt.datetime.now(dt.UTC)
+    sub = Subscription(
+        user_id=test_student.id,
+        product_id=price.product_id,
+        price_id=price.id,
+        provider_subscription_id="sub_fixture",
+        payment_environment="sandbox",
+        current_period_start=now - dt.timedelta(days=1),
+        current_period_end=now + dt.timedelta(days=29),
+    )
+    db_session.add(sub)
+    for i, reason in enumerate(("subscription_create", "subscription_cycle", "subscription_cycle")):
+        db_session.add(
+            PaymentWebhookEvent(
+                provider_event_id=f"evt_{i}",
+                event_type="invoice.paid",
+                provider="stripe",
+                payment_environment="sandbox",
+                status=WebhookEventStatus.PROCESSED,
+                received_at=now,
+                payload_hash="fixture",
+                raw_payload={
+                    "data": {
+                        "object": {
+                            "id": "invoice_fixture",
+                            "subscription": "sub_fixture",
+                            "billing_reason": reason,
+                            "currency": "usd",
+                            "amount_paid": 1900,
+                        }
+                    }
+                },
+            )
+        )
+    await db_session.commit()
+    report = await totals(db_session, now.date(), now.date())
+    assert report["live"] == 0 and report["simulated"] == 19
+    writing = await LearningAccess.decision(db_session, test_student, "ai_writing")
+    assert writing["remaining"] == 5
+    submission = uuid.uuid4()
+    reservation = await LearningAccess.consume(
+        db_session, test_student, "ai_writing", "fixture", reserve=True
+    )
+    reservation.target_id = submission
+    await db_session.commit()
+    monkeypatch.setattr("app.modules.costs.policy.configured_stripe_key", lambda: "sk_live_fixture")
+    with pytest.raises(AppException, match="incompatible"):
+        await payment_mode(db_session)
+    response = await client.put(
+        ROOT + "/release",
+        headers=admin_auth_headers,
+        json={"stage": "invited_beta", "revision": 0, "target": 60, "live": True, "paused": []},
+    )
+    assert response.status_code == 200, response.text
+    await db_session.refresh(sub)
+    assert sub.status == SubscriptionStatus.EXPIRED
+    assert await LearningAccess.membership(db_session, test_student.id) is None
+    assert await payment_mode(db_session) == "live"
+    token = meter.sessions.set(async_sessionmaker(db_session.bind, expire_on_commit=False))
+    identity = meter.identify("student", test_student.id, submission)
+    try:
+        call = await meter.begin("gemini-3.5-flash", "writing")
+        assert (call.plan, call.environment) == ("tef-essentiel", "sandbox")
+    finally:
+        meter.actor.reset(identity)
+        meter.sessions.reset(token)
+
+
+async def test_admin_health_includes_queue_without_calling_providers(
+    client, admin_auth_headers, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from app.modules.analytics import health_service
+
+    monkeypatch.setattr(health_service, "check_db_health", AsyncMock(return_value=True))
+    monkeypatch.setattr(health_service, "check_redis_health", AsyncMock(return_value=True))
+    monkeypatch.setattr(health_service, "check_storage_health", lambda: True)
+    response = await client.get("/api/v1/admin/health", headers=admin_auth_headers)
+    assert response.status_code == 200, response.text
+    services = {row["name"]: row for row in response.json()["subsystems"]}
+    assert services["ai_queue"]["status"] == "healthy"
+    assert services["ai_provider"]["status"] == "unknown"
+
+
+async def test_staff_exercising_student_workflows_and_incomplete_counts(db_session, test_admin):
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    token = meter.sessions.set(factory)
+    identity = meter.identify("student", test_admin.id)
+    try:
+        async with meter.measure("gemini-3.5-flash", "writing") as event:
+            event["usageMetadata"] = {
+                "promptTokenCount": 120,
+                "cachedContentTokenCount": 100,
+                "candidatesTokenCount": 12,
+            }
+    finally:
+        meter.sessions.reset(token)
+        meter.actor.reset(identity)
+    row = (await db_session.scalars(select(ProviderAttempt))).one()
+    receipt = await db_session.get(Receipt, row.id)
+    assert row.category == "admin" and row.plan == "internal"
+    assert receipt.tokens["cached"] == 100 and receipt.usd is None

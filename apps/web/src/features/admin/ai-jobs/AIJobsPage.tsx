@@ -202,12 +202,14 @@ export function AIJobsPage({embedded=false}:{embedded?:boolean}={}) {
 
   const content = (
     <>
-      <Card className="rounded-xl shadow-none">
+      <Card className={embedded ? "pilot-panel" : "rounded-xl shadow-none"}>
         <CardHeader className="gap-2">
-          <CardTitle className="text-xl">Tâches IA</CardTitle>
-          <CardDescription>
-            Suivez les générations et les évaluations exécutées en arrière-plan.
-          </CardDescription>
+          <div>
+            <CardTitle as="h2" className="text-xl">Tâches IA</CardTitle>
+            <CardDescription>
+              Suivez les générations et les évaluations exécutées en arrière-plan.
+            </CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">

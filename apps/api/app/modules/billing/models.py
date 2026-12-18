@@ -110,7 +110,9 @@ class Subscription(TimeStampedUUIDModel):
     """Persistent subscription record authoritative within the application."""
 
     __tablename__ = "subscriptions"
-    payment_environment: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
+    payment_environment: Mapped[str] = mapped_column(
+        String(16), default="unknown", server_default="unknown"
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
@@ -151,7 +153,9 @@ class Order(TimeStampedUUIDModel):
     """Customer purchase order record."""
 
     __tablename__ = "orders"
-    payment_environment: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
+    payment_environment: Mapped[str] = mapped_column(
+        String(16), default="unknown", server_default="unknown"
+    )
 
     order_number: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -282,7 +286,9 @@ class BillingLedgerEntry(TimeStampedUUIDModel):
     """Immutable financial ledger entry recording every balance or monetary movement."""
 
     __tablename__ = "billing_ledger_entries"
-    payment_environment: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
+    payment_environment: Mapped[str] = mapped_column(
+        String(16), default="unknown", server_default="unknown"
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
@@ -305,7 +311,9 @@ class PaymentWebhookEvent(TimeStampedUUIDModel):
     """Idempotent log of raw webhooks received from payment providers."""
 
     __tablename__ = "payment_webhook_events"
-    payment_environment: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
+    payment_environment: Mapped[str] = mapped_column(
+        String(16), default="unknown", server_default="unknown"
+    )
 
     provider: Mapped[str] = mapped_column(String(32), default="stripe", nullable=False, index=True)
     provider_event_id: Mapped[str] = mapped_column(

@@ -481,7 +481,8 @@ class ExerciseTaxonomyService:
         rows = list((await db.execute(stmt)).scalars().all())
 
         from app.modules.costs import meter
-        meter.identify("admin",actor_id or job.created_by_user_id,job.id)
+
+        meter.identify("admin", actor_id or job.created_by_user_id, job.id)
         rows_for_ai: list[ExerciseImportRow] = []
 
         for row in rows:

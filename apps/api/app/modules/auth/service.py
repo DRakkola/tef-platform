@@ -131,7 +131,7 @@ class AuthService:
                 pending = await db.get(User, uuid.UUID(provider_user["id"]))
                 if pending and pending.email == clean_email:
                     pending.is_beta_user = True
-                    pending.beta_cohort_id=beta_cohort_id
+                    pending.beta_cohort_id = beta_cohort_id
             if referral_token and provider_user.get("id"):
                 from app.modules.billing.learning_referrals import ReferralService
 
@@ -293,17 +293,22 @@ class AuthService:
         beta_cohort_id = None
         is_beta_user = False
         from app.modules.costs.policy import release
-        stage=(await release(db))["stage"]
+
+        stage = (await release(db))["stage"]
         if req.invitation_code:
             import hashlib
 
             from app.modules.admin.beta_models import BetaInvitation
 
             code_hash = hashlib.sha256(req.invitation_code.strip().encode()).hexdigest()
-            inv_stmt = select(BetaInvitation).with_for_update().where(
-                BetaInvitation.role == role,
-                BetaInvitation.token_hash == code_hash,
-                BetaInvitation.is_revoked.is_(False),
+            inv_stmt = (
+                select(BetaInvitation)
+                .with_for_update()
+                .where(
+                    BetaInvitation.role == role,
+                    BetaInvitation.token_hash == code_hash,
+                    BetaInvitation.is_revoked.is_(False),
+                )
             )
             invitation = (await db.execute(inv_stmt)).scalar_one_or_none()
             if not invitation:
@@ -501,7 +506,8 @@ class AuthService:
             _failed_logins_in_memory.pop(clean_email, None)
 
         from app.modules.costs.policy import check_admission
-        await check_admission(db,user)
+
+        await check_admission(db, user)
         if not user.is_active:
             logger.warning("audit_login_inactive_user", user_id=str(user.id))
             raise AppException(

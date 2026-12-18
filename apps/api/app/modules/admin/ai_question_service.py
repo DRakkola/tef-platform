@@ -89,6 +89,7 @@ from app.modules.assessments.question_validation import (
     QuestionValidationEngine,
     ValidationResult,
 )
+from app.modules.costs import meter
 
 logger = structlog.get_logger("tef-api.admin.ai_question_generation")
 
@@ -136,15 +137,6 @@ def _calculate_jaccard_similarity(tokens_a: set[str], tokens_b: set[str]) -> flo
     intersection = len(tokens_a.intersection(tokens_b))
     union = len(tokens_a.union(tokens_b))
     return float(intersection) / float(union) if union > 0 else 0.0
-
-
-def _estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
-    """Estimate generation cost from configured token prices."""
-    del model  # single provider family; pricing is global
-    return (
-        prompt_tokens * settings.GEMINI_PRICE_INPUT_PER_MTOK / 1_000_000
-        + completion_tokens * settings.GEMINI_PRICE_OUTPUT_PER_MTOK / 1_000_000
-    )
 
 
 class AIQuestionGenerationService:
@@ -338,8 +330,7 @@ class AIQuestionGenerationService:
 
         try:
             request = AIQuestionGenerationRequest.model_validate(job.request_payload)
-            from app.modules.costs import meter
-            meter.identify("admin",job.created_by_user_id,job.id)
+            meter.identify("admin", job.created_by_user_id, job.id)
             batch = await cls.generate_candidates(
                 db=db,
                 request=request,
@@ -884,7 +875,11 @@ class AIQuestionGenerationService:
 
         if not use_simulation and api_key:
             try:
-                raw_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                (
+                    raw_text,
+                    prompt_tokens,
+                    completion_tokens,
+                ) = await AISandboxService._call_gemini_api(
                     feature="question",
                     api_key=api_key,
                     model=request.model,
@@ -944,7 +939,9 @@ class AIQuestionGenerationService:
 
         latency_ms = int((time.perf_counter() - sub_start) * 1000)
         total_tokens = prompt_tokens + completion_tokens
-        cost_usd = _estimate_cost_usd(request.model, prompt_tokens, completion_tokens)
+        cost_usd = (
+            0.0 if is_sim else meter.text_estimate(request.model, prompt_tokens, completion_tokens)
+        )
 
         # Build candidate object
         meta = CandidateGenerationMetadata(

@@ -440,7 +440,8 @@ async def run_audio_job(db: AsyncSession, job_id: uuid.UUID, storage) -> Listeni
     request = copy.deepcopy(job.request_payload)
     await db.commit()
     from app.modules.costs import meter
-    meter.identify("admin",job.created_by_user_id,job.id)
+
+    meter.identify("admin", job.created_by_user_id, job.id)
     meter.worker_loop.set(asyncio.get_running_loop())
     if job.operation == "transcription":
         return await run_transcription_job(db, job, storage)

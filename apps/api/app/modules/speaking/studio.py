@@ -689,7 +689,8 @@ async def preview(ws: WebSocket, db: AsyncSession = Depends(get_db)):
         data["contextual"] = True
         await db.commit()
         from app.modules.costs import meter
-        meter.identify("admin",user.id,uuid.uuid4())
+
+        meter.identify("admin", user.id, uuid.uuid4())
         d = Dialogue(ws, data, [], preview=True)
         if data.pop("voice_preview"):
             async with asyncio.timeout(30):

@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.core.database import async_session_factory
 from app.modules.costs.models import ProviderAttempt, Receipt
 from app.modules.costs.policy import enforce
+from app.modules.users.models import User
 
 logger = structlog.get_logger(__name__)
 actor = ContextVar("cost_actor", default=("system", None, None))
@@ -81,14 +82,23 @@ def counts(data, model):
 
     inp = parts("input", "prompt")
     out = parts("output", "response" if "responseTokenCount" in u else "candidates")
-    if (
-        inp is None
-        or out is None
-        or u.get("cachedContentTokenCount")
-        or u.get("total_cached_tokens")
-    ):
-        return {}
+    if inp is None or out is None:
+        # Retain reported totals even when a modality split is unavailable.
+        return {
+            label: int(u[key])
+            for label, key in [
+                ("unclassified_input", "promptTokenCount"),
+                ("unclassified_output", "responseTokenCount"),
+                ("unclassified_candidates", "candidatesTokenCount"),
+                ("unclassified_thinking", "thoughtsTokenCount"),
+            ]
+            if u.get(key) is not None
+        }
+    cached = (
+        u.get("cachedContentTokenCount") or u.get("total_cached_tokens") or u.get("cached_tokens")
+    )
     return {
+        **({"cached": int(cached)} if cached else {}),
         "input": inp[0],
         "audio_in": inp[1],
         "output": out[0],
@@ -109,6 +119,12 @@ def price(tokens, prices):
     return total / 1000000
 
 
+def text_estimate(model: str, prompt: int, completion: int) -> float:
+    """Legacy numeric display field only. Unknowns stay unpriced in the authoritative ledger."""
+    prices = rates(model.removeprefix("models/"), dt.datetime.now(dt.UTC).date())
+    return float(price({"input": prompt, "output": completion}, prices) or 0)
+
+
 async def begin(model, feature):
     factory = sessions.get()
     if factory is None and settings.ENVIRONMENT == "testing":
@@ -124,6 +140,11 @@ async def begin(model, feature):
             else "generation"
         )
         state = await enforce(db, group, user)
+        # An administrator can also exercise the student-facing workflows.
+        if category == "student" and user:
+            role = await db.scalar(select(User.role).where(User.id == user))
+            if role:
+                category = role.value
         plan = "free" if category == "student" else "internal"
         environment = "live" if state["live"] else "sandbox"
         if category == "student" and user:

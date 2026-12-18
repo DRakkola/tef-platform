@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { ChartNoAxesCombined, Wallet, ChartPie } from "lucide-react";
+import { CostChart } from "./CostChart";
+import { Tabs, TabsList, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { type Summary, planName, usd } from "./data";
-import { Field, Grid, Metrics, Notice, Panel } from "./shared";
+import { Field, Grid, Stats, Pair, Notice, Panel } from "./shared";
 import { assumptions, catalog, project, type Inputs } from "./projection";
 const labels: Record<keyof Inputs, string> = {
   students: "Élèves au départ",
@@ -83,102 +86,173 @@ export function Forecast({ data }: { data: Summary }) {
       : null;
   const sum = (key: "revenue" | "costs" | "net") =>
     projected.reduce((s, r) => s + r[key], 0);
+
+  const groups: Record<string, (keyof Inputs)[]> = {
+    Scénario: ["students", "fx", "admin", "oral", "writing", "prices"],
+    Formules: ["free", "essential", "intensive", "minutes", "corrections"],
+    Croissance: ["acquisition", "churn", "conversion", "up", "down"],
+    Charges: ["fixed", "variable", "growth", "tier", "tierCost"],
+  };
   return (
     <>
       <Panel
-        title="Coût par formule"
-        hint="Les moyennes incluent les comptes sans consommation. Les colonnes de coûts reflètent uniquement les appels tarifés sur la période."
-      >
-        <Grid
-          head={[
-            "Formule",
-            "Effectif",
-            "Actifs IA",
-            "Inactifs IA",
-            "Moyenne",
-            "Moy. actifs",
-            "Médiane",
-            "P90",
-            "Par minute",
-            "Par correction",
-            "Oral utilisé",
-            "Écrit utilisé",
-            "Sans tarif",
-          ]}
-          rows={plans.map((r, i) => [
-            planName(r.plan),
-            r.count,
-            r.active,
-            r.count - r.active,
-            usd(r.mean),
-            usd(r.active_mean),
-            usd(r.median),
-            usd(r.p90),
-            usd(r.per_minute),
-            usd(r.per_writing),
-            r.count
-              ? Math.round((r.minutes / (catalog[i][1] * r.count)) * 100) + " %"
-              : "—",
-            r.count
-              ? Math.round((r.corrections / (catalog[i][2] * r.count)) * 100) +
-                " %"
-              : "—",
-            r.missing,
-          ])}
-        />
-      </Panel>
-      <Panel
         title="Hypothèses sur douze mois"
-        hint="Scénario indicatif. Le solde du mix payant revient à VIP Examen. Les minutes et corrections gratuites sont accordées une seule fois."
+        hint="Les coûts initiaux reprennent les mesures disponibles. Le taux d’utilisation de 70 % est modifiable. Renseignez le taux de change pour lancer la simulation."
+        actions={
+          <div
+            className="pilot-segments"
+            role="group"
+            aria-label="Élèves au départ"
+          >
+            {[10, 25, 50, 100, 250].map((n) => (
+              <Button
+                variant="ghost"
+                key={n}
+                aria-pressed={+form.students === n}
+                onClick={() => set({ ...form, students: n })}
+              >
+                {n} élèves
+              </Button>
+            ))}
+          </div>
+        }
       >
-        <div className="flex flex-wrap gap-2">
-          {[10, 25, 50, 100, 250].map((n) => (
-            <Button
-              key={n}
-              variant={+form.students === n ? "default" : "outline"}
-              onClick={() => set({ ...form, students: n })}
-            >
-              {n} élèves
-            </Button>
+        <Tabs defaultValue="Scénario">
+          <TabsList aria-label="Hypothèses">
+            {Object.keys(groups).map((label) => (
+              <TabsTrigger key={label} value={label}>
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {Object.entries(groups).map(([group, keys]) => (
+            <TabsContent key={group} value={group} className="mt-4">
+              <div className="pilot-fields">
+                {keys.map((k) => (
+                  <Field
+                    key={k}
+                    label={labels[k]}
+                    value={form[k]}
+                    type="number"
+                    set={(v) => set({ ...form, [k]: v })}
+                  />
+                ))}
+              </div>
+              {group === "Formules" && (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Le solde des abonnements revient à VIP Examen. Les minutes et
+                  corrections gratuites sont accordées une seule fois.
+                </p>
+              )}
+            </TabsContent>
           ))}
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {(Object.keys(labels) as (keyof Inputs)[]).map((k) => (
-            <Field
-              key={k}
-              label={labels[k]}
-              value={form[k]}
-              type="number"
-              set={(v) => set({ ...form, [k]: v })}
-            />
-          ))}
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Les paramètres de départ utilisent les mesures disponibles à
-          l’ouverture. Les volumes, le taux d’utilisation de 70 % et les
-          variations sont des hypothèses modifiables. Vérifiez les charges et le
-          taux de change.
-        </p>
+        </Tabs>
+        {!p && (
+          <Notice>
+            Vérifiez les coûts unitaires et le taux de change. Les pourcentages
+            de répartition et de changement de formule doivent totaliser au
+            maximum 100 % par groupe.
+          </Notice>
+        )}
       </Panel>
-      {!p ? (
-        <Notice>
-          Complétez les coûts unitaires et le taux de change. Les pourcentages
-          de répartition et de changement de formule doivent totaliser au
-          maximum 100 % par groupe.
-        </Notice>
-      ) : (
+      {p && (
         <>
-          <Metrics
-            values={[
-              ["Revenus projetés", usd(sum("revenue"))],
-              ["Coûts annuels", usd(sum("costs"))],
-              ["Résultat projeté", usd(sum("net"))],
+          <Stats
+            items={[
               [
-                "Seuil mensuel indicatif",
-                projected[0].breakeven ?? "Non atteint",
+                "Revenus projetés",
+                usd(sum("revenue")),
+                ChartNoAxesCombined,
+                "Sur douze mois",
+              ],
+              [
+                "Coûts annuels",
+                usd(sum("costs")),
+                Wallet,
+                "IA interne incluse",
+              ],
+              [
+                "Résultat projeté",
+                usd(sum("net")),
+                ChartPie,
+                projected[0].breakeven == null
+                  ? "Seuil non atteint"
+                  : "Seuil mensuel · " +
+                    projected[0].breakeven +
+                    (projected[0].breakeven === 1 ? " élève" : " élèves"),
               ],
             ]}
           />
+          <Panel
+            title="Projection mensuelle"
+            hint="Le scénario observé normalise les coûts directs sur 30 jours. Les frais partagés restent séparés. La réserve couvre 14 jours d’IA."
+          >
+            {!observed && (
+              <Notice>
+                Mesures insuffisantes pour comparer toutes les formules.
+              </Notice>
+            )}
+            {projected.some((r) => r.minutes >= 4000) && (
+              <Notice>
+                Le volume prévu atteint 4 000 minutes. Réévaluez le besoin de
+                LiveKit avant tout achat.
+              </Notice>
+            )}
+
+            <CostChart
+              series={["Ventes", "Coût total"]}
+              points={projected.map((r) => ({
+                label: "M" + r.month,
+                values: [r.revenue, r.costs],
+              }))}
+            />
+            <Tabs defaultValue="results">
+              <TabsList aria-label="Projection">
+                <TabsTrigger value="results">Résultats</TabsTrigger>
+                <TabsTrigger value="cost">Coûts IA et scénarios</TabsTrigger>
+              </TabsList>
+              <TabsContent value="results">
+                <Grid
+                  head={[
+                    "Mois",
+                    "Élèves",
+                    "Minutes",
+                    "Ventes",
+                    "Coût total",
+                    "Résultat",
+                  ]}
+                  rows={projected.map((r) => [
+                    r.month,
+                    Math.round(r.students),
+                    Math.round(r.minutes),
+                    usd(r.revenue),
+                    usd(r.costs),
+                    usd(r.net),
+                  ])}
+                />
+              </TabsContent>
+              <TabsContent value="cost">
+                <Grid
+                  head={[
+                    "Mois",
+                    "IA directe",
+                    "Coût total",
+                    "Coût observé projeté",
+                    "Coût à 100 %",
+                    "Réserve IA",
+                  ]}
+                  rows={projected.map((r, i) => [
+                    r.month,
+                    usd(r.direct),
+                    usd(r.costs),
+                    usd(observed?.[i].costs),
+                    usd(full[i].costs),
+                    usd(r.funding),
+                  ])}
+                />
+              </TabsContent>
+            </Tabs>
+          </Panel>
           <Panel
             title="Marge par abonnement"
             hint="Par mois et avant charges partagées. Les prix affichés sont des hypothèses de vente, y compris en mode test."
@@ -211,50 +285,79 @@ export function Forecast({ data }: { data: Summary }) {
               })}
             />
           </Panel>
-          <Panel
-            title="Projection mensuelle"
-            hint="Le scénario observé normalise les coûts directs sur 30 jours. Les frais partagés restent séparés. La réserve couvre 14 jours d’IA."
-          >
-            {!observed && (
-              <Notice>
-                Mesures insuffisantes pour comparer toutes les formules.
-              </Notice>
-            )}
-            {projected.some((r) => r.minutes >= 4000) && (
-              <Notice>
-                Le volume prévu atteint 4 000 minutes. Réévaluez le besoin de
-                LiveKit avant tout achat.
-              </Notice>
-            )}
-            <Grid
-              head={[
-                "Mois",
-                "Élèves",
-                "Minutes",
-                "IA directe",
-                "Coût total",
-                "Coût observé projeté",
-                "Coût à 100 %",
-                "Ventes",
-                "Résultat",
-                "Réserve IA",
-              ]}
-              rows={projected.map((r, i) => [
-                r.month,
-                Math.round(r.students),
-                Math.round(r.minutes),
-                usd(r.direct),
-                usd(r.costs),
-                usd(observed?.[i].costs),
-                usd(full[i].costs),
-                usd(r.revenue),
-                usd(r.net),
-                usd(r.funding),
-              ])}
-            />
-          </Panel>
         </>
       )}
+      <Panel
+        title="Coût par formule"
+        hint="Les moyennes incluent les comptes sans consommation. Seuls les appels tarifés sont comptés dans les coûts."
+      >
+        <Tabs defaultValue="costs">
+          <TabsList aria-label="Mesures par formule">
+            <TabsTrigger value="costs">Coûts observés</TabsTrigger>
+            <TabsTrigger value="volume">Utilisation des droits</TabsTrigger>
+          </TabsList>
+          <TabsContent value="costs">
+            <Grid
+              head={[
+                "Formule",
+                "Effectif",
+                "Moyenne",
+                "Moy. actifs",
+                "Médiane",
+                "P90",
+                "Sans tarif",
+              ]}
+              rows={plans.map((r) => [
+                planName(r.plan),
+                r.count,
+                usd(r.mean),
+                usd(r.active_mean),
+                usd(r.median),
+                usd(r.p90),
+                r.missing,
+              ])}
+            />
+          </TabsContent>
+          <TabsContent value="volume">
+            <Grid
+              head={[
+                "Formule",
+                "Actifs IA",
+                "Inactifs IA",
+                "Oral utilisé",
+                "Écrit utilisé",
+              ]}
+              rows={plans.map((r, i) => [
+                planName(r.plan),
+                r.active,
+                r.count - r.active,
+                <Pair
+                  key="oral"
+                  title={
+                    r.count
+                      ? Math.round(
+                          (100 * r.minutes) / (catalog[i][1] * r.count),
+                        ) + " %"
+                      : "—"
+                  }
+                  detail={usd(r.per_minute) + " par minute"}
+                />,
+                <Pair
+                  key="writing"
+                  title={
+                    r.count
+                      ? Math.round(
+                          (100 * r.corrections) / (catalog[i][2] * r.count),
+                        ) + " %"
+                      : "—"
+                  }
+                  detail={usd(r.per_writing) + " par correction"}
+                />,
+              ])}
+            />
+          </TabsContent>
+        </Tabs>
+      </Panel>
     </>
   );
 }

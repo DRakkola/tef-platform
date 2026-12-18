@@ -82,7 +82,11 @@ async def state(db: DB) -> State:
         )
         or 0,
         subscriptions=await db.scalar(
-            select(func.count(func.distinct(Subscription.user_id))).where(
+            select(func.count(func.distinct(Subscription.user_id)))
+            .join(Product, Product.id == Subscription.product_id)
+            .where(
+                Product.sku.in_(LEARNING_PLAN_SKUS),
+                Subscription.current_period_start <= dt.datetime.now(dt.UTC),
                 Subscription.status == SubscriptionStatus.ACTIVE,
                 Subscription.current_period_end > dt.datetime.now(dt.UTC),
             )
@@ -136,7 +140,13 @@ async def configure(change: Change, db: DB, admin: Admin) -> State:
                 409,
             )
         active = Subscription.status.in_(
-            [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE]
+            [
+                SubscriptionStatus.ACTIVE,
+                SubscriptionStatus.TRIALING,
+                SubscriptionStatus.PAST_DUE,
+                SubscriptionStatus.PAUSED,
+                SubscriptionStatus.INCOMPLETE,
+            ]
         )
         if await db.scalar(
             select(Subscription.id)
@@ -191,6 +201,49 @@ async def summary(db: DB, period: Dates) -> Summary:
         totals=await totals(db, period.start, period.end),
         plans=await economics(db, period.start, period.end),
     )
+
+
+class DailyUsage(BaseModel):
+    attempts: int = 0
+    student: Decimal = Decimal(0)
+    admin: Decimal = Decimal(0)
+    other: Decimal = Decimal(0)
+    incomplete: int = 0
+
+
+class UsageTrend(BaseModel):
+    daily: dict[dt.date, DailyUsage]
+    previous: DailyUsage
+
+
+@router.get("/trend")
+async def trend(db: DB, period: Dates) -> UsageTrend:
+    """Bounded dashboard series and the preceding equal-length period, without request details."""
+    start, end = window(period.start, period.end)
+    earliest = dt.datetime.min.replace(tzinfo=dt.UTC)
+    previous = start - min(end - start, start - earliest)
+    day = func.date(A.performed_at)
+    rows = await db.execute(
+        select(day, A.category, func.count(), func.sum(R.usd), func.count(R.usd))
+        .outerjoin(R, A.id == R.attempt_id)
+        .where(A.performed_at >= previous, A.performed_at < end)
+        .group_by(day, A.category)
+    )
+    result = UsageTrend(daily={}, previous=DailyUsage())
+    for stamp, category, count, cost, priced in rows:
+        date = dt.date.fromisoformat(str(stamp))
+        bucket = (
+            result.previous if date < period.start else result.daily.setdefault(date, DailyUsage())
+        )
+        bucket.attempts += count
+        bucket.incomplete += count - priced
+        if category == "student":
+            bucket.student += cost or Decimal(0)
+        elif category == "admin":
+            bucket.admin += cost or Decimal(0)
+        else:
+            bucket.other += cost or Decimal(0)
+    return result
 
 
 class Filters(Period):

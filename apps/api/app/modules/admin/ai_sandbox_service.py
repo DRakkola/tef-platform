@@ -328,7 +328,11 @@ Consignes strictes :
 
         if not use_simulation and api_key:
             try:
-                raw_output_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                (
+                    raw_output_text,
+                    prompt_tokens,
+                    completion_tokens,
+                ) = await AISandboxService._call_gemini_api(
                     feature="writing_test",
                     api_key=api_key,
                     model=request.model,
@@ -353,7 +357,11 @@ Consignes strictes :
 
         latency_ms = int((time.perf_counter() - start_time) * 1000)
         total_tokens = prompt_tokens + completion_tokens
-        cost_usd = (prompt_tokens * 0.075 / 1_000_000) + (completion_tokens * 0.30 / 1_000_000)
+        cost_usd = (
+            0.0
+            if use_simulation
+            else meter.text_estimate(request.model, prompt_tokens, completion_tokens)
+        )
 
         # Persist run in PostgreSQL
         run_record = AISandboxRun(
@@ -426,7 +434,11 @@ Consignes strictes :
 
         if not use_simulation and api_key:
             try:
-                raw_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                (
+                    raw_text,
+                    prompt_tokens,
+                    completion_tokens,
+                ) = await AISandboxService._call_gemini_api(
                     feature="oral_turn_test",
                     api_key=api_key,
                     model=request.model,
@@ -450,7 +462,11 @@ Consignes strictes :
 
         latency_ms = int((time.perf_counter() - start_time) * 1000)
         total_tokens = prompt_tokens + completion_tokens
-        cost_usd = (prompt_tokens * 0.075 / 1_000_000) + (completion_tokens * 0.30 / 1_000_000)
+        cost_usd = (
+            0.0
+            if use_simulation
+            else meter.text_estimate(request.model, prompt_tokens, completion_tokens)
+        )
 
         response = SpeakingTurnTestResponse(
             examiner_reply=examiner_reply,
@@ -514,8 +530,14 @@ Consignes strictes :
 
         if not use_simulation and api_key:
             try:
-                eval_model = settings.GEMINI_EVAL_MODEL if "live" in request.model.lower() else request.model
-                raw_output_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                eval_model = (
+                    settings.GEMINI_EVAL_MODEL if "live" in request.model.lower() else request.model
+                )
+                (
+                    raw_output_text,
+                    prompt_tokens,
+                    completion_tokens,
+                ) = await AISandboxService._call_gemini_api(
                     feature="oral_grading_test",
                     api_key=api_key,
                     model=eval_model,
@@ -552,7 +574,11 @@ Consignes strictes :
 
         latency_ms = int((time.perf_counter() - start_time) * 1000)
         total_tokens = prompt_tokens + completion_tokens
-        cost_usd = (prompt_tokens * 0.075 / 1_000_000) + (completion_tokens * 0.30 / 1_000_000)
+        cost_usd = (
+            0.0
+            if use_simulation
+            else meter.text_estimate(eval_model, prompt_tokens, completion_tokens)
+        )
 
         run_record = AISandboxRun(
             feature_type="speaking",
@@ -602,7 +628,11 @@ Consignes strictes :
 
         if not use_simulation and api_key:
             try:
-                output_text, prompt_tokens, completion_tokens = await AISandboxService._call_gemini_api(
+                (
+                    output_text,
+                    prompt_tokens,
+                    completion_tokens,
+                ) = await AISandboxService._call_gemini_api(
                     feature="prompt_test",
                     api_key=api_key,
                     model=request.model,
@@ -627,7 +657,11 @@ Consignes strictes :
 
         latency_ms = int((time.perf_counter() - start_time) * 1000)
         total_tokens = prompt_tokens + completion_tokens
-        cost_usd = (prompt_tokens * 0.075 / 1_000_000) + (completion_tokens * 0.30 / 1_000_000)
+        cost_usd = (
+            0.0
+            if use_simulation
+            else meter.text_estimate(request.model, prompt_tokens, completion_tokens)
+        )
 
         response = RawPromptTestResponse(
             output_text=output_text,
@@ -811,7 +845,9 @@ Consignes strictes :
         feature: str = "generation",
     ) -> tuple[str, int, int]:
         clean_model = model.replace("models/", "")
-        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+        endpoint = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+        )
 
         # Gemini 2.5/3.x "thinking" tokens count against maxOutputTokens. Without a large reserve,
         # the visible JSON answer gets truncated (finishReason=MAX_TOKENS).
@@ -834,7 +870,14 @@ Consignes strictes :
             attempt = 0
             while True:
                 attempt += 1
-                resp = await meter.post(client,clean_model,feature,endpoint,headers={"x-goog-api-key":api_key},json=payload)
+                resp = await meter.post(
+                    client,
+                    clean_model,
+                    feature,
+                    endpoint,
+                    headers={"x-goog-api-key": api_key},
+                    json=payload,
+                )
                 if resp.status_code == 200:
                     break
                 gen_cfg = payload["generationConfig"]
@@ -856,7 +899,6 @@ Consignes strictes :
                 logger.error(
                     "gemini.api_call_failed",
                     status=resp.status_code,
-
                     model=clean_model,
                 )
                 raise RuntimeError(f"Gemini API returned status {resp.status_code}")
@@ -883,7 +925,9 @@ Consignes strictes :
             ).strip()
 
             prompt_tokens = int(usage.get("promptTokenCount", len(user_prompt.split())))
-            completion_tokens = int(usage.get("candidatesTokenCount", len(text_result.split())))
+            completion_tokens = int(
+                usage.get("candidatesTokenCount", len(text_result.split()))
+            ) + int(usage.get("thoughtsTokenCount", 0))
 
             return text_result, prompt_tokens, completion_tokens
 

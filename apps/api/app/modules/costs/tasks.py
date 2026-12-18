@@ -5,6 +5,7 @@ import re
 import time
 from decimal import Decimal
 from pathlib import Path
+from string import Template
 
 import httpx
 import jwt
@@ -52,11 +53,12 @@ async def fetch_billing(today):
         credentials.private_key,
         algorithm="RS256",
     )
-    query = """SELECT DATE(usage_start_time) AS day,
+    # BigQuery accepts parameters for values only. The table is a validated configuration identifier.
+    query = Template("""SELECT DATE(usage_start_time) AS day,
         SUM(CAST(cost AS NUMERIC)+IFNULL((SELECT SUM(CAST(c.amount AS NUMERIC)) FROM UNNEST(credits) c),0)) AS net, currency
-        FROM `__TABLE__` WHERE project.id=@project AND sku.id IN UNNEST(@skus)
+        FROM `${table}` WHERE project.id=@project AND sku.id IN UNNEST(@skus)
         AND usage_start_time>=TIMESTAMP(@since) AND usage_start_time<TIMESTAMP(@until)
-        AND cost_type != 'tax' GROUP BY day,currency ORDER BY day""".replace("__TABLE__", table)
+        AND cost_type != 'tax' GROUP BY day,currency ORDER BY day""").substitute(table=table)
 
     def param(name, value):
         return {

@@ -54,7 +54,10 @@ addressed = indices à partir de zéro des objections réellement traitées par 
     )
     try:
         async with asyncio.timeout(1.6), httpx.AsyncClient() as client:
-            r = await meter.post(client,settings.GEMINI_EVAL_MODEL,"oral_intent",
+            r = await meter.post(
+                client,
+                settings.GEMINI_EVAL_MODEL,
+                "oral_intent",
                 "https://generativelanguage.googleapis.com/v1beta/models/"
                 + settings.GEMINI_EVAL_MODEL.removeprefix("models/")
                 + ":generateContent",

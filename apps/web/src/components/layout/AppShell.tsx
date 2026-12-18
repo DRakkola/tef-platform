@@ -8,6 +8,7 @@ import { useAuth } from "@/features/auth";
 import { isStudentWorkspace } from "./studentDesign";
 import { StudentBottomNav } from "./StudentBottomNav";
 import "./student-design.css";
+import "./admin-design.css";
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -32,6 +33,7 @@ export function AppShell({
 }: AppShellProps) {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const adminDesign = sidebarVariant === "admin" || /^\/admin(\/|$)/.test(pathname);
   const studentDesign =
     sidebarVariant !== "admin" &&
     sidebarVariant !== "teacher" &&
@@ -43,7 +45,7 @@ export function AppShell({
     <TooltipProvider delayDuration={0}>
       <SidebarProvider
         defaultOpen={true}
-        className={studentDesign ? "student-workspace" : undefined}
+        className={adminDesign ? "admin-workspace" : studentDesign ? "student-workspace" : undefined}
       >
         <div className="student-shell flex min-h-screen w-full bg-sidebar-background text-foreground antialiased selection:bg-primary/20 selection:text-foreground">
           {/* Accessible keyboard skip link */}
@@ -65,7 +67,7 @@ export function AppShell({
 
           {/* The workspace owns scrolling; focused exams keep their own layout. */}
           <SidebarInset className="bg-background flex flex-col overflow-hidden min-w-0 md:m-2.5 md:ml-0 md:rounded-2xl md:border md:border-border/60 md:shadow-xs min-h-screen md:min-h-[calc(100vh-1.25rem)]">
-            <AppHeader title={headerTitle}>{headerActions}</AppHeader>
+            <AppHeader admin={adminDesign} title={headerTitle}>{headerActions}</AppHeader>
             <main
               id="main-content"
               tabIndex={-1}

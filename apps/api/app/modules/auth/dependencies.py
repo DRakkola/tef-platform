@@ -73,7 +73,8 @@ async def get_current_user(
         options=[selectinload(User.student_profile), selectinload(User.teacher_profile)],
     )
     from app.modules.costs.policy import check_admission
-    await check_admission(db,user)
+
+    await check_admission(db, user)
     if not user and payload.get("email"):
         request.state.provider_profile_provisioned = True
         # Just-in-Time provisioning from verified Supabase token
@@ -140,7 +141,8 @@ async def get_current_user(
     # Attach auth context to request state
     request.state.is_cookie_auth = is_cookie_auth
     from app.modules.costs import meter
-    meter.identify(user.role.value,user.id,uuid.uuid4())
+
+    meter.identify(user.role.value, user.id, uuid.uuid4())
     request.state.current_user = user
     request.state.access_token_jti = jti
 
