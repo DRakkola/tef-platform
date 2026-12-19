@@ -1,6 +1,7 @@
 """Error tracking and diagnostic capture abstraction."""
 
 from typing import Any
+
 import structlog
 
 from app.core.config import settings
@@ -26,13 +27,18 @@ class ErrorTracker:
         extra_context: dict[str, Any] | None = None,
     ) -> str:
         """Captures an exception with context metadata, stripping sensitive personal content."""
-        event_id = f"err_{id(exc)}_{int(structlog.processors.TimeStamper()._format_time() if hasattr(structlog.processors.TimeStamper(), '_format_time') else 0)}"
-        
+        import uuid
+
+        event_id = f"err_{uuid.uuid4().hex}"
+
         # Sanitize extra context to prevent leaking private student essays or passwords
         clean_context: dict[str, Any] = {}
         if extra_context:
             for k, v in extra_context.items():
-                if any(bad in k.lower() for bad in ("password", "token", "secret", "card", "transcript", "essay")):
+                if any(
+                    bad in k.lower()
+                    for bad in ("password", "token", "secret", "card", "transcript", "essay")
+                ):
                     clean_context[k] = "[REDACTED]"
                 else:
                     clean_context[k] = str(v)[:256]

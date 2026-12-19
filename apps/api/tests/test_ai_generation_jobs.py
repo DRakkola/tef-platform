@@ -105,23 +105,19 @@ class TestGenerationJobExecution:
         await AIQuestionGenerationService.run_generation_job(db=db_session, job_id=job.id)
 
         count = await db_session.scalar(
-            select(func.count()).select_from(Question).where(
-                Question.created_by_user_id == job.created_by_user_id
-            )
+            select(func.count())
+            .select_from(Question)
+            .where(Question.created_by_user_id == job.created_by_user_id)
         )
         assert count == 0
 
     async def test_rerunning_a_finished_job_is_a_noop(self, db_session: AsyncSession) -> None:
         """Celery redelivery must not re-run or clobber a finished batch."""
         job = await _make_job(db_session, count=2)
-        first = await AIQuestionGenerationService.run_generation_job(
-            db=db_session, job_id=job.id
-        )
+        first = await AIQuestionGenerationService.run_generation_job(db=db_session, job_id=job.id)
         first_completed_at = first.completed_at
 
-        second = await AIQuestionGenerationService.run_generation_job(
-            db=db_session, job_id=job.id
-        )
+        second = await AIQuestionGenerationService.run_generation_job(db=db_session, job_id=job.id)
 
         assert second.status == AIGenerationJobStatus.SUCCEEDED.value
         assert second.completed_at == first_completed_at
@@ -132,14 +128,10 @@ class TestGenerationJobExecution:
         async def _boom(*args, **kwargs):
             raise RuntimeError("secret internal detail: db password hunter2")
 
-        monkeypatch.setattr(
-            AIQuestionGenerationService, "generate_candidates", _boom, raising=True
-        )
+        monkeypatch.setattr(AIQuestionGenerationService, "generate_candidates", _boom, raising=True)
 
         job = await _make_job(db_session)
-        failed = await AIQuestionGenerationService.run_generation_job(
-            db=db_session, job_id=job.id
-        )
+        failed = await AIQuestionGenerationService.run_generation_job(db=db_session, job_id=job.id)
 
         assert failed.status == AIGenerationJobStatus.FAILED.value
         assert failed.completed_at is not None
@@ -150,9 +142,7 @@ class TestGenerationJobExecution:
 
     async def test_missing_job_raises_not_found(self, db_session: AsyncSession) -> None:
         with pytest.raises(AppException) as exc_info:
-            await AIQuestionGenerationService.run_generation_job(
-                db=db_session, job_id=uuid.uuid4()
-            )
+            await AIQuestionGenerationService.run_generation_job(db=db_session, job_id=uuid.uuid4())
 
         assert exc_info.value.status_code == 404
 
@@ -199,9 +189,7 @@ class TestGenerationJobEndpoints:
         client: AsyncClient,
         student_auth_headers: dict[str, str],
     ) -> None:
-        response = await client.post(
-            JOBS_ENDPOINT, json={"count": 1}, headers=student_auth_headers
-        )
+        response = await client.post(JOBS_ENDPOINT, json={"count": 1}, headers=student_auth_headers)
         assert response.status_code == 403
 
     async def test_create_returns_pollable_handle(

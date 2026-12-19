@@ -133,7 +133,9 @@ class ExperimentsService:
     async def list_experiments(cls, db: AsyncSession) -> list[ExperimentResponse]:
         """Lists all product experiments and their variant definitions."""
         result = await db.scalars(
-            select(Experiment).options(selectinload(Experiment.variants)).order_by(Experiment.created_at.desc())
+            select(Experiment)
+            .options(selectinload(Experiment.variants))
+            .order_by(Experiment.created_at.desc())
         )
         experiments = list(result.all())
 
@@ -234,7 +236,7 @@ class ExperimentsService:
                     return v
 
         # 2. Deterministic assignment via SHA-256
-        hash_input = f"{user_id}:{experiment_key}".encode("utf-8")
+        hash_input = f"{user_id}:{experiment_key}".encode()
         hash_hex = hashlib.sha256(hash_input).hexdigest()
         bucket = int(hash_hex[:8], 16) % 100
 
@@ -293,12 +295,15 @@ class ExperimentsService:
         total_assignments = 0
 
         for variant in exp.variants:
-            assigned_count = await db.scalar(
-                select(func.count(ExperimentAssignment.id)).where(
-                    ExperimentAssignment.experiment_id == exp.id,
-                    ExperimentAssignment.variant_id == variant.id,
+            assigned_count = (
+                await db.scalar(
+                    select(func.count(ExperimentAssignment.id)).where(
+                        ExperimentAssignment.experiment_id == exp.id,
+                        ExperimentAssignment.variant_id == variant.id,
+                    )
                 )
-            ) or 0
+                or 0
+            )
             total_assignments += assigned_count
 
             # Count conversions: users assigned to this variant who emitted EXPERIMENT_CONVERTED
@@ -306,15 +311,20 @@ class ExperimentsService:
                 ExperimentAssignment.experiment_id == exp.id,
                 ExperimentAssignment.variant_id == variant.id,
             )
-            conversions = await db.scalar(
-                select(func.count(distinct(AnalyticsEvent.actor_id))).where(
-                    AnalyticsEvent.event_type.in_([
-                        EventType.EXPERIMENT_CONVERTED.value,
-                        "experiment_converted",
-                    ]),
-                    AnalyticsEvent.actor_id.in_(assigned_user_ids),
+            conversions = (
+                await db.scalar(
+                    select(func.count(distinct(AnalyticsEvent.actor_id))).where(
+                        AnalyticsEvent.event_type.in_(
+                            [
+                                EventType.EXPERIMENT_CONVERTED.value,
+                                "experiment_converted",
+                            ]
+                        ),
+                        AnalyticsEvent.actor_id.in_(assigned_user_ids),
+                    )
                 )
-            ) or 0
+                or 0
+            )
 
             rate = round((conversions / assigned_count) if assigned_count > 0 else 0.0, 4)
             variant_stats.append(

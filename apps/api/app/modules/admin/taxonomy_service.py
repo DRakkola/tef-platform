@@ -18,7 +18,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import String, cast, delete, func, or_, select, union
+from sqlalchemy import String, cast, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -73,7 +73,6 @@ from app.modules.admin.taxonomy_schemas import (
 from app.modules.assessments.models import (
     AssessmentSection,
     AssessmentSectionQuestion,
-    Question,
     QuestionSkillTag,
     Skill,
     TaskType,
@@ -269,7 +268,7 @@ class TaxonomyService:
             .where(Skill.taxonomy_version_id.in_(version_ids))
             .group_by(Skill.taxonomy_version_id)
         )
-        skill_counts = dict((await db.execute(count_stmt)).all())
+        skill_counts = {key: n for key, n in await db.execute(count_stmt)}
 
         return [
             TaxonomyVersionResponse(
@@ -814,7 +813,7 @@ class TaxonomyService:
         total = (await db.scalar(count_stmt)) or 0
 
         # Sorting
-        sort_column = Skill.name
+        sort_column: Any = Skill.name
         if sort_by == "code":
             sort_column = Skill.code
         elif sort_by == "domain":
@@ -855,7 +854,7 @@ class TaxonomyService:
             .where(Skill.parent_id.in_(skill_ids))
             .group_by(Skill.parent_id)
         )
-        child_counts = dict((await db.execute(child_count_stmt)).all())
+        child_counts = {key: n for key, n in await db.execute(child_count_stmt)}
 
         items = [
             TaxonomySkillListItemResponse(
@@ -1119,7 +1118,9 @@ class TaxonomyService:
         if payload.domain is not None:
             skill.domain = payload.domain.strip()
         if payload.category is not None:
-            skill.category = payload.category
+            from app.modules.learning.enums import SkillDomain
+
+            skill.category = SkillDomain(payload.category)
         if payload.description is not None:
             skill.description = payload.description.strip() if payload.description else None
         if payload.is_active is not None:
@@ -1137,7 +1138,7 @@ class TaxonomyService:
                     raise AppException("Target parent skill does not exist", status_code=404)
 
                 # Check if target parent is a descendant of skill (cycle prevention)
-                curr = parent
+                curr: Skill | None = parent
                 visited = {skill.id}
                 while curr and curr.parent_id:
                     if curr.parent_id in visited:
@@ -1674,7 +1675,14 @@ class TaxonomyService:
             "root_skills": root_skills,
             "child_skills": child_skills,
             "orphan_children_count": len(orphan_children),
-            "unmapped_legacy_subskills_count": len(unmapped_subskills),
+            "unmapped_legacy_subskills_count": await db.scalar(
+                select(func.count())
+                .select_from(TaxonomyMigrationRecord)
+                .where(
+                    TaxonomyMigrationRecord.source_table == "sub_skills",
+                    TaxonomyMigrationRecord.status == TaxonomyMigrationStatus.UNRESOLVED,
+                )
+            ),
             "broken_question_tags_count": len(broken_q_tags),
             "broken_exercise_tags_count": len(broken_ex_tags),
             "canonical_sole_source": is_valid,
@@ -1970,7 +1978,7 @@ class TaxonomyService:
                     select(Skill).where(
                         or_(
                             Skill.taxonomy_version_id.is_(None),
-                            Skill.taxonomy_version_id != (active_ver.id if active_ver else None),
+                            Skill.taxonomy_version_id != active_ver.id,
                         )
                     )
                 )
@@ -2158,13 +2166,15 @@ class TaxonomyService:
     ) -> bool:
         """Remove a skill relationship from a task type."""
         res = await db.execute(
-            delete(TaskTypeSkill).where(
+            delete(TaskTypeSkill)
+            .where(
                 TaskTypeSkill.task_type_id == task_type_id,
                 TaskTypeSkill.skill_id == skill_id,
             )
+            .returning(TaskTypeSkill.skill_id)
         )
         await db.flush()
-        return bool(res.rowcount and res.rowcount > 0)
+        return res.first() is not None
 
     @staticmethod
     async def register_skill_alias(
@@ -2199,7 +2209,9 @@ class TaxonomyService:
     async def remove_skill_alias(db: AsyncSession, alias_code: str) -> bool:
         """Remove a registered skill alias."""
         res = await db.execute(
-            delete(SkillAlias).where(SkillAlias.alias_code == alias_code.strip())
+            delete(SkillAlias)
+            .where(SkillAlias.alias_code == alias_code.strip())
+            .returning(SkillAlias.alias_code)
         )
         await db.flush()
-        return bool(res.rowcount and res.rowcount > 0)
+        return res.first() is not None

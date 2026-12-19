@@ -141,7 +141,9 @@ async def test_student_account_deletion_success_and_ledger_preservation(db_sessi
     await db_session.delete(bk)
     await db_session.delete(teacher_prof)
     await db_session.delete(teacher_user)
-    audit_ev = (await db_session.execute(select(AuditEvent).where(AuditEvent.entity_id == student_id))).scalar_one_or_none()
+    audit_ev = (
+        await db_session.execute(select(AuditEvent).where(AuditEvent.entity_id == student_id))
+    ).scalar_one_or_none()
     if audit_ev:
         await db_session.delete(audit_ev)
     stu = await db_session.get(User, student_id)
@@ -280,17 +282,29 @@ async def test_retention_artifacts_cleanup(db_session: AsyncSession):
     assert results["anonymized_ips_count"] >= 1
 
     # Verify old draft was removed, recent draft retained
-    d1 = (await db_session.execute(select(WritingDraftRevision).where(WritingDraftRevision.id == old_draft.id))).scalar_one_or_none()
+    d1 = (
+        await db_session.execute(
+            select(WritingDraftRevision).where(WritingDraftRevision.id == old_draft.id)
+        )
+    ).scalar_one_or_none()
     assert d1 is None
 
-    d2 = (await db_session.execute(select(WritingDraftRevision).where(WritingDraftRevision.id == recent_draft.id))).scalar_one_or_none()
+    d2 = (
+        await db_session.execute(
+            select(WritingDraftRevision).where(WritingDraftRevision.id == recent_draft.id)
+        )
+    ).scalar_one_or_none()
     assert d2 is not None
 
     # Verify old audit IP was anonymized, recent audit IP retained
-    a1 = (await db_session.execute(select(AuditEvent).where(AuditEvent.id == old_audit.id))).scalar_one()
+    a1 = (
+        await db_session.execute(select(AuditEvent).where(AuditEvent.id == old_audit.id))
+    ).scalar_one()
     assert a1.ip_address == "0.0.0.0/0_redacted"
 
-    a2 = (await db_session.execute(select(AuditEvent).where(AuditEvent.id == recent_audit.id))).scalar_one()
+    a2 = (
+        await db_session.execute(select(AuditEvent).where(AuditEvent.id == recent_audit.id))
+    ).scalar_one()
     assert a2.ip_address == "198.51.100.43"
 
     # Clean up test artifacts so test isolation is maintained
@@ -362,9 +376,12 @@ async def test_student_privacy_http_endpoints(
     assert "anonymized_email" in del_data
 
     # Clean up test artifacts
-    audit_del = (await db_session.execute(select(AuditEvent).where(AuditEvent.entity_id == isolated_student.id))).scalar_one_or_none()
+    audit_del = (
+        await db_session.execute(
+            select(AuditEvent).where(AuditEvent.entity_id == isolated_student.id)
+        )
+    ).scalar_one_or_none()
     if audit_del:
         await db_session.delete(audit_del)
     await db_session.delete(isolated_student)
     await db_session.commit()
-

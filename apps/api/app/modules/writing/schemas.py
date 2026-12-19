@@ -53,7 +53,9 @@ class WritingAttemptDraftUpdate(BaseModel):
     Includes client revision_number for stale revision rejection.
     """
 
-    revision_number: int = Field(default=0, ge=0, description="Sequential revision number from editor (0 for auto-assign)")
+    revision_number: int = Field(
+        default=0, ge=0, description="Sequential revision number from editor (0 for auto-assign)"
+    )
     content: str = Field(..., max_length=50000)
     word_count: int | None = None
 
@@ -95,7 +97,12 @@ class WritingAttemptResponse(BaseModel):
 class CorrectionItemCreate(BaseModel):
     original_text: str = Field(..., min_length=1)
     corrected_text: str = Field(..., min_length=1)
-    category: str = Field(..., min_length=1, max_length=50, description="grammar, spelling, vocabulary, register, syntax")
+    category: str = Field(
+        ...,
+        min_length=1,
+        max_length=50,
+        description="grammar, spelling, vocabulary, register, syntax",
+    )
     explanation: str = Field(..., min_length=1)
     skill_id: uuid.UUID | None = None
 

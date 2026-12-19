@@ -8,6 +8,7 @@ Create Date: 2026-10-17 03:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0045_unify_exercise_domain_taxonomy"
@@ -32,7 +33,9 @@ def upgrade() -> None:
     else:
         with op.batch_alter_table("exercises") as batch_op:
             batch_op.add_column(
-                sa.Column("domain", sa.String(50), nullable=False, server_default=sa.text("'reading'"))
+                sa.Column(
+                    "domain", sa.String(50), nullable=False, server_default=sa.text("'reading'")
+                )
             )
             batch_op.create_index("ix_exercises_domain", ["domain"])
 
@@ -47,7 +50,9 @@ def upgrade() -> None:
     else:
         with op.batch_alter_table("exercise_versions") as batch_op:
             batch_op.add_column(
-                sa.Column("domain", sa.String(50), nullable=False, server_default=sa.text("'reading'"))
+                sa.Column(
+                    "domain", sa.String(50), nullable=False, server_default=sa.text("'reading'")
+                )
             )
 
 

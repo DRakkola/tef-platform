@@ -169,9 +169,7 @@ class TeacherAvailabilityOverride(TimeStampedUUIDModel):
         back_populates="availability_overrides",
     )
 
-    __table_args__ = (
-        Index("ix_teacher_override_date", "teacher_id", "override_date"),
-    )
+    __table_args__ = (Index("ix_teacher_override_date", "teacher_id", "override_date"),)
 
 
 class TeacherBooking(TimeStampedUUIDModel):

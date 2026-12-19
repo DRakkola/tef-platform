@@ -27,7 +27,7 @@ def test_production_settings_rejects_short_secret_key() -> None:
     with pytest.raises(ValidationError) as exc_info:
         Settings(
             ENVIRONMENT="production",
-            SECRET_KEY="short-secret-key-less-than-32",
+            SECRET_KEY="x" * 31,
             POSTGRES_PASSWORD="strong_prod_pg_password_12345",
             REDIS_PASSWORD="strong_prod_redis_password_12345",
             STORAGE_ACCESS_KEY="prod_minio_key",
@@ -164,6 +164,7 @@ def test_alembic_metadata_contains_all_models() -> None:
         "app.modules.assessments.models",
         "app.modules.assessments.bank_models",
         "app.modules.billing.models",
+        "app.modules.costs.models",
         "app.modules.learning.models",
         "app.modules.practice_pool.models",
         "app.modules.speaking.models",
@@ -174,11 +175,15 @@ def test_alembic_metadata_contains_all_models() -> None:
         assert f"import {module}" in env_content, f"alembic/env.py missing import of {module}"
 
     table_names = set(Base.metadata.tables.keys())
-    assert len(table_names) == 139, (
-        f"Expected 139 tables in Base.metadata, found {len(table_names)}"
+    assert len(table_names) == 143, (
+        f"Expected 143 tables in Base.metadata, found {len(table_names)}"
     )
 
     expected_tables = {
+        "platform_controls",
+        "provider_attempts",
+        "provider_receipts",
+        "operating_entries",
         "users",
         "student_profiles",
         "teacher_profiles",

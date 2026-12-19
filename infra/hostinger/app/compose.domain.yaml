@@ -1,0 +1,18 @@
+x-domain-hosts: &domain-hosts
+  # The Hostinger hostname also resolves to loopback inside Docker.
+  extra_hosts:
+    - "www.prepyourtef.com=host-gateway"
+    - "prepyourtef.com=host-gateway"
+services:
+  api: *domain-hosts
+  worker: *domain-hosts
+  beat: *domain-hosts
+  web:
+    volumes:
+      - ./nginx.hostinger.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:18080:8080"
+networks:
+  default:
+    external: true
+    name: openship-tef-private

@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 # Stage 1: Build static assets
 # ------------------------------------------------------------------------------
-FROM node:24-alpine AS builder
+FROM --platform=$BUILDPLATFORM node:24-alpine AS builder
 
 WORKDIR /app
 
@@ -13,10 +13,10 @@ RUN corepack enable && corepack prepare pnpm@10.4.0 --activate
 COPY package.json pnpm-lock.yaml* ./
 
 # Install dependencies
-RUN pnpm install
+RUN pnpm install --frozen-lockfile
 
 # Copy source code and build
-ARG VITE_SUPABASE_URL=https://lisekikckvvjshculasd.supabase.co
+ARG VITE_SUPABASE_URL
 ARG VITE_SUPABASE_ANON_KEY
 ARG VITE_API_URL=/api/v1
 ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL
@@ -29,7 +29,7 @@ RUN pnpm build
 # ------------------------------------------------------------------------------
 # Stage 2: Minimal static serving runtime
 # ------------------------------------------------------------------------------
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.30.9-alpine AS runtime
 
 # Remove default nginx static assets
 RUN rm -rf /usr/share/nginx/html/*
@@ -38,7 +38,8 @@ RUN rm -rf /usr/share/nginx/html/*
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Custom nginx configuration supporting reverse-proxy, client-side routing, and security headers
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ARG NGINX_CONFIG=nginx.conf
+COPY ${NGINX_CONFIG} /etc/nginx/conf.d/default.conf
 
 # Configure unprivileged permissions for nginx runtime
 RUN touch /var/run/nginx.pid && \

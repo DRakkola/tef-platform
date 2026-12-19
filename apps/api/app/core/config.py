@@ -1,5 +1,6 @@
 """Application configuration using Pydantic Settings."""
 
+import os
 from functools import lru_cache
 from typing import Any, Literal, Self
 
@@ -9,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=None if os.getenv("ENVIRONMENT") == "testing" else ".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -42,10 +43,14 @@ class Settings(BaseSettings):
 
     # Supabase Auth
     SUPABASE_URL: str = Field(
-        default="https://lisekikckvvjshculasd.supabase.co",
+        default="",
         description="Base URL for the Supabase project",
         validation_alias=AliasChoices("SUPABASE_URL", "VITE_SUPABASE_URL"),
     )
+    SUPABASE_PUBLIC_URL: str | None = Field(
+        default=None, description="Browser-facing HTTPS origin for signed media"
+    )
+    STORAGE_PROVIDER: Literal["auto", "s3", "supabase"] = "auto"
     SUPABASE_JWKS_URL: str | None = Field(
         default=None,
         description="JWKS endpoint URL for Supabase asymmetric JWT verification",
@@ -79,11 +84,9 @@ class Settings(BaseSettings):
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:3000",
-        "https://tef-platform.vercel.app",
-        "https://tef-platform-web-ksr4.vercel.app",
     ]
     CORS_ORIGIN_REGEX: str | None = Field(
-        default=r"^https?://(localhost|127\.0\.0\.1|.*\.vercel\.app|.*\.onrender\.com)(:\d+)?$",
+        default=None,
         description="Regular expression to match allowed origins for CORS",
     )
 
@@ -188,8 +191,8 @@ class Settings(BaseSettings):
     CELERY_BEAT_TASKS: list[str] = Field(default_factory=list)
 
     # Database Connection Pool & Performance
-    DB_POOL_SIZE: int = 20
-    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_SIZE: int = Field(default=10, ge=1)
+    DB_MAX_OVERFLOW: int = Field(default=20, ge=0)
     DB_POOL_TIMEOUT: int = 30
     DB_STATEMENT_TIMEOUT_MS: int = 30000
 
@@ -399,9 +402,7 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Default POSTGRES_PASSWORD must not be used in production. "
                     f"Production database host cannot be '{db_host or 'localhost'}'. "
-                    "In Koyeb, go to Service Settings -> Environment Variables, and set DATABASE_URL (or POSTGRES_URL) "
-                    "to your Supabase connection string: postgresql://postgres:[PASSWORD]@db.[REF].supabase.co:5432/postgres, "
-                    "then click 'Save and deploy'."
+                    "Configure DATABASE_URL for the private PostgreSQL endpoint."
                 )
 
             default_redis_url = "redis://:tef_redis_password@localhost:6379/0"
@@ -434,10 +435,21 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Default REDIS_PASSWORD must not be used in production. "
                     f"Production Redis host cannot be '{redis_host or 'localhost'}'. "
-                    "In Koyeb, set REDIS_URL to your Upstash connection string: "
-                    "rediss://default:[TOKEN]@[ENDPOINT].upstash.io:6379, then click 'Save and deploy'."
+                    "Configure REDIS_URL for the private Redis endpoint."
                 )
-            if self.STORAGE_ENDPOINT == "localhost:9000" and any(
+            if self.STORAGE_PROVIDER == "supabase":
+                if not (
+                    self.SUPABASE_URL and self.SUPABASE_SERVICE_ROLE_KEY and self.SUPABASE_ANON_KEY
+                ):
+                    raise ValueError("Supabase storage requires an endpoint and both API keys")
+                if (
+                    not self.SUPABASE_URL.startswith("https://")
+                    and self.SUPABASE_URL != "http://tef-gateway:8000"
+                ):
+                    raise ValueError("Supabase requires HTTPS outside the private gateway")
+                if not (self.SUPABASE_PUBLIC_URL or self.SUPABASE_URL).startswith("https://"):
+                    raise ValueError("Signed media requires a public HTTPS origin")
+            elif self.STORAGE_ENDPOINT == "localhost:9000" and any(
                 default in (self.STORAGE_ACCESS_KEY, self.STORAGE_SECRET_KEY)
                 for default in ("minioadmin", "minioadmin_dev_secret", "minio")
             ):

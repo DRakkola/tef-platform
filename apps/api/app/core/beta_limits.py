@@ -170,7 +170,7 @@ class BetaLimitsService:
         user_uuid: uuid.UUID | None = None
         try:
             user_uuid = uuid.UUID(str(user_id))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass
 
         if user_uuid:

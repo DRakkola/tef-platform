@@ -35,9 +35,8 @@ class NotificationService:
         result = await db.execute(stmt)
         items = list(result.scalars().all())
 
-        unread_stmt = (
-            select(func.count(Notification.id))
-            .where(Notification.user_id == user_id, Notification.is_read.is_(False))
+        unread_stmt = select(func.count(Notification.id)).where(
+            Notification.user_id == user_id, Notification.is_read.is_(False)
         )
         unread_count = (await db.execute(unread_stmt)).scalar() or 0
 
@@ -102,9 +101,9 @@ class NotificationService:
             .where(Notification.user_id == user_id, Notification.is_read.is_(False))
             .values(is_read=True, read_at=now)
         )
-        result = await db.execute(stmt)
+        result = await db.scalars(stmt.returning(Notification.id))
         await db.flush()
-        return result.rowcount
+        return len(result.all())
 
     @staticmethod
     async def create_notification(
@@ -116,7 +115,11 @@ class NotificationService:
         data: dict[str, Any] | None = None,
     ) -> Notification:
         """Persist a notification to PostgreSQL."""
-        type_str = notification_type.value if isinstance(notification_type, NotificationType) else str(notification_type)
+        type_str = (
+            notification_type.value
+            if isinstance(notification_type, NotificationType)
+            else str(notification_type)
+        )
         notif = Notification(
             user_id=user_id,
             title=title,

@@ -1,8 +1,10 @@
 """Stripe payment provider adapter using official Stripe SDK."""
 
 import datetime
+from typing import cast
 
 import stripe
+from stripe.params.checkout import SessionCreateParams
 
 from app.core.exceptions import AppException
 from app.integrations.payments.base import (
@@ -66,30 +68,31 @@ class StripePaymentProvider(PaymentProvider):
                     )
                 line_items = [{"price": params.provider_price_id, "quantity": 1}]
 
+            checkout_params = {
+                "line_items": line_items,
+                "integration_identifier": "tef-checkout-qhjrmcva",
+                **(
+                    {
+                        "managed_payments": {"enabled": False},
+                        "adaptive_pricing": {"enabled": False},
+                    }
+                    if params.provider_price_id or params.fixed_currency
+                    else {}
+                ),
+                "mode": params.mode,
+                "success_url": params.success_url,
+                "cancel_url": params.cancel_url,
+                "client_reference_id": params.client_reference_id,
+                "customer_email": params.user_email,
+                "metadata": {
+                    **params.metadata,
+                    "user_id": str(params.user_id),
+                    "product_id": str(params.product_id),
+                    "price_id": str(params.price_id),
+                },
+            }
             session = await self.client.v1.checkout.sessions.create_async(
-                {
-                    "line_items": line_items,
-                    "integration_identifier": "tef-checkout-qhjrmcva",
-                    **(
-                        {
-                            "managed_payments": {"enabled": False},
-                            "adaptive_pricing": {"enabled": False},
-                        }
-                        if params.provider_price_id or params.fixed_currency
-                        else {}
-                    ),
-                    "mode": params.mode,
-                    "success_url": params.success_url,
-                    "cancel_url": params.cancel_url,
-                    "client_reference_id": params.client_reference_id,
-                    "customer_email": params.user_email,
-                    "metadata": {
-                        **params.metadata,
-                        "user_id": str(params.user_id),
-                        "product_id": str(params.product_id),
-                        "price_id": str(params.price_id),
-                    },
-                }
+                cast(SessionCreateParams, checkout_params)
             )
 
             return CheckoutSessionResult(

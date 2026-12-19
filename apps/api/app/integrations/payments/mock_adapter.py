@@ -25,8 +25,8 @@ class MockPaymentProvider(PaymentProvider):
     Simulates Stripe hosted checkout, webhook verification, refunds, and subscriptions.
     """
 
-    def __init__(self, webhook_secret: str = "mock_webhook_secret_for_tests") -> None:
-        self.webhook_secret = webhook_secret
+    def __init__(self, webhook_secret: str | None = None) -> None:
+        self.webhook_secret = webhook_secret or uuid.uuid4().hex
         self.sessions: dict[str, CheckoutSessionResult] = {}
         self.subscriptions: dict[str, SubscriptionResult] = {}
         self.refunds: dict[str, RefundResult] = {}
@@ -36,7 +36,9 @@ class MockPaymentProvider(PaymentProvider):
         session_id = f"cs_mock_{uuid.uuid4().hex[:16]}"
         checkout_url = f"https://checkout.tef.local/pay/{session_id}"
         payment_intent_id = f"pi_mock_{uuid.uuid4().hex[:16]}" if params.mode == "payment" else None
-        subscription_id = f"sub_mock_{uuid.uuid4().hex[:16]}" if params.mode == "subscription" else None
+        subscription_id = (
+            f"sub_mock_{uuid.uuid4().hex[:16]}" if params.mode == "subscription" else None
+        )
         customer_id = f"cus_mock_{uuid.uuid4().hex[:16]}"
 
         result = CheckoutSessionResult(
@@ -212,7 +214,9 @@ class MockPaymentProvider(PaymentProvider):
 
         event_id = payload_dict.get("id", f"evt_mock_{uuid.uuid4().hex[:16]}")
         event_type = payload_dict.get("type", "unknown")
-        created_ts = payload_dict.get("created", int(datetime.datetime.now(datetime.UTC).timestamp()))
+        created_ts = payload_dict.get(
+            "created", int(datetime.datetime.now(datetime.UTC).timestamp())
+        )
         created_at = datetime.datetime.fromtimestamp(created_ts, tz=datetime.UTC)
         data = payload_dict.get("data", {}).get("object", {})
 

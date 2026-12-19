@@ -21,8 +21,13 @@ from app.modules.learning.models import Exercise, Recommendation
 from app.modules.learning.schemas import RecommendationFeedbackRequest
 from app.modules.students.segmentation_service import StudentSegmentationService
 from app.modules.teachers.models import TeacherBooking
-from app.modules.users.models import StudentProfile, TeacherProfile, TeacherVerificationStatus, User, UserRole
-
+from app.modules.users.models import (
+    StudentProfile,
+    TeacherProfile,
+    TeacherVerificationStatus,
+    User,
+    UserRole,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -36,7 +41,11 @@ def make_user(
 ) -> User:
     now = datetime.datetime.now(datetime.UTC)
     created = now - datetime.timedelta(days=created_days_ago)
-    last_login = (now - datetime.timedelta(days=last_login_days_ago)) if last_login_days_ago is not None else None
+    last_login = (
+        (now - datetime.timedelta(days=last_login_days_ago))
+        if last_login_days_ago is not None
+        else None
+    )
     return User(
         id=uuid.uuid4(),
         email=f"v2test_{uuid.uuid4().hex[:8]}@example.com",
@@ -60,9 +69,7 @@ class TestStudentSegmentEvaluation:
     @pytest.mark.asyncio
     async def test_no_user_returns_new_student(self, db_session: AsyncSession) -> None:
         """Missing user ID yields new_student (safe default)."""
-        result = await StudentSegmentationService.evaluate_student_segment(
-            db_session, uuid.uuid4()
-        )
+        result = await StudentSegmentationService.evaluate_student_segment(db_session, uuid.uuid4())
         assert result == "new_student"
 
     @pytest.mark.asyncio
@@ -167,7 +174,9 @@ class TestStudentSegmentEvaluation:
         assert result == "new_student"
 
     @pytest.mark.asyncio
-    async def test_activated_student_with_completed_assessment(self, db_session: AsyncSession) -> None:
+    async def test_activated_student_with_completed_assessment(
+        self, db_session: AsyncSession
+    ) -> None:
         user = make_user(created_days_ago=5, last_login_days_ago=3)
         db_session.add(user)
         await db_session.flush()
@@ -278,8 +287,15 @@ class TestComputeEngagementStatus:
         await db_session.flush()
 
         result = await StudentSegmentationService.compute_engagement_status(db_session, user.id)
-        for key in ("status", "label_fr", "days_inactive", "pending_writing_corrections",
-                    "incomplete_recommendations", "unresolved_blockers", "risk_factors"):
+        for key in (
+            "status",
+            "label_fr",
+            "days_inactive",
+            "pending_writing_corrections",
+            "incomplete_recommendations",
+            "unresolved_blockers",
+            "risk_factors",
+        ):
             assert key in result, f"Missing key: {key}"
 
 
@@ -298,11 +314,13 @@ class TestRecommendationFeedbackSchema:
 
     def test_rating_below_1_rejected(self) -> None:
         import pydantic
+
         with pytest.raises(pydantic.ValidationError):
             RecommendationFeedbackRequest(relevance_rating=0)
 
     def test_rating_above_5_rejected(self) -> None:
         import pydantic
+
         with pytest.raises(pydantic.ValidationError):
             RecommendationFeedbackRequest(relevance_rating=6)
 

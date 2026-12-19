@@ -78,6 +78,7 @@ async def test_backend_provider_login_issues_native_refresh_credentials(
     client, db_session, test_student, monkeypatch
 ):
     monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    monkeypatch.setattr(settings, "SUPABASE_URL", "https://auth.example.test")
     monkeypatch.setattr(settings, "SUPABASE_ANON_KEY", "test-public-key")
     provider_tokens = {"access_token": "provider-access", "refresh_token": "provider-refresh"}
     monkeypatch.setattr(

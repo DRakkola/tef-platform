@@ -35,12 +35,17 @@ from app.modules.users.models import User, UserRole
 # 1. Unit Tests for Pure ExerciseEvaluator
 # ============================================================================
 
+
 def test_evaluator_single_choice_correct() -> None:
     """Correct single-choice submission yields full points, explanation, and no distractor rationale."""
     options = [
         {"content": "pomme", "is_correct": False, "distractor_rationale": "Fruit non approprié"},
         {"content": "livre", "is_correct": True, "explanation": "Bon choix d'objet d'étude"},
-        {"content": "voiture", "is_correct": False, "distractor_rationale": "Moyen de transport hors-sujet"},
+        {
+            "content": "voiture",
+            "is_correct": False,
+            "distractor_rationale": "Moyen de transport hors-sujet",
+        },
     ]
     req = ExerciseAttemptRequest(selected_option_index=1)
 
@@ -65,7 +70,11 @@ def test_evaluator_single_choice_correct() -> None:
 def test_evaluator_single_choice_incorrect_with_rationale() -> None:
     """Incorrect submission returns 0 points, distractor rationale, and correct answer text."""
     options = [
-        {"content": "pomme", "is_correct": False, "distractor_rationale": "Fruit non approprié ici."},
+        {
+            "content": "pomme",
+            "is_correct": False,
+            "distractor_rationale": "Fruit non approprié ici.",
+        },
         {"content": "livre", "is_correct": True},
         {"content": "voiture", "is_correct": False, "distractor_rationale": "Véhicule hors-sujet."},
     ]
@@ -111,7 +120,11 @@ def test_evaluator_single_choice_incorrect_with_explanation_fallback() -> None:
 def test_evaluator_single_choice_correct_never_returns_distractor_rationale() -> None:
     """A correct answer must never return distractor rationale, even if option contains explanation."""
     options = [
-        {"content": "Choix A", "is_correct": True, "explanation": "Raison pour laquelle c'est correct"},
+        {
+            "content": "Choix A",
+            "is_correct": True,
+            "explanation": "Raison pour laquelle c'est correct",
+        },
         {"content": "Choix B", "is_correct": False, "distractor_rationale": "Faux"},
     ]
     req = ExerciseAttemptRequest(selected_option_index=0)
@@ -171,7 +184,10 @@ def test_evaluator_missing_or_invalid_option_index() -> None:
 
 def test_evaluator_ambiguous_submission() -> None:
     """Conflicting user_response and selected_option_index raises 422 AMBIGUOUS_SUBMISSION."""
-    options = [{"content": "Option Alpha", "is_correct": True}, {"content": "Option Beta", "is_correct": False}]
+    options = [
+        {"content": "Option Alpha", "is_correct": True},
+        {"content": "Option Beta", "is_correct": False},
+    ]
     req = ExerciseAttemptRequest(selected_option_index=0, user_response="Option Beta")
 
     with pytest.raises(AppException) as exc:
@@ -206,7 +222,10 @@ def test_evaluator_invalid_exercise_configuration() -> None:
     with pytest.raises(AppException) as exc2:
         ExerciseEvaluator.evaluate(
             response_type="single_choice",
-            options_payload=[{"content": "A", "is_correct": False}, {"content": "B", "is_correct": False}],
+            options_payload=[
+                {"content": "A", "is_correct": False},
+                {"content": "B", "is_correct": False},
+            ],
             points=5,
             explanation=None,
             req=req,
@@ -218,7 +237,10 @@ def test_evaluator_invalid_exercise_configuration() -> None:
     with pytest.raises(AppException) as exc3:
         ExerciseEvaluator.evaluate(
             response_type="single_choice",
-            options_payload=[{"content": "A", "is_correct": True}, {"content": "B", "is_correct": True}],
+            options_payload=[
+                {"content": "A", "is_correct": True},
+                {"content": "B", "is_correct": True},
+            ],
             points=5,
             explanation=None,
             req=req,
@@ -251,6 +273,7 @@ def test_evaluator_unsupported_response_types(unsupported_type: str) -> None:
 # ============================================================================
 # 2. Service Integration Tests & Security Boundaries
 # ============================================================================
+
 
 @pytest.fixture
 async def eval_student(db_session: AsyncSession) -> User:
@@ -353,7 +376,10 @@ async def test_submit_single_choice_incorrect_returns_distractor_rationale(
     assert data["points_awarded"] == 0.0
     assert data["user_response"] == "je venais"
     assert data["correct_answer"] == "je serais venu"
-    assert data["distractor_rationale"] == "L'imparfait n'exprime pas une conséquence d'une condition irréalisée dans le passé."
+    assert (
+        data["distractor_rationale"]
+        == "L'imparfait n'exprime pas une conséquence d'une condition irréalisée dans le passé."
+    )
     assert "Avec 'si + plus-que-parfait'" in data["explanation"]
 
 
@@ -407,7 +433,10 @@ async def test_idempotent_duplicate_preserves_distractor_rationale(
     )
     assert resp1.status_code == 201
     data1 = resp1.json()
-    assert data1["distractor_rationale"] == "Le conditionnel présent correspond à une condition dans le présent ('si + imparfait')."
+    assert (
+        data1["distractor_rationale"]
+        == "Le conditionnel présent correspond à une condition dans le présent ('si + imparfait')."
+    )
 
     # Replayed attempt with same key
     resp2 = await client.post(
@@ -439,7 +468,9 @@ async def test_unsupported_format_rejected_without_side_effects(
     db_session: AsyncSession,
 ) -> None:
     """An exercise with unsupported response_type rejects submission with 422 and commits ZERO side effects."""
-    skill = Skill(name="Compréhension Orale", code=f"CO_{uuid.uuid4().hex[:6]}", category="listening")
+    skill = Skill(
+        name="Compréhension Orale", code=f"CO_{uuid.uuid4().hex[:6]}", category="listening"
+    )
     db_session.add(skill)
     await db_session.flush()
 
@@ -476,7 +507,9 @@ async def test_unsupported_format_rejected_without_side_effects(
 
     # Strictly verify zero side-effect records were created
     attempts_count = await db_session.scalar(
-        select(func.count(ExerciseAttempt.id)).where(ExerciseAttempt.exercise_id == unsupported_ex.id)
+        select(func.count(ExerciseAttempt.id)).where(
+            ExerciseAttempt.exercise_id == unsupported_ex.id
+        )
     )
     assert attempts_count == 0
 
@@ -538,7 +571,9 @@ async def test_exercise_catalog_conceals_answer_keys_and_rationales(
     exercises = resp.json()
     assert len(exercises) >= 1
 
-    matched = next((ex for ex in exercises if ex["id"] == str(single_choice_exercise_with_rationales.id)), None)
+    matched = next(
+        (ex for ex in exercises if ex["id"] == str(single_choice_exercise_with_rationales.id)), None
+    )
     assert matched is not None
     assert "explanation" not in matched
     assert "correct_answer" not in matched

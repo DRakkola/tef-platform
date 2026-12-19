@@ -1391,6 +1391,8 @@ class AssessmentService:
             from app.modules.assessments.bank_models import QuestionGroupVersion
 
             selected_bundle = await db.get(QuestionGroupVersion, bundle["_version_id"])
+            if selected_bundle is None:
+                raise AppException("Missing diagnostic bundle", "DIAGNOSTIC_CONTENT_CHANGED", 409)
             for member in unit:
                 contexts[str(member.id)] = selected_bundle.snapshot_payload
 
@@ -1422,17 +1424,19 @@ class AssessmentService:
                 409,
             )
         for candidate in unit:
-            question = selected[candidate.id]
-            delivered_question = question_context(question, contexts.get(str(question.id)))
+            selected_question = selected[candidate.id]
+            delivered_question = question_context(
+                selected_question, contexts.get(str(selected_question.id))
+            )
             version_id = await db.scalar(
                 select(QuestionVersion.id).where(
-                    QuestionVersion.question_id == question.id,
-                    QuestionVersion.version == question.version,
+                    QuestionVersion.question_id == selected_question.id,
+                    QuestionVersion.version == selected_question.version,
                 )
             )
             item = AttemptDeliveredItem(
                 attempt_id=attempt.id,
-                question_id=question.id,
+                question_id=selected_question.id,
                 order_index=len(delivered),
                 stage=stage,
                 ability_before=theta,
@@ -1441,14 +1445,18 @@ class AssessmentService:
                     "unit_id": str(chosen.id),
                     "question": delivered_question.model_dump(mode="json"),
                     "question_version_id": str(version_id) if version_id else None,
-                    "stimulus_version": question.stimulus.version if question.stimulus else None,
-                    "difficulty": question.difficulty,
+                    "stimulus_version": selected_question.stimulus.version
+                    if selected_question.stimulus
+                    else None,
+                    "difficulty": selected_question.difficulty,
                     "correct_option_ids": [
-                        str(option.id) for option in question.options if option.is_correct
+                        str(option.id) for option in selected_question.options if option.is_correct
                     ],
                     "theta_before": round(theta, 4),
                     "se_before": round(se, 4) if se != float("inf") else None,
-                    "skill_coverage_bonus": bool(question_skill_ids(question) - covered_skills),
+                    "skill_coverage_bonus": bool(
+                        question_skill_ids(selected_question) - covered_skills
+                    ),
                 },
             )
             db.add(item)

@@ -12,7 +12,7 @@ import uuid
 from typing import Any
 
 import structlog
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -89,7 +89,7 @@ class ExerciseDuplicateService:
         ).encode("utf-8")
 
         content_hash = f"{cls.FINGERPRINT_VERSION}:{hashlib.sha256(canonical_bytes).hexdigest()}"
-        prompt_bytes = f"{norm_prompt}||{norm_passage}".encode("utf-8")
+        prompt_bytes = f"{norm_prompt}||{norm_passage}".encode()
         prompt_key = f"prompt_v1:{hashlib.sha256(prompt_bytes).hexdigest()}"
 
         return content_hash, prompt_key
@@ -157,21 +157,25 @@ class ExerciseDuplicateService:
                 )
 
             if peer_hash == content_hash:
-                matches.append({
-                    "type": "exact_duplicate",
-                    "source": "in_batch_row",
-                    "row_number": peer.row_number,
-                    "row_id": str(peer.id),
-                    "reason": f"Doublon exact avec la ligne {peer.row_number} du même lot.",
-                })
+                matches.append(
+                    {
+                        "type": "exact_duplicate",
+                        "source": "in_batch_row",
+                        "row_number": peer.row_number,
+                        "row_id": str(peer.id),
+                        "reason": f"Doublon exact avec la ligne {peer.row_number} du même lot.",
+                    }
+                )
             elif peer_prompt_key == prompt_key:
-                matches.append({
-                    "type": "similar_warning",
-                    "source": "in_batch_row",
-                    "row_number": peer.row_number,
-                    "row_id": str(peer.id),
-                    "reason": f"Consigne identique à la ligne {peer.row_number} mais options ou niveau différents.",
-                })
+                matches.append(
+                    {
+                        "type": "similar_warning",
+                        "source": "in_batch_row",
+                        "row_number": peer.row_number,
+                        "row_id": str(peer.id),
+                        "reason": f"Consigne identique à la ligne {peer.row_number} mais options ou niveau différents.",
+                    }
+                )
 
         # 2. Existing Canonical Exercises (drafts and published)
         norm_cat = cls.normalize_text(payload.get("category", "")).lower()
@@ -190,27 +194,31 @@ class ExerciseDuplicateService:
                 level=ex.level,
             )
             if ex_hash == content_hash:
-                matches.append({
-                    "type": "exact_duplicate",
-                    "source": "existing_exercise",
-                    "exercise_id": str(ex.id),
-                    "exercise_title": ex.title,
-                    "exercise_status": ex.status,
-                    "version": ex.version,
-                    "is_published": ex.is_published,
-                    "reason": f"Doublon exact avec l'exercice existant '{ex.title}' ({ex.status}, v{ex.version}).",
-                })
+                matches.append(
+                    {
+                        "type": "exact_duplicate",
+                        "source": "existing_exercise",
+                        "exercise_id": str(ex.id),
+                        "exercise_title": ex.title,
+                        "exercise_status": ex.status,
+                        "version": ex.version,
+                        "is_published": ex.is_published,
+                        "reason": f"Doublon exact avec l'exercice existant '{ex.title}' ({ex.status}, v{ex.version}).",
+                    }
+                )
             elif ex_prompt_key == prompt_key:
-                matches.append({
-                    "type": "similar_warning",
-                    "source": "existing_exercise",
-                    "exercise_id": str(ex.id),
-                    "exercise_title": ex.title,
-                    "exercise_status": ex.status,
-                    "version": ex.version,
-                    "is_published": ex.is_published,
-                    "reason": f"Consigne identique à l'exercice existant '{ex.title}' mais options ou niveau différents.",
-                })
+                matches.append(
+                    {
+                        "type": "similar_warning",
+                        "source": "existing_exercise",
+                        "exercise_id": str(ex.id),
+                        "exercise_title": ex.title,
+                        "exercise_status": ex.status,
+                        "version": ex.version,
+                        "is_published": ex.is_published,
+                        "reason": f"Consigne identique à l'exercice existant '{ex.title}' mais options ou niveau différents.",
+                    }
+                )
 
         # 3. Historical Exercise Versions
         ev_stmt = select(ExerciseVersion)
@@ -220,7 +228,10 @@ class ExerciseDuplicateService:
 
         for ev in historical_versions:
             # Skip if this version's exercise was already matched as active
-            if any(m.get("exercise_id") == str(ev.exercise_id) and m.get("version") == ev.version for m in matches):
+            if any(
+                m.get("exercise_id") == str(ev.exercise_id) and m.get("version") == ev.version
+                for m in matches
+            ):
                 continue
 
             ev_hash, ev_prompt_key = cls.compute_exercise_fingerprint(
@@ -232,23 +243,27 @@ class ExerciseDuplicateService:
                 level=ev.level,
             )
             if ev_hash == content_hash:
-                matches.append({
-                    "type": "exact_duplicate",
-                    "source": "historical_version",
-                    "exercise_id": str(ev.exercise_id),
-                    "exercise_title": ev.title,
-                    "version": ev.version,
-                    "reason": f"Doublon exact avec la version historique v{ev.version} de l'exercice '{ev.title}'.",
-                })
+                matches.append(
+                    {
+                        "type": "exact_duplicate",
+                        "source": "historical_version",
+                        "exercise_id": str(ev.exercise_id),
+                        "exercise_title": ev.title,
+                        "version": ev.version,
+                        "reason": f"Doublon exact avec la version historique v{ev.version} de l'exercice '{ev.title}'.",
+                    }
+                )
             elif ev_prompt_key == prompt_key:
-                matches.append({
-                    "type": "similar_warning",
-                    "source": "historical_version",
-                    "exercise_id": str(ev.exercise_id),
-                    "exercise_title": ev.title,
-                    "version": ev.version,
-                    "reason": f"Consigne identique à la version historique v{ev.version} de l'exercice '{ev.title}'.",
-                })
+                matches.append(
+                    {
+                        "type": "similar_warning",
+                        "source": "historical_version",
+                        "exercise_id": str(ev.exercise_id),
+                        "exercise_title": ev.title,
+                        "version": ev.version,
+                        "reason": f"Consigne identique à la version historique v{ev.version} de l'exercice '{ev.title}'.",
+                    }
+                )
 
         row.duplicate_matches = matches
 
@@ -271,10 +286,16 @@ class ExerciseDuplicateService:
         job_id: uuid.UUID,
     ) -> ExerciseImportJob:
         """Scan all valid rows in an import job, populate fingerprints and update duplicate summary."""
-        job_stmt = select(ExerciseImportJob).options(selectinload(ExerciseImportJob.rows)).where(ExerciseImportJob.id == job_id)
+        job_stmt = (
+            select(ExerciseImportJob)
+            .options(selectinload(ExerciseImportJob.rows))
+            .where(ExerciseImportJob.id == job_id)
+        )
         job = (await db.execute(job_stmt)).scalar_one_or_none()
         if not job:
-            raise AppException(message="Job d'import introuvable.", code="NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Job d'import introuvable.", code="NOT_FOUND", status_code=404
+            )
 
         rows = list(job.rows)
         for r in rows:
@@ -323,7 +344,9 @@ class ExerciseDuplicateService:
         stmt = select(ExerciseImportRow).where(ExerciseImportRow.id == row_id)
         row = (await db.execute(stmt)).scalar_one_or_none()
         if not row:
-            raise AppException(message="Ligne d'import introuvable.", code="NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Ligne d'import introuvable.", code="NOT_FOUND", status_code=404
+            )
 
         row.duplicate_resolution = action
         row.duplicate_status = "resolved"

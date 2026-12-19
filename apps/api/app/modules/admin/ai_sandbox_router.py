@@ -109,7 +109,11 @@ async def create_template(
         action="CREATE_AI_PROMPT_TEMPLATE",
         entity_type="AIPromptTemplate",
         entity_id=template.id,
-        payload={"name": template.name, "feature_type": template.feature_type, "model": template.default_model},
+        payload={
+            "name": template.name,
+            "feature_type": template.feature_type,
+            "model": template.default_model,
+        },
         ip_address=request.client.host if request.client else None,
         user_agent=request.headers.get("User-Agent"),
     )
@@ -239,7 +243,9 @@ async def run_speaking_turn(
     current_user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> SpeakingTurnRunEnvelope:
-    turn_resp, run_record = await AISandboxService.run_speaking_turn_test(db, payload, current_user.id)
+    turn_resp, run_record = await AISandboxService.run_speaking_turn_test(
+        db, payload, current_user.id
+    )
 
     audit = AuditEvent(
         actor_user_id=current_user.id,
@@ -275,7 +281,9 @@ async def run_speaking_evaluation(
     current_user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> SpeakingEvaluationRunEnvelope:
-    eval_resp, run_record = await AISandboxService.run_speaking_evaluation_test(db, payload, current_user.id)
+    eval_resp, run_record = await AISandboxService.run_speaking_evaluation_test(
+        db, payload, current_user.id
+    )
 
     audit = AuditEvent(
         actor_user_id=current_user.id,
@@ -640,7 +648,9 @@ async def live_speaking_sandbox_ws(
             level = scenario.target_level
             voice_persona = scenario.voice_persona
             scepticism_level = scenario.scepticism_level
-            logger.info("admin_live_ws_loaded_scenario", scenario_id=str(scenario.id), code=scenario.code)
+            logger.info(
+                "admin_live_ws_loaded_scenario", scenario_id=str(scenario.id), code=scenario.code
+            )
 
     # Ensure live streaming uses supported Gemini Live model
     resolved_model = model
@@ -675,16 +685,18 @@ async def live_speaking_sandbox_ws(
 
     try:
         # Confirm connection handshake to client
-        await websocket.send_json({
-            "type": "connected",
-            "action": "connected",
-            "is_live": is_connected,
-            "model": examiner.model,
-            "voice": examiner.voice_persona,
-            "scepticism": examiner.scepticism_level,
-            "scenario_code": scenario.code if scenario else None,
-            "scenario_title": scenario.title if scenario else None,
-        })
+        await websocket.send_json(
+            {
+                "type": "connected",
+                "action": "connected",
+                "is_live": is_connected,
+                "model": examiner.model,
+                "voice": examiner.voice_persona,
+                "scepticism": examiner.scepticism_level,
+                "scenario_code": scenario.code if scenario else None,
+                "scenario_title": scenario.title if scenario else None,
+            }
+        )
 
         async def pump_gemini():
             try:
@@ -700,11 +712,19 @@ async def live_speaking_sandbox_ws(
             if scenario.section == "section_a":
                 greeting = f"Bonjour, {scenario.persona_name} à l'appareil. Je vous écoute pour vos questions concernant l'annonce."
             else:
-                greeting = f"Salut ! C'est {scenario.persona_name}. Alors, de quoi voulais-tu me parler ?"
+                greeting = (
+                    f"Salut ! C'est {scenario.persona_name}. Alors, de quoi voulais-tu me parler ?"
+                )
         else:
-            is_sec_a = "section a" in topic.lower() or "renseignement" in topic.lower() or "information" in topic.lower()
+            is_sec_a = (
+                "section a" in topic.lower()
+                or "renseignement" in topic.lower()
+                or "information" in topic.lower()
+            )
             if is_sec_a:
-                greeting = "Bonjour, bienvenue ! Je vous écoute pour vos questions concernant l'annonce."
+                greeting = (
+                    "Bonjour, bienvenue ! Je vous écoute pour vos questions concernant l'annonce."
+                )
             else:
                 greeting = "Salut ! Alors, de quoi voulais-tu me parler pour ce projet ?"
         await examiner.send_text_turn(greeting)
@@ -719,7 +739,11 @@ async def live_speaking_sandbox_ws(
                 raw_b64 = msg.get("data", "")
                 mime = msg.get("mime_type", "audio/pcm;rate=16000")
                 if audio_chunk_count == 1 or audio_chunk_count % 30 == 0:
-                    logger.info("admin_live_ws_received_audio_chunk", count=audio_chunk_count, chunk_len=len(raw_b64))
+                    logger.info(
+                        "admin_live_ws_received_audio_chunk",
+                        count=audio_chunk_count,
+                        chunk_len=len(raw_b64),
+                    )
                 if raw_b64:
                     await examiner.send_audio_chunk(raw_b64, mime_type=mime)
 
@@ -739,23 +763,26 @@ async def live_speaking_sandbox_ws(
                     level=level,
                     transcript=transcript,
                 )
-                await websocket.send_json({
-                    "type": "report_card",
-                    "action": "report_card",
-                    "data": {
-                        "tef_points": eval_result.tef_points,
-                        "cefr_level": eval_result.estimated_level,
-                        "score": eval_result.overall_score,
-                        "pronunciation_fluency": eval_result.fluency,
-                        "lexical_resource": eval_result.vocabulary,
-                        "grammatical_accuracy": eval_result.grammar,
-                        "interaction_coherence": eval_result.coherence,
-                        "strengths": eval_result.strengths,
-                        "weaknesses": eval_result.weaknesses,
-                        "recommendations": eval_result.recommendations,
-                        "examiner_feedback": eval_result.detailed_feedback or "Entretien satisfaisant.",
-                    },
-                })
+                await websocket.send_json(
+                    {
+                        "type": "report_card",
+                        "action": "report_card",
+                        "data": {
+                            "tef_points": eval_result.tef_points,
+                            "cefr_level": eval_result.estimated_level,
+                            "score": eval_result.overall_score,
+                            "pronunciation_fluency": eval_result.fluency,
+                            "lexical_resource": eval_result.vocabulary,
+                            "grammatical_accuracy": eval_result.grammar,
+                            "interaction_coherence": eval_result.coherence,
+                            "strengths": eval_result.strengths,
+                            "weaknesses": eval_result.weaknesses,
+                            "recommendations": eval_result.recommendations,
+                            "examiner_feedback": eval_result.detailed_feedback
+                            or "Entretien satisfaisant.",
+                        },
+                    }
+                )
                 break
 
     except WebSocketDisconnect:
@@ -766,4 +793,3 @@ async def live_speaking_sandbox_ws(
         if pump_task:
             pump_task.cancel()
         await examiner.close()
-

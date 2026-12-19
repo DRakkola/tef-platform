@@ -131,11 +131,7 @@ class AdminBillingService:
         limit: int = 50,
     ) -> list[TeacherEarningResponse]:
         """List teacher marketplace earnings."""
-        stmt = (
-            select(TeacherEarning)
-            .order_by(TeacherEarning.created_at.desc())
-            .limit(limit)
-        )
+        stmt = select(TeacherEarning).order_by(TeacherEarning.created_at.desc()).limit(limit)
         earnings = list((await db.execute(stmt)).scalars().all())
         return [TeacherEarningResponse.model_validate(e) for e in earnings]
 
@@ -169,7 +165,7 @@ class AdminBillingService:
                     status_code=400,
                 ) from err
 
-            grant = await CreditsService.grant_credits(
+            credit_grant = await CreditsService.grant_credits(
                 db=db,
                 user_id=payload.user_id,
                 amount=credits_amount,
@@ -181,7 +177,7 @@ class AdminBillingService:
             return {
                 "status": "success",
                 "grant_type": "credits",
-                "grant_id": str(grant.id),
+                "grant_id": str(credit_grant.id),
                 "credits_granted": credits_amount,
                 "reason": payload.reason,
             }
@@ -207,7 +203,11 @@ class AdminBillingService:
 
         elif payload.grant_type == "subscription":
             # Find product by SKU
-            prod_stmt = select(Product).where(Product.sku == payload.amount_or_sku).options(selectinload(Product.prices))
+            prod_stmt = (
+                select(Product)
+                .where(Product.sku == payload.amount_or_sku)
+                .options(selectinload(Product.prices))
+            )
             product = (await db.execute(prod_stmt)).scalar_one_or_none()
             if not product or not product.prices:
                 raise AppException(

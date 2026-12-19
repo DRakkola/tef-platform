@@ -221,8 +221,12 @@ async def test_question_reuse_across_multiple_sections(db_session: AsyncSession)
     await db_session.flush()
 
     # Link to both sections
-    link1 = AssessmentSectionQuestion(assessment_section_id=sec1.id, question_id=q.id, order_index=1)
-    link2 = AssessmentSectionQuestion(assessment_section_id=sec2.id, question_id=q.id, order_index=5, points_override=1)
+    link1 = AssessmentSectionQuestion(
+        assessment_section_id=sec1.id, question_id=q.id, order_index=1
+    )
+    link2 = AssessmentSectionQuestion(
+        assessment_section_id=sec2.id, question_id=q.id, order_index=5, points_override=1
+    )
     db_session.add_all([link1, link2])
     await db_session.flush()
 
@@ -238,7 +242,9 @@ async def test_question_reuse_across_multiple_sections(db_session: AsyncSession)
     assert len(q_reloaded.section_associations) == 2
 
     # Verify constraint: cannot add duplicate link for same section and question
-    dup_link = AssessmentSectionQuestion(assessment_section_id=sec1.id, question_id=q.id, order_index=2)
+    dup_link = AssessmentSectionQuestion(
+        assessment_section_id=sec1.id, question_id=q.id, order_index=2
+    )
     db_session.add(dup_link)
     with pytest.raises(IntegrityError):
         await db_session.flush()
@@ -261,7 +267,9 @@ async def test_question_version_frozen_snapshot(db_session: AsyncSession) -> Non
     db_session.add(q)
     await db_session.flush()
 
-    opt_correct = QuestionOption(question_id=q.id, content="Reponse Correcte", is_correct=True, order_index=1)
+    opt_correct = QuestionOption(
+        question_id=q.id, content="Reponse Correcte", is_correct=True, order_index=1
+    )
     opt_wrong = QuestionOption(
         question_id=q.id,
         content="Reponse Incorrecte",
@@ -325,7 +333,10 @@ async def test_question_version_frozen_snapshot(db_session: AsyncSession) -> Non
     assert v1_loaded is not None
     assert v1_loaded.prompt == "Original Question Prompt v1"
     assert v1_loaded.snapshot_payload["prompt"] == "Original Question Prompt v1"
-    assert v1_loaded.snapshot_payload["options"][1]["misconception_type"] == "unwarranted_extrapolation"
+    assert (
+        v1_loaded.snapshot_payload["options"][1]["misconception_type"]
+        == "unwarranted_extrapolation"
+    )
     assert v1_loaded.changelog == "Initial publication snapshot"
 
 

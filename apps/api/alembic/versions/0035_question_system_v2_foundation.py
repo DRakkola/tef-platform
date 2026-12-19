@@ -138,7 +138,12 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
-        sa.Column("validated_by_system_version", sa.String(length=50), nullable=False, server_default="v2.0.0"),
+        sa.Column(
+            "validated_by_system_version",
+            sa.String(length=50),
+            nullable=False,
+            server_default="v2.0.0",
+        ),
     )
     op.create_index("ix_question_validations_question_id", "question_validations", ["question_id"])
 
@@ -200,11 +205,17 @@ def upgrade() -> None:
     # 5. Alter question_options (Diagnostic Distractors)
     # -------------------------------------------------------------------------
     if is_postgres:
-        op.add_column("question_options", sa.Column("misconception_type", sa.String(length=50), nullable=True))
-        op.add_column("question_options", sa.Column("distractor_rationale", sa.Text(), nullable=True))
+        op.add_column(
+            "question_options", sa.Column("misconception_type", sa.String(length=50), nullable=True)
+        )
+        op.add_column(
+            "question_options", sa.Column("distractor_rationale", sa.Text(), nullable=True)
+        )
     else:
         with op.batch_alter_table("question_options") as batch_op:
-            batch_op.add_column(sa.Column("misconception_type", sa.String(length=50), nullable=True))
+            batch_op.add_column(
+                sa.Column("misconception_type", sa.String(length=50), nullable=True)
+            )
             batch_op.add_column(sa.Column("distractor_rationale", sa.Text(), nullable=True))
 
     # -------------------------------------------------------------------------
@@ -235,7 +246,12 @@ def upgrade() -> None:
 
         op.add_column(
             "questions",
-            sa.Column("response_type", sa.String(length=50), nullable=False, server_default="single_choice"),
+            sa.Column(
+                "response_type",
+                sa.String(length=50),
+                nullable=False,
+                server_default="single_choice",
+            ),
         )
         op.create_index("ix_questions_response_type", "questions", ["response_type"])
 
@@ -243,7 +259,9 @@ def upgrade() -> None:
         op.create_index("ix_questions_target_cefr", "questions", ["target_cefr"])
 
         op.add_column("questions", sa.Column("difficulty_rating", sa.Integer(), nullable=True))
-        op.add_column("questions", sa.Column("cognitive_complexity", sa.String(length=50), nullable=True))
+        op.add_column(
+            "questions", sa.Column("cognitive_complexity", sa.String(length=50), nullable=True)
+        )
 
         op.add_column(
             "questions",
@@ -258,7 +276,9 @@ def upgrade() -> None:
         op.add_column("questions", sa.Column("scoring_payload", json_type, nullable=True))
 
         # Make section_id nullable (decoupling)
-        op.alter_column("questions", "section_id", existing_type=sa.UUID(as_uuid=True), nullable=True)
+        op.alter_column(
+            "questions", "section_id", existing_type=sa.UUID(as_uuid=True), nullable=True
+        )
     else:
         with op.batch_alter_table("questions") as batch_op:
             batch_op.add_column(
@@ -270,13 +290,22 @@ def upgrade() -> None:
                 )
             )
             batch_op.add_column(
-                sa.Column("response_type", sa.String(length=50), nullable=False, server_default="single_choice")
+                sa.Column(
+                    "response_type",
+                    sa.String(length=50),
+                    nullable=False,
+                    server_default="single_choice",
+                )
             )
             batch_op.add_column(sa.Column("target_cefr", sa.String(length=10), nullable=True))
             batch_op.add_column(sa.Column("difficulty_rating", sa.Integer(), nullable=True))
-            batch_op.add_column(sa.Column("cognitive_complexity", sa.String(length=50), nullable=True))
             batch_op.add_column(
-                sa.Column("is_live_delivered", sa.Boolean(), nullable=False, server_default=sa.false())
+                sa.Column("cognitive_complexity", sa.String(length=50), nullable=True)
+            )
+            batch_op.add_column(
+                sa.Column(
+                    "is_live_delivered", sa.Boolean(), nullable=False, server_default=sa.false()
+                )
             )
             batch_op.add_column(sa.Column("item_hash", sa.String(length=64), nullable=True))
             batch_op.add_column(sa.Column("instructions", sa.Text(), nullable=True))
@@ -319,7 +348,9 @@ def upgrade() -> None:
 
     # 8.2 Backfill target_cefr, difficulty_rating, response_type, and item_hash
     all_questions = bind.execute(
-        sa.text("SELECT id, prompt, question_type, level, difficulty, created_by_user_id, created_at FROM questions")
+        sa.text(
+            "SELECT id, prompt, question_type, level, difficulty, created_by_user_id, created_at FROM questions"
+        )
     ).fetchall()
 
     for row in all_questions:
@@ -341,10 +372,13 @@ def upgrade() -> None:
         item_hash = hashlib.sha256(norm_prompt.encode("utf-8")).hexdigest()
 
         # Check if question has live attempts
-        delivered_count = bind.execute(
-            sa.text("SELECT COUNT(1) FROM attempt_answers WHERE question_id = :q_id"),
-            {"q_id": q_id},
-        ).scalar() or 0
+        delivered_count = (
+            bind.execute(
+                sa.text("SELECT COUNT(1) FROM attempt_answers WHERE question_id = :q_id"),
+                {"q_id": q_id},
+            ).scalar()
+            or 0
+        )
         is_live = delivered_count > 0
 
         bind.execute(
@@ -449,7 +483,9 @@ def downgrade() -> None:
         op.drop_column("questions", "response_type")
         op.drop_index("ix_questions_stimulus_id", table_name="questions")
         op.drop_column("questions", "stimulus_id")
-        op.alter_column("questions", "section_id", existing_type=sa.UUID(as_uuid=True), nullable=False)
+        op.alter_column(
+            "questions", "section_id", existing_type=sa.UUID(as_uuid=True), nullable=False
+        )
     else:
         with op.batch_alter_table("questions") as batch_op:
             batch_op.drop_column("scoring_payload")

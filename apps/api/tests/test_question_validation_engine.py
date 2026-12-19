@@ -125,7 +125,9 @@ async def test_validation_structural_missing_and_short_prompt(db_session: AsyncS
         "target_cefr": "B1",
         "options": [{"content": "A", "is_correct": True}, {"content": "B", "is_correct": False}],
     }
-    res_empty = await QuestionValidationEngine.validate_question(db_session, q_empty, check_duplication=False)
+    res_empty = await QuestionValidationEngine.validate_question(
+        db_session, q_empty, check_duplication=False
+    )
     assert not res_empty.valid
     assert res_empty.status == "blocking"
     assert any(e.code == "ERR_PROMPT_EMPTY" for e in res_empty.errors)
@@ -142,12 +144,16 @@ async def test_validation_structural_missing_and_short_prompt(db_session: AsyncS
             {"content": "D", "is_correct": False},
         ],
     }
-    res_short = await QuestionValidationEngine.validate_question(db_session, q_short, check_duplication=False)
+    res_short = await QuestionValidationEngine.validate_question(
+        db_session, q_short, check_duplication=False
+    )
     assert any(w.code == "WARN_PROMPT_TOO_SHORT" for w in res_short.warnings)
 
 
 @pytest.mark.asyncio
-async def test_validation_structural_invalid_types_cefr_difficulty(db_session: AsyncSession) -> None:
+async def test_validation_structural_invalid_types_cefr_difficulty(
+    db_session: AsyncSession,
+) -> None:
     """Rejects invalid response type, invalid CEFR band, out-of-range difficulty rating, and invalid complexity."""
     q_bad = {
         "prompt": "Quel est le sujet principal de cet article ?",
@@ -155,9 +161,14 @@ async def test_validation_structural_invalid_types_cefr_difficulty(db_session: A
         "target_cefr": "Z9",  # Invalid CEFR
         "difficulty_rating": 850,  # Max is 699
         "cognitive_complexity": "telepathic_intuition",  # Invalid complexity
-        "options": [{"content": "Option 1", "is_correct": True}, {"content": "Option 2", "is_correct": False}],
+        "options": [
+            {"content": "Option 1", "is_correct": True},
+            {"content": "Option 2", "is_correct": False},
+        ],
     }
-    res = await QuestionValidationEngine.validate_question(db_session, q_bad, check_duplication=False)
+    res = await QuestionValidationEngine.validate_question(
+        db_session, q_bad, check_duplication=False
+    )
     assert not res.valid
     codes = {e.code for e in res.errors}
     assert "ERR_INVALID_RESPONSE_TYPE" in codes
@@ -181,7 +192,9 @@ async def test_validation_structural_single_choice_answer_keys(db_session: Async
             {"content": "D", "is_correct": False},
         ],
     }
-    res_zero = await QuestionValidationEngine.validate_question(db_session, q_zero, check_duplication=False)
+    res_zero = await QuestionValidationEngine.validate_question(
+        db_session, q_zero, check_duplication=False
+    )
     assert any(e.code == "ERR_NO_CORRECT_ANSWER" for e in res_zero.errors)
 
     # 2 correct on single_choice
@@ -196,7 +209,9 @@ async def test_validation_structural_single_choice_answer_keys(db_session: Async
             {"content": "D", "is_correct": False},
         ],
     }
-    res_multi = await QuestionValidationEngine.validate_question(db_session, q_multi, check_duplication=False)
+    res_multi = await QuestionValidationEngine.validate_question(
+        db_session, q_multi, check_duplication=False
+    )
     assert any(e.code == "ERR_SINGLE_CHOICE_MULTIPLE_CORRECT" for e in res_multi.errors)
 
 
@@ -219,7 +234,9 @@ async def test_validation_options_count_and_duplicates(db_session: AsyncSession)
             {"content": "", "is_correct": False, "order_index": 1},
         ],
     }
-    res = await QuestionValidationEngine.validate_question(db_session, q_dup, check_duplication=False)
+    res = await QuestionValidationEngine.validate_question(
+        db_session, q_dup, check_duplication=False
+    )
     codes = {e.code for e in res.errors}
     assert "ERR_DUPLICATE_OPTION_TEXT" in codes
     assert "ERR_EMPTY_OPTION" in codes
@@ -231,12 +248,16 @@ async def test_validation_options_count_and_duplicates(db_session: AsyncSession)
         "response_type": "single_choice",
         "options": [{"content": "Unique option", "is_correct": True}],
     }
-    res_one = await QuestionValidationEngine.validate_question(db_session, q_one, check_duplication=False)
+    res_one = await QuestionValidationEngine.validate_question(
+        db_session, q_one, check_duplication=False
+    )
     assert any(e.code == "ERR_INSUFFICIENT_OPTIONS" for e in res_one.errors)
 
 
 @pytest.mark.asyncio
-async def test_validation_options_diagnostics_and_clueing_anomalies(db_session: AsyncSession) -> None:
+async def test_validation_options_diagnostics_and_clueing_anomalies(
+    db_session: AsyncSession,
+) -> None:
     """Detects missing distractor rationales, unbalanced option lengths, subset options, and all/none phrasing."""
     q = {
         "prompt": "Pourquoi l'auteur s'oppose-t-il au projet ferroviaire ?",
@@ -283,7 +304,11 @@ async def test_validation_clueing_answer_leak_in_prompt(db_session: AsyncSession
         "target_cefr": "B1",
         "options": [
             {"content": "subvention municipale", "is_correct": True, "distractor_rationale": None},
-            {"content": "aide de l'État", "is_correct": False, "distractor_rationale": "Autre source"},
+            {
+                "content": "aide de l'État",
+                "is_correct": False,
+                "distractor_rationale": "Autre source",
+            },
             {"content": "fonds privés", "is_correct": False, "distractor_rationale": "Sponsoring"},
             {"content": "billetterie", "is_correct": False, "distractor_rationale": "Recettes"},
         ],
@@ -315,7 +340,9 @@ async def test_validation_taxonomy_missing_tags_and_weights(db_session: AsyncSes
         ],
         "skill_tags": [],
     }
-    res_no_tags = await QuestionValidationEngine.validate_question(db_session, q_no_tags, check_duplication=False)
+    res_no_tags = await QuestionValidationEngine.validate_question(
+        db_session, q_no_tags, check_duplication=False
+    )
     assert any(e.code == "ERR_TAXONOMY_TAG_MISSING" for e in res_no_tags.errors)
 
     # 2. Invalid weight (e.g. 1.5)
@@ -330,7 +357,9 @@ async def test_validation_taxonomy_missing_tags_and_weights(db_session: AsyncSes
         ],
         "skill_tags": [{"skill_id": sk1.id, "weight": 1.5, "role": "primary"}],
     }
-    res_bad_weight = await QuestionValidationEngine.validate_question(db_session, q_bad_weight, check_duplication=False)
+    res_bad_weight = await QuestionValidationEngine.validate_question(
+        db_session, q_bad_weight, check_duplication=False
+    )
     assert any(e.code == "ERR_INVALID_TAG_WEIGHT" for e in res_bad_weight.errors)
 
     # 3. Dimension weight sum != 1.0 (e.g. 0.70)
@@ -345,7 +374,9 @@ async def test_validation_taxonomy_missing_tags_and_weights(db_session: AsyncSes
         ],
         "skill_tags": [{"skill_id": sk1.id, "weight": 0.70, "role": "primary"}],
     }
-    res_bad_sum = await QuestionValidationEngine.validate_question(db_session, q_bad_sum, check_duplication=False)
+    res_bad_sum = await QuestionValidationEngine.validate_question(
+        db_session, q_bad_sum, check_duplication=False
+    )
     assert any(e.code == "ERR_WEIGHT_SUM_INVALID" for e in res_bad_sum.errors)
 
     # 4. Two primaries in same dimension
@@ -364,13 +395,17 @@ async def test_validation_taxonomy_missing_tags_and_weights(db_session: AsyncSes
         ],
     }
     # Note: sk1 is REASONING, sk2 is LANGUAGE -> this should actually be VALID since they are different dimensions!
-    res_valid_two_dims = await QuestionValidationEngine.validate_question(db_session, q_two_primaries, check_duplication=False)
+    res_valid_two_dims = await QuestionValidationEngine.validate_question(
+        db_session, q_two_primaries, check_duplication=False
+    )
     # Both sum to 0.5 in their respective dimensions, so each triggers ERR_WEIGHT_SUM_INVALID (sum != 1.0)
     assert any(e.code == "ERR_WEIGHT_SUM_INVALID" for e in res_valid_two_dims.errors)
 
 
 @pytest.mark.asyncio
-async def test_validation_taxonomy_multiple_primaries_same_dimension(db_session: AsyncSession) -> None:
+async def test_validation_taxonomy_multiple_primaries_same_dimension(
+    db_session: AsyncSession,
+) -> None:
     """Blocks multiple PRIMARY tags within the same competency dimension."""
     tv = await _make_taxonomy(db_session)
     sk1 = Skill(
@@ -437,7 +472,9 @@ async def test_validation_stimulus_presence_and_modality_mismatch(db_session: As
             {"content": "D", "is_correct": False},
         ],
     }
-    res_no_stim = await QuestionValidationEngine.validate_question(db_session, q_no_stim, check_duplication=False)
+    res_no_stim = await QuestionValidationEngine.validate_question(
+        db_session, q_no_stim, check_duplication=False
+    )
     assert any(e.code == "ERR_MISSING_REQUIRED_STIMULUS" for e in res_no_stim.errors)
 
     # 2. Stimulus exists but is empty
@@ -462,7 +499,9 @@ async def test_validation_stimulus_presence_and_modality_mismatch(db_session: As
             {"content": "D", "is_correct": False},
         ],
     }
-    res_empty_stim = await QuestionValidationEngine.validate_question(db_session, q_empty_stim, check_duplication=False)
+    res_empty_stim = await QuestionValidationEngine.validate_question(
+        db_session, q_empty_stim, check_duplication=False
+    )
     assert any(e.code == "ERR_STIMULUS_EMPTY" for e in res_empty_stim.errors)
 
     # 3. Stimulus modality mismatch (listening stimulus on reading task)
@@ -487,7 +526,9 @@ async def test_validation_stimulus_presence_and_modality_mismatch(db_session: As
             {"content": "D", "is_correct": False},
         ],
     }
-    res_mismatch = await QuestionValidationEngine.validate_question(db_session, q_mismatch, check_duplication=False)
+    res_mismatch = await QuestionValidationEngine.validate_question(
+        db_session, q_mismatch, check_duplication=False
+    )
     assert any(e.code == "ERR_STIMULUS_MODALITY_MISMATCH" for e in res_mismatch.errors)
 
 
@@ -516,7 +557,9 @@ async def test_validation_gap_fill_stimulus_exemption(db_session: AsyncSession) 
         ],
         "skill_tags": [{"skill_id": sk1.id, "weight": 1.0, "role": "primary"}],
     }
-    res = await QuestionValidationEngine.validate_question(db_session, q_gap, check_duplication=False)
+    res = await QuestionValidationEngine.validate_question(
+        db_session, q_gap, check_duplication=False
+    )
     assert not any(e.code == "ERR_MISSING_REQUIRED_STIMULUS" for e in res.errors)
 
 
@@ -556,7 +599,7 @@ async def test_validation_cefr_difficulty_consistency(db_session: AsyncSession) 
 @pytest.mark.asyncio
 async def test_validation_duplication_exact_and_near(db_session: AsyncSession) -> None:
     """Detects exact normalized prompt duplicate and high-similarity near duplicates."""
-    sec = await _make_assessment_section(db_session)
+    await _make_assessment_section(db_session)
 
     existing_q = Question(
         prompt="Quelles sont les nouvelles modalités d'inscription pour la session d'automne ?",
@@ -578,7 +621,9 @@ async def test_validation_duplication_exact_and_near(db_session: AsyncSession) -
             {"content": "D", "is_correct": False},
         ],
     }
-    res_exact = await QuestionValidationEngine.validate_question(db_session, q_exact, check_duplication=True)
+    res_exact = await QuestionValidationEngine.validate_question(
+        db_session, q_exact, check_duplication=True
+    )
     assert any(w.code == "WARN_EXACT_DUPLICATE" for w in res_exact.warnings)
 
     # 2. Near match (> 85% token overlap)
@@ -592,7 +637,9 @@ async def test_validation_duplication_exact_and_near(db_session: AsyncSession) -
             {"content": "D", "is_correct": False},
         ],
     }
-    res_near = await QuestionValidationEngine.validate_question(db_session, q_near, check_duplication=True)
+    res_near = await QuestionValidationEngine.validate_question(
+        db_session, q_near, check_duplication=True
+    )
     assert any(w.code in ("WARN_EXACT_DUPLICATE", "WARN_NEAR_DUPLICATE") for w in res_near.warnings)
 
     # 3. Completely distinct question
@@ -606,8 +653,12 @@ async def test_validation_duplication_exact_and_near(db_session: AsyncSession) -
             {"content": "D", "is_correct": False},
         ],
     }
-    res_dist = await QuestionValidationEngine.validate_question(db_session, q_distinct, check_duplication=True)
-    assert not any(w.code in ("WARN_EXACT_DUPLICATE", "WARN_NEAR_DUPLICATE") for w in res_dist.warnings)
+    res_dist = await QuestionValidationEngine.validate_question(
+        db_session, q_distinct, check_duplication=True
+    )
+    assert not any(
+        w.code in ("WARN_EXACT_DUPLICATE", "WARN_NEAR_DUPLICATE") for w in res_dist.warnings
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -631,7 +682,9 @@ async def test_validation_provenance_rules(db_session: AsyncSession) -> None:
             {"content": "D", "is_correct": False},
         ],
     }
-    res_ai_missing = await QuestionValidationEngine.validate_question(db_session, q_ai_missing, check_duplication=False)
+    res_ai_missing = await QuestionValidationEngine.validate_question(
+        db_session, q_ai_missing, check_duplication=False
+    )
     assert any(e.code == "ERR_AI_PROVENANCE_MISSING_MODEL" for e in res_ai_missing.errors)
 
     # 2. AI question with generator model but missing parameters -> warning
@@ -651,7 +704,9 @@ async def test_validation_provenance_rules(db_session: AsyncSession) -> None:
             {"content": "D", "is_correct": False},
         ],
     }
-    res_ai_partial = await QuestionValidationEngine.validate_question(db_session, q_ai_partial, check_duplication=False)
+    res_ai_partial = await QuestionValidationEngine.validate_question(
+        db_session, q_ai_partial, check_duplication=False
+    )
     assert not any(e.code == "ERR_AI_PROVENANCE_MISSING_MODEL" for e in res_ai_partial.errors)
     assert any(w.code == "WARN_AI_PROVENANCE_INCOMPLETE" for w in res_ai_partial.warnings)
 
@@ -667,7 +722,9 @@ async def test_validation_provenance_rules(db_session: AsyncSession) -> None:
             {"content": "D", "is_correct": False},
         ],
     }
-    res_human = await QuestionValidationEngine.validate_question(db_session, q_human, check_duplication=False)
+    res_human = await QuestionValidationEngine.validate_question(
+        db_session, q_human, check_duplication=False
+    )
     assert not any("PROVENANCE" in e.code for e in res_human.errors)
 
 
@@ -679,7 +736,7 @@ async def test_validation_provenance_rules(db_session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_validation_persistence_append_only(db_session: AsyncSession) -> None:
     """Verifies validate_and_persist inserts immutable QuestionValidation audit records."""
-    sec = await _make_assessment_section(db_session)
+    await _make_assessment_section(db_session)
     tv = await _make_taxonomy(db_session)
     sk1, _, _ = await _make_skills(db_session, tv)
 
@@ -697,10 +754,34 @@ async def test_validation_persistence_append_only(db_session: AsyncSession) -> N
 
     # Add options and skill tags
     opts = [
-        QuestionOption(question_id=q.id, content="Dans un café parisien", is_correct=True, order_index=0, distractor_rationale=None),
-        QuestionOption(question_id=q.id, content="À la gare du Nord", is_correct=False, order_index=1, distractor_rationale="Confusion de lieu"),
-        QuestionOption(question_id=q.id, content="Dans un parc public", is_correct=False, order_index=2, distractor_rationale="Confusion d'espace"),
-        QuestionOption(question_id=q.id, content="Dans une bibliothèque", is_correct=False, order_index=3, distractor_rationale="Lieu silencieux"),
+        QuestionOption(
+            question_id=q.id,
+            content="Dans un café parisien",
+            is_correct=True,
+            order_index=0,
+            distractor_rationale=None,
+        ),
+        QuestionOption(
+            question_id=q.id,
+            content="À la gare du Nord",
+            is_correct=False,
+            order_index=1,
+            distractor_rationale="Confusion de lieu",
+        ),
+        QuestionOption(
+            question_id=q.id,
+            content="Dans un parc public",
+            is_correct=False,
+            order_index=2,
+            distractor_rationale="Confusion d'espace",
+        ),
+        QuestionOption(
+            question_id=q.id,
+            content="Dans une bibliothèque",
+            is_correct=False,
+            order_index=3,
+            distractor_rationale="Lieu silencieux",
+        ),
     ]
     tag = QuestionSkillTag(
         question_id=q.id,
@@ -712,23 +793,39 @@ async def test_validation_persistence_append_only(db_session: AsyncSession) -> N
     await db_session.flush()
 
     # Run 1: validate and persist
-    res1 = await QuestionValidationEngine.validate_and_persist(db_session, q, check_duplication=False)
+    res1 = await QuestionValidationEngine.validate_and_persist(
+        db_session, q, check_duplication=False
+    )
     assert res1.valid
     assert res1.status in ("valid", "warning")
 
     # Verify record in DB
-    vals_1 = (await db_session.execute(
-        select(QuestionValidation).where(QuestionValidation.question_id == q.id)
-    )).scalars().all()
+    vals_1 = (
+        (
+            await db_session.execute(
+                select(QuestionValidation).where(QuestionValidation.question_id == q.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     assert len(vals_1) == 1
     assert vals_1[0].validated_by_system_version == "v2.0.0"
     first_record_id = vals_1[0].id
 
     # Run 2: validate again (must create a new row, NOT overwrite the old one)
     await QuestionValidationEngine.validate_and_persist(db_session, q, check_duplication=False)
-    vals_2 = (await db_session.execute(
-        select(QuestionValidation).where(QuestionValidation.question_id == q.id).order_by(QuestionValidation.checked_at)
-    )).scalars().all()
+    vals_2 = (
+        (
+            await db_session.execute(
+                select(QuestionValidation)
+                .where(QuestionValidation.question_id == q.id)
+                .order_by(QuestionValidation.checked_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
     assert len(vals_2) == 2
     assert vals_2[0].id == first_record_id
     assert vals_2[1].id != first_record_id
@@ -779,9 +876,24 @@ async def test_admin_validate_question_endpoint(
                 "difficulty": 4,
                 "options": [
                     {"content": "Éviter les écrans", "is_correct": True, "order_index": 0},
-                    {"content": "Prendre un café", "is_correct": False, "order_index": 1, "distractor_rationale": "Contre-productif"},
-                    {"content": "Faire du sport intensif", "is_correct": False, "order_index": 2, "distractor_rationale": "Excitant"},
-                    {"content": "Chauffer la chambre", "is_correct": False, "order_index": 3, "distractor_rationale": "Trop chaud"},
+                    {
+                        "content": "Prendre un café",
+                        "is_correct": False,
+                        "order_index": 1,
+                        "distractor_rationale": "Contre-productif",
+                    },
+                    {
+                        "content": "Faire du sport intensif",
+                        "is_correct": False,
+                        "order_index": 2,
+                        "distractor_rationale": "Excitant",
+                    },
+                    {
+                        "content": "Chauffer la chambre",
+                        "is_correct": False,
+                        "order_index": 3,
+                        "distractor_rationale": "Trop chaud",
+                    },
                 ],
             },
         )
@@ -804,5 +916,6 @@ async def test_admin_validate_question_endpoint(
         assert data["validator_version"] == "v2.0.0"
         assert data["question_id"] == str(q_id)
     finally:
-        await client.delete(f"/api/v1/admin/content/assessments/{ass_id}", headers=admin_auth_headers)
-
+        await client.delete(
+            f"/api/v1/admin/content/assessments/{ass_id}", headers=admin_auth_headers
+        )

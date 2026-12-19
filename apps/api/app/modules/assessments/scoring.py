@@ -148,7 +148,7 @@ class ScoringEngine:
 
                 # Resolve snapshot payload if version is bound
                 snapshot: dict[str, Any] | None = None
-                if answer and getattr(answer, "question_version", None):
+                if answer and answer.question_version is not None:
                     snapshot = answer.question_version.snapshot_payload
 
                 q_data = extract_question_data(question, snapshot=snapshot)

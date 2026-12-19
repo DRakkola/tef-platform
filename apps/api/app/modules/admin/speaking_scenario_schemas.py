@@ -7,7 +7,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-warnings.filterwarnings("ignore", message=r'Field name "register" in .* shadows an attribute in parent "BaseModel"')
+warnings.filterwarnings(
+    "ignore", message=r'Field name "register" in .* shadows an attribute in parent "BaseModel"'
+)
 
 
 class SpeakingScenarioResponse(BaseModel):
@@ -58,19 +60,25 @@ class SpeakingScenarioCreateRequest(BaseModel):
     code: str = Field(..., min_length=2, max_length=50, description="Code unique (ex: SCEN-A-01)")
     section: str = Field(..., description="'section_a' ou 'section_b'")
     target_level: str = Field(default="B2", description="Niveau CEFR visé (A2, B1, B2, C1)")
-    difficulty: str = Field(default="standard", description="Difficulté ('standard', 'challenging', 'lenient')")
+    difficulty: str = Field(
+        default="standard", description="Difficulté ('standard', 'challenging', 'lenient')"
+    )
     is_active: bool = Field(default=True, description="Actif pour les épreuves étudiantes")
 
     # Stimulus document
     document_title: str = Field(..., min_length=2, max_length=255)
-    document_content: str = Field(..., min_length=10, description="Texte de l'annonce ou de l'article")
+    document_content: str = Field(
+        ..., min_length=10, description="Texte de l'annonce ou de l'article"
+    )
     document_image_url: str | None = None
 
     # Persona & voice
     role_title: str = Field(..., description="Rôle incarné (ex: Responsable d'accueil)")
     persona_name: str = Field(..., description="Nom de l'interlocuteur (ex: M. Duval)")
     voice_persona: str = Field(default="Aoede", description="Aoede, Charon, Fenrir, Kore, Puck")
-    register: str = Field(default="formal", description="'formal' (vouvoiement) ou 'informal' (tutoiement)")
+    register: str = Field(
+        default="formal", description="'formal' (vouvoiement) ou 'informal' (tutoiement)"
+    )
     temperament: str | None = None
     scepticism_level: float = Field(default=0.5, ge=0.0, le=1.0)
 

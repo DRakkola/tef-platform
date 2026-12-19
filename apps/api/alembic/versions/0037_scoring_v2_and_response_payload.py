@@ -40,12 +40,22 @@ def upgrade() -> None:
     if is_postgres:
         op.add_column(
             "attempt_scores",
-            sa.Column("scoring_algorithm_version", sa.String(length=20), server_default="v2", nullable=False),
+            sa.Column(
+                "scoring_algorithm_version",
+                sa.String(length=20),
+                server_default="v2",
+                nullable=False,
+            ),
         )
     else:
         with op.batch_alter_table("attempt_scores") as batch_op:
             batch_op.add_column(
-                sa.Column("scoring_algorithm_version", sa.String(length=20), server_default="v2", nullable=False)
+                sa.Column(
+                    "scoring_algorithm_version",
+                    sa.String(length=20),
+                    server_default="v2",
+                    nullable=False,
+                )
             )
 
 

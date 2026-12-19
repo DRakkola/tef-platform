@@ -14,7 +14,6 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
-    Text,
     UniqueConstraint,
 )
 from sqlalchemy import (
@@ -144,7 +143,7 @@ class ReadinessProfile(TimeStampedUUIDModel):
     )
 
     # Relationships
-    student: Mapped["User"] = relationship("User", foreign_keys=[student_id])
+    student: Mapped[User] = relationship("User", foreign_keys=[student_id])
 
 
 class SkillEvidence(UUIDModel):
@@ -230,9 +229,9 @@ class SkillEvidence(UUIDModel):
     )
 
     # Relationships
-    student: Mapped["User"] = relationship("User", foreign_keys=[student_id])
-    skill: Mapped["Skill"] = relationship("Skill", foreign_keys=[skill_id])
-    taxonomy_version: Mapped["TaxonomyVersion | None"] = relationship(
+    student: Mapped[User] = relationship("User", foreign_keys=[student_id])
+    skill: Mapped[Skill] = relationship("Skill", foreign_keys=[skill_id])
+    taxonomy_version: Mapped[TaxonomyVersion | None] = relationship(
         "TaxonomyVersion",
         foreign_keys=[taxonomy_version_id],
     )
@@ -245,9 +244,7 @@ class ReadinessSnapshot(UUIDModel):
     """
 
     __tablename__ = "readiness_snapshots"
-    __table_args__ = (
-        Index("ix_readiness_snapshots_student_gen", "student_id", "generated_at"),
-    )
+    __table_args__ = (Index("ix_readiness_snapshots_student_gen", "student_id", "generated_at"),)
 
     student_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -306,7 +303,7 @@ class ReadinessSnapshot(UUIDModel):
         nullable=False,
     )
 
-    student: Mapped["User"] = relationship("User", foreign_keys=[student_id])
+    student: Mapped[User] = relationship("User", foreign_keys=[student_id])
 
 
 class ExerciseEffectiveness(TimeStampedUUIDModel):
@@ -317,7 +314,9 @@ class ExerciseEffectiveness(TimeStampedUUIDModel):
 
     __tablename__ = "exercise_effectiveness"
     __table_args__ = (
-        UniqueConstraint("exercise_id", "skill_id", name="uq_exercise_effectiveness_exercise_skill"),
+        UniqueConstraint(
+            "exercise_id", "skill_id", name="uq_exercise_effectiveness_exercise_skill"
+        ),
     )
 
     exercise_id: Mapped[uuid.UUID] = mapped_column(
@@ -363,8 +362,8 @@ class ExerciseEffectiveness(TimeStampedUUIDModel):
         nullable=False,
     )
 
-    exercise: Mapped["Exercise"] = relationship("Exercise", foreign_keys=[exercise_id])
-    skill: Mapped["Skill"] = relationship("Skill", foreign_keys=[skill_id])
+    exercise: Mapped[Exercise] = relationship("Exercise", foreign_keys=[exercise_id])
+    skill: Mapped[Skill] = relationship("Skill", foreign_keys=[skill_id])
 
 
 class SpacedReviewItem(TimeStampedUUIDModel):
@@ -373,7 +372,9 @@ class SpacedReviewItem(TimeStampedUUIDModel):
     __tablename__ = "spaced_review_items"
     __table_args__ = (
         Index("ix_spaced_review_user_next", "user_id", "next_review_at"),
-        UniqueConstraint("user_id", "entity_type", "entity_id", name="uq_spaced_review_user_entity"),
+        UniqueConstraint(
+            "user_id", "entity_type", "entity_id", name="uq_spaced_review_user_entity"
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -421,5 +422,5 @@ class SpacedReviewItem(TimeStampedUUIDModel):
         nullable=True,
     )
 
-    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
-    skill: Mapped["Skill"] = relationship("Skill", foreign_keys=[skill_id])
+    user: Mapped[User] = relationship("User", foreign_keys=[user_id])
+    skill: Mapped[Skill] = relationship("Skill", foreign_keys=[skill_id])

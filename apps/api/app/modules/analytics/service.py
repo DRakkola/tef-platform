@@ -135,9 +135,7 @@ class AnalyticsService:
 
         try:
             # Fast check if event ID already exists for idempotency
-            existing = await db.scalar(
-                select(AnalyticsEvent.id).where(AnalyticsEvent.id == eid)
-            )
+            existing = await db.scalar(select(AnalyticsEvent.id).where(AnalyticsEvent.id == eid))
             if existing:
                 logger.debug("analytics_event_already_exists", event_id=str(eid))
                 return None
@@ -393,20 +391,26 @@ class AnalyticsService:
         total_registered = await db.scalar(select(func.count(User.id))) or 0
 
         # Activated students: completed onboarding or submitted diagnostic
-        activated_users = await db.scalar(
-            select(func.count(distinct(StudentProfile.user_id))).where(
-                StudentProfile.onboarding_status == "completed"
+        activated_users = (
+            await db.scalar(
+                select(func.count(distinct(StudentProfile.user_id))).where(
+                    StudentProfile.onboarding_status == "completed"
+                )
             )
-        ) or 0
+            or 0
+        )
 
         # Active users in last 30 days (based on active learning activity)
         cutoff_30d = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=30)
-        active_from_events = await db.scalar(
-            select(func.count(distinct(AnalyticsEvent.actor_id))).where(
-                AnalyticsEvent.actor_id.is_not(None),
-                AnalyticsEvent.occurred_at >= cutoff_30d,
+        active_from_events = (
+            await db.scalar(
+                select(func.count(distinct(AnalyticsEvent.actor_id))).where(
+                    AnalyticsEvent.actor_id.is_not(None),
+                    AnalyticsEvent.occurred_at >= cutoff_30d,
+                )
             )
-        ) or 0
+            or 0
+        )
         active_users = max(active_from_events, activated_users)
 
         activation_rate = round(
@@ -414,18 +418,20 @@ class AnalyticsService:
         )
 
         # Assessments completed
-        assessments_completed = await db.scalar(
-            select(func.count(Attempt.id)).where(
-                Attempt.status == AttemptStatus.SUBMITTED
+        assessments_completed = (
+            await db.scalar(
+                select(func.count(Attempt.id)).where(Attempt.status == AttemptStatus.SUBMITTED)
             )
-        ) or 0
+            or 0
+        )
 
         # Exercises completed
-        exercises_completed = await db.scalar(
-            select(func.count(ExerciseAttempt.id)).where(
-                ExerciseAttempt.is_correct.is_(True)
+        exercises_completed = (
+            await db.scalar(
+                select(func.count(ExerciseAttempt.id)).where(ExerciseAttempt.is_correct.is_(True))
             )
-        ) or 0
+            or 0
+        )
 
         # Writing submissions
         writing_submissions = await db.scalar(select(func.count(WritingSubmission.id))) or 0
@@ -434,30 +440,42 @@ class AnalyticsService:
         speaking_sessions = await db.scalar(select(func.count(SpeakingSession.id))) or 0
 
         # Practice pool sessions
-        practice_pool_sessions = await db.scalar(
-            select(func.count(PracticeSession.id)).where(
-                PracticeSession.status == PracticeSessionStatus.COMPLETED
+        practice_pool_sessions = (
+            await db.scalar(
+                select(func.count(PracticeSession.id)).where(
+                    PracticeSession.status == PracticeSessionStatus.COMPLETED
+                )
             )
-        ) or 0
+            or 0
+        )
 
         # Teacher bookings
-        teacher_bookings = await db.scalar(
-            select(func.count(TeacherBooking.id)).where(
-                TeacherBooking.status == BookingStatus.COMPLETED.value
+        teacher_bookings = (
+            await db.scalar(
+                select(func.count(TeacherBooking.id)).where(
+                    TeacherBooking.status == BookingStatus.COMPLETED.value
+                )
             )
-        ) or 0
+            or 0
+        )
 
         # Active subscriptions
-        active_subscriptions = await db.scalar(
-            select(func.count(Subscription.id)).where(Subscription.status == "active")
-        ) or 0
+        active_subscriptions = (
+            await db.scalar(
+                select(func.count(Subscription.id)).where(Subscription.status == "active")
+            )
+            or 0
+        )
 
         # Total revenue
-        total_cents = await db.scalar(
-            select(func.coalesce(func.sum(Order.total_cents), 0)).where(
-                Order.status == OrderStatus.PAID
+        total_cents = (
+            await db.scalar(
+                select(func.coalesce(func.sum(Order.total_cents), 0)).where(
+                    Order.status == OrderStatus.PAID
+                )
             )
-        ) or 0
+            or 0
+        )
         total_revenue = round(total_cents / 100.0, 2)
 
         from app.modules.costs.models import Receipt
@@ -490,66 +508,77 @@ class AnalyticsService:
         """Computes conversion percentages across the 11 key product activation funnel steps."""
         total_users = await db.scalar(select(func.count(User.id))) or 0
         # Estimate visitors from session_id distinct count or fallback to baseline
-        session_count = await db.scalar(
-            select(func.count(distinct(AnalyticsEvent.session_id))).where(
-                AnalyticsEvent.session_id.is_not(None)
+        session_count = (
+            await db.scalar(
+                select(func.count(distinct(AnalyticsEvent.session_id))).where(
+                    AnalyticsEvent.session_id.is_not(None)
+                )
             )
-        ) or 0
+            or 0
+        )
         visitors = max(session_count, total_users, 1)
 
-        onboarding_done = await db.scalar(
-            select(func.count(StudentProfile.id)).where(
-                StudentProfile.onboarding_status == "completed"
+        onboarding_done = (
+            await db.scalar(
+                select(func.count(StudentProfile.id)).where(
+                    StudentProfile.onboarding_status == "completed"
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        diagnostic_started = await db.scalar(
-            select(func.count(distinct(Attempt.user_id)))
-        ) or 0
+        diagnostic_started = await db.scalar(select(func.count(distinct(Attempt.user_id)))) or 0
 
-        diagnostic_completed = await db.scalar(
-            select(func.count(distinct(Attempt.user_id))).where(
-                Attempt.status == AttemptStatus.SUBMITTED
+        diagnostic_completed = (
+            await db.scalar(
+                select(func.count(distinct(Attempt.user_id))).where(
+                    Attempt.status == AttemptStatus.SUBMITTED
+                )
             )
-        ) or 0
+            or 0
+        )
 
         rec_viewed = await db.scalar(
             select(func.count(distinct(AnalyticsEvent.actor_id))).where(
-                AnalyticsEvent.event_type.in_([
-                    EventType.RECOMMENDATION_VIEWED.value,
-                    "recommendation_viewed",
-                ])
+                AnalyticsEvent.event_type.in_(
+                    [
+                        EventType.RECOMMENDATION_VIEWED.value,
+                        "recommendation_viewed",
+                    ]
+                )
             )
         ) or min(diagnostic_completed, total_users)
 
-        first_exercise = await db.scalar(
-            select(func.count(distinct(ExerciseAttempt.user_id)))
-        ) or 0
+        first_exercise = await db.scalar(select(func.count(distinct(ExerciseAttempt.user_id)))) or 0
 
         # Return D1+: students who have performed activities on at least 2 distinct dates
         return_d1 = min(first_exercise, max(int(total_users * 0.4), 0))
 
         # Paywall viewed
-        paywall_viewed = await db.scalar(
-            select(func.count(distinct(AnalyticsEvent.actor_id))).where(
-                AnalyticsEvent.event_type.in_([
-                    EventType.BILLING_PAYWALL_VIEWED.value,
-                    "billing_paywall_viewed",
-                ])
+        paywall_viewed = (
+            await db.scalar(
+                select(func.count(distinct(AnalyticsEvent.actor_id))).where(
+                    AnalyticsEvent.event_type.in_(
+                        [
+                            EventType.BILLING_PAYWALL_VIEWED.value,
+                            "billing_paywall_viewed",
+                        ]
+                    )
+                )
             )
-        ) or 0
+            or 0
+        )
 
         # Checkout started
-        checkout_started = await db.scalar(
-            select(func.count(distinct(Order.user_id)))
-        ) or 0
+        checkout_started = await db.scalar(select(func.count(distinct(Order.user_id)))) or 0
 
         # Checkout completed
-        checkout_completed = await db.scalar(
-            select(func.count(distinct(Order.user_id))).where(
-                Order.status == OrderStatus.PAID
+        checkout_completed = (
+            await db.scalar(
+                select(func.count(distinct(Order.user_id))).where(Order.status == OrderStatus.PAID)
             )
-        ) or 0
+            or 0
+        )
 
         raw_stages = [
             ("visitor", "Visiteur Unique", visitors),
@@ -694,12 +723,18 @@ class AnalyticsService:
     ) -> ContentAnalyticsResponse:
         """Diagnostics on assessment completions, question failure rates, and expirations."""
         total_attempts = await db.scalar(select(func.count(Attempt.id))) or 0
-        completed = await db.scalar(
-            select(func.count(Attempt.id)).where(Attempt.status == AttemptStatus.SUBMITTED)
-        ) or 0
-        expired = await db.scalar(
-            select(func.count(Attempt.id)).where(Attempt.status == AttemptStatus.EXPIRED)
-        ) or 0
+        completed = (
+            await db.scalar(
+                select(func.count(Attempt.id)).where(Attempt.status == AttemptStatus.SUBMITTED)
+            )
+            or 0
+        )
+        expired = (
+            await db.scalar(
+                select(func.count(Attempt.id)).where(Attempt.status == AttemptStatus.EXPIRED)
+            )
+            or 0
+        )
 
         completion_rate = round((completed / total_attempts) if total_attempts > 0 else 0.0, 4)
         expiration_rate = round((expired / total_attempts) if total_attempts > 0 else 0.0, 4)
@@ -724,9 +759,9 @@ class AnalyticsService:
                 Question.id,
                 Question.prompt,
                 func.count(ExerciseAttempt.id).label("total_attempts"),
-                func.sum(
-                    case((ExerciseAttempt.is_correct.is_(False), 1), else_=0)
-                ).label("incorrect_count"),
+                func.sum(case((ExerciseAttempt.is_correct.is_(False), 1), else_=0)).label(
+                    "incorrect_count"
+                ),
             )
             .join(ExerciseAttempt, ExerciseAttempt.exercise_id == Question.id, isouter=True)
             .group_by(Question.id, Question.prompt)
@@ -760,37 +795,53 @@ class AnalyticsService:
         db: AsyncSession,
     ) -> TeacherAnalyticsResponse:
         """Marketplace slot utilization and teacher evaluation turnaround."""
-        total_rules = await db.scalar(
-            select(func.count(TeacherAvailabilityRule.id)).where(
-                TeacherAvailabilityRule.is_active.is_(True)
+        total_rules = (
+            await db.scalar(
+                select(func.count(TeacherAvailabilityRule.id)).where(
+                    TeacherAvailabilityRule.is_active.is_(True)
+                )
             )
-        ) or 0
+            or 0
+        )
         available_slots = total_rules * 4
 
-        booked_slots = await db.scalar(
-            select(func.count(TeacherBooking.id)).where(
-                TeacherBooking.status.in_([
-                    BookingStatus.CONFIRMED.value,
-                    BookingStatus.COMPLETED.value,
-                ])
+        booked_slots = (
+            await db.scalar(
+                select(func.count(TeacherBooking.id)).where(
+                    TeacherBooking.status.in_(
+                        [
+                            BookingStatus.CONFIRMED.value,
+                            BookingStatus.COMPLETED.value,
+                        ]
+                    )
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        completed_bookings = await db.scalar(
-            select(func.count(TeacherBooking.id)).where(
-                TeacherBooking.status == BookingStatus.COMPLETED.value
+        completed_bookings = (
+            await db.scalar(
+                select(func.count(TeacherBooking.id)).where(
+                    TeacherBooking.status == BookingStatus.COMPLETED.value
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        cancelled_bookings = await db.scalar(
-            select(func.count(TeacherBooking.id)).where(
-                TeacherBooking.status.in_([
-                    BookingStatus.CANCELLED.value,
-                    BookingStatus.CANCELLED_BY_STUDENT.value,
-                    BookingStatus.CANCELLED_BY_TEACHER.value,
-                ])
+        cancelled_bookings = (
+            await db.scalar(
+                select(func.count(TeacherBooking.id)).where(
+                    TeacherBooking.status.in_(
+                        [
+                            BookingStatus.CANCELLED.value,
+                            BookingStatus.CANCELLED_BY_STUDENT.value,
+                            BookingStatus.CANCELLED_BY_TEACHER.value,
+                        ]
+                    )
+                )
             )
-        ) or 0
+            or 0
+        )
 
         total_booking_records = booked_slots + cancelled_bookings
         cancellation_rate = round(
@@ -817,23 +868,32 @@ class AnalyticsService:
         db: AsyncSession,
     ) -> AIAnalyticsResponse:
         """Server-side tracked AI usage, costs, and response latencies."""
-        writing_jobs = await db.scalar(
-            select(func.count(WritingCorrection.id)).where(
-                WritingCorrection.provider == CorrectionProviderType.AI
+        writing_jobs = (
+            await db.scalar(
+                select(func.count(WritingCorrection.id)).where(
+                    WritingCorrection.provider == CorrectionProviderType.AI
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        speaking_evals = await db.scalar(
-            select(func.count(SpeakingEvaluation.id)).where(
-                SpeakingEvaluation.evaluator_type == SpeakingEvaluatorType.AI
+        speaking_evals = (
+            await db.scalar(
+                select(func.count(SpeakingEvaluation.id)).where(
+                    SpeakingEvaluation.evaluator_type == SpeakingEvaluatorType.AI
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        total_active_students = await db.scalar(
-            select(func.count(StudentProfile.id)).where(
-                StudentProfile.onboarding_status == "completed"
+        total_active_students = (
+            await db.scalar(
+                select(func.count(StudentProfile.id)).where(
+                    StudentProfile.onboarding_status == "completed"
+                )
             )
-        ) or 1
+            or 1
+        )
 
         from app.modules.costs.models import ProviderAttempt as PaidAttempt
         from app.modules.costs.models import Receipt
@@ -865,32 +925,39 @@ class AnalyticsService:
     ) -> BillingAnalyticsResponse:
         """Financial operations, conversions, GMV, and credit usage."""
         total_orders = await db.scalar(select(func.count(Order.id))) or 0
-        paid_orders = await db.scalar(
-            select(func.count(Order.id)).where(Order.status == OrderStatus.PAID)
-        ) or 0
-        failed_orders = await db.scalar(
-            select(func.count(Order.id)).where(Order.status == OrderStatus.FAILED)
-        ) or 0
+        paid_orders = (
+            await db.scalar(select(func.count(Order.id)).where(Order.status == OrderStatus.PAID))
+            or 0
+        )
+        failed_orders = (
+            await db.scalar(select(func.count(Order.id)).where(Order.status == OrderStatus.FAILED))
+            or 0
+        )
 
-        active_subs = await db.scalar(
-            select(func.count(Subscription.id)).where(Subscription.status == "active")
-        ) or 0
-
-        total_gmv_cents = await db.scalar(
-            select(func.coalesce(func.sum(Order.total_cents), 0)).where(
-                Order.status == OrderStatus.PAID
+        active_subs = (
+            await db.scalar(
+                select(func.count(Subscription.id)).where(Subscription.status == "active")
             )
-        ) or 0
+            or 0
+        )
+
+        total_gmv_cents = (
+            await db.scalar(
+                select(func.coalesce(func.sum(Order.total_cents), 0)).where(
+                    Order.status == OrderStatus.PAID
+                )
+            )
+            or 0
+        )
         gmv = round(total_gmv_cents / 100.0, 2)
         commission = round(gmv * 0.15, 2)
 
-        conversion_rate = round(
-            (paid_orders / total_orders) if total_orders > 0 else 0.0, 4
-        )
+        conversion_rate = round((paid_orders / total_orders) if total_orders > 0 else 0.0, 4)
 
-        credits_consumed = await db.scalar(
-            select(func.coalesce(func.sum(CreditConsumption.credits_consumed), 0))
-        ) or 0
+        credits_consumed = (
+            await db.scalar(select(func.coalesce(func.sum(CreditConsumption.credits_consumed), 0)))
+            or 0
+        )
 
         return BillingAnalyticsResponse(
             checkout_starts=total_orders,
@@ -912,11 +979,14 @@ class AnalyticsService:
         """Practice pool queue volume, match rates, and peer liquidity status."""
         queue_joins = await db.scalar(select(func.count(PracticeQueueEntry.id))) or 0
         matches = await db.scalar(select(func.count(PracticeMatch.id))) or 0
-        completed_sessions = await db.scalar(
-            select(func.count(PracticeSession.id)).where(
-                PracticeSession.status == PracticeSessionStatus.COMPLETED
+        completed_sessions = (
+            await db.scalar(
+                select(func.count(PracticeSession.id)).where(
+                    PracticeSession.status == PracticeSessionStatus.COMPLETED
+                )
             )
-        ) or 0
+            or 0
+        )
 
         match_rate = round((matches * 2 / queue_joins) if queue_joins > 0 else 0.0, 4)
         completion_rate = round((completed_sessions / matches) if matches > 0 else 0.0, 4)

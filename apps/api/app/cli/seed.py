@@ -148,7 +148,6 @@ async def seed_default_users(db) -> None:
     students_data = [
         {
             "email": "student.alex@tefprep.com",
-            "password": "StudentPassword123!",
             "target_level": "B2",
             "target_cefr": "B2",
             "target_nclc": "NCLC 7",
@@ -157,7 +156,6 @@ async def seed_default_users(db) -> None:
         },
         {
             "email": "student.emma@tefprep.com",
-            "password": "StudentPassword123!",
             "target_level": "B1",
             "target_cefr": "B1",
             "target_nclc": "NCLC 5",
@@ -166,7 +164,6 @@ async def seed_default_users(db) -> None:
         },
         {
             "email": "student.lucas@tefprep.com",
-            "password": "StudentPassword123!",
             "target_level": "C1",
             "target_cefr": "C1",
             "target_nclc": "NCLC 9",
@@ -175,7 +172,6 @@ async def seed_default_users(db) -> None:
         },
         {
             "email": "student.sarah@tefprep.com",
-            "password": "StudentPassword123!",
             "target_level": "B1",
             "target_cefr": "B1",
             "target_nclc": "NCLC 5",

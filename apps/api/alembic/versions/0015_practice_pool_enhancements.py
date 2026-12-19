@@ -6,10 +6,10 @@ Create Date: 2026-09-18 16:30:00.000000
 
 """
 
-from collections.abc import Sequence
 import datetime
 import json
 import uuid
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -29,11 +29,13 @@ SEED_TOPICS = [
         "description": "Discutez de vos habitudes quotidiennes, de la conciliation travail-vie personnelle et de vos activités de fin de semaine.",
         "level": "B1",
         "category": "daily_life",
-        "prompts": json.dumps([
-            "Comment organisez-vous votre journée typique en semaine ?",
-            "Quelles sont vos activités préférées pour vous détendre ?",
-            "Pensez-vous que les gens ont assez de temps libre aujourd'hui ?",
-        ]),
+        "prompts": json.dumps(
+            [
+                "Comment organisez-vous votre journée typique en semaine ?",
+                "Quelles sont vos activités préférées pour vous détendre ?",
+                "Pensez-vous que les gens ont assez de temps libre aujourd'hui ?",
+            ]
+        ),
         "is_active": True,
     },
     {
@@ -42,11 +44,13 @@ SEED_TOPICS = [
         "description": "Échangez sur les avantages et les limites du travail à distance pour les employés et les entreprises.",
         "level": "B2",
         "category": "work",
-        "prompts": json.dumps([
-            "Préférez-vous travailler en présentiel ou à distance, et pourquoi ?",
-            "Quels sont les défis majeurs de la collaboration en équipe virtuelle ?",
-            "Le télétravail favorise-t-il vraiment l'efficacité professionnelle ?",
-        ]),
+        "prompts": json.dumps(
+            [
+                "Préférez-vous travailler en présentiel ou à distance, et pourquoi ?",
+                "Quels sont les défis majeurs de la collaboration en équipe virtuelle ?",
+                "Le télétravail favorise-t-il vraiment l'efficacité professionnelle ?",
+            ]
+        ),
         "is_active": True,
     },
     {
@@ -55,11 +59,13 @@ SEED_TOPICS = [
         "description": "Partagez une expérience marquante de voyage et discutez de l'impact du tourisme de masse sur les villes historiques.",
         "level": "B1",
         "category": "travel",
-        "prompts": json.dumps([
-            "Quel est le voyage qui vous a le plus marqué et pour quelle raison ?",
-            "Privilégiez-vous les voyages organisés ou les départs spontanés ?",
-            "Comment voyager de manière plus écoresponsable selon vous ?",
-        ]),
+        "prompts": json.dumps(
+            [
+                "Quel est le voyage qui vous a le plus marqué et pour quelle raison ?",
+                "Privilégiez-vous les voyages organisés ou les départs spontanés ?",
+                "Comment voyager de manière plus écoresponsable selon vous ?",
+            ]
+        ),
         "is_active": True,
     },
     {
@@ -68,11 +74,13 @@ SEED_TOPICS = [
         "description": "Analysez la hausse des coûts des logements dans les métropoles et proposez des solutions d'aménagement urbain.",
         "level": "B2",
         "category": "housing",
-        "prompts": json.dumps([
-            "Est-il plus avantageux d'être locataire ou propriétaire dans votre région ?",
-            "Quelles solutions les municipalités peuvent-elles apporter au manque de logements abordables ?",
-            "La vie en banlieue est-elle un compromis acceptable face au coût du centre-ville ?",
-        ]),
+        "prompts": json.dumps(
+            [
+                "Est-il plus avantageux d'être locataire ou propriétaire dans votre région ?",
+                "Quelles solutions les municipalités peuvent-elles apporter au manque de logements abordables ?",
+                "La vie en banlieue est-elle un compromis acceptable face au coût du centre-ville ?",
+            ]
+        ),
         "is_active": True,
     },
     {
@@ -81,11 +89,13 @@ SEED_TOPICS = [
         "description": "Débattez du rôle des applications mobiles et de l'intelligence artificielle dans l'éducation moderne.",
         "level": "B2",
         "category": "education",
-        "prompts": json.dumps([
-            "Les outils numériques peuvent-ils remplacer un enseignant en classe de langue ?",
-            "Quelle méthode vous a le plus aidé à progresser en français oral ?",
-            "Comment encourager la lecture chez les plus jeunes à l'ère des écrans ?",
-        ]),
+        "prompts": json.dumps(
+            [
+                "Les outils numériques peuvent-ils remplacer un enseignant en classe de langue ?",
+                "Quelle méthode vous a le plus aidé à progresser en français oral ?",
+                "Comment encourager la lecture chez les plus jeunes à l'ère des écrans ?",
+            ]
+        ),
         "is_active": True,
     },
     {
@@ -94,11 +104,13 @@ SEED_TOPICS = [
         "description": "Échangez vos opinions sur l'automatisation, la créativité numérique et la protection des données personnelles.",
         "level": "C1",
         "category": "technology",
-        "prompts": json.dumps([
-            "L'IA représente-t-elle une opportunité ou une menace pour l'emploi qualifié ?",
-            "Faites-vous confiance aux algorithmes pour prendre des décisions importantes ?",
-            "Comment encadrer l'utilisation de l'IA sans freiner l'innovation ?",
-        ]),
+        "prompts": json.dumps(
+            [
+                "L'IA représente-t-elle une opportunité ou une menace pour l'emploi qualifié ?",
+                "Faites-vous confiance aux algorithmes pour prendre des décisions importantes ?",
+                "Comment encadrer l'utilisation de l'IA sans freiner l'innovation ?",
+            ]
+        ),
         "is_active": True,
     },
     {
@@ -107,11 +119,13 @@ SEED_TOPICS = [
         "description": "Discutez des mesures individuelles et collectives nécessaires pour lutter contre le réchauffement climatique.",
         "level": "B2",
         "category": "environment",
-        "prompts": json.dumps([
-            "Quels gestes concrets appliquez-vous pour réduire votre empreinte carbone ?",
-            "Les transports en commun gratuits sont-ils une solution réaliste et efficace ?",
-            "Les entreprises doivent-elles être plus lourdement pénalisées en cas de pollution ?",
-        ]),
+        "prompts": json.dumps(
+            [
+                "Quels gestes concrets appliquez-vous pour réduire votre empreinte carbone ?",
+                "Les transports en commun gratuits sont-ils une solution réaliste et efficace ?",
+                "Les entreprises doivent-elles être plus lourdement pénalisées en cas de pollution ?",
+            ]
+        ),
         "is_active": True,
     },
     {
@@ -120,11 +134,13 @@ SEED_TOPICS = [
         "description": "Exprimez votre point de vue structuré sur les réseaux sociaux comme source d'information et d'influence citoyenne.",
         "level": "B2",
         "category": "opinion_discussion",
-        "prompts": json.dumps([
-            "Les réseaux sociaux renforcent-ils ou affaiblissent-ils le débat démocratique ?",
-            "Devrait-on imposer un âge minimum strict pour accéder aux plateformes sociales ?",
-            "Comment faire la part entre information fiable et manipulation en ligne ?",
-        ]),
+        "prompts": json.dumps(
+            [
+                "Les réseaux sociaux renforcent-ils ou affaiblissent-ils le débat démocratique ?",
+                "Devrait-on imposer un âge minimum strict pour accéder aux plateformes sociales ?",
+                "Comment faire la part entre information fiable et manipulation en ligne ?",
+            ]
+        ),
         "is_active": True,
     },
 ]
@@ -184,21 +200,15 @@ def upgrade() -> None:
         ),
         sa.Column("anonymous_alias", sa.String(length=100), nullable=False),
         sa.Column("role", sa.String(length=50), nullable=False, server_default="participant"),
-        sa.Column(
-            "is_connected", sa.Boolean(), nullable=False, server_default=sa.text("false")
-        ),
+        sa.Column("is_connected", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column("joined_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("left_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint(
-            "session_id", "user_id", name="uq_practice_participant_session_user"
-        ),
+        sa.UniqueConstraint("session_id", "user_id", name="uq_practice_participant_session_user"),
     )
     op.create_index("ix_practice_participants_id", "practice_participants", ["id"])
-    op.create_index(
-        "ix_practice_participants_session_id", "practice_participants", ["session_id"]
-    )
+    op.create_index("ix_practice_participants_session_id", "practice_participants", ["session_id"])
     op.create_index("ix_practice_participants_user_id", "practice_participants", ["user_id"])
     op.create_index(
         "ix_practice_participants_session_user",

@@ -31,8 +31,7 @@ def normalize_text(text: str, ignore_case: bool = True, ignore_accents: bool = F
         cleaned = cleaned.lower()
     if ignore_accents:
         cleaned = "".join(
-            c for c in unicodedata.normalize("NFD", cleaned)
-            if unicodedata.category(c) != "Mn"
+            c for c in unicodedata.normalize("NFD", cleaned) if unicodedata.category(c) != "Mn"
         )
     return cleaned
 
@@ -215,8 +214,18 @@ class MatchingStrategy(BaseScoringStrategy):
         elif isinstance(raw_pairs, list):
             for item in raw_pairs:
                 if isinstance(item, dict):
-                    src = item.get("source_id") or item.get("left") or item.get("left_text") or item.get("left_id")
-                    tgt = item.get("target_id") or item.get("right") or item.get("right_text") or item.get("right_id")
+                    src = (
+                        item.get("source_id")
+                        or item.get("left")
+                        or item.get("left_text")
+                        or item.get("left_id")
+                    )
+                    tgt = (
+                        item.get("target_id")
+                        or item.get("right")
+                        or item.get("right_text")
+                        or item.get("right_id")
+                    )
                     if src is not None and tgt is not None:
                         expected_pairs[str(src)] = str(tgt)
                 elif isinstance(item, (list, tuple)) and len(item) == 2:
@@ -231,8 +240,18 @@ class MatchingStrategy(BaseScoringStrategy):
             elif isinstance(payload, list):
                 for item in payload:
                     if isinstance(item, dict):
-                        src = item.get("source_id") or item.get("left") or item.get("left_text") or item.get("left_id")
-                        tgt = item.get("target_id") or item.get("right") or item.get("right_text") or item.get("right_id")
+                        src = (
+                            item.get("source_id")
+                            or item.get("left")
+                            or item.get("left_text")
+                            or item.get("left_id")
+                        )
+                        tgt = (
+                            item.get("target_id")
+                            or item.get("right")
+                            or item.get("right_text")
+                            or item.get("right_id")
+                        )
                         if src is not None and tgt is not None:
                             submitted_pairs[str(src)] = str(tgt)
                     elif isinstance(item, (list, tuple)) and len(item) == 2:
@@ -257,10 +276,7 @@ class MatchingStrategy(BaseScoringStrategy):
                 scoring_status=ScoringStatus.CORRECT,
             )
 
-        matches = sum(
-            1 for src, tgt in expected_pairs.items()
-            if submitted_pairs.get(src) == tgt
-        )
+        matches = sum(1 for src, tgt in expected_pairs.items() if submitted_pairs.get(src) == tgt)
         ratio = matches / total_pairs
         raw_score = round(ratio * max_score, 4)
         normalized = round(ratio * 100.0, 2)
@@ -338,7 +354,8 @@ class OrderingStrategy(BaseScoringStrategy):
 
         if allow_partial and expected_seq:
             pos_matches = sum(
-                1 for i, item_id in enumerate(submitted_seq)
+                1
+                for i, item_id in enumerate(submitted_seq)
                 if i < len(expected_seq) and item_id == expected_seq[i]
             )
             ratio = pos_matches / len(expected_seq)
@@ -403,38 +420,54 @@ class GapFillStrategy(BaseScoringStrategy):
                         if opt.get("is_correct"):
                             if opt.get("id"):
                                 correct_ids.add(str(opt["id"]))
-                            correct_ids.add(normalize_text(opt.get("content", ""), ignore_case=ignore_case, ignore_accents=ignore_accents))
+                            correct_ids.add(
+                                normalize_text(
+                                    opt.get("content", ""),
+                                    ignore_case=ignore_case,
+                                    ignore_accents=ignore_accents,
+                                )
+                            )
                             correct_ids.add(chr(65 + opt_idx))
                             correct_ids.add(str(opt_idx + 1))
-                    parsed_gaps.append({
-                        "key": gap_key,
-                        "alt_key": f"gap_{i + 1}",
-                        "numeric_key": str(i + 1),
-                        "is_choice": True,
-                        "correct_identifiers": correct_ids,
-                        "options": opts,
-                    })
+                    parsed_gaps.append(
+                        {
+                            "key": gap_key,
+                            "alt_key": f"gap_{i + 1}",
+                            "numeric_key": str(i + 1),
+                            "is_choice": True,
+                            "correct_identifiers": correct_ids,
+                            "options": opts,
+                        }
+                    )
                 elif isinstance(v, list):
-                    parsed_gaps.append({
-                        "key": gap_key,
-                        "alt_key": f"gap_{i + 1}",
-                        "numeric_key": str(i + 1),
-                        "is_choice": False,
-                        "accepted_texts": [str(x) for x in v],
-                        "options": [],
-                    })
+                    parsed_gaps.append(
+                        {
+                            "key": gap_key,
+                            "alt_key": f"gap_{i + 1}",
+                            "numeric_key": str(i + 1),
+                            "is_choice": False,
+                            "accepted_texts": [str(x) for x in v],
+                            "options": [],
+                        }
+                    )
                 else:
-                    parsed_gaps.append({
-                        "key": gap_key,
-                        "alt_key": f"gap_{i + 1}",
-                        "numeric_key": str(i + 1),
-                        "is_choice": False,
-                        "accepted_texts": [str(v)],
-                        "options": [],
-                    })
+                    parsed_gaps.append(
+                        {
+                            "key": gap_key,
+                            "alt_key": f"gap_{i + 1}",
+                            "numeric_key": str(i + 1),
+                            "is_choice": False,
+                            "accepted_texts": [str(v)],
+                            "options": [],
+                        }
+                    )
         elif isinstance(raw_gaps, list):
             for i, item in enumerate(raw_gaps):
-                gap_id = str(item.get("gap_id") or item.get("id") or (i + 1)) if isinstance(item, dict) else str(i + 1)
+                gap_id = (
+                    str(item.get("gap_id") or item.get("id") or (i + 1))
+                    if isinstance(item, dict)
+                    else str(i + 1)
+                )
                 gap_key = f"gap_{i + 1}"
                 if isinstance(item, dict) and item.get("options"):
                     opts = item.get("options") or []
@@ -443,45 +476,61 @@ class GapFillStrategy(BaseScoringStrategy):
                         if opt.get("is_correct"):
                             if opt.get("id"):
                                 correct_ids.add(str(opt["id"]))
-                            correct_ids.add(normalize_text(opt.get("content", ""), ignore_case=ignore_case, ignore_accents=ignore_accents))
+                            correct_ids.add(
+                                normalize_text(
+                                    opt.get("content", ""),
+                                    ignore_case=ignore_case,
+                                    ignore_accents=ignore_accents,
+                                )
+                            )
                             correct_ids.add(chr(65 + opt_idx))
                             correct_ids.add(str(opt_idx + 1))
-                    parsed_gaps.append({
-                        "key": gap_key,
-                        "alt_key": gap_id,
-                        "numeric_key": str(i + 1),
-                        "is_choice": True,
-                        "correct_identifiers": correct_ids,
-                        "options": opts,
-                    })
-                elif isinstance(item, dict) and (item.get("expected_answers") or item.get("accepted_answers")):
+                    parsed_gaps.append(
+                        {
+                            "key": gap_key,
+                            "alt_key": gap_id,
+                            "numeric_key": str(i + 1),
+                            "is_choice": True,
+                            "correct_identifiers": correct_ids,
+                            "options": opts,
+                        }
+                    )
+                elif isinstance(item, dict) and (
+                    item.get("expected_answers") or item.get("accepted_answers")
+                ):
                     acc = item.get("expected_answers") or item.get("accepted_answers") or []
-                    parsed_gaps.append({
-                        "key": gap_key,
-                        "alt_key": gap_id,
-                        "numeric_key": str(i + 1),
-                        "is_choice": False,
-                        "accepted_texts": [str(x) for x in acc],
-                        "options": [],
-                    })
+                    parsed_gaps.append(
+                        {
+                            "key": gap_key,
+                            "alt_key": gap_id,
+                            "numeric_key": str(i + 1),
+                            "is_choice": False,
+                            "accepted_texts": [str(x) for x in acc],
+                            "options": [],
+                        }
+                    )
                 elif isinstance(item, list):
-                    parsed_gaps.append({
-                        "key": gap_key,
-                        "alt_key": str(i + 1),
-                        "numeric_key": str(i + 1),
-                        "is_choice": False,
-                        "accepted_texts": [str(x) for x in item],
-                        "options": [],
-                    })
+                    parsed_gaps.append(
+                        {
+                            "key": gap_key,
+                            "alt_key": str(i + 1),
+                            "numeric_key": str(i + 1),
+                            "is_choice": False,
+                            "accepted_texts": [str(x) for x in item],
+                            "options": [],
+                        }
+                    )
                 else:
-                    parsed_gaps.append({
-                        "key": gap_key,
-                        "alt_key": str(i + 1),
-                        "numeric_key": str(i + 1),
-                        "is_choice": False,
-                        "accepted_texts": [str(item)],
-                        "options": [],
-                    })
+                    parsed_gaps.append(
+                        {
+                            "key": gap_key,
+                            "alt_key": str(i + 1),
+                            "numeric_key": str(i + 1),
+                            "is_choice": False,
+                            "accepted_texts": [str(item)],
+                            "options": [],
+                        }
+                    )
 
         # Candidate submissions resolution
         submitted_gaps: dict[str, str] = {}
@@ -539,7 +588,9 @@ class GapFillStrategy(BaseScoringStrategy):
             }
 
             if gap["is_choice"]:
-                norm_user = normalize_text(user_val, ignore_case=ignore_case, ignore_accents=ignore_accents)
+                norm_user = normalize_text(
+                    user_val, ignore_case=ignore_case, ignore_accents=ignore_accents
+                )
                 user_upper = user_val.upper()
                 if (
                     user_val in gap["correct_identifiers"]
@@ -550,13 +601,19 @@ class GapFillStrategy(BaseScoringStrategy):
                     diag["is_correct"] = True
                 else:
                     for opt in gap["options"]:
-                        opt_norm = normalize_text(opt.get("content", ""), ignore_case=ignore_case, ignore_accents=ignore_accents)
+                        opt_norm = normalize_text(
+                            opt.get("content", ""),
+                            ignore_case=ignore_case,
+                            ignore_accents=ignore_accents,
+                        )
                         if user_val == str(opt.get("id")) or norm_user == opt_norm:
                             diag["misconception_type"] = opt.get("misconception_type")
                             diag["distractor_rationale"] = opt.get("distractor_rationale")
                             break
             else:
-                norm_user = normalize_text(user_val, ignore_case=ignore_case, ignore_accents=ignore_accents)
+                norm_user = normalize_text(
+                    user_val, ignore_case=ignore_case, ignore_accents=ignore_accents
+                )
                 norm_accepted = [
                     normalize_text(acc, ignore_case=ignore_case, ignore_accents=ignore_accents)
                     for acc in gap.get("accepted_texts", [])
@@ -653,7 +710,9 @@ class ShortTextStrategy(BaseScoringStrategy):
                 scoring_status=ScoringStatus.MISSING,
             )
 
-        norm_user = normalize_text(user_text, ignore_case=ignore_case, ignore_accents=ignore_accents)
+        norm_user = normalize_text(
+            user_text, ignore_case=ignore_case, ignore_accents=ignore_accents
+        )
         norm_accepted = [
             normalize_text(a, ignore_case=ignore_case, ignore_accents=ignore_accents)
             for a in accepted_answers
@@ -789,6 +848,10 @@ class ScoringStrategyRegistry:
     @classmethod
     def get_strategy(cls, response_type: QuestionResponseType | str | None) -> BaseScoringStrategy:
         """Resolve scoring strategy by response_type or fallback to single choice."""
-        key = response_type.value if hasattr(response_type, "value") else str(response_type)
+        key = (
+            getattr(response_type, "value", str(response_type))
+            if hasattr(response_type, "value")
+            else str(response_type)
+        )
         legacy = cls._strategies.get(key, cls._strategies[QuestionResponseType.SINGLE_CHOICE.value])
         return BankAwareStrategy(legacy)

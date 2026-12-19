@@ -4,8 +4,9 @@ import asyncio
 import datetime
 import uuid
 
+import structlog
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -57,6 +58,7 @@ class BookingService:
 
         # Enforce server-side beta quota limits
         from app.core.beta_limits import BetaLimitsService
+
         await BetaLimitsService.check_and_increment(student.id, "teacher_booking")
 
         # Acquire process-level teacher lock to prevent race conditions on single-threaded/in-memory test engines,
@@ -218,8 +220,9 @@ class BookingService:
                 reason=reason,
             )
             await db.commit()
-        except Exception:  # noqa: BLE001
-            pass
+        except AppException, SQLAlchemyError, ValueError:
+            await db.rollback()
+            structlog.get_logger().warning("booking_notification_failed")
 
         reload_stmt = (
             select(TeacherBooking)
@@ -279,8 +282,9 @@ class BookingService:
                 start_time=booking.start_time,
             )
             await db.commit()
-        except Exception:  # noqa: BLE001
-            pass
+        except AppException, SQLAlchemyError, ValueError:
+            await db.rollback()
+            structlog.get_logger().warning("booking_notification_failed")
 
         reload_stmt = (
             select(TeacherBooking)
@@ -382,9 +386,7 @@ class BookingService:
             booking.start_time = start_utc
             booking.end_time = end_utc
             if payload.reason:
-                booking.notes = (
-                    f"{booking.notes or ''}\n[Reprogrammation] {payload.reason}".strip()
-                )
+                booking.notes = f"{booking.notes or ''}\n[Reprogrammation] {payload.reason}".strip()
 
             try:
                 await db.commit()
@@ -397,7 +399,6 @@ class BookingService:
                 )
 
             try:
-                target_user_id = booking.teacher.user_id if is_student else booking.student_id
                 await NotificationService.notify_booking_confirmed(
                     db=db,
                     student_id=booking.student_id,
@@ -406,8 +407,9 @@ class BookingService:
                     start_time=booking.start_time,
                 )
                 await db.commit()
-            except Exception:  # noqa: BLE001
-                pass
+            except AppException, SQLAlchemyError, ValueError:
+                await db.rollback()
+                structlog.get_logger().warning("booking_notification_failed")
 
             reload_stmt = (
                 select(TeacherBooking)

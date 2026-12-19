@@ -368,7 +368,8 @@ class GeminiLiveExaminer:
             }
         }
         try:
-            assert self.ws is not None
+            if self.ws is None:
+                raise ConnectionError("Gemini socket disconnected")
             await self.ws.send(json.dumps(payload))
         except Exception as exc:  # noqa: BLE001
             logger.warning("gemini_live_send_audio_failed", error=str(exc))
@@ -487,7 +488,8 @@ class GeminiLiveExaminer:
             }
         }
         try:
-            assert self.ws is not None
+            if self.ws is None:
+                raise ConnectionError("Gemini socket disconnected")
             await self.ws.send(json.dumps(payload))
         except Exception as exc:  # noqa: BLE001
             logger.warning("gemini_live_send_text_failed", error=str(exc))
@@ -531,7 +533,8 @@ class GeminiLiveExaminer:
             return
 
         try:
-            assert self.ws is not None
+            if self.ws is None:
+                raise ConnectionError("Gemini socket disconnected")
             while self._is_connected:
                 raw_msg = await self.ws.recv()
                 msg = (

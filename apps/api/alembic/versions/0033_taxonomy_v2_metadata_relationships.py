@@ -122,7 +122,7 @@ def upgrade() -> None:
         """)
 
         # Transversal language skills apply to all 4 modalities
-        for mod in ('reading', 'listening', 'writing', 'speaking'):
+        for mod in ("reading", "listening", "writing", "speaking"):
             op.execute(f"""
             INSERT INTO skill_modalities (id, skill_id, modality, is_primary, created_at)
             SELECT

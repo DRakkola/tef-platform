@@ -1,0 +1,51 @@
+# Use docker compose config --no-normalize to render the OpenShip import.
+services:
+  api:
+    image: ${API_IMAGE:?missing API image digest}
+    command: ["python", "-m", "app.cli.private_release", "api"]
+    restart: unless-stopped
+    volumes:
+      - runtime:/run/tef:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client as h; c=h.HTTPConnection('127.0.0.1',8000,timeout=4); c.request('GET','/health/ready'); exit(c.getresponse().status!=200)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+  worker:
+    image: ${API_IMAGE:?missing API image digest}
+    command: ["python", "-m", "app.cli.private_release", "worker"]
+    restart: unless-stopped
+    volumes:
+      - runtime:/run/tef:ro
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.cli.private_release", "check-worker"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+  beat:
+    image: ${API_IMAGE:?missing API image digest}
+    command: ["python", "-m", "app.cli.private_release", "beat"]
+    restart: unless-stopped
+    volumes:
+      - runtime:/run/tef:ro
+      - schedule:/var/lib/tef-beat
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.cli.private_release", "check-beat"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+  web:
+    image: ${WEB_IMAGE:?missing web image digest}
+    restart: unless-stopped
+    depends_on: [api]
+    volumes:
+      - tls:/run/tef:ro
+    ports:
+      - "127.0.0.1:18443:8443"
+volumes:
+  runtime: {}
+  schedule: {}
+  tls: {}

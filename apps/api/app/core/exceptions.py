@@ -18,7 +18,7 @@ class AppException(Exception):
         message: str,
         code: str = "INTERNAL_ERROR",
         status_code: int = status.HTTP_400_BAD_REQUEST,
-        details: list[dict[str, Any]] | None = None,
+        details: list[dict[str, Any]] | dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -32,7 +32,7 @@ def create_error_response(
     code: str,
     message: str,
     request_id: str | None = None,
-    details: list[dict[str, Any]] | None = None,
+    details: list[dict[str, Any]] | dict[str, Any] | None = None,
 ) -> JSONResponse:
     """Build a uniform JSON error payload complying with the engineering contract."""
     payload: dict[str, Any] = {

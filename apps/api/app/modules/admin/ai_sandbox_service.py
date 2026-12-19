@@ -165,7 +165,9 @@ class AISandboxService:
     async def get_template(db: AsyncSession, template_id: uuid.UUID) -> AIPromptTemplate:
         template = await db.get(AIPromptTemplate, template_id)
         if not template:
-            raise AppException(message="Prompt template not found", code="TEMPLATE_NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Prompt template not found", code="TEMPLATE_NOT_FOUND", status_code=404
+            )
         return template
 
     @staticmethod
@@ -310,7 +312,9 @@ Consignes strictes :
                 system_prompt = tpl.system_prompt
 
         if not system_prompt:
-            system_prompt = "Tu es un examinateur expert officiel du TEF pour l'épreuve d'expression écrite."
+            system_prompt = (
+                "Tu es un examinateur expert officiel du TEF pour l'épreuve d'expression écrite."
+            )
 
         user_prompt = (
             f"Consigne du sujet ({request.section}) :\n{request.task_prompt}\n\n"
@@ -341,11 +345,19 @@ Consignes strictes :
                     temperature=request.temperature,
                 )
                 parsed_dict = AISandboxService._parse_json_or_fallback(raw_output_text)
-                parsed_result = AISandboxService._construct_writing_result(parsed_dict, request.student_draft)
+                parsed_result = AISandboxService._construct_writing_result(
+                    parsed_dict, request.student_draft
+                )
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Gemini API call failed in writing sandbox, falling back to simulation", error=str(exc))
+                logger.warning(
+                    "Gemini API call failed in writing sandbox, falling back to simulation",
+                    error=str(exc),
+                )
                 raw_output_text, parsed_result = AISandboxService._simulate_writing_evaluation(
-                    request.task_prompt, request.student_draft, request.target_level, request.section
+                    request.task_prompt,
+                    request.student_draft,
+                    request.target_level,
+                    request.section,
                 )
                 use_simulation = True
                 completion_tokens = 320
@@ -448,7 +460,10 @@ Consignes strictes :
                 )
                 examiner_reply = raw_text.strip()
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Gemini API call failed in speaking turn, falling back to simulation", error=str(exc))
+                logger.warning(
+                    "Gemini API call failed in speaking turn, falling back to simulation",
+                    error=str(exc),
+                )
                 examiner_reply = AISandboxService._simulate_speaking_reply(
                     request.section, request.candidate_message, len(request.dialogue_history)
                 )
@@ -555,12 +570,25 @@ Consignes strictes :
                     grammatical_accuracy=float(parsed.get("grammatical_accuracy", 17.0)),
                     interaction_coherence=float(parsed.get("interaction_coherence", 18.5)),
                     strengths=list(parsed.get("strengths", ["Bonne interaction", "Débit naturel"])),
-                    weaknesses=list(parsed.get("weaknesses", ["Quelques hésitations sur les accords complexes"])),
-                    recommendations=list(parsed.get("recommendations", ["Pratiquer les questions inversées en registre soutenu"])),
-                    examiner_feedback=str(parsed.get("examiner_feedback", "Prestation satisfaisante pour le niveau B2.")),
+                    weaknesses=list(
+                        parsed.get("weaknesses", ["Quelques hésitations sur les accords complexes"])
+                    ),
+                    recommendations=list(
+                        parsed.get(
+                            "recommendations",
+                            ["Pratiquer les questions inversées en registre soutenu"],
+                        )
+                    ),
+                    examiner_feedback=str(
+                        parsed.get(
+                            "examiner_feedback", "Prestation satisfaisante pour le niveau B2."
+                        )
+                    ),
                 )
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Gemini speaking evaluation failed, falling back to simulation", error=str(exc))
+                logger.warning(
+                    "Gemini speaking evaluation failed, falling back to simulation", error=str(exc)
+                )
                 raw_output_text, eval_result = AISandboxService._simulate_speaking_evaluation(
                     request.topic, request.transcription, request.target_level
                 )
@@ -642,7 +670,9 @@ Consignes strictes :
                     max_tokens=request.max_tokens,
                 )
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Gemini raw prompt failed, falling back to simulation", error=str(exc))
+                logger.warning(
+                    "Gemini raw prompt failed, falling back to simulation", error=str(exc)
+                )
                 output_text = f"[Simulation Déterministe]\nRéponse générée pour le prompt :\n{request.user_prompt[:200]}..."
                 use_simulation = True
                 completion_tokens = 80
@@ -713,7 +743,11 @@ Consignes strictes :
             stmt = stmt.where(AISandboxRun.feature_type == feature_type)
             count_stmt = count_stmt.where(AISandboxRun.feature_type == feature_type)
 
-        stmt = stmt.order_by(AISandboxRun.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        stmt = (
+            stmt.order_by(AISandboxRun.created_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
 
         total_res = await db.execute(count_stmt)
         total = total_res.scalar_one()
@@ -727,7 +761,9 @@ Consignes strictes :
     async def get_run(db: AsyncSession, run_id: uuid.UUID) -> AISandboxRun:
         run = await db.get(AISandboxRun, run_id)
         if not run:
-            raise AppException(message="Sandbox run not found", code="RUN_NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Sandbox run not found", code="RUN_NOT_FOUND", status_code=404
+            )
         return run
 
     @staticmethod
@@ -798,21 +834,29 @@ Consignes strictes :
         res = await db.execute(stmt)
         submission = res.scalar_one_or_none()
         if not submission:
-            raise AppException(message="Writing submission not found", code="SUBMISSION_NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Writing submission not found", code="SUBMISSION_NOT_FOUND", status_code=404
+            )
 
         from app.modules.writing.models import WritingTask
+
         task = await db.get(WritingTask, submission.task_id)
         if not task:
-            raise AppException(message="Associated writing task not found", code="TASK_NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Associated writing task not found", code="TASK_NOT_FOUND", status_code=404
+            )
 
         # Retrieve text from storage or metadata
         student_draft = "[Contenu du devoir]"
         if hasattr(submission, "storage_object_key") and submission.storage_object_key:
             from app.core.storage import get_storage
             from app.modules.writing.storage import WritingStorage
+
             storage = get_storage()
             try:
-                raw_text = WritingStorage.get_submission_text(storage, submission.storage_object_key)
+                raw_text = WritingStorage.get_submission_text(
+                    storage, submission.storage_object_key
+                )
                 if isinstance(raw_text, dict):
                     student_draft = raw_text.get("content", str(raw_text))
                 else:
@@ -825,7 +869,9 @@ Consignes strictes :
             "task_id": task.id,
             "task_title": task.title,
             "task_prompt": task.prompt,
-            "section": task.task_type.value if hasattr(task.task_type, "value") else str(task.task_type),
+            "section": task.task_type.value
+            if hasattr(task.task_type, "value")
+            else str(task.task_type),
             "student_draft": student_draft,
             "word_count": len(student_draft.split()),
             "submitted_at": submission.submitted_at or submission.created_at,
@@ -938,11 +984,7 @@ Consignes strictes :
             return {"raw": raw_text}
 
         clean = (
-            raw_text.strip()
-            .removeprefix("```json")
-            .removeprefix("```")
-            .removesuffix("```")
-            .strip()
+            raw_text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         )
 
         # 1. Direct parse attempt
@@ -950,7 +992,7 @@ Consignes strictes :
             res = json.loads(clean)
             if isinstance(res, dict):
                 return res
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass
 
         # 2. Balanced brace search to extract valid outer JSON object even if trailing tokens exist
@@ -987,7 +1029,7 @@ Consignes strictes :
                     res = json.loads(candidate_str)
                     if isinstance(res, dict):
                         return res
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     pass
 
         return {"raw": raw_text}
@@ -1027,12 +1069,23 @@ Consignes strictes :
             tef_points=tef_points,
             cefr_level=cefr,
             criteria=breakdown,
-            strengths=list(data.get("strengths", ["Structure claire et logique", "Propos compréhensible"])),
+            strengths=list(
+                data.get("strengths", ["Structure claire et logique", "Propos compréhensible"])
+            ),
             weaknesses=list(data.get("weaknesses", ["Varier davantage les connecteurs logiques"])),
             errors=errors,
             corrected_text=str(data.get("corrected_text", draft)),
-            recommendations=list(data.get("recommendations", ["Revoir l'accord du participe passé avec l'auxiliaire avoir"])),
-            overall_feedback=str(data.get("overall_feedback", "Production bien argumentée répondant au niveau attendu.")),
+            recommendations=list(
+                data.get(
+                    "recommendations",
+                    ["Revoir l'accord du participe passé avec l'auxiliaire avoir"],
+                )
+            ),
+            overall_feedback=str(
+                data.get(
+                    "overall_feedback", "Production bien argumentée répondant au niveau attendu."
+                )
+            ),
         )
 
     @staticmethod
@@ -1061,7 +1114,11 @@ Consignes strictes :
                 )
             ]
             strengths = ["Idée principale compréhensible", "Volonté de communiquer"]
-            weaknesses = ["Longueur insuffisante", "Vocabulaire élémentaire", "Erreurs morphosyntaxiques fréquentes"]
+            weaknesses = [
+                "Longueur insuffisante",
+                "Vocabulaire élémentaire",
+                "Erreurs morphosyntaxiques fréquentes",
+            ]
         elif count < 150:
             cefr = "B1"
             score = 62.0
@@ -1077,7 +1134,10 @@ Consignes strictes :
                 )
             ]
             strengths = ["Organisation logique en paragraphes", "Usage correct des temps du récit"]
-            weaknesses = ["Manque de nuances dans l'argumentation", "Répétition de termes génériques"]
+            weaknesses = [
+                "Manque de nuances dans l'argumentation",
+                "Répétition de termes génériques",
+            ]
         else:
             cefr = "B2" if target_level != "C1" else "C1"
             score = 78.0 if cefr == "B2" else 88.0
@@ -1209,7 +1269,9 @@ Consignes strictes :
         created_any = False
 
         if "section_a" not in existing_sections:
-            prompt_a = build_examiner_instructions("Renseignements sur une annonce ou un stage (Section A)", "B2")
+            prompt_a = build_examiner_instructions(
+                "Renseignements sur une annonce ou un stage (Section A)", "B2"
+            )
             cfg_a = SpeakingExaminerConfig(
                 section="section_a",
                 model="models/gemini-3.8-live",
@@ -1224,7 +1286,9 @@ Consignes strictes :
             created_any = True
 
         if "section_b" not in existing_sections:
-            prompt_b = build_examiner_instructions("Convaincre un ami de participer à un projet (Section B)", "B2")
+            prompt_b = build_examiner_instructions(
+                "Convaincre un ami de participer à un projet (Section B)", "B2"
+            )
             cfg_b = SpeakingExaminerConfig(
                 section="section_b",
                 model="models/gemini-3.8-live",
@@ -1356,7 +1420,9 @@ Consignes strictes :
         from app.modules.admin.models import AuditEvent
 
         # Check unique code
-        code_check = await db.execute(select(SpeakingScenario).where(SpeakingScenario.code == req.code))
+        code_check = await db.execute(
+            select(SpeakingScenario).where(SpeakingScenario.code == req.code)
+        )
         if code_check.scalar_one_or_none():
             raise AppException(
                 message=f"Le code scénario '{req.code}' existe déjà.",
@@ -1419,7 +1485,9 @@ Consignes strictes :
         scenario = await AISandboxService.get_scenario(db, scenario_id)
 
         if req.code is not None and req.code != scenario.code:
-            code_check = await db.execute(select(SpeakingScenario).where(SpeakingScenario.code == req.code))
+            code_check = await db.execute(
+                select(SpeakingScenario).where(SpeakingScenario.code == req.code)
+            )
             if code_check.scalar_one_or_none():
                 raise AppException(
                     message=f"Le code scénario '{req.code}' existe déjà.",
@@ -1429,12 +1497,27 @@ Consignes strictes :
             scenario.code = req.code
 
         update_fields = [
-            "title", "section", "target_level", "difficulty", "is_active",
-            "document_title", "document_content", "document_image_url",
-            "role_title", "persona_name", "voice_persona", "register",
-            "temperament", "scepticism_level", "known_facts", "omitted_facts",
-            "objection_cards", "scope_description", "forbidden_topics",
-            "redirection_phrases", "custom_instructions",
+            "title",
+            "section",
+            "target_level",
+            "difficulty",
+            "is_active",
+            "document_title",
+            "document_content",
+            "document_image_url",
+            "role_title",
+            "persona_name",
+            "voice_persona",
+            "register",
+            "temperament",
+            "scepticism_level",
+            "known_facts",
+            "omitted_facts",
+            "objection_cards",
+            "scope_description",
+            "forbidden_topics",
+            "redirection_phrases",
+            "custom_instructions",
         ]
         for field in update_fields:
             val = getattr(req, field, None)
@@ -1533,13 +1616,15 @@ Consignes strictes :
         await db.commit()
         await db.refresh(clone)
 
-        logger.info("speaking_scenario_duplicated", original_id=str(source.id), clone_id=str(clone.id))
+        logger.info(
+            "speaking_scenario_duplicated", original_id=str(source.id), clone_id=str(clone.id)
+        )
         return clone
 
     @staticmethod
     async def seed_default_scenarios(
         db: AsyncSession,
-        admin_id: uuid.UUID,
+        admin_id: uuid.UUID | None,
     ) -> list[SpeakingScenario]:
         """Seed authentic TEF Section A & B examination scenarios if not already seeded."""
         default_defs = [
@@ -1564,12 +1649,36 @@ Consignes strictes :
                 "temperament": "Professionnel, poli et bienveillant. Répond avec précision mais brièvement aux questions posées sans anticiper les détails non demandés.",
                 "scepticism_level": 0.3,
                 "known_facts": [
-                    {"category": "tarifs", "fact": "Adhésion annuelle de 45€ + 15€ par sortie", "detail": "Réduction de 20% pour les étudiants sur présentation de carte."},
-                    {"category": "équipement", "fact": "Chaussures montantes de randonnée obligatoires", "detail": "Bâtons et sac à dos peuvent être prêtés gratuitement par le club."},
-                    {"category": "transport", "fact": "Covoiturage organisé depuis la gare centrale", "detail": "Départ à 7h30 le matin, partage des frais d'essence (environ 8€)."},
-                    {"category": "niveau", "fact": "Niveau moyen : 600m de dénivelé positif en moyenne", "detail": "Accessible aux personnes en bonne condition physique, pas pour débutants complets."},
-                    {"category": "repas", "fact": "Pique-nique tiré du sac", "detail": "Chaque participant apporte son repas et au moins 1,5L d'eau."},
-                    {"category": "météo", "fact": "En cas d'intempéries, la sortie est reportée au dimanche ou remboursée", "detail": "Notification SMS la veille à 18h."},
+                    {
+                        "category": "tarifs",
+                        "fact": "Adhésion annuelle de 45€ + 15€ par sortie",
+                        "detail": "Réduction de 20% pour les étudiants sur présentation de carte.",
+                    },
+                    {
+                        "category": "équipement",
+                        "fact": "Chaussures montantes de randonnée obligatoires",
+                        "detail": "Bâtons et sac à dos peuvent être prêtés gratuitement par le club.",
+                    },
+                    {
+                        "category": "transport",
+                        "fact": "Covoiturage organisé depuis la gare centrale",
+                        "detail": "Départ à 7h30 le matin, partage des frais d'essence (environ 8€).",
+                    },
+                    {
+                        "category": "niveau",
+                        "fact": "Niveau moyen : 600m de dénivelé positif en moyenne",
+                        "detail": "Accessible aux personnes en bonne condition physique, pas pour débutants complets.",
+                    },
+                    {
+                        "category": "repas",
+                        "fact": "Pique-nique tiré du sac",
+                        "detail": "Chaque participant apporte son repas et au moins 1,5L d'eau.",
+                    },
+                    {
+                        "category": "météo",
+                        "fact": "En cas d'intempéries, la sortie est reportée au dimanche ou remboursée",
+                        "detail": "Notification SMS la veille à 18h.",
+                    },
                 ],
                 "omitted_facts": [
                     "Montant exact de l'adhésion annuelle et coût par sortie",
@@ -1666,11 +1775,31 @@ Consignes strictes :
                 "temperament": "Enthousiaste, accueillante mais structurée. Attend que le candidat prenne l'initiative de poser au moins une dizaine de questions précises.",
                 "scepticism_level": 0.2,
                 "known_facts": [
-                    {"category": "horaires", "fact": "Samedi et dimanche de 10h à 17h avec pause déjeuner d'une heure", "detail": "Total de 12 heures d'atelier."},
-                    {"category": "tarif", "fact": "140€ pour le week-end complet", "detail": "Paiement en deux fois accepté."},
-                    {"category": "lieu", "fact": "Salle Saint-Roch, 12 rue des Fleurs (accès métro ligne 1)", "detail": "Vestiaires disponibles sur place."},
-                    {"category": "tenue", "fact": "Vêtements souples et confortables recommandés", "detail": "Chaussettes épaisses ou chaussons d'intérieur, pas de talons."},
-                    {"category": "spectacle", "fact": "Petite restitution facultative le dimanche à 16h devant les proches", "detail": "Entrée libre pour amis et famille."},
+                    {
+                        "category": "horaires",
+                        "fact": "Samedi et dimanche de 10h à 17h avec pause déjeuner d'une heure",
+                        "detail": "Total de 12 heures d'atelier.",
+                    },
+                    {
+                        "category": "tarif",
+                        "fact": "140€ pour le week-end complet",
+                        "detail": "Paiement en deux fois accepté.",
+                    },
+                    {
+                        "category": "lieu",
+                        "fact": "Salle Saint-Roch, 12 rue des Fleurs (accès métro ligne 1)",
+                        "detail": "Vestiaires disponibles sur place.",
+                    },
+                    {
+                        "category": "tenue",
+                        "fact": "Vêtements souples et confortables recommandés",
+                        "detail": "Chaussettes épaisses ou chaussons d'intérieur, pas de talons.",
+                    },
+                    {
+                        "category": "spectacle",
+                        "fact": "Petite restitution facultative le dimanche à 16h devant les proches",
+                        "detail": "Entrée libre pour amis et famille.",
+                    },
                 ],
                 "omitted_facts": [
                     "Horaires précis des journées de stage",
@@ -1745,7 +1874,11 @@ Consignes strictes :
 
         seeded: list[SpeakingScenario] = []
         for def_data in default_defs:
-            existing = (await db.execute(select(SpeakingScenario).where(SpeakingScenario.code == def_data["code"]))).scalar_one_or_none()
+            existing = (
+                await db.execute(
+                    select(SpeakingScenario).where(SpeakingScenario.code == def_data["code"])
+                )
+            ).scalar_one_or_none()
             if existing:
                 seeded.append(existing)
                 continue
@@ -1782,4 +1915,3 @@ Consignes strictes :
             await db.refresh(sc)
         logger.info("speaking_scenarios_seeded", count=len(seeded))
         return seeded
-

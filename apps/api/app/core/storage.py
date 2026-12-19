@@ -6,7 +6,7 @@ import re
 import uuid
 from abc import ABC, abstractmethod
 from typing import BinaryIO
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import boto3
 import httpx
@@ -100,10 +100,14 @@ class S3StorageService(StorageService):
 
     @property
     def _is_supabase(self) -> bool:
+        if settings.STORAGE_PROVIDER != "auto":
+            return settings.STORAGE_PROVIDER == "supabase"
+        # Compatibility for existing hosted projects. MinIO remains the dev default.
+        host = urlsplit(self.endpoint).hostname or ""
         return bool(
             settings.SUPABASE_URL
             and settings.SUPABASE_SERVICE_ROLE_KEY
-            and "supabase" in (self.endpoint or "")
+            and host.endswith(".supabase.co")
         )
 
     @staticmethod
@@ -196,7 +200,8 @@ class S3StorageService(StorageService):
         """Use one credential and transport for Supabase private storage."""
         key = settings.SUPABASE_SERVICE_ROLE_KEY
         base = settings.SUPABASE_URL.rstrip("/")
-        if not key or not base.startswith("https://"):
+        private = settings.STORAGE_PROVIDER == "supabase" and base == "http://tef-gateway:8000"
+        if not key or not (private or base.startswith("https://")):
             raise ValueError("Invalid managed storage configuration")
         url = f"{base}/storage/v1/{quote(path, safe='/')}"
         headers = {"apikey": key, "Content-Type": content_type}
@@ -236,7 +241,8 @@ class S3StorageService(StorageService):
                 signed_path = json.loads(response).get("signedURL")
                 if not isinstance(signed_path, str) or not signed_path.startswith("/object/sign/"):
                     raise ValueError("Invalid storage signing response")
-                return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed_path}"
+                origin = (settings.SUPABASE_PUBLIC_URL or settings.SUPABASE_URL).rstrip("/")
+                return f"{origin}/storage/v1{signed_path}"
             return self.signing_client.generate_presigned_url(
                 "get_object",
                 Params={"Bucket": self.bucket_name, "Key": object_key},

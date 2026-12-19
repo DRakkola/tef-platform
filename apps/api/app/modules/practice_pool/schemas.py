@@ -189,11 +189,11 @@ class PracticeBlockDirectCreate(BaseModel):
 class PracticeSignalingEnvelope(BaseModel):
     """Strict schema for WebRTC signaling messages."""
 
-    action: str = Field(..., description="Signaling action (e.g. ready, offer, answer, ice-candidate)")
+    action: str = Field(
+        ..., description="Signaling action (e.g. ready, offer, answer, ice-candidate)"
+    )
     sender_id: str | None = None
     sender_alias: str | None = None
     target_id: str | None = None
     audio_only: bool = True
     data: dict[str, Any] = Field(default_factory=dict)
-
-

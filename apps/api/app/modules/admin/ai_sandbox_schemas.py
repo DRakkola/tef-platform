@@ -50,8 +50,12 @@ class AIPromptTemplateResponse(AIPromptTemplateBase):
 class WritingCriteriaBreakdown(BaseModel):
     task_completion: float = Field(..., description="Respect de la consigne et volume (0-25)")
     coherence_cohesion: float = Field(..., description="Structure et connecteurs logiques (0-25)")
-    vocabulary_range_accuracy: float = Field(..., description="Richesse lexicale et précision (0-25)")
-    grammatical_range_accuracy: float = Field(..., description="Morphosyntaxe et orthographe (0-25)")
+    vocabulary_range_accuracy: float = Field(
+        ..., description="Richesse lexicale et précision (0-25)"
+    )
+    grammatical_range_accuracy: float = Field(
+        ..., description="Morphosyntaxe et orthographe (0-25)"
+    )
     detailed_notes: dict[str, str] | None = None
 
 

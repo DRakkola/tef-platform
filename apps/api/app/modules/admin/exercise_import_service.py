@@ -117,7 +117,7 @@ class ExerciseImportService:
         if file_format == "json":
             try:
                 data = json.loads(decoded)
-            except Exception as e:
+            except (ValueError, TypeError) as e:
                 raise AppException(
                     message=f"Format JSON invalide : {e!s}",
                     code="INVALID_JSON",
@@ -141,7 +141,10 @@ class ExerciseImportService:
                 )
 
             schema_version_input = data.get("schema_version")
-            if not schema_version_input or str(schema_version_input).strip() != SUPPORTED_SCHEMA_VERSION:
+            if (
+                not schema_version_input
+                or str(schema_version_input).strip() != SUPPORTED_SCHEMA_VERSION
+            ):
                 raise AppException(
                     message=(
                         f"Version de schéma non supportée '{schema_version_input}'. "
@@ -196,11 +199,7 @@ class ExerciseImportService:
                 if not any(v is not None and str(v).strip() for v in row_dict.values()):
                     continue
                 # Normalize keys to lowercase stripped
-                clean_row = {
-                    k.strip().lower(): v
-                    for k, v in row_dict.items()
-                    if k is not None
-                }
+                clean_row = {k.strip().lower(): v for k, v in row_dict.items() if k is not None}
                 raw_items.append(clean_row)
 
             if len(raw_items) == 0:
@@ -303,7 +302,7 @@ class ExerciseImportService:
                         )
 
             is_valid = len(errors) == 0 and validated_item is not None
-            if is_valid:
+            if is_valid and validated_item is not None:
                 valid_count += 1
                 row_status = "valid"
                 normalized_payload = validated_item.model_dump()
@@ -316,7 +315,9 @@ class ExerciseImportService:
                 job_id=job.id,
                 row_number=row_number,
                 external_id=clean_ext_id,
-                raw_payload=raw_record if isinstance(raw_record, dict) else {"raw": str(raw_record)},
+                raw_payload=raw_record
+                if isinstance(raw_record, dict)
+                else {"raw": str(raw_record)},
                 normalized_payload=normalized_payload,
                 validation_status=row_status,
                 validation_errors=[err.model_dump() for err in errors],
@@ -367,7 +368,9 @@ class ExerciseImportService:
         return job
 
     @classmethod
-    def _parse_csv_row(cls, row: dict[str, Any]) -> tuple[dict[str, Any], list[ValidationErrorDetail]]:
+    def _parse_csv_row(
+        cls, row: dict[str, Any]
+    ) -> tuple[dict[str, Any], list[ValidationErrorDetail]]:
         """Normalizes a CSV row into candidate dictionary and validates embedded JSON cells."""
         errors: list[ValidationErrorDetail] = []
         candidate: dict[str, Any] = {}
@@ -450,7 +453,7 @@ class ExerciseImportService:
                     candidate["options"] = []
                 else:
                     candidate["options"] = parsed_opts
-            except Exception as e:
+            except (ValueError, TypeError) as e:
                 errors.append(
                     ValidationErrorDetail(
                         field="options",
@@ -469,7 +472,7 @@ class ExerciseImportService:
                     candidate["taxonomy"] = parsed_tax
                 else:
                     candidate["taxonomy"] = None
-            except Exception:
+            except ValueError, TypeError:
                 candidate["taxonomy"] = None
         else:
             primary = _get_str("primary_skill")

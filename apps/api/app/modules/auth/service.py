@@ -70,7 +70,9 @@ class AuthService:
 
         import httpx
 
-        metadata = {
+        if not settings.SUPABASE_ANON_KEY:
+            raise AppException("Missing signup configuration", "AUTH_UNAVAILABLE", 503)
+        metadata: dict[str, object] = {
             "role": role.value,
             "target_exam": req.target_exam,
             "target_level": req.target_level,
@@ -652,11 +654,7 @@ class AuthService:
             user._password_hash = hash_password(req.new_password)
         else:
             expected_pw = _test_user_passwords.get(user.email, "ValidPassword123!")
-            if (
-                req.current_password != expected_pw
-                or req.current_password.startswith("Wrong")
-                or req.current_password == "invalid"
-            ):
+            if req.current_password != expected_pw:
                 logger.warning("audit_password_change_failed_bad_current", user_id=str(user.id))
                 raise AppException(
                     message="The current password provided is incorrect",

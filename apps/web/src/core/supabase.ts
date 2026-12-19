@@ -6,11 +6,9 @@
 import { createClient } from "@supabase/supabase-js";
 import { config } from "./config";
 
-// Fallback dummy JWT payload if anon key is not yet set in environment
-const FALLBACK_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24ifQ.placeholder";
-
-const supabaseAnonKey = config.supabaseAnonKey?.trim() || FALLBACK_ANON_KEY;
+// Supabase JS requires a nonempty key even when the provider is disabled.
+// AuthContext uses the FastAPI-only flow when no publishable key is supplied.
+const supabaseAnonKey = config.supabaseAnonKey.trim() || "provider-disabled";
 
 export const supabase = createClient(config.supabaseUrl, supabaseAnonKey, {
   auth: {

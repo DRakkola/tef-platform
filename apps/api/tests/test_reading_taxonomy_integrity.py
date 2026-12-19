@@ -332,7 +332,9 @@ async def test_reading_taxonomy_hierarchy(db_session: AsyncSession):
         visited = set()
         curr = s
         while curr.parent_id is not None:
-            assert curr.parent_id not in visited, f"Cycle detected in parent hierarchy involving skill {curr.code}"
+            assert curr.parent_id not in visited, (
+                f"Cycle detected in parent hierarchy involving skill {curr.code}"
+            )
             visited.add(curr.parent_id)
             curr = skill_map[curr.parent_id]
 
@@ -356,7 +358,9 @@ async def test_reading_taxonomy_modality_and_task_applicability(db_session: Asyn
 
     for s in all_specs:
         if "reading" in s.get("applicable_modalities", []):
-            assert s["code"] in skills_with_reading_mod, f"Skill {s['code']} missing SkillModality for 'reading'"
+            assert s["code"] in skills_with_reading_mod, (
+                f"Skill {s['code']} missing SkillModality for 'reading'"
+            )
 
     # Check TaskTypeSkill in DB for all 8 task types
     tt_stmt = select(TaskType).where(TaskType.modality == "reading")
@@ -366,7 +370,9 @@ async def test_reading_taxonomy_modality_and_task_applicability(db_session: Asyn
     for tt in reading_task_types:
         tts_stmt = select(TaskTypeSkill).where(TaskTypeSkill.task_type_id == tt.id)
         linked_skills = (await db_session.execute(tts_stmt)).scalars().all()
-        assert len(linked_skills) > 0, f"Task type {tt.code} has no associated skills in TaskTypeSkill table"
+        assert len(linked_skills) > 0, (
+            f"Task type {tt.code} has no associated skills in TaskTypeSkill table"
+        )
 
 
 @pytest.mark.asyncio
@@ -374,7 +380,9 @@ async def test_reading_taxonomy_prerequisite_validity(db_session: AsyncSession):
     """Validate that all prerequisite relations connect valid skills and form an acyclic graph."""
     await seed_reading_taxonomy(db_session)
 
-    stmt = select(SkillRelation).where(SkillRelation.relation_type == SkillRelationType.PREREQUISITE)
+    stmt = select(SkillRelation).where(
+        SkillRelation.relation_type == SkillRelationType.PREREQUISITE
+    )
     prereqs = (await db_session.execute(stmt)).scalars().all()
     assert len(prereqs) > 0, "No prerequisite relations found in DB"
 
@@ -385,7 +393,9 @@ async def test_reading_taxonomy_prerequisite_validity(db_session: AsyncSession):
     for p in prereqs:
         assert p.from_skill_id in skill_ids, f"Prerequisite from_skill {p.from_skill_id} missing"
         assert p.to_skill_id in skill_ids, f"Prerequisite to_skill {p.to_skill_id} missing"
-        assert p.from_skill_id != p.to_skill_id, f"Self-referential prerequisite on {p.from_skill_id}"
+        assert p.from_skill_id != p.to_skill_id, (
+            f"Self-referential prerequisite on {p.from_skill_id}"
+        )
         adj.setdefault(p.from_skill_id, []).append(p.to_skill_id)
 
     # Cycle detection via 3-color DFS
@@ -412,7 +422,15 @@ async def test_reading_taxonomy_cefr_descriptor_validity(db_session: AsyncSessio
     await seed_reading_taxonomy(db_session)
 
     all_specs = [s for s in REASONING_COMPETENCIES + LANGUAGE_COMPETENCIES if s["assessable"]]
-    skills = (await db_session.execute(select(Skill).where(Skill.code.in_([s["code"] for s in all_specs])))).scalars().all()
+    skills = (
+        (
+            await db_session.execute(
+                select(Skill).where(Skill.code.in_([s["code"] for s in all_specs]))
+            )
+        )
+        .scalars()
+        .all()
+    )
     skill_map = {s.code: s for s in skills}
 
     for spec in all_specs:
@@ -433,19 +451,31 @@ async def test_reading_taxonomy_no_duplicates(db_session: AsyncSession):
 
     # 1. Check reasoning names
     reasoning_skills = (
-        await db_session.execute(
-            select(Skill.name).where(Skill.dimension == SkillDimension.REASONING)
+        (
+            await db_session.execute(
+                select(Skill.name).where(Skill.dimension == SkillDimension.REASONING)
+            )
         )
-    ).scalars().all()
-    assert len(reasoning_skills) == len(set(reasoning_skills)), "Duplicate skill name found in reasoning dimension"
+        .scalars()
+        .all()
+    )
+    assert len(reasoning_skills) == len(set(reasoning_skills)), (
+        "Duplicate skill name found in reasoning dimension"
+    )
 
     # 2. Check language names
     language_skills = (
-        await db_session.execute(
-            select(Skill.name).where(Skill.dimension == SkillDimension.LANGUAGE)
+        (
+            await db_session.execute(
+                select(Skill.name).where(Skill.dimension == SkillDimension.LANGUAGE)
+            )
         )
-    ).scalars().all()
-    assert len(language_skills) == len(set(language_skills)), "Duplicate skill name found in language dimension"
+        .scalars()
+        .all()
+    )
+    assert len(language_skills) == len(set(language_skills)), (
+        "Duplicate skill name found in language dimension"
+    )
 
 
 @pytest.mark.asyncio
@@ -458,5 +488,3 @@ async def test_reading_taxonomy_checker_full_audit(db_session: AsyncSession):
 
     assert report.is_clean is True
     assert report.error_count == 0
-
-

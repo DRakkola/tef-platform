@@ -66,7 +66,7 @@ class EventType(str, enum.Enum):
 
     # BILLING
     PRICING_VIEWED = "pricing_viewed"
-    BILLING_PAYWALL_VIEWED = "pricing_viewed"
+    BILLING_PAYWALL_VIEWED = PRICING_VIEWED
     CHECKOUT_STARTED = "checkout_started"
     PURCHASE_COMPLETED = "purchase_completed"
     PURCHASE_FAILED = "purchase_failed"
@@ -125,7 +125,7 @@ class ExperimentStatus(str, enum.Enum):
 
     DRAFT = "draft"
     RUNNING = "running"
-    ACTIVE = "running"
+    ACTIVE = RUNNING
     PAUSED = "paused"
     CONCLUDED = "concluded"
 

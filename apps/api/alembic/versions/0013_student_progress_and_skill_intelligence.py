@@ -22,7 +22,9 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     # 1. Update student_skills
-    op.add_column("student_skills", sa.Column("estimated_level", sa.String(length=10), nullable=True))
+    op.add_column(
+        "student_skills", sa.Column("estimated_level", sa.String(length=10), nullable=True)
+    )
     op.add_column(
         "student_skills",
         sa.Column("successful_attempts", sa.Integer(), nullable=False, server_default="0"),
@@ -34,7 +36,9 @@ def upgrade() -> None:
     )
 
     # 2. Update skill_assessments
-    op.add_column("skill_assessments", sa.Column("estimated_level", sa.String(length=10), nullable=True))
+    op.add_column(
+        "skill_assessments", sa.Column("estimated_level", sa.String(length=10), nullable=True)
+    )
     op.add_column(
         "skill_assessments",
         sa.Column("confidence", sa.Float(), nullable=False, server_default="0.0"),
@@ -46,7 +50,9 @@ def upgrade() -> None:
     )
 
     # 3. Update recommendations
-    op.add_column("recommendations", sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        "recommendations", sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True)
+    )
     op.create_index(
         "ix_recommendations_user_status",
         "recommendations",
@@ -54,8 +60,12 @@ def upgrade() -> None:
     )
 
     # 4. Update student_profiles
-    op.add_column("student_profiles", sa.Column("target_cefr_level", sa.String(length=10), nullable=True))
-    op.add_column("student_profiles", sa.Column("target_nclc_level", sa.String(length=20), nullable=True))
+    op.add_column(
+        "student_profiles", sa.Column("target_cefr_level", sa.String(length=10), nullable=True)
+    )
+    op.add_column(
+        "student_profiles", sa.Column("target_nclc_level", sa.String(length=20), nullable=True)
+    )
     op.add_column("student_profiles", sa.Column("target_date", sa.Date(), nullable=True))
 
     # 5. Create student_activity_events

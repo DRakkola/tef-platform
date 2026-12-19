@@ -2,7 +2,6 @@
 
 import datetime
 import uuid
-from typing import Any
 
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,7 +43,7 @@ class AdaptiveDifficultySelector:
         # Level mapping index: A1=1, A2=2, B1=3, B2=4, C1=5, C2=6
         level_weights = {"A1": 1, "A2": 2, "B1": 3, "B2": 4, "C1": 5, "C2": 6}
         ex_weight = level_weights.get(exercise_level.strip().upper(), 3)
-        target_weight = level_weights.get(target_level.strip().upper(), 4)
+        level_weights.get(target_level.strip().upper(), 4)
 
         # Estimate equivalent tier
         if student_estimate < 35.0:

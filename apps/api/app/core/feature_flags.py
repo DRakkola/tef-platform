@@ -5,10 +5,9 @@ State is stored in Redis with fallback to config.py defaults.
 """
 
 import json
-from typing import Any
 
 import structlog
-from fastapi import HTTPException
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 from app.core.exceptions import AppException
@@ -42,8 +41,8 @@ class FeatureFlagManager:
                 overrides = json.loads(cached)
                 if isinstance(overrides, dict):
                     flags.update({k: bool(v) for k, v in overrides.items() if k in DEFAULT_FLAGS})
-        except Exception:
-            pass
+        except RedisError, ValueError, TypeError, OSError:
+            logger.warning("feature_flag_cache_unavailable")
 
         return flags
 
@@ -68,8 +67,8 @@ class FeatureFlagManager:
 
         try:
             await redis_service.set(REDIS_FLAGS_KEY, json.dumps(current_flags))
-        except Exception:
-            pass
+        except RedisError, ValueError, TypeError, OSError:
+            logger.warning("feature_flag_cache_unavailable")
 
         # Also update in-memory defaults for fallback
         DEFAULT_FLAGS[flag_name] = enabled

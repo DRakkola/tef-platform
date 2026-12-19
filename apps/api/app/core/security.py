@@ -227,8 +227,8 @@ def decode_access_token(token: str) -> dict[str, Any]:
                 code="TOKEN_EXPIRED",
                 status_code=401,
             ) from exc
-        except Exception:  # noqa: S110, BLE001
-            pass
+        except jwt.InvalidTokenError:
+            logger.debug("supabase_token_not_verified")
 
     # Path 3: Internal platform secret verification (HS256)
     try:

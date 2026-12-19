@@ -28,7 +28,6 @@ from app.modules.admin.enums import (
 )
 from app.modules.admin.models import (
     SkillRelation,
-    SubSkill,
     TaxonomyMigrationRecord,
     TaxonomyVersion,
 )
@@ -308,15 +307,15 @@ async def test_reconcile_legacy_nodes(
 
     legacy_sub_id = uuid.uuid4()
     legacy_sub_code = f"legacy_sub_{uuid.uuid4().hex[:6]}"
-    now = datetime.datetime.now(datetime.UTC)
-    await db_session.execute(
-        SubSkill.__table__.insert().values(
+    db_session.add(
+        Skill(
             id=legacy_sub_id,
-            skill_id=legacy_parent.id,
+            parent_id=legacy_parent.id,
             code=legacy_sub_code,
             name="Legacy Subskill",
-            created_at=now,
-            updated_at=now,
+            dimension=SkillDimension.LANGUAGE,
+            domain="reading",
+            is_active=True,
         )
     )
     await db_session.flush()
@@ -330,7 +329,7 @@ async def test_reconcile_legacy_nodes(
     # Legacy subskill without matching canonical skill should be flagged
     mig_rec = await db_session.scalar(
         select(TaxonomyMigrationRecord).where(
-            TaxonomyMigrationRecord.source_table == "sub_skills",
+            TaxonomyMigrationRecord.source_table == "skills",
             TaxonomyMigrationRecord.source_id == legacy_sub_id,
         )
     )
@@ -378,28 +377,25 @@ async def test_f12_recommendations_subskill_id_support(
 
     ex_skill = ExerciseSkill(
         exercise_id=ex.id,
-        skill_id=parent_skill.id,
-        subskill_id=sub_skill.id,
+        skill_id=sub_skill.id,
         weight=1.0,
     )
     db_session.add(ex_skill)
     await db_session.flush()
 
     # Query targeting sub_skill.id via OR condition (skill_id == sub_id or subskill_id == sub_id)
-    from sqlalchemy import or_
 
     matched = (
-        await db_session.execute(
-            select(Exercise)
-            .join(ExerciseSkill, ExerciseSkill.exercise_id == Exercise.id)
-            .where(
-                or_(
-                    ExerciseSkill.skill_id == sub_skill.id,
-                    ExerciseSkill.subskill_id == sub_skill.id,
-                )
+        (
+            await db_session.execute(
+                select(Exercise)
+                .join(ExerciseSkill, ExerciseSkill.exercise_id == Exercise.id)
+                .where(ExerciseSkill.skill_id == sub_skill.id)
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     assert any(m.id == ex.id for m in matched)
 
@@ -484,7 +480,9 @@ async def test_admin_integrity_and_migration_endpoints(
     assert "issues" in report
 
     # 2. POST /api/v1/admin/taxonomy/reconcile-legacy-nodes
-    resp = await client.post("/api/v1/admin/taxonomy/reconcile-legacy-nodes", headers=admin_auth_headers)
+    resp = await client.post(
+        "/api/v1/admin/taxonomy/reconcile-legacy-nodes", headers=admin_auth_headers
+    )
     assert resp.status_code == 200
     rec_data = resp.json()
     assert "migrated" in rec_data

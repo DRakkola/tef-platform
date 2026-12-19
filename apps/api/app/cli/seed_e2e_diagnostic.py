@@ -19,24 +19,23 @@ from __future__ import annotations
 import asyncio
 import datetime
 import sys
-import uuid
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Ensure all models are registered in the SQLAlchemy registry.
-import app.modules.admin.beta_models  # noqa: F401
-import app.modules.admin.models  # noqa: F401
-import app.modules.assessments.models  # noqa: F401
-import app.modules.learning.models  # noqa: F401
-import app.modules.practice_pool.models  # noqa: F401
-import app.modules.speaking.models  # noqa: F401
-import app.modules.teachers.models  # noqa: F401
-import app.modules.users.models  # noqa: F401
+import app.modules.admin.beta_models
+import app.modules.admin.models
+import app.modules.assessments.models
+import app.modules.learning.models
+import app.modules.practice_pool.models
+import app.modules.speaking.models
+import app.modules.teachers.models
+import app.modules.users.models
 import app.modules.writing.models  # noqa: F401
 from app.core.database import async_session_factory
-from app.modules.admin.models import TaxonomyVersion
 from app.modules.admin.enums import TaxonomyLifecycleStatus
+from app.modules.admin.models import TaxonomyVersion
 from app.modules.assessments.enums import (
     AssessmentType,
     NavigationPolicy,
@@ -77,9 +76,7 @@ async def _ensure_taxonomy_version(db: AsyncSession) -> TaxonomyVersion:
     """
     version = (
         await db.execute(
-            select(TaxonomyVersion).where(
-                TaxonomyVersion.version == FIXTURE_TAXONOMY_VERSION
-            )
+            select(TaxonomyVersion).where(TaxonomyVersion.version == FIXTURE_TAXONOMY_VERSION)
         )
     ).scalar_one_or_none()
     if version is None:
@@ -98,11 +95,7 @@ async def _ensure_taxonomy_version(db: AsyncSession) -> TaxonomyVersion:
 async def _purge_fixture(db: AsyncSession) -> None:
     """Delete the previously seeded fixture and everything it owns."""
     assessment_ids = list(
-        (
-            await db.execute(
-                select(Assessment.id).where(Assessment.title == FIXTURE_TITLE)
-            )
-        )
+        (await db.execute(select(Assessment.id).where(Assessment.title == FIXTURE_TITLE)))
         .scalars()
         .all()
     )
@@ -123,14 +116,10 @@ async def _purge_fixture(db: AsyncSession) -> None:
         .all()
     )
 
-    await db.execute(
-        delete(QuestionSkillTag).where(QuestionSkillTag.question_id.in_(question_ids))
-    )
+    await db.execute(delete(QuestionSkillTag).where(QuestionSkillTag.question_id.in_(question_ids)))
     await db.execute(delete(QuestionOption).where(QuestionOption.question_id.in_(question_ids)))
     await db.execute(delete(Question).where(Question.id.in_(question_ids)))
-    await db.execute(
-        delete(Skill).where(Skill.code.like(f"{FIXTURE_PREFIX}%"))
-    )
+    await db.execute(delete(Skill).where(Skill.code.like(f"{FIXTURE_PREFIX}%")))
     await db.execute(delete(Assessment).where(Assessment.id.in_(assessment_ids)))
     await db.commit()
 

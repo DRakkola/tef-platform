@@ -644,4 +644,3 @@ async def test_reschedule_booking_flow(
         },
     )
     assert conflict_resp.status_code == 409
-

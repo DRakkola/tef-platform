@@ -24,8 +24,7 @@ from sqlalchemy import inspect, text
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.core.config import settings
-from app.core.database import async_session_factory, engine
-
+from app.core.database import engine
 
 # Purge sequence strictly respecting FK dependencies
 PURGE_ORDER: list[dict[str, Any]] = [
@@ -79,7 +78,10 @@ def verify_safety_gates() -> None:
     """Enforce non-production and explicit confirmation environment gates."""
     env = getattr(settings, "ENVIRONMENT", "").lower()
     if env == "production":
-        print("[FATAL] Reset script execution blocked. Cannot run destructive reset in 'production' environment.", file=sys.stderr)
+        print(
+            "[FATAL] Reset script execution blocked. Cannot run destructive reset in 'production' environment.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     allow_reset_var = os.environ.get("TEF_ALLOW_DESTRUCTIVE_CONTENT_RESET", "").strip().lower()
@@ -133,13 +135,17 @@ async def execute_reset(force: bool = False) -> dict[str, int]:
 
             try:
                 if action == "nullify_skill":
-                    result = await conn.execute(text(f"UPDATE {tbl} SET skill_id = NULL WHERE skill_id IS NOT NULL"))
+                    result = await conn.execute(
+                        text(f"UPDATE {tbl} SET skill_id = NULL WHERE skill_id IS NOT NULL")
+                    )
                     count = result.rowcount
                     stats[f"{tbl}_nullified"] = count
                     print(f"  [OK] Nullified skill_id references in {tbl}: {count} rows")
 
                 elif action == "nullify_parent":
-                    result = await conn.execute(text(f"UPDATE {tbl} SET parent_id = NULL WHERE parent_id IS NOT NULL"))
+                    result = await conn.execute(
+                        text(f"UPDATE {tbl} SET parent_id = NULL WHERE parent_id IS NOT NULL")
+                    )
                     count = result.rowcount
                     stats[f"{tbl}_parent_break"] = count
                     print(f"  [OK] Broken self-referential parent_id cycles in {tbl}: {count} rows")
@@ -176,8 +182,12 @@ async def execute_reset(force: bool = False) -> dict[str, int]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Destructive reset of TEF Question and Taxonomy domains.")
-    parser.add_argument("--yes", "--force", action="store_true", help="Bypass interactive confirmation prompt")
+    parser = argparse.ArgumentParser(
+        description="Destructive reset of TEF Question and Taxonomy domains."
+    )
+    parser.add_argument(
+        "--yes", "--force", action="store_true", help="Bypass interactive confirmation prompt"
+    )
     args = parser.parse_args()
 
     asyncio.run(execute_reset(force=args.yes))

@@ -242,4 +242,3 @@ class AIBatchQuestionGenerationResponse(BaseModel):
     staged_job_id: uuid.UUID | None = None
     total_generated: int
     metadata: AIExerciseGenerationMetadata
-

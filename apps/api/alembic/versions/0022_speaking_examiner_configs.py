@@ -25,7 +25,9 @@ def upgrade() -> None:
         "speaking_examiner_configs",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("section", sa.String(length=50), nullable=False, unique=True),
-        sa.Column("model", sa.String(length=100), server_default="models/gemini-3.8-live", nullable=False),
+        sa.Column(
+            "model", sa.String(length=100), server_default="models/gemini-3.8-live", nullable=False
+        ),
         sa.Column("voice_persona", sa.String(length=50), server_default="Aoede", nullable=False),
         sa.Column("system_prompt", sa.Text(), nullable=False),
         sa.Column("scepticism_level", sa.Float(), server_default="0.5", nullable=False),

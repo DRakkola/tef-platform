@@ -134,28 +134,36 @@ async def test_parse_json_file() -> None:
     }
 
     # 1. Top-level array
-    res_arr = BulkQuestionService.parse_import_file(json.dumps([item_json]).encode("utf-8"), "batch.json")
+    res_arr = BulkQuestionService.parse_import_file(
+        json.dumps([item_json]).encode("utf-8"), "batch.json"
+    )
     assert res_arr.total_parsed == 1
     assert res_arr.valid_count == 1
     assert res_arr.items[0].prompt == "Quel est l'objectif de ce courriel ?"
 
     # 2. {"items": [...]} wrapper
-    res_items = BulkQuestionService.parse_import_file(json.dumps({"items": [item_json]}).encode("utf-8"), "batch.json")
+    res_items = BulkQuestionService.parse_import_file(
+        json.dumps({"items": [item_json]}).encode("utf-8"), "batch.json"
+    )
     assert res_items.total_parsed == 1
     assert res_items.valid_count == 1
 
     # 3. {"questions": [...]} wrapper
-    res_questions = BulkQuestionService.parse_import_file(json.dumps({"questions": [item_json]}).encode("utf-8"), "batch.json")
+    res_questions = BulkQuestionService.parse_import_file(
+        json.dumps({"questions": [item_json]}).encode("utf-8"), "batch.json"
+    )
     assert res_questions.total_parsed == 1
     assert res_questions.valid_count == 1
-
 
 
 @pytest.mark.asyncio
 async def test_csv_template_generation() -> None:
     """Test generating standard import template with all question_type examples and round-trip parsing."""
     csv_str = BulkQuestionService.generate_csv_template()
-    assert "prompt,task_type_code,question_type,modality,level,difficulty,cognitive_complexity" in csv_str
+    assert (
+        "prompt,task_type_code,question_type,modality,level,difficulty,cognitive_complexity"
+        in csv_str
+    )
     assert "identify_main_idea" in csv_str
 
     parsed = BulkQuestionService.parse_import_file(csv_str.encode("utf-8"), "template.csv")
@@ -187,7 +195,9 @@ async def test_csv_template_generation() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ai_auto_tag_and_format(db_session: AsyncSession, setup_taxonomy: tuple[Skill, Skill]) -> None:
+async def test_ai_auto_tag_and_format(
+    db_session: AsyncSession, setup_taxonomy: tuple[Skill, Skill]
+) -> None:
     """Test AI auto rich-text Markdown formatting and CEFR/Skill heuristics."""
     _s_rea, _ = setup_taxonomy
 
@@ -203,7 +213,9 @@ async def test_ai_auto_tag_and_format(db_session: AsyncSession, setup_taxonomy: 
         )
     ]
 
-    req = AIAutoTagAndFormatRequest(items=raw_items, auto_tag_skills=True, auto_format_rich_text=True)
+    req = AIAutoTagAndFormatRequest(
+        items=raw_items, auto_tag_skills=True, auto_format_rich_text=True
+    )
     res = await BulkQuestionService.ai_auto_tag_and_format_items(db_session, req)
 
     assert res.enriched_count == 1
@@ -218,7 +230,9 @@ async def test_ai_auto_tag_and_format(db_session: AsyncSession, setup_taxonomy: 
 
 
 @pytest.mark.asyncio
-async def test_bulk_import_commit(db_session: AsyncSession, setup_taxonomy: tuple[Skill, Skill]) -> None:
+async def test_bulk_import_commit(
+    db_session: AsyncSession, setup_taxonomy: tuple[Skill, Skill]
+) -> None:
     """Test transactional commit of imported questions into database and canonical validation."""
     from app.modules.assessments.question_validation import QuestionValidationEngine
 
@@ -262,7 +276,9 @@ async def test_bulk_import_commit(db_session: AsyncSession, setup_taxonomy: tupl
     assert q.cognitive_complexity == "interpretation"
     assert q.stimulus_id is not None
 
-    val_res = await QuestionValidationEngine.validate_question(db_session, q, check_duplication=False)
+    val_res = await QuestionValidationEngine.validate_question(
+        db_session, q, check_duplication=False
+    )
     assert val_res.valid is True
     assert len(val_res.errors) == 0
 
@@ -309,8 +325,12 @@ async def test_bulk_actions(db_session: AsyncSession, setup_taxonomy: tuple[Skil
     opt4 = QuestionOption(question_id=q2.id, content="Incorrect", is_correct=False, order_index=1)
     db_session.add_all([opt1, opt2, opt3, opt4])
 
-    tag1 = QuestionSkillTag(question_id=q1.id, skill_id=s_rea.id, weight=1.0, role=SkillTagRole.PRIMARY)
-    tag2 = QuestionSkillTag(question_id=q2.id, skill_id=s_rea.id, weight=1.0, role=SkillTagRole.PRIMARY)
+    tag1 = QuestionSkillTag(
+        question_id=q1.id, skill_id=s_rea.id, weight=1.0, role=SkillTagRole.PRIMARY
+    )
+    tag2 = QuestionSkillTag(
+        question_id=q2.id, skill_id=s_rea.id, weight=1.0, role=SkillTagRole.PRIMARY
+    )
     db_session.add_all([tag1, tag2])
     await db_session.commit()
 
@@ -342,7 +362,9 @@ async def test_bulk_actions(db_session: AsyncSession, setup_taxonomy: tuple[Skil
 
 
 @pytest.mark.asyncio
-async def test_match_canonical_task_and_import(db_session: AsyncSession, setup_taxonomy: tuple[Skill, Skill]) -> None:
+async def test_match_canonical_task_and_import(
+    db_session: AsyncSession, setup_taxonomy: tuple[Skill, Skill]
+) -> None:
     """Verifies that _match_canonical_task resolves task type when omitted, or respects task_type_code when provided."""
     # Create sample task types
     tt_daily = TaskType(
@@ -417,21 +439,32 @@ async def test_bulk_import_duplicate_detection(db_session: AsyncSession) -> None
         {
             "prompt": "Quel est le but de cette réunion de service ?",
             "question_type": "single_choice",
-            "options": [{"content": "Option A", "is_correct": True}, {"content": "Option B", "is_correct": False}],
+            "options": [
+                {"content": "Option A", "is_correct": True},
+                {"content": "Option B", "is_correct": False},
+            ],
         },
         {
             "prompt": "   Quel est le but de cette réunion de service ?   ",  # duplicate with extra whitespace
             "question_type": "single_choice",
-            "options": [{"content": "Option A", "is_correct": True}, {"content": "Option B", "is_correct": False}],
+            "options": [
+                {"content": "Option A", "is_correct": True},
+                {"content": "Option B", "is_correct": False},
+            ],
         },
         {
             "prompt": "Quel est l'horaire de clôture du guichet ?",
             "question_type": "single_choice",
-            "options": [{"content": "17h00", "is_correct": True}, {"content": "18h00", "is_correct": False}],
+            "options": [
+                {"content": "17h00", "is_correct": True},
+                {"content": "18h00", "is_correct": False},
+            ],
         },
     ]
 
-    parsed = BulkQuestionService.parse_import_file(json.dumps(raw_batch).encode("utf-8"), "dup_test.json")
+    parsed = BulkQuestionService.parse_import_file(
+        json.dumps(raw_batch).encode("utf-8"), "dup_test.json"
+    )
     assert parsed.total_parsed == 3
     assert parsed.duplicate_count == 1
     assert parsed.items[0].is_duplicate is False
@@ -451,7 +484,10 @@ async def test_bulk_import_duplicate_detection(db_session: AsyncSession) -> None
             prompt="Quel est le but de cette réunion de service ?",  # already in db!
             question_type="single_choice",
             response_type="single_choice",
-            options=[BulkOptionPayload(content="Option A", is_correct=True), BulkOptionPayload(content="Option B", is_correct=False)],
+            options=[
+                BulkOptionPayload(content="Option A", is_correct=True),
+                BulkOptionPayload(content="Option B", is_correct=False),
+            ],
         )
     ]
     res2 = await BulkQuestionService.commit_bulk_import(
@@ -462,7 +498,9 @@ async def test_bulk_import_duplicate_detection(db_session: AsyncSession) -> None
 
 
 @pytest.mark.asyncio
-async def test_bulk_import_multigap_cloze_question(db_session: AsyncSession, setup_taxonomy: tuple[Skill, Skill]) -> None:
+async def test_bulk_import_multigap_cloze_question(
+    db_session: AsyncSession, setup_taxonomy: tuple[Skill, Skill]
+) -> None:
     """Test importing and committing a multi-gap cloze question with discrete options per gap."""
     from app.modules.assessments.question_validation import QuestionValidationEngine
 
@@ -488,9 +526,24 @@ async def test_bulk_import_multigap_cloze_question(db_session: AsyncSession, set
                         "cue_text": "Connecteur logique",
                         "options": [
                             {"content": "Cependant", "is_correct": True, "order_index": 0},
-                            {"content": "De plus", "is_correct": False, "order_index": 1, "misconception_type": "contradiction"},
-                            {"content": "En fait", "is_correct": False, "order_index": 2, "misconception_type": "false_friend"},
-                            {"content": "Puisque", "is_correct": False, "order_index": 3, "misconception_type": "morphosyntax"},
+                            {
+                                "content": "De plus",
+                                "is_correct": False,
+                                "order_index": 1,
+                                "misconception_type": "contradiction",
+                            },
+                            {
+                                "content": "En fait",
+                                "is_correct": False,
+                                "order_index": 2,
+                                "misconception_type": "false_friend",
+                            },
+                            {
+                                "content": "Puisque",
+                                "is_correct": False,
+                                "order_index": 3,
+                                "misconception_type": "morphosyntax",
+                            },
                         ],
                     },
                     {
@@ -499,9 +552,24 @@ async def test_bulk_import_multigap_cloze_question(db_session: AsyncSession, set
                         "cue_text": "Verbe infinitif",
                         "options": [
                             {"content": "stabiliser", "is_correct": True, "order_index": 0},
-                            {"content": "aggraver", "is_correct": False, "order_index": 1, "misconception_type": "contradiction"},
-                            {"content": "ignorer", "is_correct": False, "order_index": 2, "misconception_type": "literal_interpretation"},
-                            {"content": "provoquer", "is_correct": False, "order_index": 3, "misconception_type": "false_friend"},
+                            {
+                                "content": "aggraver",
+                                "is_correct": False,
+                                "order_index": 1,
+                                "misconception_type": "contradiction",
+                            },
+                            {
+                                "content": "ignorer",
+                                "is_correct": False,
+                                "order_index": 2,
+                                "misconception_type": "literal_interpretation",
+                            },
+                            {
+                                "content": "provoquer",
+                                "is_correct": False,
+                                "order_index": 3,
+                                "misconception_type": "false_friend",
+                            },
                         ],
                     },
                 ],
@@ -510,7 +578,9 @@ async def test_bulk_import_multigap_cloze_question(db_session: AsyncSession, set
         ]
     }
 
-    parsed = BulkQuestionService.parse_import_file(json.dumps(raw_json).encode("utf-8"), "cloze_test.json")
+    parsed = BulkQuestionService.parse_import_file(
+        json.dumps(raw_json).encode("utf-8"), "cloze_test.json"
+    )
     assert parsed.total_parsed == 1
     assert parsed.valid_count == 1
     item = parsed.items[0]
@@ -536,7 +606,9 @@ async def test_bulk_import_multigap_cloze_question(db_session: AsyncSession, set
     assert "id" in saved_gaps[0]["options"][0]
     assert saved_gaps[0]["options"][0]["content"] == "Cependant"
 
-    val_res = await QuestionValidationEngine.validate_question(db_session, q, check_duplication=False)
+    val_res = await QuestionValidationEngine.validate_question(
+        db_session, q, check_duplication=False
+    )
     assert val_res.valid is True
     assert len(val_res.errors) == 0
 
@@ -568,7 +640,9 @@ async def test_bulk_import_json_with_trous_and_dict_format() -> None:
             }
         ]
     }
-    parsed = BulkQuestionService.parse_import_file(json.dumps(raw_json).encode("utf-8"), "test.json")
+    parsed = BulkQuestionService.parse_import_file(
+        json.dumps(raw_json).encode("utf-8"), "test.json"
+    )
     assert parsed.total_parsed == 1
     assert parsed.valid_count == 1
     item = parsed.items[0]
@@ -600,7 +674,9 @@ async def test_bulk_import_json_synthesizes_gaps_from_bracketed_options() -> Non
             }
         ]
     }
-    parsed = BulkQuestionService.parse_import_file(json.dumps(raw_json).encode("utf-8"), "test.json")
+    parsed = BulkQuestionService.parse_import_file(
+        json.dumps(raw_json).encode("utf-8"), "test.json"
+    )
     assert parsed.total_parsed == 1
     assert parsed.valid_count == 1
     item = parsed.items[0]
@@ -643,12 +719,17 @@ async def test_bulk_import_ai_auto_tag_preserves_gaps_validity(db_session: Async
             }
         ]
     }
-    parsed = BulkQuestionService.parse_import_file(json.dumps(raw_json).encode("utf-8"), "test.json")
+    parsed = BulkQuestionService.parse_import_file(
+        json.dumps(raw_json).encode("utf-8"), "test.json"
+    )
     item = parsed.items[0]
     assert item.is_valid is True
 
     from app.modules.admin.bulk_question_schemas import AIAutoTagAndFormatRequest
-    enrich_req = AIAutoTagAndFormatRequest(items=[item], auto_tag_skills=True, auto_format_rich_text=True)
+
+    enrich_req = AIAutoTagAndFormatRequest(
+        items=[item], auto_tag_skills=True, auto_format_rich_text=True
+    )
     res = await BulkQuestionService.ai_auto_tag_and_format_items(db_session, enrich_req)
     assert res.enriched_count == 1
     enriched_item = res.items[0]
@@ -679,7 +760,9 @@ async def test_bulk_import_json_multi_gap_singular_and_nested_aliases() -> None:
             }
         ]
     }
-    parsed1 = BulkQuestionService.parse_import_file(json.dumps(raw_singular).encode("utf-8"), "test1.json")
+    parsed1 = BulkQuestionService.parse_import_file(
+        json.dumps(raw_singular).encode("utf-8"), "test1.json"
+    )
     assert parsed1.total_parsed == 1
     assert parsed1.valid_count == 1
     item1 = parsed1.items[0]
@@ -708,7 +791,9 @@ async def test_bulk_import_json_multi_gap_singular_and_nested_aliases() -> None:
             }
         ]
     }
-    parsed2 = BulkQuestionService.parse_import_file(json.dumps(raw_flat).encode("utf-8"), "test2.json")
+    parsed2 = BulkQuestionService.parse_import_file(
+        json.dumps(raw_flat).encode("utf-8"), "test2.json"
+    )
     assert parsed2.total_parsed == 1
     assert parsed2.valid_count == 1
     item2 = parsed2.items[0]
@@ -740,7 +825,9 @@ async def test_bulk_import_json_multi_gap_singular_and_nested_aliases() -> None:
             }
         ]
     }
-    parsed3 = BulkQuestionService.parse_import_file(json.dumps(raw_nested).encode("utf-8"), "test3.json")
+    parsed3 = BulkQuestionService.parse_import_file(
+        json.dumps(raw_nested).encode("utf-8"), "test3.json"
+    )
     assert parsed3.total_parsed == 1
     assert parsed3.valid_count == 1
     item3 = parsed3.items[0]
@@ -762,17 +849,23 @@ async def test_bulk_import_json_missing_gaps_reports_accurate_diagnostic() -> No
             }
         ]
     }
-    parsed = BulkQuestionService.parse_import_file(json.dumps(raw_missing).encode("utf-8"), "missing.json")
+    parsed = BulkQuestionService.parse_import_file(
+        json.dumps(raw_missing).encode("utf-8"), "missing.json"
+    )
     assert parsed.total_parsed == 1
     assert parsed.valid_count == 0
     item = parsed.items[0]
     assert item.is_valid is False
     assert any("ne comporte aucun trou configuré" in err for err in item.validation_errors)
-    assert not any("Au moins 1 réponse attendue est obligatoire." in err for err in item.validation_errors)
+    assert not any(
+        "Au moins 1 réponse attendue est obligatoire." in err for err in item.validation_errors
+    )
 
 
 @pytest.mark.asyncio
-async def test_bulk_import_questions_sharing_prompt_with_distinct_stimuli_are_not_duplicates(db_session: AsyncSession) -> None:
+async def test_bulk_import_questions_sharing_prompt_with_distinct_stimuli_are_not_duplicates(
+    db_session: AsyncSession,
+) -> None:
     """Questions sharing standardized task prompts but possessing distinct stimuli and options must NOT be flagged as duplicates."""
     raw_batch = {
         "items": [
@@ -809,7 +902,9 @@ async def test_bulk_import_questions_sharing_prompt_with_distinct_stimuli_are_no
         ]
     }
 
-    parsed = BulkQuestionService.parse_import_file(json.dumps(raw_batch).encode("utf-8"), "distinct_stimuli.json")
+    parsed = BulkQuestionService.parse_import_file(
+        json.dumps(raw_batch).encode("utf-8"), "distinct_stimuli.json"
+    )
     assert parsed.total_parsed == 2
     assert parsed.valid_count == 2
     assert parsed.duplicate_count == 0
@@ -823,7 +918,9 @@ async def test_bulk_import_questions_sharing_prompt_with_distinct_stimuli_are_no
 
 
 @pytest.mark.asyncio
-async def test_bulk_import_true_duplicate_with_same_stimulus_and_gaps_is_detected(db_session: AsyncSession) -> None:
+async def test_bulk_import_true_duplicate_with_same_stimulus_and_gaps_is_detected(
+    db_session: AsyncSession,
+) -> None:
     """Questions with identical prompt, stimulus, AND gaps must be caught as duplicates."""
     raw_batch = {
         "items": [
@@ -860,7 +957,9 @@ async def test_bulk_import_true_duplicate_with_same_stimulus_and_gaps_is_detecte
         ]
     }
 
-    parsed = BulkQuestionService.parse_import_file(json.dumps(raw_batch).encode("utf-8"), "true_dup.json")
+    parsed = BulkQuestionService.parse_import_file(
+        json.dumps(raw_batch).encode("utf-8"), "true_dup.json"
+    )
     assert parsed.total_parsed == 2
     assert parsed.duplicate_count == 1
     assert parsed.items[0].is_duplicate is False

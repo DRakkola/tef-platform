@@ -94,9 +94,7 @@ class BillingService:
             .order_by(Product.created_at.asc())
         )
         if active_only:
-            stmt = stmt.where(
-                Product.is_active.is_(True), Product.sku.not_in(RETIRED_PRODUCT_SKUS)
-            )
+            stmt = stmt.where(Product.is_active.is_(True), Product.sku.not_in(RETIRED_PRODUCT_SKUS))
 
         products = list((await db.execute(stmt)).scalars().all())
         responses: list[ProductResponse] = []
@@ -746,7 +744,7 @@ class BillingService:
                 else:
                     prov_sub_id = data.get("id")
                 if prov_sub_id:
-                    sub = await db.scalar(
+                    remote_subscription: Subscription | None = await db.scalar(
                         select(Subscription)
                         .where(
                             Subscription.provider_subscription_id == prov_sub_id,
@@ -755,19 +753,29 @@ class BillingService:
                         .with_for_update()
                     )
                     if (
-                        sub
+                        remote_subscription
                         and is_stripe
-                        and sub.payment_environment not in ("unknown", environment)
+                        and remote_subscription.payment_environment not in ("unknown", environment)
                     ):
                         raise AppException("Abonnement incompatible.", "PAYMENT_MODE_MISMATCH", 409)
-                    if sub and is_stripe:
-                        sub.payment_environment = environment
-                        cls.sync_subscription(sub, await provider.get_subscription(prov_sub_id))
-                    elif sub and event_payload.event_type == "customer.subscription.deleted":
-                        sub.status = SubscriptionStatus.CANCELLED
-                        sub.cancelled_at = now_utc
-                    elif sub and event_payload.event_type == "customer.subscription.updated":
-                        sub.cancel_at_period_end = bool(data.get("cancel_at_period_end"))
+                    if remote_subscription and is_stripe:
+                        remote_subscription.payment_environment = environment
+                        cls.sync_subscription(
+                            remote_subscription, await provider.get_subscription(prov_sub_id)
+                        )
+                    elif (
+                        remote_subscription
+                        and event_payload.event_type == "customer.subscription.deleted"
+                    ):
+                        remote_subscription.status = SubscriptionStatus.CANCELLED
+                        remote_subscription.cancelled_at = now_utc
+                    elif (
+                        remote_subscription
+                        and event_payload.event_type == "customer.subscription.updated"
+                    ):
+                        remote_subscription.cancel_at_period_end = bool(
+                            data.get("cancel_at_period_end")
+                        )
 
             webhook_record.status = WebhookEventStatus.PROCESSED
             webhook_record.processed_at = now_utc
@@ -825,8 +833,10 @@ class BillingService:
             *([cors_origins] if isinstance(cors_origins, str) else cors_origins),
             *settings.CHECKOUT_ALLOWED_ORIGINS,
         ]
-        if not origin or origin not in allowed_origins or not origin.startswith(
-            ("https://", "http://")
+        if (
+            not origin
+            or origin not in allowed_origins
+            or not origin.startswith(("https://", "http://"))
         ):
             raise AppException("Origine de retour invalide.", "INVALID_PORTAL_ORIGIN", 422)
 

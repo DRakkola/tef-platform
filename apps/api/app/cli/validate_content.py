@@ -7,7 +7,6 @@ Generates docs/BETA_CONTENT_AUDIT.md and exits non-zero if any defects are detec
 
 import asyncio
 import datetime
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -20,15 +19,14 @@ repo_root = Path(__file__).resolve().parents[4]
 docs_dir = repo_root / "docs"
 docs_dir.mkdir(parents=True, exist_ok=True)
 # Ensure all models are registered in SQLAlchemy registry
-import app.modules.admin.beta_models  # noqa: F401
-import app.modules.admin.models  # noqa: F401
-import app.modules.assessments.models  # noqa: F401
-import app.modules.learning.models  # noqa: F401
-import app.modules.practice_pool.models  # noqa: F401
-import app.modules.teachers.models  # noqa: F401
-import app.modules.users.models  # noqa: F401
+import app.modules.admin.beta_models
+import app.modules.admin.models
+import app.modules.assessments.models
+import app.modules.learning.models
+import app.modules.practice_pool.models
+import app.modules.teachers.models
+import app.modules.users.models
 import app.modules.writing.models  # noqa: F401
-
 from app.core.database import async_session_factory
 from app.modules.admin.models import MediaAsset
 from app.modules.assessments.enums import AssessmentType, QuestionType
@@ -36,8 +34,6 @@ from app.modules.assessments.models import (
     Assessment,
     AssessmentSection,
     Question,
-    QuestionOption,
-    Skill,
 )
 from app.modules.learning.models import Exercise
 from app.modules.practice_pool.models import PracticeTopic
@@ -91,7 +87,9 @@ async def run_content_audit() -> tuple[bool, dict[str, Any]]:
                 ass_defects.append("L'évaluation ne contient aucune section")
 
             # Check accidental draft content
-            if any(term in ass.title.lower() for term in ["[draft]", "test_draft", "todo", "brouillon"]):
+            if any(
+                term in ass.title.lower() for term in ["[draft]", "test_draft", "todo", "brouillon"]
+            ):
                 ass_defects.append("Contenu brouillon détecté avec le flag is_published=True")
 
             for sec in ass.sections:
@@ -107,12 +105,21 @@ async def run_content_audit() -> tuple[bool, dict[str, Any]]:
                     # Check if all questions have media_url
                     for q in sec.questions:
                         if not q.media_url:
-                            sec_defects.append("Épreuve d'écoute sans média audio ni au niveau section ni au niveau question")
+                            sec_defects.append(
+                                "Épreuve d'écoute sans média audio ni au niveau section ni au niveau question"
+                            )
                             break
 
                 if sec_defects:
                     for d in sec_defects:
-                        defects.append({"entity": "Section", "id": str(sec.id), "parent": ass.title, "defect": d})
+                        defects.append(
+                            {
+                                "entity": "Section",
+                                "id": str(sec.id),
+                                "parent": ass.title,
+                                "defect": d,
+                            }
+                        )
                 else:
                     stats["sections_valid"] += 1
 
@@ -135,7 +142,9 @@ async def run_content_audit() -> tuple[bool, dict[str, Any]]:
                             q_defects.append(f"Nombre d'options insuffisant ({len(q.options)} < 2)")
                         correct_count = sum(1 for opt in q.options if opt.is_correct)
                         if correct_count != 1:
-                            q_defects.append(f"Question à choix unique avec {correct_count} réponse(s) correcte(s) (1 requise)")
+                            q_defects.append(
+                                f"Question à choix unique avec {correct_count} réponse(s) correcte(s) (1 requise)"
+                            )
 
                     for opt in q.options:
                         stats["options_checked"] += 1
@@ -146,13 +155,22 @@ async def run_content_audit() -> tuple[bool, dict[str, Any]]:
 
                     if q_defects:
                         for d in q_defects:
-                            defects.append({"entity": "Question", "id": str(q.id), "parent": f"{ass.title} > {sec.title}", "defect": d})
+                            defects.append(
+                                {
+                                    "entity": "Question",
+                                    "id": str(q.id),
+                                    "parent": f"{ass.title} > {sec.title}",
+                                    "defect": d,
+                                }
+                            )
                     else:
                         stats["questions_valid"] += 1
 
             if ass_defects:
                 for d in ass_defects:
-                    defects.append({"entity": "Assessment", "id": str(ass.id), "parent": "Root", "defect": d})
+                    defects.append(
+                        {"entity": "Assessment", "id": str(ass.id), "parent": "Root", "defect": d}
+                    )
             else:
                 stats["assessments_valid"] += 1
 
@@ -171,7 +189,14 @@ async def run_content_audit() -> tuple[bool, dict[str, Any]]:
 
             if ma_defects:
                 for d in ma_defects:
-                    defects.append({"entity": "MediaAsset", "id": str(ma.id), "parent": ma.filename, "defect": d})
+                    defects.append(
+                        {
+                            "entity": "MediaAsset",
+                            "id": str(ma.id),
+                            "parent": ma.filename,
+                            "defect": d,
+                        }
+                    )
             else:
                 stats["media_assets_valid"] += 1
 
@@ -194,7 +219,9 @@ async def run_content_audit() -> tuple[bool, dict[str, Any]]:
 
             if wt_defects:
                 for d in wt_defects:
-                    defects.append({"entity": "WritingTask", "id": str(wt.id), "parent": wt.title, "defect": d})
+                    defects.append(
+                        {"entity": "WritingTask", "id": str(wt.id), "parent": wt.title, "defect": d}
+                    )
             else:
                 stats["writing_tasks_valid"] += 1
 
@@ -218,7 +245,9 @@ async def run_content_audit() -> tuple[bool, dict[str, Any]]:
 
             if ex_defects:
                 for d in ex_defects:
-                    defects.append({"entity": "Exercise", "id": str(ex.id), "parent": ex.title, "defect": d})
+                    defects.append(
+                        {"entity": "Exercise", "id": str(ex.id), "parent": ex.title, "defect": d}
+                    )
             else:
                 stats["exercises_valid"] += 1
 
@@ -237,12 +266,23 @@ async def run_content_audit() -> tuple[bool, dict[str, Any]]:
 
             if pt_defects:
                 for d in pt_defects:
-                    defects.append({"entity": "PracticeTopic", "id": str(pt.id), "parent": pt.title, "defect": d})
+                    defects.append(
+                        {
+                            "entity": "PracticeTopic",
+                            "id": str(pt.id),
+                            "parent": pt.title,
+                            "defect": d,
+                        }
+                    )
             else:
                 stats["practice_topics_valid"] += 1
 
     is_clean = len(defects) == 0
-    return is_clean, {"stats": stats, "defects": defects, "timestamp": datetime.datetime.now(datetime.UTC).isoformat()}
+    return is_clean, {
+        "stats": stats,
+        "defects": defects,
+        "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
+    }
 
 
 def generate_markdown_audit_report(is_clean: bool, report: dict[str, Any]) -> str:
@@ -280,21 +320,27 @@ def generate_markdown_audit_report(is_clean: bool, report: dict[str, Any]) -> st
     ]
 
     if not defects:
-        md.append("Aucun défaut détecté. L'intégralité du contenu pédagogique publié respecte les grilles de niveaux CECR/NCLC, les barèmes de notation et les règles de navigation.")
+        md.append(
+            "Aucun défaut détecté. L'intégralité du contenu pédagogique publié respecte les grilles de niveaux CECR/NCLC, les barèmes de notation et les règles de navigation."
+        )
     else:
         md.append(f"**{len(defects)} anomalie(s) identifiée(s)** :\n")
         for idx, d in enumerate(defects, 1):
-            md.append(f"{idx}. **[{d['entity']}]** `{d['id']}` dans *{d['parent']}* : {d['defect']}")
+            md.append(
+                f"{idx}. **[{d['entity']}]** `{d['id']}` dans *{d['parent']}* : {d['defect']}"
+            )
 
-    md.extend([
-        "",
-        "---",
-        "",
-        "## 3. Déclaration de Conformité Déontologique",
-        "",
-        "- Les examens blancs et entraînements constituent des **simulations formatives autonomes** conçues pour préparer aux épreuves du TEF Canada.",
-        "- La plateforme indique explicitement aux apprenants qu'elle n'est pas un centre d'examen agréé et que les résultats ne valent pas attestation officielle auprès d'IRCC ou du Ministère de l'Immigration.",
-    ])
+    md.extend(
+        [
+            "",
+            "---",
+            "",
+            "## 3. Déclaration de Conformité Déontologique",
+            "",
+            "- Les examens blancs et entraînements constituent des **simulations formatives autonomes** conçues pour préparer aux épreuves du TEF Canada.",
+            "- La plateforme indique explicitement aux apprenants qu'elle n'est pas un centre d'examen agréé et que les résultats ne valent pas attestation officielle auprès d'IRCC ou du Ministère de l'Immigration.",
+        ]
+    )
 
     return "\n".join(md)
 
@@ -322,7 +368,9 @@ def main() -> None:
     print("=" * 70)
 
     if not is_clean:
-        print(f"\n[FAIL] {len(report['defects'])} content defects found. Written to docs/BETA_CONTENT_AUDIT.md")
+        print(
+            f"\n[FAIL] {len(report['defects'])} content defects found. Written to docs/BETA_CONTENT_AUDIT.md"
+        )
         for d in report["defects"][:5]:
             print(f"  - [{d['entity']}] {d['defect']} in {d['parent']}")
         sys.exit(1)

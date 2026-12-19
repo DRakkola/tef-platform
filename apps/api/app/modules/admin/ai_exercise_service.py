@@ -112,7 +112,11 @@ class AIExerciseGenerationService:
         # 6. Map category
         exercise_category = skill.category or SkillCategory.READING
         target_difficulty = request.difficulty or (
-            2 if request.cefr_level in ("A1", "A2") else 3 if request.cefr_level in ("B1", "B2") else 4
+            2
+            if request.cefr_level in ("A1", "A2")
+            else 3
+            if request.cefr_level in ("B1", "B2")
+            else 4
         )
 
         # 7. Construct LLM Prompts
@@ -326,13 +330,17 @@ Tu dois impérativement répondre uniquement par un objet JSON valide, sans bali
         passage_text: str | None,
         instructions: str | None,
     ) -> str:
-        subskill_info = f"\n- Sous-compétence précise : {subskill.name} ({subskill.code})" if subskill else ""
+        subskill_info = (
+            f"\n- Sous-compétence précise : {subskill.name} ({subskill.code})" if subskill else ""
+        )
         passage_info = f"\n- Texte support imposé :\n{passage_text}" if passage_text else ""
-        guidance = f"\n- Consignes particulières de l'enseignant : {instructions}" if instructions else ""
+        guidance = (
+            f"\n- Consignes particulières de l'enseignant : {instructions}" if instructions else ""
+        )
 
         return f"""Génère un micro-drill TEF ciblé selon ces critères :
 - Compétence principale : {skill.name} ({skill.code})
-- Domaine : {skill.domain or 'général'}{subskill_info}
+- Domaine : {skill.domain or "général"}{subskill_info}
 - Niveau CECRL visé : {cefr_level}
 - Niveau de difficulté : {difficulty}/5{passage_info}{guidance}
 
@@ -408,7 +416,9 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
         # Validate distractor rationales
         for idx, opt in enumerate(options):
             if not isinstance(opt, dict) or not opt.get("text"):
-                logger.error(f"AI candidate option at index {idx} is malformed or missing text", option=opt)
+                logger.error(
+                    f"AI candidate option at index {idx} is malformed or missing text", option=opt
+                )
                 raise AppException(
                     message=f"Option at index {idx} is malformed or missing text",
                     code="MALFORMED_OPTION",
@@ -417,7 +427,10 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
             if not opt.get("is_correct"):
                 rationale = opt.get("rationale")
                 if not rationale or not str(rationale).strip():
-                    logger.error("AI candidate distractor option is missing pedagogical rationale", option=opt)
+                    logger.error(
+                        "AI candidate distractor option is missing pedagogical rationale",
+                        option=opt,
+                    )
                     raise AppException(
                         message=f"Distractor option '{opt.get('text')}' is missing a pedagogical rationale",
                         code="MISSING_DISTRACTOR_RATIONALE",
@@ -452,7 +465,8 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
             "title": f"Drill : {sub_name} ({cefr_level})",
             "prompt": f"Dans le contexte de « {sub_name} », sélectionnez la formulation appropriée pour le niveau {cefr_level}.",
             "instructions": "Lisez attentivement l'énoncé et choisissez l'unique proposition exacte.",
-            "passage_text": passage_text or "Extrait : Le comité d'organisation rappelle que la confirmation d'inscription doit être envoyée avant la fin du mois.",
+            "passage_text": passage_text
+            or "Extrait : Le comité d'organisation rappelle que la confirmation d'inscription doit être envoyée avant la fin du mois.",
             "explanation": f"Seule cette proposition respecte les règles de syntaxe et le registre attendu au niveau {cefr_level}.",
             "options": [
                 {
@@ -489,25 +503,25 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
         "Ton rôle est de générer un lot d'exercices d'entraînement (drills) formatifs au format choix unique (single_choice).\n\n"
         "RÈGLES PÉDAGOGIQUES ET PSYCHOMÉTRIQUES OBLIGATOIRES :\n"
         "1. COMPATIBILITÉ CATÉGORIE / COMPÉTENCE :\n"
-        "   - Chaque exercice DOIT avoir son champ \"category\" strictement fixé à la catégorie imposée par la compétence cible.\n"
+        '   - Chaque exercice DOIT avoir son champ "category" strictement fixé à la catégorie imposée par la compétence cible.\n'
         "   - Les catégories incompatibles avec la compétence sont formellement interdites.\n"
         "2. CALIBRATION CECRL ET PROGRESSIVITÉ :\n"
         "   - Les questions doivent suivre la progression demandée dans la plage CECRL (du niveau minimum au niveau maximum).\n"
         "   - Le vocabulaire, la syntaxe, la longueur des énoncés et la subtilité des inférences doivent être calibrés au niveau CECRL de chaque question.\n"
         "   - Attribue une difficulté numérique de 1 à 5 en adéquation avec le niveau : A1/A2 = 1-2, B1/B2 = 3-4, C1/C2 = 4-5.\n"
         "3. TEXTE SUPPORT (STIMULUS) ET COMPOSANTS D'ÉNONCÉ :\n"
-        "   - Pour les épreuves de compréhension écrite (reading) ou contextualisées, fournis impérativement un texte support authentique, riche et réaliste dans \"passage_text\" adapté au niveau CECRL (courriel professionnel, extrait de presse, note de service, avis).\n"
+        '   - Pour les épreuves de compréhension écrite (reading) ou contextualisées, fournis impérativement un texte support authentique, riche et réaliste dans "passage_text" adapté au niveau CECRL (courriel professionnel, extrait de presse, note de service, avis).\n'
         "   - Pour les exercices de grammaire ou vocabulaire ciblés, passage_text peut être une phrase courte de mise en contexte ou null si la phrase se trouve déjà dans le prompt.\n"
         "   - Renseigne toujours une consigne claire pour le candidat dans \"instructions\" (ex: 'Lisez le document ci-dessus puis choisissez la proposition exacte.').\n"
-        "   - Renseigne toujours la question ou l'énoncé central dans \"prompt\" (ne le laisse jamais vide).\n"
+        '   - Renseigne toujours la question ou l\'énoncé central dans "prompt" (ne le laisse jamais vide).\n'
         "4. STRUCTURE DE RÉPONSE ET DISTRACTEURS :\n"
         "   - Exactement UNE option correcte (is_correct: true).\n"
         "   - 2 à 3 distracteurs plausibles (is_correct: false) reflétant des erreurs réelles et fréquentes d'apprenants.\n"
-        "   - Chaque distracteur DOIT comporter un \"distractor_rationale\" pédagogique non vide expliquant la méprise.\n"
-        "   - Fournis une \"explanation\" globale claire et synthétique explicitant la règle ou justification.\n"
+        '   - Chaque distracteur DOIT comporter un "distractor_rationale" pédagogique non vide expliquant la méprise.\n'
+        '   - Fournis une "explanation" globale claire et synthétique explicitant la règle ou justification.\n'
         "5. SOUS-COMPÉTENCES :\n"
         "   - Si une liste de sous-compétences est fournie, tu DOIS répartir équitablement les questions entre ces sous-compétences "
-        "et renseigner pour chaque question le bloc taxonomy {\"primary_skill\": \"...\", \"subskill\": \"...\"}.\n\n"
+        'et renseigner pour chaque question le bloc taxonomy {"primary_skill": "...", "subskill": "..."}.\n\n'
         "FORMAT DE SORTIE STRICT :\n"
         "Tu dois impérativement répondre UNIQUEMENT par un objet JSON valide conforme au schéma tef.exercise.import.v1, "
         "sans balises Markdown ```json ni texte explicatif autour :\n"
@@ -580,7 +594,17 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
         for i in range(count):
             lvl_idx = round(i * (len(span) - 1) / max(1, count - 1))
             lvl = span[lvl_idx]
-            diff = 1 if lvl == "A1" else 2 if lvl == "A2" else 3 if lvl == "B1" else 4 if lvl == "B2" else 5
+            diff = (
+                1
+                if lvl == "A1"
+                else 2
+                if lvl == "A2"
+                else 3
+                if lvl == "B1"
+                else 4
+                if lvl == "B2"
+                else 5
+            )
             pairs.append((lvl, diff))
         return pairs
 
@@ -659,7 +683,11 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
                 f"« {skill.name} » ({skill.code}). Laisse le champ taxonomy.subskill à null ou omet-le."
             )
 
-        additional = f"4. CONSIGNES PARTICULIÈRES :\n{request.instructions}\n" if request.instructions else ""
+        additional = (
+            f"4. CONSIGNES PARTICULIÈRES :\n{request.instructions}\n"
+            if request.instructions
+            else ""
+        )
 
         user_prompt = (
             f"Génère un lot de {request.number_of_questions} exercices TEF selon les spécifications suivantes :\n\n"
@@ -696,46 +724,48 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
             sub_name = target_subskill.name if target_subskill else skill.name
             sub_code = target_subskill.code if target_subskill else None
 
-            exercises.append({
-                "external_id": f"GEMINI-{skill.code}-{lvl}-{i:03d}",
-                "title": f"Drill {skill.name} : {sub_name} ({lvl})",
-                "instructions": "Lisez attentivement l'énoncé et choisissez l'unique proposition exacte.",
-                "category": locked_category,
-                "level": lvl,
-                "difficulty": diff,
-                "response_type": "single_choice",
-                "passage_text": (
-                    f"Contexte {lvl} : Le service d'accueil des étudiants étrangers publie chaque trimestre "
-                    f"un bulletin d'information récapitulant les démarches administratives et les activités culturelles."
-                ),
-                "prompt": f"Dans le cadre de « {sub_name} », quelle option correspond précisément au niveau {lvl} ?",
-                "explanation": f"Seule cette option respecte les critères grammaticaux et le registre attendu au niveau {lvl}.",
-                "points": 1,
-                "options": [
-                    {
-                        "id": "opt-1",
-                        "content": f"Proposition exacte pour le niveau {lvl} selon les normes académiques.",
-                        "is_correct": True,
-                        "distractor_rationale": None,
+            exercises.append(
+                {
+                    "external_id": f"GEMINI-{skill.code}-{lvl}-{i:03d}",
+                    "title": f"Drill {skill.name} : {sub_name} ({lvl})",
+                    "instructions": "Lisez attentivement l'énoncé et choisissez l'unique proposition exacte.",
+                    "category": locked_category,
+                    "level": lvl,
+                    "difficulty": diff,
+                    "response_type": "single_choice",
+                    "passage_text": (
+                        f"Contexte {lvl} : Le service d'accueil des étudiants étrangers publie chaque trimestre "
+                        f"un bulletin d'information récapitulant les démarches administratives et les activités culturelles."
+                    ),
+                    "prompt": f"Dans le cadre de « {sub_name} », quelle option correspond précisément au niveau {lvl} ?",
+                    "explanation": f"Seule cette option respecte les critères grammaticaux et le registre attendu au niveau {lvl}.",
+                    "points": 1,
+                    "options": [
+                        {
+                            "id": "opt-1",
+                            "content": f"Proposition exacte pour le niveau {lvl} selon les normes académiques.",
+                            "is_correct": True,
+                            "distractor_rationale": None,
+                        },
+                        {
+                            "id": "opt-2",
+                            "content": f"Proposition avec faute de syntaxe typique pour le niveau {lvl}.",
+                            "is_correct": False,
+                            "distractor_rationale": "Erreur classique : confusion de mode ou d'accord temporel.",
+                        },
+                        {
+                            "id": "opt-3",
+                            "content": "Proposition comportant un faux-ami sémantique.",
+                            "is_correct": False,
+                            "distractor_rationale": "Erreur lexicale : terme inadapté créant un contresens.",
+                        },
+                    ],
+                    "taxonomy": {
+                        "primary_skill": skill.code,
+                        "subskill": sub_code,
                     },
-                    {
-                        "id": "opt-2",
-                        "content": f"Proposition avec faute de syntaxe typique pour le niveau {lvl}.",
-                        "is_correct": False,
-                        "distractor_rationale": "Erreur classique : confusion de mode ou d'accord temporel.",
-                    },
-                    {
-                        "id": "opt-3",
-                        "content": "Proposition comportant un faux-ami sémantique.",
-                        "is_correct": False,
-                        "distractor_rationale": "Erreur lexicale : terme inadapté créant un contresens.",
-                    },
-                ],
-                "taxonomy": {
-                    "primary_skill": skill.code,
-                    "subskill": sub_code,
-                },
-            })
+                }
+            )
 
         return {
             "schema_version": "tef.exercise.import.v1",
@@ -758,9 +788,13 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
         """Generates a batch of TEF questions in tef.exercise.import.v1 format using Gemini."""
         start_time = time.perf_counter()
 
-        skill, subskills, locked_category, system_prompt, user_prompt = await cls.build_batch_question_prompt(
-            db, request
-        )
+        (
+            skill,
+            subskills,
+            locked_category,
+            system_prompt,
+            user_prompt,
+        ) = await cls.build_batch_question_prompt(db, request)
         cefr_progression = cls._compute_cefr_progression(
             request.cefr_min_level, request.cefr_max_level, request.number_of_questions
         )
@@ -841,7 +875,9 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
                 logger.error(
                     "AI batch question generation returned invalid payload structure (missing 'exercises' array)",
                     model=request.model,
-                    payload_keys=list(parsed_payload.keys()) if isinstance(parsed_payload, dict) else type(parsed_payload).__name__,
+                    payload_keys=list(parsed_payload.keys())
+                    if isinstance(parsed_payload, dict)
+                    else type(parsed_payload).__name__,
                 )
                 raise AppException(
                     message="AI provider did not return the expected 'exercises' array in its JSON payload.",
@@ -928,4 +964,3 @@ Rappelle-toi : exactement une option avec is_correct=true, et chaque option faus
                 is_simulation=is_simulation,
             ),
         )
-

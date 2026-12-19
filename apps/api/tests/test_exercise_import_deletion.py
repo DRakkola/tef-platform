@@ -13,7 +13,6 @@ Verifies:
 from __future__ import annotations
 
 import uuid
-from typing import Any
 
 import pytest
 from httpx import AsyncClient
@@ -24,7 +23,6 @@ from app.core.security import create_access_token, hash_password
 from app.modules.admin.exercise_import_models import ExerciseImportJob, ExerciseImportRow
 from app.modules.learning.models import Exercise
 from app.modules.users.models import User, UserRole
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -132,9 +130,7 @@ async def test_delete_single_staged_row(
     admin_user: User,
     admin_headers: dict[str, str],
 ) -> None:
-    job, rows = await _create_job_with_rows(
-        db_session, admin_user.id, "batch_test_single.json", 2
-    )
+    job, rows = await _create_job_with_rows(db_session, admin_user.id, "batch_test_single.json", 2)
     row_to_delete = rows[0]
     row_to_keep = rows[1]
 
@@ -169,9 +165,7 @@ async def test_auto_delete_empty_parent_job_on_last_row(
     admin_user: User,
     admin_headers: dict[str, str],
 ) -> None:
-    job, rows = await _create_job_with_rows(
-        db_session, admin_user.id, "batch_single_row.json", 1
-    )
+    job, rows = await _create_job_with_rows(db_session, admin_user.id, "batch_single_row.json", 1)
     only_row = rows[0]
 
     resp = await client.delete(
@@ -195,12 +189,8 @@ async def test_batch_delete_staged_rows_across_lots(
     admin_user: User,
     admin_headers: dict[str, str],
 ) -> None:
-    job_a, rows_a = await _create_job_with_rows(
-        db_session, admin_user.id, "lot_a.json", 2
-    )
-    job_b, rows_b = await _create_job_with_rows(
-        db_session, admin_user.id, "lot_b.json", 1
-    )
+    job_a, rows_a = await _create_job_with_rows(db_session, admin_user.id, "lot_a.json", 2)
+    job_b, rows_b = await _create_job_with_rows(db_session, admin_user.id, "lot_b.json", 1)
 
     # Delete 1 row from lot_a and all rows (1) from lot_b
     target_ids = [str(rows_a[0].id), str(rows_b[0].id)]
@@ -234,9 +224,7 @@ async def test_delete_entire_import_job_cascades(
     admin_user: User,
     admin_headers: dict[str, str],
 ) -> None:
-    job, rows = await _create_job_with_rows(
-        db_session, admin_user.id, "lot_to_purge.json", 3
-    )
+    job, rows = await _create_job_with_rows(db_session, admin_user.id, "lot_to_purge.json", 3)
 
     resp = await client.delete(
         f"/api/v1/admin/content/exercises/import/jobs/{job.id}",
@@ -252,9 +240,7 @@ async def test_delete_entire_import_job_cascades(
     assert (await db_session.execute(job_stmt)).scalar_one_or_none() is None
 
     # Verify all 3 child rows were cascade deleted
-    rows_stmt = select(ExerciseImportRow).where(
-        ExerciseImportRow.id.in_([r.id for r in rows])
-    )
+    rows_stmt = select(ExerciseImportRow).where(ExerciseImportRow.id.in_([r.id for r in rows]))
     assert len(list((await db_session.execute(rows_stmt)).scalars().all())) == 0
 
 
@@ -287,9 +273,7 @@ async def test_deletion_preserves_created_canonical_exercises(
     await db_session.refresh(canonical_ex)
 
     # 2. Create a staging row that references this exercise
-    job, rows = await _create_job_with_rows(
-        db_session, admin_user.id, "lot_committed.json", 1
-    )
+    job, rows = await _create_job_with_rows(db_session, admin_user.id, "lot_committed.json", 1)
     staged_row = rows[0]
     staged_row.created_exercise_id = canonical_ex.id
     staged_row.commit_status = "committed"
@@ -337,9 +321,7 @@ async def test_delete_unauthorized_rbac(
     admin_user: User,
     student_headers: dict[str, str],
 ) -> None:
-    job, rows = await _create_job_with_rows(
-        db_session, admin_user.id, "rbac_test.json", 1
-    )
+    job, rows = await _create_job_with_rows(db_session, admin_user.id, "rbac_test.json", 1)
 
     resp = await client.delete(
         f"/api/v1/admin/content/exercises/import/rows/{rows[0].id}",

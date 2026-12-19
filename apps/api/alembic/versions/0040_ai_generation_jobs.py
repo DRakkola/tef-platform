@@ -8,8 +8,9 @@ Create Date: 2026-10-05 18:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "0040_ai_generation_jobs"
 down_revision: str | None = "0039_taxonomy_v1_canonical_schema"

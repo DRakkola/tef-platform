@@ -8,8 +8,9 @@ Create Date: 2026-10-02 21:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "0031_canonical_skill_tagging"
 down_revision: str | None = "0030_taxonomy_v2_normalization"
@@ -145,7 +146,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_constraint("uq_exercise_skills_exercise_skill", "exercise_skills", type_="unique")
-    op.drop_constraint("uq_question_skill_tags_question_skill", "question_skill_tags", type_="unique")
+    op.drop_constraint(
+        "uq_question_skill_tags_question_skill", "question_skill_tags", type_="unique"
+    )
 
     op.drop_column("exercise_skills", "updated_at")
     op.drop_column("exercise_skills", "created_at")

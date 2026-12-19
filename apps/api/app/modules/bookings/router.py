@@ -27,8 +27,8 @@ def serialize_booking(b: TeacherBooking) -> TeacherBookingResponse:
     """Helper to convert TeacherBooking to response schema with related attributes."""
     student_display_name = None
     if b.student:
-        if getattr(b.student, "full_name", None):
-            student_display_name = b.student.full_name
+        if full_name := getattr(b.student, "full_name", None):
+            student_display_name = full_name
         elif getattr(b.student, "email", None):
             prefix = b.student.email.split("@")[0]
             student_display_name = f"Élève {prefix[:8].capitalize()}"

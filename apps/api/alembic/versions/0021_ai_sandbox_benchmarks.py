@@ -27,10 +27,17 @@ def upgrade() -> None:
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("name", sa.String(length=100), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("feature_type", sa.String(length=30), nullable=False),  # 'writing', 'speaking', 'raw'
+        sa.Column(
+            "feature_type", sa.String(length=30), nullable=False
+        ),  # 'writing', 'speaking', 'raw'
         sa.Column("system_prompt", sa.Text(), nullable=False),
         sa.Column("user_prompt_template", sa.Text(), nullable=True),
-        sa.Column("default_model", sa.String(length=50), server_default="models/gemini-3.5-flash", nullable=False),
+        sa.Column(
+            "default_model",
+            sa.String(length=50),
+            server_default="models/gemini-3.5-flash",
+            nullable=False,
+        ),
         sa.Column("default_temperature", sa.Float(), server_default="0.7", nullable=False),
         sa.Column("is_system_preset", sa.Boolean(), server_default="false", nullable=False),
         sa.Column(
@@ -39,19 +46,33 @@ def upgrade() -> None:
             sa.ForeignKey("users.id", ondelete="SET NULL"),
             nullable=True,
         ),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), onupdate=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            onupdate=sa.func.now(),
+            nullable=False,
+        ),
     )
     op.create_index("ix_ai_prompt_templates_name", "ai_prompt_templates", ["name"])
     op.create_index("ix_ai_prompt_templates_feature_type", "ai_prompt_templates", ["feature_type"])
-    op.create_index("ix_ai_prompt_templates_is_system_preset", "ai_prompt_templates", ["is_system_preset"])
-    op.create_index("ix_ai_prompt_templates_created_by_id", "ai_prompt_templates", ["created_by_id"])
+    op.create_index(
+        "ix_ai_prompt_templates_is_system_preset", "ai_prompt_templates", ["is_system_preset"]
+    )
+    op.create_index(
+        "ix_ai_prompt_templates_created_by_id", "ai_prompt_templates", ["created_by_id"]
+    )
 
     # 2. Create ai_sandbox_runs table
     op.create_table(
         "ai_sandbox_runs",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("feature_type", sa.String(length=30), nullable=False),  # 'writing', 'speaking', 'raw'
+        sa.Column(
+            "feature_type", sa.String(length=30), nullable=False
+        ),  # 'writing', 'speaking', 'raw'
         sa.Column(
             "template_id",
             postgresql.UUID(as_uuid=True),
@@ -77,15 +98,29 @@ def upgrade() -> None:
             sa.ForeignKey("users.id", ondelete="SET NULL"),
             nullable=True,
         ),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), onupdate=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            onupdate=sa.func.now(),
+            nullable=False,
+        ),
     )
     op.create_index("ix_ai_sandbox_runs_feature_type", "ai_sandbox_runs", ["feature_type"])
     op.create_index("ix_ai_sandbox_runs_template_id", "ai_sandbox_runs", ["template_id"])
     op.create_index("ix_ai_sandbox_runs_is_simulation", "ai_sandbox_runs", ["is_simulation"])
     op.create_index("ix_ai_sandbox_runs_created_by_id", "ai_sandbox_runs", ["created_by_id"])
-    op.create_index("ix_ai_sandbox_runs_created_at_desc", "ai_sandbox_runs", [sa.text("created_at DESC")])
-    op.create_index("ix_ai_sandbox_runs_feature_created_at", "ai_sandbox_runs", ["feature_type", sa.text("created_at DESC")])
+    op.create_index(
+        "ix_ai_sandbox_runs_created_at_desc", "ai_sandbox_runs", [sa.text("created_at DESC")]
+    )
+    op.create_index(
+        "ix_ai_sandbox_runs_feature_created_at",
+        "ai_sandbox_runs",
+        ["feature_type", sa.text("created_at DESC")],
+    )
 
 
 def downgrade() -> None:

@@ -7,23 +7,22 @@ import staging, public endpoints, and admin APIs seamlessly handle both.
 
 from __future__ import annotations
 
-import datetime
 import uuid
+
 import pytest
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.admin.enums import ContentStatus
 from app.modules.admin.exercise_import_schemas import (
     ExerciseImportItemSchema,
-    ExerciseImportOptionSchema,
 )
 from app.modules.admin.exercise_import_service import ExerciseImportService
 from app.modules.admin.models import ExerciseVersion
 from app.modules.admin.schemas import (
     AdminExerciseCreate,
-    AdminExerciseResponse,
     AdminExerciseUpdate,
 )
-from app.modules.admin.enums import ContentStatus
 from app.modules.learning.enums import SkillCategory, SkillDomain
 from app.modules.learning.models import Exercise
 from app.modules.learning.schemas import ExerciseResponse
@@ -261,7 +260,7 @@ class TestDatabaseAndServiceTaxonomyIntegration:
         assert ex.category.value if hasattr(ex.category, "value") else ex.category == "grammar"
 
         # 1. Filter by domain
-        items_by_dom, total_dom = await AdminContentService.list_exercises(
+        items_by_dom, _total_dom = await AdminContentService.list_exercises(
             db=db_session,
             domain="grammar",
             page=1,
@@ -270,7 +269,7 @@ class TestDatabaseAndServiceTaxonomyIntegration:
         assert any(item.id == ex.id for item in items_by_dom)
 
         # 2. Filter by legacy category
-        items_by_cat, total_cat = await AdminContentService.list_exercises(
+        items_by_cat, _total_cat = await AdminContentService.list_exercises(
             db=db_session,
             category="grammar",
             page=1,

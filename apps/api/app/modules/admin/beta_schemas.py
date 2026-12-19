@@ -99,15 +99,23 @@ class BetaSuspendUserRequest(BaseModel):
 class BetaGlobalRateUpdate(BaseModel):
     """Payload to update a global rate limit for all beta students."""
 
-    action: str = Field(..., description="Action identifier: ai_oral, ai_writing, practice_pool, teacher_booking, file_upload")
-    limit_value: int = Field(..., ge=0, le=10000, description="Maximum quota permitted within the window")
+    action: str = Field(
+        ...,
+        description="Action identifier: ai_oral, ai_writing, practice_pool, teacher_booking, file_upload",
+    )
+    limit_value: int = Field(
+        ..., ge=0, le=10000, description="Maximum quota permitted within the window"
+    )
 
 
 class BetaCohortRateUpdate(BaseModel):
     """Payload to update rate limit override for a specific beta cohort."""
 
     cohort_id: uuid.UUID
-    action: str = Field(..., description="Action identifier: ai_oral, ai_writing, practice_pool, teacher_booking, file_upload")
+    action: str = Field(
+        ...,
+        description="Action identifier: ai_oral, ai_writing, practice_pool, teacher_booking, file_upload",
+    )
     limit_value: int = Field(..., ge=0, le=10000)
 
 
@@ -115,15 +123,22 @@ class BetaStudentRateUpdate(BaseModel):
     """Payload to set a custom rate limit override for an individual student."""
 
     user_id: uuid.UUID
-    action: str = Field(..., description="Action identifier: ai_oral, ai_writing, practice_pool, teacher_booking, file_upload")
+    action: str = Field(
+        ...,
+        description="Action identifier: ai_oral, ai_writing, practice_pool, teacher_booking, file_upload",
+    )
     limit_value: int = Field(..., ge=0, le=10000)
-    notes: str | None = Field(default=None, max_length=500, description="Administrative reason / justification")
+    notes: str | None = Field(
+        default=None, max_length=500, description="Administrative reason / justification"
+    )
 
 
 class BetaStudentQuotaResetRequest(BaseModel):
     """Payload to reset a student's consumption counter."""
 
-    action: str | None = Field(default=None, description="Action to reset, or null to reset all actions")
+    action: str | None = Field(
+        default=None, description="Action to reset, or null to reset all actions"
+    )
     reason: str | None = Field(default=None, max_length=500)
 
 
@@ -169,4 +184,3 @@ class BetaStudentRateListResponse(BaseModel):
 
     total: int
     students: list[BetaStudentRateStatus]
-

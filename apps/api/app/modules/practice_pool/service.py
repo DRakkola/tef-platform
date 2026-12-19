@@ -52,7 +52,6 @@ def _ensure_utc(dt: datetime.datetime | None) -> datetime.datetime | None:
     return dt
 
 
-
 class PracticePoolService:
     """Core domain logic for anonymous student practice pool."""
 
@@ -121,7 +120,9 @@ class PracticePoolService:
         presence = get_presence_manager()
 
         # Rate limit check: max 10 queue joins per minute
-        allowed = await presence.check_rate_limit(f"join:{user.id}", max_requests=10, window_seconds=60)
+        allowed = await presence.check_rate_limit(
+            f"join:{user.id}", max_requests=10, window_seconds=60
+        )
         if not allowed:
             raise AppException(
                 message="Queue join rate limit exceeded. Please wait a moment.",
@@ -131,6 +132,7 @@ class PracticePoolService:
 
         # Enforce server-side beta quota limits
         from app.core.beta_limits import BetaLimitsService
+
         await BetaLimitsService.check_and_increment(user.id, "practice_pool")
 
         # 1. Enforce single active session rule
@@ -316,8 +318,7 @@ class PracticePoolService:
         )
         recent_sessions = (await db.execute(recent_sessions_stmt)).scalars().all()
         recent_partner_ids = {
-            s.student_b_id if s.student_a_id == user.id else s.student_a_id
-            for s in recent_sessions
+            s.student_b_id if s.student_a_id == user.id else s.student_a_id for s in recent_sessions
         }
 
         presence = get_presence_manager()
@@ -371,9 +372,8 @@ class PracticePoolService:
                 )
 
         # Rank candidates highest priority first
-        candidates.sort(key=lambda c: (c.score or 0.0), reverse=True)
+        candidates.sort(key=lambda c: c.score or 0.0, reverse=True)
         return candidates
-
 
     @staticmethod
     async def create_request(
@@ -386,7 +386,9 @@ class PracticePoolService:
         presence = get_presence_manager()
 
         # Rate limit check: max 5 requests per minute
-        allowed = await presence.check_rate_limit(f"request:{sender.id}", max_requests=5, window_seconds=60)
+        allowed = await presence.check_rate_limit(
+            f"request:{sender.id}", max_requests=5, window_seconds=60
+        )
         if not allowed:
             raise AppException(
                 message="Practice request rate limit exceeded. Please wait a moment.",
@@ -558,10 +560,14 @@ class PracticePoolService:
                     )
 
             # Select practice topic
-            t_stmt = select(PracticeTopic).where(
-                PracticeTopic.is_active == True,
-                PracticeTopic.level == request.level,
-            ).limit(1)
+            t_stmt = (
+                select(PracticeTopic)
+                .where(
+                    PracticeTopic.is_active == True,
+                    PracticeTopic.level == request.level,
+                )
+                .limit(1)
+            )
             topic = (await db.execute(t_stmt)).scalar_one_or_none()
             if not topic:
                 t_any_stmt = select(PracticeTopic).where(PracticeTopic.is_active == True).limit(1)
@@ -778,7 +784,9 @@ class PracticePoolService:
     ) -> PracticeReport:
         """Submit an anonymous safety report regarding a session peer."""
         presence = get_presence_manager()
-        allowed = await presence.check_rate_limit(f"report:{reporter.id}", max_requests=5, window_seconds=3600)
+        allowed = await presence.check_rate_limit(
+            f"report:{reporter.id}", max_requests=5, window_seconds=3600
+        )
         if not allowed:
             raise AppException(
                 message="Report rate limit exceeded. Please try again later.",
@@ -867,7 +875,7 @@ class PracticePoolService:
             try:
                 session_uuid = uuid.UUID(room_id)
                 session = await db.get(PracticeSession, session_uuid)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 pass
 
         if not session:
@@ -898,4 +906,3 @@ class PracticePoolService:
             )
 
         return session, user, alias
-

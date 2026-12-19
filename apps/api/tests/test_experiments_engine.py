@@ -48,8 +48,12 @@ async def test_experiment_lifecycle_and_deterministic_assignment(
         name="Onboarding Header Text Test",
         description="Testing conversion with motivating hero header",
         variants=[
-            ExperimentVariantConfig(key="control", weight=50, config={"title": "Préparez votre TEF"}),
-            ExperimentVariantConfig(key="variant_a", weight=50, config={"title": "Réussissez votre TEF Canada"}),
+            ExperimentVariantConfig(
+                key="control", weight=50, config={"title": "Préparez votre TEF"}
+            ),
+            ExperimentVariantConfig(
+                key="variant_a", weight=50, config={"title": "Réussissez votre TEF Canada"}
+            ),
         ],
     )
     exp = await ExperimentsService.create_experiment(db=db_session, req=req)
@@ -65,9 +69,7 @@ async def test_experiment_lifecycle_and_deterministic_assignment(
 
     # 3. Activate experiment
     update_req = ExperimentUpdateRequest(status=ExperimentStatus.ACTIVE)
-    updated = await ExperimentsService.update_experiment(
-        db=db_session, key=exp_key, req=update_req
-    )
+    updated = await ExperimentsService.update_experiment(db=db_session, key=exp_key, req=update_req)
     assert updated.status == ExperimentStatus.ACTIVE.value
 
     # 4. Deterministic assignment

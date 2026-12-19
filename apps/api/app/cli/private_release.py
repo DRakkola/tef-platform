@@ -1,0 +1,95 @@
+"""Linux entry point for the private TEF release. Each container owns one process."""
+
+import fcntl
+import os
+import socket
+import sys
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+RUNTIME = Path("/run/tef")
+
+
+def main(role: str) -> None:
+    if role == "check-beat":
+        with Path("/var/lib/tef-beat/scheduler.lock").open("r") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
+        raise SystemExit("Beat does not hold the scheduler lock")
+    if role not in {"api", "worker", "beat", "migrate", "check-worker"}:
+        raise SystemExit("Unknown TEF process")
+    credentials = RUNTIME / ("migration.env" if role == "migrate" else "runtime.env")
+    if not credentials.is_file() or credentials.stat().st_mode & 0o077:
+        raise SystemExit("Missing or insecure TEF credential file")
+    values = dotenv_values(credentials, interpolate=False)
+    if not all(values.get(key) for key in ("DATABASE_URL", "SECRET_KEY", "REDIS_URL")):
+        raise SystemExit("Incomplete TEF runtime configuration")
+    if role != "migrate" and values.get("DIRECT_DATABASE_URL"):
+        raise SystemExit("Migration credentials present in runtime configuration")
+    os.environ.update({k: v for k, v in values.items() if v is not None})
+    os.environ.update(
+        ENVIRONMENT="production",
+        STORAGE_PROVIDER="supabase",
+        AUTO_SEED="false",
+        AUTO_MIGRATE="false",
+        EMBEDDED_CELERY_ENABLED="false",
+        TEF_EMBEDDED_BEAT="0",
+    )
+    from app.core.config import settings
+
+    if role == "api":
+        import uvicorn
+
+        uvicorn.run("app.main:app", host=settings.HOST, port=8000, access_log=False)
+        return
+    if role == "migrate":
+        from alembic.config import Config
+
+        from alembic import command
+
+        if not values.get("DIRECT_DATABASE_URL"):
+            raise SystemExit("Missing direct migration connection")
+        command.upgrade(Config("alembic.ini"), "head")
+        return
+
+    from app.core.celery_app import celery_app
+
+    if role == "check-worker":
+        name = f"celery@{socket.gethostname()}"
+        replies = celery_app.control.inspect(destination=[name], timeout=5).ping()
+        if not replies or replies.get(name, {}).get("ok") != "pong":
+            raise SystemExit("Worker did not reply")
+        return
+
+    if role == "worker":
+        raise SystemExit(
+            celery_app.start(
+                argv=[
+                    "worker",
+                    "--queues=celery,listening_audio",
+                    "--concurrency=1",
+                    "--loglevel=INFO",
+                ]
+            )
+        )
+
+    # Share the lock across releases. The kernel releases it if Beat exits.
+    with Path("/var/lib/tef-beat/scheduler.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        raise SystemExit(
+            celery_app.start(
+                argv=[
+                    "beat",
+                    "--schedule=/var/lib/tef-beat/schedule",
+                    "--pidfile=",
+                    "--loglevel=INFO",
+                ]
+            )
+        )
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

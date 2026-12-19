@@ -86,7 +86,9 @@ def upgrade() -> None:
         sa.Column("word_count", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint("attempt_id", "revision_number", name="uq_draft_revision_attempt_number"),
+        sa.UniqueConstraint(
+            "attempt_id", "revision_number", name="uq_draft_revision_attempt_number"
+        ),
     )
     op.create_index(
         "ix_writing_draft_revisions_attempt_id",
@@ -251,7 +253,9 @@ def upgrade() -> None:
     )
     bind = op.get_bind()
     if bind.dialect.name == "postgresql":
-        op.execute("ALTER TABLE teacher_bookings DROP CONSTRAINT IF EXISTS exclude_overlapping_teacher_bookings")
+        op.execute(
+            "ALTER TABLE teacher_bookings DROP CONSTRAINT IF EXISTS exclude_overlapping_teacher_bookings"
+        )
         op.execute("""
             ALTER TABLE teacher_bookings
             ADD CONSTRAINT exclude_overlapping_teacher_bookings
@@ -265,7 +269,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "postgresql":
-        op.execute("ALTER TABLE teacher_bookings DROP CONSTRAINT IF EXISTS exclude_overlapping_teacher_bookings")
+        op.execute(
+            "ALTER TABLE teacher_bookings DROP CONSTRAINT IF EXISTS exclude_overlapping_teacher_bookings"
+        )
         op.execute("""
             ALTER TABLE teacher_bookings
             ADD CONSTRAINT exclude_overlapping_teacher_bookings

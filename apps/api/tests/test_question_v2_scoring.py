@@ -424,7 +424,9 @@ class TestGapFillStrategy:
         assert res.scoring_status == ScoringStatus.PARTIAL
         assert res.diagnostic_metadata is not None
         assert "gap_diagnostics" in res.diagnostic_metadata
-        assert res.diagnostic_metadata["gap_diagnostics"][1]["misconception_type"] == "contradiction"
+        assert (
+            res.diagnostic_metadata["gap_diagnostics"][1]["misconception_type"] == "contradiction"
+        )
 
 
 class TestShortTextStrategy:
@@ -524,8 +526,18 @@ class TestScoringEngineWithVersionSnapshot:
             points=10,  # Points changed in V2
             response_type=QuestionResponseType.SINGLE_CHOICE,
         )
-        live_opt_a = QuestionOption(id=uuid.UUID(v1_opt_a), question_id=live_question.id, content="V1 Option A", is_correct=False)
-        live_opt_b = QuestionOption(id=uuid.UUID(v1_opt_b), question_id=live_question.id, content="V1 Option B", is_correct=True)
+        live_opt_a = QuestionOption(
+            id=uuid.UUID(v1_opt_a),
+            question_id=live_question.id,
+            content="V1 Option A",
+            is_correct=False,
+        )
+        live_opt_b = QuestionOption(
+            id=uuid.UUID(v1_opt_b),
+            question_id=live_question.id,
+            content="V1 Option B",
+            is_correct=True,
+        )
         live_question.options = [live_opt_a, live_opt_b]
 
         # Candidate selected v1_opt_a

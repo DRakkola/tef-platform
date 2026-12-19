@@ -215,10 +215,10 @@ async def test_ai_generate_exercise_save_as_draft(
 
     # Verify ExerciseSkill mapping
     skills = (
-        await db_session.execute(
-            select(ExerciseSkill).where(ExerciseSkill.exercise_id == ex.id)
-        )
-    ).scalars().all()
+        (await db_session.execute(select(ExerciseSkill).where(ExerciseSkill.exercise_id == ex.id)))
+        .scalars()
+        .all()
+    )
     assert len(skills) == 1
     assert skills[0].skill_id == parent.id
     assert skills[0].subskill_id == subskill.id
@@ -531,7 +531,9 @@ async def test_ai_batch_generation_auto_staging_resolves_taxonomy_and_tags_commi
         assert row.commit_status == "committed"
         assert row.created_exercise_id is not None
 
-        ex_skills_stmt = select(ExerciseSkill).where(ExerciseSkill.exercise_id == row.created_exercise_id)
+        ex_skills_stmt = select(ExerciseSkill).where(
+            ExerciseSkill.exercise_id == row.created_exercise_id
+        )
         ex_skills = list((await db_session.execute(ex_skills_stmt)).scalars().all())
         assert len(ex_skills) >= 1
 
@@ -566,8 +568,18 @@ async def test_file_import_deterministic_taxonomy_resolution_on_stage(
                 "response_type": "single_choice",
                 "prompt": "Identifiez la forme verbale correcte.",
                 "options": [
-                    {"id": "opt-1", "content": "Correcte", "is_correct": True, "distractor_rationale": "Bonne réponse"},
-                    {"id": "opt-2", "content": "Fausse", "is_correct": False, "distractor_rationale": "Erreur"},
+                    {
+                        "id": "opt-1",
+                        "content": "Correcte",
+                        "is_correct": True,
+                        "distractor_rationale": "Bonne réponse",
+                    },
+                    {
+                        "id": "opt-2",
+                        "content": "Fausse",
+                        "is_correct": False,
+                        "distractor_rationale": "Erreur",
+                    },
                 ],
                 "taxonomy": {
                     "primary_skill": parent.code,
@@ -594,4 +606,3 @@ async def test_file_import_deterministic_taxonomy_resolution_on_stage(
     assert row.taxonomy_status == "direct_match"
     assert row.resolved_skill_id == parent.id
     assert row.resolved_subskill_id == sub1.id
-

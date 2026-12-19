@@ -54,40 +54,42 @@ async def test_stream_responses_handles_vad_transcriptions_and_turn_completion()
 
     incoming_messages = [
         json.dumps({"voiceActivity": {"type": "ACTIVITY_START", "audioOffset": "0.320s"}}),
-        json.dumps({
-            "serverContent": {
-                "inputTranscription": {
-                    "text": "Bonjour, je voudrais avoir des informations concernant les tarifs et les horaires."
+        json.dumps(
+            {
+                "serverContent": {
+                    "inputTranscription": {
+                        "text": "Bonjour, je voudrais avoir des informations concernant les tarifs et les horaires."
+                    }
                 }
             }
-        }),
+        ),
         json.dumps({"voiceActivity": {"type": "ACTIVITY_END", "audioOffset": "4.150s"}}),
-        json.dumps({
-            "serverContent": {
-                "modelTurn": {
-                    "parts": [
-                        {
-                            "inlineData": {
-                                "mimeType": "audio/pcm;rate=24000",
-                                "data": "VGhpcyBpcyB0ZXN0IGF1ZGlv",
+        json.dumps(
+            {
+                "serverContent": {
+                    "modelTurn": {
+                        "parts": [
+                            {
+                                "inlineData": {
+                                    "mimeType": "audio/pcm;rate=24000",
+                                    "data": "VGhpcyBpcyB0ZXN0IGF1ZGlv",
+                                }
                             }
-                        }
-                    ]
+                        ]
+                    }
                 }
             }
-        }),
-        json.dumps({
-            "serverContent": {
-                "outputTranscription": {
-                    "text": "Bonjour ! Nous sommes ouverts tous les jours de 9h à 18h."
+        ),
+        json.dumps(
+            {
+                "serverContent": {
+                    "outputTranscription": {
+                        "text": "Bonjour ! Nous sommes ouverts tous les jours de 9h à 18h."
+                    }
                 }
             }
-        }),
-        json.dumps({
-            "serverContent": {
-                "turnComplete": True
-            }
-        }),
+        ),
+        json.dumps({"serverContent": {"turnComplete": True}}),
     ]
 
     mock_ws = AsyncMock()

@@ -4,7 +4,7 @@ import datetime
 import uuid
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class FeatureFlagsResponse(BaseModel):
@@ -24,10 +24,16 @@ class UpdateFeatureFlagRequest(BaseModel):
 class SupportTicketRequest(BaseModel):
     """Support or bug report payload submitted during private beta."""
 
-    category: str = Field(..., max_length=50, description="Category: bug, audio_issue, billing, general_feedback")
+    category: str = Field(
+        ..., max_length=50, description="Category: bug, audio_issue, billing, general_feedback"
+    )
     subject: str = Field(..., max_length=150, description="Brief summary of the issue")
-    description: str = Field(..., max_length=3000, description="Detailed description of the issue or feedback")
-    client_metadata: dict[str, Any] = Field(default_factory=dict, description="Browser, OS, viewport, network diagnostics")
+    description: str = Field(
+        ..., max_length=3000, description="Detailed description of the issue or feedback"
+    )
+    client_metadata: dict[str, Any] = Field(
+        default_factory=dict, description="Browser, OS, viewport, network diagnostics"
+    )
 
 
 class SupportTicketResponse(BaseModel):

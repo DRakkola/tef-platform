@@ -12,7 +12,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.modules.learning.enums import SkillCategory, SkillDomain
+from app.modules.learning.enums import SkillDomain
 
 VALID_CEFR_LEVELS = {"A1", "A2", "B1", "B2", "C1", "C2"}
 SUPPORTED_SCHEMA_VERSION = "tef.exercise.import.v1"
@@ -30,8 +30,15 @@ class ValidationErrorDetail(BaseModel):
 class ExerciseImportOptionSchema(BaseModel):
     """Option candidate within an exercise import payload."""
 
-    id: str = Field(..., min_length=1, max_length=100, description="Unique option identifier within the question")
-    content: str = Field(..., min_length=1, description="Option text (supports full French Unicode)")
+    id: str = Field(
+        ...,
+        min_length=1,
+        max_length=100,
+        description="Unique option identifier within the question",
+    )
+    content: str = Field(
+        ..., min_length=1, description="Option text (supports full French Unicode)"
+    )
     is_correct: bool = Field(..., description="True if this is the correct answer")
     distractor_rationale: str | None = Field(
         None,
@@ -60,7 +67,10 @@ class ExerciseImportItemSchema(BaseModel):
     external_id: str | None = Field(None, max_length=100)
     title: str = Field(..., min_length=1, max_length=255)
     instructions: str | None = None
-    domain: str = Field(default="", description="SkillDomain: reading, listening, writing, speaking, vocabulary, grammar, conjugation")
+    domain: str = Field(
+        default="",
+        description="SkillDomain: reading, listening, writing, speaking, vocabulary, grammar, conjugation",
+    )
     category: str = Field(default="", description="SkillCategory alias for domain")
     level: str = Field(..., description="CEFR level: A1, A2, B1, B2, C1, C2")
     difficulty: int = Field(default=3, ge=1, le=5)
@@ -107,13 +117,19 @@ class ExerciseImportItemSchema(BaseModel):
             raise ValueError("Le niveau CEFR est obligatoire.")
         lvl = v.strip().upper()
         if lvl not in VALID_CEFR_LEVELS:
-            raise ValueError(f"Niveau CEFR invalide '{v}'. Niveaux acceptés : {', '.join(sorted(VALID_CEFR_LEVELS))}.")
+            raise ValueError(
+                f"Niveau CEFR invalide '{v}'. Niveaux acceptés : {', '.join(sorted(VALID_CEFR_LEVELS))}."
+            )
         return lvl
 
     @field_validator("response_type", mode="before")
     @classmethod
     def validate_response_type(cls, v: Any) -> str:
-        r_type = (v or SUPPORTED_RESPONSE_TYPE).strip().lower() if isinstance(v, str) else SUPPORTED_RESPONSE_TYPE
+        r_type = (
+            (v or SUPPORTED_RESPONSE_TYPE).strip().lower()
+            if isinstance(v, str)
+            else SUPPORTED_RESPONSE_TYPE
+        )
         if r_type != SUPPORTED_RESPONSE_TYPE:
             raise ValueError(
                 f"Le type de réponse '{v}' n'est pas supporté dans cette phase. "
@@ -137,7 +153,9 @@ class ExerciseImportItemSchema(BaseModel):
 
             correct_count = sum(1 for opt in self.options if opt.is_correct)
             if correct_count == 0:
-                raise ValueError("L'exercice ne contient aucune bonne réponse configurée (exactement 1 requise).")
+                raise ValueError(
+                    "L'exercice ne contient aucune bonne réponse configurée (exactement 1 requise)."
+                )
             if correct_count > 1:
                 raise ValueError(
                     f"L'exercice contient {correct_count} bonnes réponses configurées (exactement 1 requise pour single_choice)."
@@ -166,8 +184,12 @@ class ExerciseImportFilePayload(BaseModel):
 class ExerciseImportPasteJsonRequest(BaseModel):
     """Payload for staging exercises by directly pasting JSON text."""
 
-    json_content: str = Field(..., min_length=2, description="Raw JSON content containing exercise import payload")
-    filename: str | None = Field(default="pasted_exercises.json", description="Optional label for the staged import job")
+    json_content: str = Field(
+        ..., min_length=2, description="Raw JSON content containing exercise import payload"
+    )
+    filename: str | None = Field(
+        default="pasted_exercises.json", description="Optional label for the staged import job"
+    )
 
 
 # --- Phase 2: Taxonomy Resolution & Review Schemas ---
@@ -353,7 +375,9 @@ class JobCommitEligibilityResponse(BaseModel):
 class CommitJobRequest(BaseModel):
     """Request payload to trigger batch commit of staging rows into unpublished Exercise drafts."""
 
-    row_ids: list[uuid.UUID] | None = Field(default=None, description="Optional subset of row IDs to commit")
+    row_ids: list[uuid.UUID] | None = Field(
+        default=None, description="Optional subset of row IDs to commit"
+    )
     batch_size: int = Field(default=50, ge=1, le=500, description="Processing batch size")
 
 
@@ -430,4 +454,3 @@ class DeleteImportJobResponse(BaseModel):
     message: str
     job_id: uuid.UUID
     deleted_rows_count: int
-

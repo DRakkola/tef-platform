@@ -61,12 +61,16 @@ class ActivityTracker:
 
         total_count = (await db.scalar(count_query)) or 0
         events = (
-            await db.execute(
-                query.order_by(desc(StudentActivityEvent.created_at))
-                .offset(offset)
-                .limit(limit)
+            (
+                await db.execute(
+                    query.order_by(desc(StudentActivityEvent.created_at))
+                    .offset(offset)
+                    .limit(limit)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         items = [
             {

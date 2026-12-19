@@ -64,7 +64,10 @@ class BillingReconciliationService:
                     severity="low",
                     reference_id=str(order.id),
                     message=f"Commande {order.order_number} en attente depuis plus de 2 heures.",
-                    details={"total_cents": order.total_cents, "created_at": order.created_at.isoformat()},
+                    details={
+                        "total_cents": order.total_cents,
+                        "created_at": order.created_at.isoformat(),
+                    },
                 )
             )
 
@@ -83,12 +86,9 @@ class BillingReconciliationService:
             )
 
         # 3. Check for TeacherBookings marked 'paid' without matching TeacherEarning
-        paid_bookings_stmt = (
-            select(TeacherBooking)
-            .where(
-                TeacherBooking.payment_status == "paid",
-                ~TeacherBooking.id.in_(select(TeacherEarning.booking_id)),
-            )
+        paid_bookings_stmt = select(TeacherBooking).where(
+            TeacherBooking.payment_status == "paid",
+            ~TeacherBooking.id.in_(select(TeacherEarning.booking_id)),
         )
         orphaned_bookings = list((await db.execute(paid_bookings_stmt)).scalars().all())
         for b in orphaned_bookings:
@@ -131,7 +131,11 @@ class BillingReconciliationService:
                         severity="high",
                         reference_id=str(e.id),
                         message=f"Incohérence mathématique sur le gain professeur {e.id} : {e.platform_fee_cents} + {e.net_amount_cents} != {e.gross_amount_cents}.",
-                        details={"gross": e.gross_amount_cents, "fee": e.platform_fee_cents, "net": e.net_amount_cents},
+                        details={
+                            "gross": e.gross_amount_cents,
+                            "fee": e.platform_fee_cents,
+                            "net": e.net_amount_cents,
+                        },
                     )
                 )
 

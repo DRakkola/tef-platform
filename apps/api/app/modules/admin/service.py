@@ -642,10 +642,9 @@ class AdminContentService:
             asmt.max_attempts = payload.max_attempts
         if payload.pass_percentage is not None:
             asmt.pass_percentage = payload.pass_percentage
-        if payload.status is not None:
-            if payload.status != ContentStatus.PUBLISHED:
-                asmt.status = payload.status.value
-                asmt.is_published = False
+        if payload.status is not None and payload.status != ContentStatus.PUBLISHED:
+            asmt.status = payload.status.value
+            asmt.is_published = False
         if payload.is_diagnostic is not None:
             asmt.is_diagnostic = payload.is_diagnostic
         if payload.adaptive_config is not None:
@@ -1149,8 +1148,8 @@ class AdminContentService:
                 actor_id=actor_id,
                 check_duplication=False,
             )
-        except Exception:
-            pass
+        except AppException, ValueError, TypeError, KeyError:
+            logger.warning("question_validation_unavailable")
 
         await AuditService.log_event(
             db=db,
@@ -1336,8 +1335,8 @@ class AdminContentService:
                         question=q,
                         check_duplication=False,
                     )
-                except Exception:
-                    pass
+                except AppException, ValueError, TypeError, KeyError:
+                    logger.warning("question_validation_unavailable")
 
         return items, total
 
@@ -1486,12 +1485,12 @@ class AdminContentService:
             q.instructions = payload.instructions
         if payload.question_type is not None:
             q.question_type = payload.question_type
-        if getattr(payload, "response_type", None) is not None:
+        if payload.response_type is not None:
             q.response_type = payload.response_type
         if getattr(payload, "stimulus_id", None) is not None:
             q.stimulus_id = payload.stimulus_id
 
-        if getattr(payload, "stimulus_text", None) is not None:
+        if payload.stimulus_text is not None:
             st_text = payload.stimulus_text.strip()
             if q.stimulus:
                 from app.modules.admin.bank_service import BankContentService
@@ -1543,7 +1542,7 @@ class AdminContentService:
             q.penalty_points = payload.penalty_points
         if getattr(payload, "scoring_payload", None) is not None:
             q.scoring_payload = payload.scoring_payload
-        if getattr(payload, "is_live_delivered", None) is not None:
+        if payload.is_live_delivered is not None:
             q.is_live_delivered = payload.is_live_delivered
         if getattr(payload, "item_hash", None) is not None:
             q.item_hash = payload.item_hash
@@ -1564,7 +1563,7 @@ class AdminContentService:
             q.task_type_id = payload.task_type_id
 
         # Replace skill tags if provided
-        if getattr(payload, "skill_tags", None) is not None:
+        if payload.skill_tags is not None:
             from sqlalchemy import delete as sa_delete
 
             from app.modules.admin.enums import SkillTagRole
@@ -1620,8 +1619,8 @@ class AdminContentService:
                 await QuestionValidationEngine.validate_and_persist(
                     db=db, question=q, actor_id=actor_id, check_duplication=False
                 )
-        except Exception:
-            pass
+        except AppException, ValueError, TypeError, KeyError:
+            logger.warning("question_validation_unavailable")
 
         await AuditService.log_event(
             db=db,
@@ -1967,7 +1966,9 @@ class AdminContentService:
         if payload.name is not None:
             skill.name = payload.name
         if payload.category is not None:
-            skill.category = payload.category
+            from app.modules.learning.enums import SkillDomain
+
+            skill.category = SkillDomain(payload.category)
         if payload.description is not None:
             skill.description = payload.description
         if payload.is_active is not None:
@@ -2091,7 +2092,9 @@ class AdminContentService:
         """Create drill exercise."""
         now = datetime.datetime.now(datetime.UTC)
         domain_val = getattr(payload, "domain", None) or payload.category
-        domain_str = domain_val.value if hasattr(domain_val, "value") else str(domain_val)
+        domain_str = (
+            getattr(domain_val, "value", None) if hasattr(domain_val, "value") else str(domain_val)
+        )
         ex = Exercise(
             title=payload.title,
             prompt=payload.prompt,
@@ -2202,7 +2205,11 @@ class AdminContentService:
             ex.prompt = payload.prompt
         new_domain = getattr(payload, "domain", None) or payload.category
         if new_domain is not None:
-            dom_str = new_domain.value if hasattr(new_domain, "value") else str(new_domain)
+            dom_str = (
+                getattr(new_domain, "value", str(new_domain))
+                if hasattr(new_domain, "value")
+                else str(new_domain)
+            )
             ex.domain = dom_str
             ex.category = new_domain
         if payload.level is not None:

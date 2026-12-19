@@ -7,6 +7,7 @@ seed and demo accounts without breaking existing UUID foreign key references.
 import asyncio
 import datetime
 import json
+import os
 import uuid
 
 import asyncpg
@@ -16,9 +17,6 @@ import structlog
 from app.core.config import settings
 
 logger = structlog.get_logger("tef-api.supabase-sync")
-
-# Default password for migrated demo accounts
-DEFAULT_SEED_PASSWORD = "ValidPassword123!"
 
 
 def hash_for_gotrue(password: str) -> str:
@@ -58,7 +56,7 @@ async def sync_users():
 
         print(f"Found {len(users_to_sync)} users to sync into auth.users.")
 
-        hashed_password = hash_for_gotrue(DEFAULT_SEED_PASSWORD)
+        hashed_password = hash_for_gotrue(os.environ["TEF_DEMO_PASSWORD"])
         now = datetime.datetime.now(datetime.UTC)
 
         for u in users_to_sync:
@@ -107,7 +105,9 @@ async def sync_users():
 
             # 2. Insert into auth.identities
             identity_id = uuid.uuid4()
-            identity_data = json.dumps({"sub": str(user_id), "email": email, "email_verified": True})
+            identity_data = json.dumps(
+                {"sub": str(user_id), "email": email, "email_verified": True}
+            )
             await conn.execute(
                 """
                 INSERT INTO auth.identities (

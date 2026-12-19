@@ -28,7 +28,9 @@ async def get_notifications(
     current_user: User = Depends(get_current_user),
 ) -> NotificationListResponse:
     """Retrieve notifications for the authenticated user from PostgreSQL."""
-    return await NotificationService.get_user_notifications(db=db, user_id=current_user.id, limit=limit)
+    return await NotificationService.get_user_notifications(
+        db=db, user_id=current_user.id, limit=limit
+    )
 
 
 @router.post(

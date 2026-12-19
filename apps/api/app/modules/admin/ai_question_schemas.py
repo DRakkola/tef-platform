@@ -321,4 +321,3 @@ class AIStimulusCandidate(BaseModel):
     task_type_code: str | None = None
     sub_documents: list[dict[str, str]] = Field(default_factory=list)
     generation_metadata: CandidateGenerationMetadata
-

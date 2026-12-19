@@ -19,9 +19,6 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.models import (
-    SubSkill,
-)
 from app.modules.assessments.models import (
     Assessment,
     AssessmentSection,
@@ -58,7 +55,9 @@ async def test_taxonomy_metadata_and_versions(
         "description": "Next generation taxonomy with micro-skills",
         "status": "draft",
     }
-    create_v_resp = await client.post("/api/v1/admin/taxonomy/versions", json=v_payload, headers=admin_auth_headers)
+    create_v_resp = await client.post(
+        "/api/v1/admin/taxonomy/versions", json=v_payload, headers=admin_auth_headers
+    )
     assert create_v_resp.status_code == 201
     version_id = create_v_resp.json()["id"]
 
@@ -102,7 +101,9 @@ async def test_task_types_crud(
     assert task_type["code"] == code
 
     # List with modality filter
-    list_resp = await client.get("/api/v1/admin/taxonomy/task-types?modality=reading", headers=admin_auth_headers)
+    list_resp = await client.get(
+        "/api/v1/admin/taxonomy/task-types?modality=reading", headers=admin_auth_headers
+    )
     assert list_resp.status_code == 200
     items = list_resp.json()
     assert any(t["id"] == task_type_id for t in items)
@@ -117,7 +118,9 @@ async def test_task_types_crud(
     assert update_resp.json()["name"] == "Petites Annonces Modifiées"
 
     # Delete
-    del_resp = await client.delete(f"/api/v1/admin/taxonomy/task-types/{task_type_id}", headers=admin_auth_headers)
+    del_resp = await client.delete(
+        f"/api/v1/admin/taxonomy/task-types/{task_type_id}", headers=admin_auth_headers
+    )
     assert del_resp.status_code == 204
 
 
@@ -138,7 +141,9 @@ async def test_skill_crud_search_and_pagination(
     }
 
     # 1. Create skill
-    create_resp = await client.post("/api/v1/admin/taxonomy/skills", json=payload, headers=admin_auth_headers)
+    create_resp = await client.post(
+        "/api/v1/admin/taxonomy/skills", json=payload, headers=admin_auth_headers
+    )
     assert create_resp.status_code == 201
     skill = create_resp.json()
     skill_id = skill["id"]
@@ -147,18 +152,24 @@ async def test_skill_crud_search_and_pagination(
     assert skill["domain"] == "reading"
 
     # 2. Duplicate code rejected
-    dup_resp = await client.post("/api/v1/admin/taxonomy/skills", json=payload, headers=admin_auth_headers)
+    dup_resp = await client.post(
+        "/api/v1/admin/taxonomy/skills", json=payload, headers=admin_auth_headers
+    )
     assert dup_resp.status_code == 400
 
     # 3. Get detail
-    detail_resp = await client.get(f"/api/v1/admin/taxonomy/skills/{skill_id}", headers=admin_auth_headers)
+    detail_resp = await client.get(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}", headers=admin_auth_headers
+    )
     assert detail_resp.status_code == 200
     detail = detail_resp.json()
     assert detail["id"] == skill_id
     assert "usage_counts" in detail
 
     # 4. Search and pagination
-    list_resp = await client.get(f"/api/v1/admin/taxonomy/skills?q={code}&dimension=reasoning", headers=admin_auth_headers)
+    list_resp = await client.get(
+        f"/api/v1/admin/taxonomy/skills?q={code}&dimension=reasoning", headers=admin_auth_headers
+    )
     assert list_resp.status_code == 200
     paged = list_resp.json()
     assert paged["total"] >= 1
@@ -174,16 +185,22 @@ async def test_skill_crud_search_and_pagination(
     assert up_resp.json()["name"] == "Synthèse critique avancée"
 
     # 6. Archive and Restore
-    arch_resp = await client.post(f"/api/v1/admin/taxonomy/skills/{skill_id}/archive", headers=admin_auth_headers)
+    arch_resp = await client.post(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}/archive", headers=admin_auth_headers
+    )
     assert arch_resp.status_code == 200
     assert arch_resp.json()["is_active"] is False
 
-    rest_resp = await client.post(f"/api/v1/admin/taxonomy/skills/{skill_id}/restore", headers=admin_auth_headers)
+    rest_resp = await client.post(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}/restore", headers=admin_auth_headers
+    )
     assert rest_resp.status_code == 200
     assert rest_resp.json()["is_active"] is True
 
     # 7. Safe Delete (zero dependencies)
-    del_resp = await client.delete(f"/api/v1/admin/taxonomy/skills/{skill_id}", headers=admin_auth_headers)
+    del_resp = await client.delete(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}", headers=admin_auth_headers
+    )
     assert del_resp.status_code == 204
 
 
@@ -231,11 +248,12 @@ async def test_subskills_and_reparenting(
     assert canonical_child.code == child_code
     assert str(canonical_child.parent_id) == str(parent_id)
 
-    sub_row = await db_session.get(SubSkill, uuid.UUID(child_id))
-    assert sub_row is None
+    assert "sub_skills" not in Skill.metadata.tables
 
     # List children
-    children_resp = await client.get(f"/api/v1/admin/taxonomy/skills/{parent_id}/children", headers=admin_auth_headers)
+    children_resp = await client.get(
+        f"/api/v1/admin/taxonomy/skills/{parent_id}/children", headers=admin_auth_headers
+    )
     assert children_resp.status_code == 200
     c_items = children_resp.json()
     assert len(c_items) == 1
@@ -273,7 +291,9 @@ async def test_subskills_and_reparenting(
     assert self_parent_resp.status_code == 400
 
     # Clean up: deleting parent with children should be rejected
-    del_parent_resp = await client.delete(f"/api/v1/admin/taxonomy/skills/{parent2_id}", headers=admin_auth_headers)
+    del_parent_resp = await client.delete(
+        f"/api/v1/admin/taxonomy/skills/{parent2_id}", headers=admin_auth_headers
+    )
     assert del_parent_resp.status_code == 400
 
 
@@ -321,7 +341,9 @@ async def test_cefr_descriptors(
     )
 
     # List descriptors
-    list_desc_resp = await client.get(f"/api/v1/admin/taxonomy/skills/{skill_id}/descriptors", headers=admin_auth_headers)
+    list_desc_resp = await client.get(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}/descriptors", headers=admin_auth_headers
+    )
     assert list_desc_resp.status_code == 200
     descriptors = list_desc_resp.json()
     assert len(descriptors) == 2
@@ -329,12 +351,16 @@ async def test_cefr_descriptors(
     assert descriptors[1]["level"] == "C1"
 
     # Get single descriptor
-    get_desc_resp = await client.get(f"/api/v1/admin/taxonomy/skills/{skill_id}/descriptors/B2", headers=admin_auth_headers)
+    get_desc_resp = await client.get(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}/descriptors/B2", headers=admin_auth_headers
+    )
     assert get_desc_resp.status_code == 200
     assert get_desc_resp.json()["descriptor"].startswith("Peut identifier")
 
     # Delete descriptor
-    del_desc_resp = await client.delete(f"/api/v1/admin/taxonomy/skills/{skill_id}/descriptors/B2", headers=admin_auth_headers)
+    del_desc_resp = await client.delete(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}/descriptors/B2", headers=admin_auth_headers
+    )
     assert del_desc_resp.status_code == 204
 
 
@@ -398,14 +424,19 @@ async def test_skill_relations_and_cycle_prevention(
     assert "circular" in err_msg.lower() or "cycle" in err_msg.lower()
 
     # 4. List relations
-    list_rel = await client.get(f"/api/v1/admin/taxonomy/skills/{skill_a_id}/relations", headers=admin_auth_headers)
+    list_rel = await client.get(
+        f"/api/v1/admin/taxonomy/skills/{skill_a_id}/relations", headers=admin_auth_headers
+    )
     assert list_rel.status_code == 200
     rel_data = list_rel.json()
     assert len(rel_data["outgoing"]) == 1
     assert rel_data["outgoing"][0]["to_skill_id"] == skill_b_id
 
     # 5. Delete relation
-    del_rel = await client.delete(f"/api/v1/admin/taxonomy/skills/{skill_a_id}/relations/{relation_id}", headers=admin_auth_headers)
+    del_rel = await client.delete(
+        f"/api/v1/admin/taxonomy/skills/{skill_a_id}/relations/{relation_id}",
+        headers=admin_auth_headers,
+    )
     assert del_rel.status_code == 204
 
 
@@ -433,9 +464,15 @@ async def test_relational_usage_counts_and_deletion_protection(
     # 2. Add question tag
     section_id = uuid.uuid4()
     assessment_id = uuid.uuid4()
-    asmt = Assessment(id=assessment_id, title="Test Exam", assessment_type="reading", duration_seconds=3600)
-    sec = AssessmentSection(id=section_id, assessment_id=assessment_id, title="Section A", order_index=1)
-    q = Question(section_id=section_id, prompt="Choisissez la bonne forme", difficulty=3, level="B2")
+    asmt = Assessment(
+        id=assessment_id, title="Test Exam", assessment_type="reading", duration_seconds=3600
+    )
+    sec = AssessmentSection(
+        id=section_id, assessment_id=assessment_id, title="Section A", order_index=1
+    )
+    q = Question(
+        section_id=section_id, prompt="Choisissez la bonne forme", difficulty=3, level="B2"
+    )
     db_session.add_all([asmt, sec, q])
     await db_session.flush()
 
@@ -443,19 +480,25 @@ async def test_relational_usage_counts_and_deletion_protection(
     db_session.add(tag)
 
     # 3. Add exercise tag
-    ex = Exercise(title="Exercice accords", prompt="Complétez les phrases", category="grammar", level="B2")
+    ex = Exercise(
+        title="Exercice accords", prompt="Complétez les phrases", category="grammar", level="B2"
+    )
     db_session.add(ex)
     await db_session.flush()
     ex_skill = ExerciseSkill(exercise_id=ex.id, skill_id=skill_id, weight=1.0)
     db_session.add(ex_skill)
 
     # 4. Add student mastery record
-    sm = StudentSkill(user_id=test_student.id, skill_id=skill_id, mastery_score=0.85, confidence=0.9)
+    sm = StudentSkill(
+        user_id=test_student.id, skill_id=skill_id, mastery_score=0.85, confidence=0.9
+    )
     db_session.add(sm)
     await db_session.flush()
 
     # 5. Query skill detail and verify usage_counts
-    detail_resp = await client.get(f"/api/v1/admin/taxonomy/skills/{skill_id}", headers=admin_auth_headers)
+    detail_resp = await client.get(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}", headers=admin_auth_headers
+    )
     assert detail_resp.status_code == 200
     usage = detail_resp.json()["usage_counts"]
     assert usage["questions"] == 1
@@ -465,7 +508,9 @@ async def test_relational_usage_counts_and_deletion_protection(
     assert usage["total_dependencies"] >= 3
 
     # 6. Attempt hard-delete -> MUST BE REJECTED with 400
-    del_resp = await client.delete(f"/api/v1/admin/taxonomy/skills/{skill_id}", headers=admin_auth_headers)
+    del_resp = await client.delete(
+        f"/api/v1/admin/taxonomy/skills/{skill_id}", headers=admin_auth_headers
+    )
     assert del_resp.status_code == 400
     del_body = del_resp.json()
     del_msg = del_body.get("detail") or del_body.get("error", {}).get("message", "")
@@ -539,7 +584,7 @@ async def test_backward_compatibility_content_skills(
     # Create legacy subskill under parent
     sub_code = f"leg_sub_{uuid.uuid4().hex[:6]}"
     sub_resp = await client.post(
-        f"/api/v1/admin/content/skills/{parent_id}/subskills",
+        f"/api/v1/admin/taxonomy/skills/{parent_id}/children",
         json={
             "code": sub_code,
             "name": "Chronologie des faits",

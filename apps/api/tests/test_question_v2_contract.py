@@ -271,7 +271,9 @@ async def test_question_student_view_strict_security_contract(db_session: AsyncS
 
     # 2. Assert top-level keys
     for forbidden in FORBIDDEN_STUDENT_KEYS:
-        assert forbidden not in student_dict, f"Forbidden key '{forbidden}' leaked in student payload!"
+        assert forbidden not in student_dict, (
+            f"Forbidden key '{forbidden}' leaked in student payload!"
+        )
 
     # 3. Assert option keys
     for opt in student_dict["options"]:
@@ -377,7 +379,9 @@ async def test_question_admin_view_complete_metadata(db_session: AsyncSession) -
     assert admin_dict["provenance"]["author_type"] == "human_curated"
     assert len(admin_dict["validations"]) == 1
     assert admin_dict["options"][0]["misconception_type"] == "opposite_meaning"
-    assert "détecteurs" not in admin_dict["options"][0]["distractor_rationale"]  # Check actual string presence
+    assert (
+        "détecteurs" not in admin_dict["options"][0]["distractor_rationale"]
+    )  # Check actual string presence
 
     # Validate against AdminQuestionResponse schema
     admin_schema = AdminQuestionResponse.model_validate(admin_dict)
@@ -456,7 +460,9 @@ async def test_question_version_snapshot_immutability(db_session: AsyncSession) 
         difficulty=loaded_q.difficulty,
         level=loaded_q.level,
         points=loaded_q.points,
-        options_snapshot=[{"content": o.content, "order_index": o.order_index} for o in loaded_q.options],
+        options_snapshot=[
+            {"content": o.content, "order_index": o.order_index} for o in loaded_q.options
+        ],
         snapshot_payload=snapshot_v1,
         changelog="Initial publishing",
         created_at=datetime.datetime.now(datetime.UTC),
@@ -494,7 +500,9 @@ async def test_question_version_snapshot_immutability(db_session: AsyncSession) 
 
 
 @pytest.mark.asyncio
-async def test_backward_compatibility_legacy_question_serialization(db_session: AsyncSession) -> None:
+async def test_backward_compatibility_legacy_question_serialization(
+    db_session: AsyncSession,
+) -> None:
     """Verify that legacy questions (no stimulus, no V2 fields, linked directly to section_id)
 
     can still be serialized safely to both student and admin schemas without errors.

@@ -229,11 +229,12 @@ async def _create_valid_draft_question(
 
 @pytest.mark.asyncio
 async def test_bulk_publication_preserves_pinned_revision_and_is_idempotent(db_session):
+    from types import SimpleNamespace
+
     from app.modules.admin.bank_service import BankContentService
     from app.modules.admin.diagnostic_staging import _digest
     from app.modules.admin.models import QuestionVersion
     from app.modules.admin.question_publication import validate_and_publish
-    from types import SimpleNamespace
 
     admin = User(email="bulk-publisher@example.test", role="admin", is_active=True)
     db_session.add(admin)
@@ -277,6 +278,7 @@ async def test_bulk_publication_preserves_pinned_revision_and_is_idempotent(db_s
 @pytest.mark.asyncio
 async def test_shared_gap_prompt_validation_requires_a_real_matching_candidate_blank(db_session):
     import copy
+
     from app.modules.assessments.question_validation import QuestionValidationEngine
 
     task, stimulus, reasoning, language = await _make_test_fixtures(db_session)
@@ -572,7 +574,9 @@ async def test_published_question_can_be_edited_in_place_until_assigned(
     assert rejected.json()["error"]["code"] == "DELIVERED_QUESTION_IMMUTABLE"
     draft = await QuestionLifecycleService.create_draft_version(db_session, q.id)
     assert draft.version == 2
-    assert (await QuestionLifecycleService.get_version(db_session, q.id, 1)).prompt == edit["prompt"]
+    assert (await QuestionLifecycleService.get_version(db_session, q.id, 1)).prompt == edit[
+        "prompt"
+    ]
 
 
 @pytest.mark.asyncio

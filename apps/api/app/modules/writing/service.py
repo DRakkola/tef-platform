@@ -785,9 +785,11 @@ class WritingService:
             .limit(1)
         )
         if previous_audit and (previous_audit.payload or {}).get("request_hash") == request_hash:
-            return await db.scalar(
+            previous = await db.scalar(
                 select(WritingCorrection).where(WritingCorrection.submission_id == submission.id)
             )
+            if previous is not None:
+                return previous
         revision_id = uuid.uuid4()
         now = datetime.datetime.now(datetime.UTC)
         result = HumanTeacherCorrectionProvider.create_result(req)

@@ -41,9 +41,15 @@ def upgrade() -> None:
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("product_type", sa.String(length=32), nullable=False),
         sa.Column("is_active", sa.Boolean(), server_default="true", nullable=False),
-        sa.Column("metadata", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "metadata", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_products_sku", "products", ["sku"])
     op.create_index("ix_products_type", "products", ["product_type"])
@@ -52,14 +58,25 @@ def upgrade() -> None:
     op.create_table(
         "product_prices",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("product_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("products.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "product_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("products.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("currency", sa.String(length=3), server_default="EUR", nullable=False),
         sa.Column("amount_cents", sa.Integer(), nullable=False),
-        sa.Column("billing_interval", sa.String(length=20), server_default="one_time", nullable=False),
+        sa.Column(
+            "billing_interval", sa.String(length=20), server_default="one_time", nullable=False
+        ),
         sa.Column("is_active", sa.Boolean(), server_default="true", nullable=False),
         sa.Column("provider_price_id", sa.String(length=128), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_product_prices_product_id", "product_prices", ["product_id"])
 
@@ -67,23 +84,51 @@ def upgrade() -> None:
     op.create_table(
         "product_entitlements",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("product_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("products.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "product_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("products.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("feature_key", sa.String(length=64), nullable=False),
-        sa.Column("entitlement_type", sa.String(length=32), server_default="boolean", nullable=False),
+        sa.Column(
+            "entitlement_type", sa.String(length=32), server_default="boolean", nullable=False
+        ),
         sa.Column("limit_units", sa.Integer(), server_default="0", nullable=False),
         sa.Column("is_unlimited", sa.Boolean(), server_default="false", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
-    op.create_index("ix_product_entitlements_prod_feat", "product_entitlements", ["product_id", "feature_key"])
+    op.create_index(
+        "ix_product_entitlements_prod_feat", "product_entitlements", ["product_id", "feature_key"]
+    )
 
     # 4. subscriptions
     op.create_table(
         "subscriptions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("product_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("products.id"), nullable=False),
-        sa.Column("price_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("product_prices.id"), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "product_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("products.id"),
+            nullable=False,
+        ),
+        sa.Column(
+            "price_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("product_prices.id"),
+            nullable=False,
+        ),
         sa.Column("provider", sa.String(length=32), server_default="stripe", nullable=False),
         sa.Column("provider_subscription_id", sa.String(length=128), nullable=False, unique=True),
         sa.Column("provider_customer_id", sa.String(length=128), nullable=True),
@@ -92,8 +137,12 @@ def upgrade() -> None:
         sa.Column("current_period_end", sa.DateTime(timezone=True), nullable=False),
         sa.Column("cancel_at_period_end", sa.Boolean(), server_default="false", nullable=False),
         sa.Column("cancelled_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_subscriptions_user_id", "subscriptions", ["user_id"])
     op.create_index("ix_subscriptions_prov_sub_id", "subscriptions", ["provider_subscription_id"])
@@ -104,7 +153,12 @@ def upgrade() -> None:
         "orders",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("order_number", sa.String(length=64), nullable=False, unique=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("status", sa.String(length=32), server_default="pending", nullable=False),
         sa.Column("currency", sa.String(length=3), server_default="EUR", nullable=False),
         sa.Column("subtotal_cents", sa.Integer(), nullable=False),
@@ -115,9 +169,15 @@ def upgrade() -> None:
         sa.Column("provider_order_reference", sa.String(length=128), nullable=True),
         sa.Column("paid_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("refunded_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("metadata", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "metadata", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_orders_order_number", "orders", ["order_number"])
     op.create_index("ix_orders_user_id", "orders", ["user_id"])
@@ -128,15 +188,36 @@ def upgrade() -> None:
     op.create_table(
         "order_items",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("order_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("orders.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("product_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("products.id"), nullable=False),
-        sa.Column("price_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("product_prices.id"), nullable=False),
+        sa.Column(
+            "order_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("orders.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "product_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("products.id"),
+            nullable=False,
+        ),
+        sa.Column(
+            "price_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("product_prices.id"),
+            nullable=False,
+        ),
         sa.Column("quantity", sa.Integer(), server_default="1", nullable=False),
         sa.Column("unit_price_cents", sa.Integer(), nullable=False),
         sa.Column("total_price_cents", sa.Integer(), nullable=False),
-        sa.Column("metadata", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "metadata", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_order_items_order_id", "order_items", ["order_id"])
 
@@ -144,10 +225,20 @@ def upgrade() -> None:
     op.create_table(
         "credit_accounts",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+            unique=True,
+        ),
         sa.Column("balance", sa.Integer(), server_default="0", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_credit_accounts_user_id", "credit_accounts", ["user_id"])
 
@@ -155,34 +246,71 @@ def upgrade() -> None:
     op.create_table(
         "credit_grants",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("initial_credits", sa.Integer(), nullable=False),
         sa.Column("remaining_credits", sa.Integer(), nullable=False),
         sa.Column("grant_type", sa.String(length=32), server_default="purchase", nullable=False),
-        sa.Column("order_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("orders.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("granted_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "order_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("orders.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "granted_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("reason", sa.String(length=255), nullable=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_credit_grants_user_id", "credit_grants", ["user_id"])
     op.create_index("ix_credit_grants_remaining", "credit_grants", ["remaining_credits"])
     op.create_index("ix_credit_grants_expires_at", "credit_grants", ["expires_at"])
-    op.create_index("ix_credit_grants_user_rem_exp", "credit_grants", ["user_id", "remaining_credits", "expires_at"])
+    op.create_index(
+        "ix_credit_grants_user_rem_exp",
+        "credit_grants",
+        ["user_id", "remaining_credits", "expires_at"],
+    )
 
     # 9. credit_consumptions
     op.create_table(
         "credit_consumptions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("credits_consumed", sa.Integer(), nullable=False),
         sa.Column("feature_key", sa.String(length=64), nullable=False),
         sa.Column("reference_id", sa.String(length=128), nullable=True),
         sa.Column("reference_type", sa.String(length=64), nullable=True),
-        sa.Column("grant_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("credit_grants.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "grant_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("credit_grants.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_credit_consumptions_user_id", "credit_consumptions", ["user_id"])
     op.create_index("ix_credit_consumptions_feature_key", "credit_consumptions", ["feature_key"])
@@ -191,7 +319,12 @@ def upgrade() -> None:
     op.create_table(
         "billing_ledger_entries",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("entry_type", sa.String(length=32), nullable=False),
         sa.Column("amount_cents", sa.Integer(), nullable=False),
         sa.Column("currency", sa.String(length=3), server_default="EUR", nullable=False),
@@ -200,12 +333,20 @@ def upgrade() -> None:
         sa.Column("provider", sa.String(length=32), server_default="stripe", nullable=False),
         sa.Column("provider_reference", sa.String(length=128), nullable=True),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_billing_ledger_user_id", "billing_ledger_entries", ["user_id"])
     op.create_index("ix_billing_ledger_entry_type", "billing_ledger_entries", ["entry_type"])
-    op.create_index("ix_billing_ledger_ref_type_id", "billing_ledger_entries", ["reference_type", "reference_id"])
+    op.create_index(
+        "ix_billing_ledger_ref_type_id",
+        "billing_ledger_entries",
+        ["reference_type", "reference_id"],
+    )
 
     # 11. payment_webhook_events
     op.create_table(
@@ -214,16 +355,31 @@ def upgrade() -> None:
         sa.Column("provider", sa.String(length=32), server_default="stripe", nullable=False),
         sa.Column("provider_event_id", sa.String(length=128), nullable=False, unique=True),
         sa.Column("event_type", sa.String(length=128), nullable=False),
-        sa.Column("received_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "received_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.Column("processed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("status", sa.String(length=32), server_default="received", nullable=False),
         sa.Column("payload_hash", sa.String(length=64), nullable=False),
         sa.Column("processing_error", sa.Text(), nullable=True),
-        sa.Column("raw_payload", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "raw_payload",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
-    op.create_index("ix_payment_webhooks_prov_event", "payment_webhook_events", ["provider", "provider_event_id"])
+    op.create_index(
+        "ix_payment_webhooks_prov_event",
+        "payment_webhook_events",
+        ["provider", "provider_event_id"],
+    )
     op.create_index("ix_payment_webhooks_status", "payment_webhook_events", ["status"])
 
     # 12. booking_reservations
@@ -231,16 +387,35 @@ def upgrade() -> None:
         "booking_reservations",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("slot_identifier", sa.String(length=128), nullable=False, unique=True),
-        sa.Column("student_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("teacher_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("teacher_profiles.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "student_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "teacher_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("teacher_profiles.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("start_time", sa.DateTime(timezone=True), nullable=False),
         sa.Column("end_time", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("status", sa.String(length=32), server_default="held", nullable=False),
         sa.Column("checkout_session_id", sa.String(length=128), nullable=True),
-        sa.Column("booking_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("teacher_bookings.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "booking_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("teacher_bookings.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_booking_res_slot_id", "booking_reservations", ["slot_identifier"])
     op.create_index("ix_booking_res_teacher_id", "booking_reservations", ["teacher_id"])
@@ -251,17 +426,37 @@ def upgrade() -> None:
     op.create_table(
         "teacher_earnings",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("teacher_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("teacher_profiles.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("booking_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("teacher_bookings.id", ondelete="CASCADE"), nullable=False, unique=True),
-        sa.Column("order_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("orders.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "teacher_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("teacher_profiles.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "booking_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("teacher_bookings.id", ondelete="CASCADE"),
+            nullable=False,
+            unique=True,
+        ),
+        sa.Column(
+            "order_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("orders.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("gross_amount_cents", sa.Integer(), nullable=False),
         sa.Column("platform_fee_cents", sa.Integer(), nullable=False),
         sa.Column("net_amount_cents", sa.Integer(), nullable=False),
         sa.Column("currency", sa.String(length=3), server_default="EUR", nullable=False),
         sa.Column("commission_rate_bps", sa.Integer(), server_default="2000", nullable=False),
         sa.Column("status", sa.String(length=32), server_default="pending", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_teacher_earnings_teacher_id", "teacher_earnings", ["teacher_id"])
     op.create_index("ix_teacher_earnings_booking_id", "teacher_earnings", ["booking_id"])
@@ -271,15 +466,24 @@ def upgrade() -> None:
     op.create_table(
         "ai_usage_records",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("feature", sa.String(length=64), nullable=False),
         sa.Column("provider", sa.String(length=64), server_default="anthropic", nullable=False),
         sa.Column("model", sa.String(length=64), nullable=False),
         sa.Column("units", sa.Integer(), server_default="1", nullable=False),
         sa.Column("audio_seconds", sa.Integer(), nullable=True),
         sa.Column("credits_consumed", sa.Integer(), server_default="0", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_ai_usage_user_feature", "ai_usage_records", ["user_id", "feature"])
 
@@ -288,14 +492,20 @@ def upgrade() -> None:
         "coupons",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("code", sa.String(length=32), nullable=False, unique=True),
-        sa.Column("discount_type", sa.String(length=20), server_default="percentage", nullable=False),
+        sa.Column(
+            "discount_type", sa.String(length=20), server_default="percentage", nullable=False
+        ),
         sa.Column("discount_value", sa.Integer(), nullable=False),
         sa.Column("max_redemptions", sa.Integer(), nullable=True),
         sa.Column("times_redeemed", sa.Integer(), server_default="0", nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("is_active", sa.Boolean(), server_default="true", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_coupons_code", "coupons", ["code"])
 
@@ -303,17 +513,33 @@ def upgrade() -> None:
     op.create_table(
         "user_entitlement_grants",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("feature_key", sa.String(length=64), nullable=False),
         sa.Column("source", sa.String(length=32), server_default="admin_grant", nullable=False),
-        sa.Column("granted_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "granted_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("reason", sa.String(length=255), nullable=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("is_active", sa.Boolean(), server_default="true", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
-    op.create_index("ix_user_entitlements_user_key", "user_entitlement_grants", ["user_id", "feature_key"])
+    op.create_index(
+        "ix_user_entitlements_user_key", "user_entitlement_grants", ["user_id", "feature_key"]
+    )
 
     # ----------------------------------------------------
     # SEED DEFAULT PRODUCTS & PRICES

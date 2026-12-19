@@ -30,7 +30,12 @@ def upgrade() -> None:
         sa.Column("max_students", sa.Integer(), server_default="50", nullable=False),
         sa.Column("max_teachers", sa.Integer(), server_default="15", nullable=False),
         sa.Column("is_active", sa.Boolean(), server_default="true", nullable=False),
-        sa.Column("feature_overrides", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
+        sa.Column(
+            "feature_overrides",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
     )
@@ -60,14 +65,24 @@ def upgrade() -> None:
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("token_hash", sa.String(length=64), unique=True, nullable=False),
         sa.Column("token_prefix", sa.String(length=16), nullable=False),
-        sa.Column("cohort_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("beta_cohorts.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "cohort_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("beta_cohorts.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("role", sa.String(length=20), server_default="student", nullable=False),
         sa.Column("max_uses", sa.Integer(), server_default="1", nullable=False),
         sa.Column("used_count", sa.Integer(), server_default="0", nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("environment", sa.String(length=20), server_default="production", nullable=False),
         sa.Column("is_revoked", sa.Boolean(), server_default="false", nullable=False),
-        sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
     )
@@ -75,7 +90,11 @@ def upgrade() -> None:
     op.create_index("ix_beta_invitations_cohort_id", "beta_invitations", ["cohort_id"])
     op.create_index("ix_beta_invitations_expires_at", "beta_invitations", ["expires_at"])
     op.create_index("ix_beta_invitations_is_revoked", "beta_invitations", ["is_revoked"])
-    op.create_index("ix_beta_invitations_token_active", "beta_invitations", ["token_hash", "is_revoked", "expires_at"])
+    op.create_index(
+        "ix_beta_invitations_token_active",
+        "beta_invitations",
+        ["token_hash", "is_revoked", "expires_at"],
+    )
 
 
 def downgrade() -> None:

@@ -38,24 +38,64 @@ def upgrade() -> None:
             unique=True,
             nullable=False,
         ),
-        sa.Column("target_exam", sa.String(length=100), server_default="TEF Canada", nullable=False),
+        sa.Column(
+            "target_exam", sa.String(length=100), server_default="TEF Canada", nullable=False
+        ),
         sa.Column("target_level", sa.String(length=20), server_default="B2", nullable=False),
         sa.Column("target_date", sa.Date(), nullable=True),
         sa.Column("overall_estimate", sa.Float(), nullable=True),
         sa.Column("estimated_level", sa.String(length=10), nullable=True),
         sa.Column("confidence", sa.Float(), server_default="0.0", nullable=False),
-        sa.Column("confidence_label", sa.String(length=50), server_default="insufficient_data", nullable=False),
-        sa.Column("readiness_band", sa.String(length=50), server_default="insufficient_data", nullable=False),
-        sa.Column("summary_skills", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
-        sa.Column("summary_gaps", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
-        sa.Column("summary_blockers", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
-        sa.Column("last_calculated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("calculation_version", sa.String(length=50), server_default="v1.0.0", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "confidence_label",
+            sa.String(length=50),
+            server_default="insufficient_data",
+            nullable=False,
+        ),
+        sa.Column(
+            "readiness_band",
+            sa.String(length=50),
+            server_default="insufficient_data",
+            nullable=False,
+        ),
+        sa.Column(
+            "summary_skills",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
+        sa.Column(
+            "summary_gaps",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+        ),
+        sa.Column(
+            "summary_blockers",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+        ),
+        sa.Column(
+            "last_calculated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.Column(
+            "calculation_version", sa.String(length=50), server_default="v1.0.0", nullable=False
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_readiness_profiles_student_id", "readiness_profiles", ["student_id"])
-    op.create_index("ix_readiness_profiles_readiness_band", "readiness_profiles", ["readiness_band"])
+    op.create_index(
+        "ix_readiness_profiles_readiness_band", "readiness_profiles", ["readiness_band"]
+    )
     op.create_index("ix_readiness_profiles_version", "readiness_profiles", ["calculation_version"])
 
     # 3. skill_evidences
@@ -80,12 +120,25 @@ def upgrade() -> None:
         sa.Column("normalized_score", sa.Float(), nullable=False),
         sa.Column("confidence", sa.Float(), server_default="1.0", nullable=False),
         sa.Column("weight", sa.Float(), server_default="1.0", nullable=False),
-        sa.Column("observed_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("calculation_version", sa.String(length=50), server_default="v1.0.0", nullable=False),
-        sa.Column("metadata_payload", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
+        sa.Column(
+            "observed_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "calculation_version", sa.String(length=50), server_default="v1.0.0", nullable=False
+        ),
+        sa.Column(
+            "metadata_payload",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
     )
-    op.create_index("ix_skill_evidences_student_observed", "skill_evidences", ["student_id", "observed_at"])
-    op.create_index("ix_skill_evidences_student_skill", "skill_evidences", ["student_id", "skill_id"])
+    op.create_index(
+        "ix_skill_evidences_student_observed", "skill_evidences", ["student_id", "observed_at"]
+    )
+    op.create_index(
+        "ix_skill_evidences_student_skill", "skill_evidences", ["student_id", "skill_id"]
+    )
     op.create_index("ix_skill_evidences_source_type", "skill_evidences", ["source_type"])
     op.create_index("ix_skill_evidences_source_id", "skill_evidences", ["source_id"])
     op.create_unique_constraint(
@@ -109,14 +162,31 @@ def upgrade() -> None:
         sa.Column("confidence", sa.Float(), nullable=False),
         sa.Column("confidence_label", sa.String(length=50), nullable=False),
         sa.Column("readiness_band", sa.String(length=50), nullable=False),
-        sa.Column("skills", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
-        sa.Column("gaps", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
-        sa.Column("blockers", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
-        sa.Column("recommendations", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
-        sa.Column("calculation_version", sa.String(length=50), server_default="v1.0.0", nullable=False),
-        sa.Column("generated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "skills", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False
+        ),
+        sa.Column(
+            "gaps", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False
+        ),
+        sa.Column(
+            "blockers", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False
+        ),
+        sa.Column(
+            "recommendations",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+        ),
+        sa.Column(
+            "calculation_version", sa.String(length=50), server_default="v1.0.0", nullable=False
+        ),
+        sa.Column(
+            "generated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
-    op.create_index("ix_readiness_snapshots_student_gen", "readiness_snapshots", ["student_id", "generated_at"])
+    op.create_index(
+        "ix_readiness_snapshots_student_gen", "readiness_snapshots", ["student_id", "generated_at"]
+    )
 
     # 5. exercise_effectiveness
     op.create_table(
@@ -139,11 +209,19 @@ def upgrade() -> None:
         sa.Column("average_pre_score", sa.Float(), server_default="0.0", nullable=False),
         sa.Column("average_post_score", sa.Float(), server_default="0.0", nullable=False),
         sa.Column("observed_improvement", sa.Float(), server_default="0.0", nullable=False),
-        sa.Column("calculation_version", sa.String(length=50), server_default="v1.0.0", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "calculation_version", sa.String(length=50), server_default="v1.0.0", nullable=False
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
-    op.create_index("ix_exercise_effectiveness_exercise_id", "exercise_effectiveness", ["exercise_id"])
+    op.create_index(
+        "ix_exercise_effectiveness_exercise_id", "exercise_effectiveness", ["exercise_id"]
+    )
     op.create_index("ix_exercise_effectiveness_skill_id", "exercise_effectiveness", ["skill_id"])
     op.create_unique_constraint(
         "uq_exercise_effectiveness_exercise_skill",
@@ -174,10 +252,16 @@ def upgrade() -> None:
         sa.Column("review_count", sa.Integer(), server_default="0", nullable=False),
         sa.Column("mastery", sa.Float(), server_default="0.0", nullable=False),
         sa.Column("last_reviewed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
-    op.create_index("ix_spaced_review_user_next", "spaced_review_items", ["user_id", "next_review_at"])
+    op.create_index(
+        "ix_spaced_review_user_next", "spaced_review_items", ["user_id", "next_review_at"]
+    )
     op.create_unique_constraint(
         "uq_spaced_review_user_entity",
         "spaced_review_items",

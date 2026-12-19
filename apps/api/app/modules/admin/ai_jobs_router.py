@@ -227,7 +227,7 @@ async def _lock_question(
         query = query.where(_question_retryable(AIGenerationJob))
     job = await db.scalar(query.with_for_update().execution_options(populate_existing=True))
     if job is None:
-        if retry and await db.get(AIGenerationJob, job_id):
+        if retry and (await db.get(AIGenerationJob, job_id)) is not None:
             raise AppException(
                 "Cette génération ne peut pas être relancée.", "JOB_NOT_RETRYABLE", 409
             )

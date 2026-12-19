@@ -8,7 +8,6 @@ Create Date: 2026-10-02 18:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 from alembic import op
 

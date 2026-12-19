@@ -426,9 +426,7 @@ async def test_draft_persists_canonical_item_hash(db_session: AsyncSession) -> N
     )
 
     assert question.item_hash == compute_item_hash(candidate.prompt)
-    assert question.item_hash == hashlib.sha256(
-        b"quelle ligne est interrompue ?"
-    ).hexdigest()
+    assert question.item_hash == hashlib.sha256(b"quelle ligne est interrompue ?").hexdigest()
 
 
 @pytest.mark.asyncio
@@ -493,12 +491,16 @@ async def test_draft_links_to_assessment_section(db_session: AsyncSession) -> No
     )
 
     links = (
-        await db_session.execute(
-            select(AssessmentSectionQuestion).where(
-                AssessmentSectionQuestion.question_id == question.id
+        (
+            await db_session.execute(
+                select(AssessmentSectionQuestion).where(
+                    AssessmentSectionQuestion.question_id == question.id
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(links) == 1
     assert links[0].assessment_section_id == section.id
 
@@ -530,9 +532,7 @@ async def test_generation_supports_non_choice_formats(
         count=1,
         force_simulation=True,
     )
-    response = await AIQuestionGenerationService.generate_candidates(
-        db=db_session, request=request
-    )
+    response = await AIQuestionGenerationService.generate_candidates(db=db_session, request=request)
     candidate = response.candidates[0]
     assert candidate.task_type_code == task_code
     assert candidate.response_type == response_type
@@ -554,9 +554,7 @@ async def test_lexique_structure_generation_uses_registry(db_session: AsyncSessi
         count=1,
         force_simulation=True,
     )
-    response = await AIQuestionGenerationService.generate_candidates(
-        db=db_session, request=request
-    )
+    response = await AIQuestionGenerationService.generate_candidates(db=db_session, request=request)
     candidate = response.candidates[0]
     assert candidate.task_type_code == "adjective_agreement"
     # Lexique families are prompt-only: no separate stimulus document.
@@ -589,10 +587,14 @@ async def test_question_options_persist_no_section_leak(db_session: AsyncSession
         db=db_session, candidate=candidate, actor_id=uuid.uuid4()
     )
     stored = (
-        await db_session.execute(
-            select(QuestionOption).where(QuestionOption.question_id == question.id)
+        (
+            await db_session.execute(
+                select(QuestionOption).where(QuestionOption.question_id == question.id)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(stored) == 2
     assert {o.content for o in stored} == {"A", "B"}
     assert sum(1 for o in stored if o.is_correct) == 1

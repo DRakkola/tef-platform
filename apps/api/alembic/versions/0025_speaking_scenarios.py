@@ -23,7 +23,12 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "speaking_scenarios",
-        sa.Column("id", postgresql.UUID(as_uuid=True), server_default=sa.text("gen_random_uuid()"), nullable=False),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            server_default=sa.text("gen_random_uuid()"),
+            nullable=False,
+        ),
         sa.Column("title", sa.String(length=255), nullable=False),
         sa.Column("code", sa.String(length=50), nullable=False),
         sa.Column("section", sa.String(length=50), nullable=False),
@@ -39,23 +44,56 @@ def upgrade() -> None:
         sa.Column("register", sa.String(length=20), server_default="formal", nullable=False),
         sa.Column("temperament", sa.Text(), nullable=True),
         sa.Column("scepticism_level", sa.Float(), server_default="0.5", nullable=False),
-        sa.Column("known_facts", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
-        sa.Column("omitted_facts", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
-        sa.Column("objection_cards", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
+        sa.Column(
+            "known_facts",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+        ),
+        sa.Column(
+            "omitted_facts",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+        ),
+        sa.Column(
+            "objection_cards",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+        ),
         sa.Column("scope_description", sa.Text(), nullable=True),
-        sa.Column("forbidden_topics", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
-        sa.Column("redirection_phrases", postgresql.JSON(astext_type=sa.Text()), server_default="[]", nullable=False),
+        sa.Column(
+            "forbidden_topics",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+        ),
+        sa.Column(
+            "redirection_phrases",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+        ),
         sa.Column("custom_instructions", sa.Text(), nullable=True),
         sa.Column("created_by_id", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("code"),
     )
     op.create_index(op.f("ix_speaking_scenarios_code"), "speaking_scenarios", ["code"], unique=True)
-    op.create_index(op.f("ix_speaking_scenarios_section"), "speaking_scenarios", ["section"], unique=False)
-    op.create_index(op.f("ix_speaking_scenarios_is_active"), "speaking_scenarios", ["is_active"], unique=False)
+    op.create_index(
+        op.f("ix_speaking_scenarios_section"), "speaking_scenarios", ["section"], unique=False
+    )
+    op.create_index(
+        op.f("ix_speaking_scenarios_is_active"), "speaking_scenarios", ["is_active"], unique=False
+    )
     op.create_index(
         "ix_speaking_scenarios_section_level",
         "speaking_scenarios",

@@ -88,7 +88,8 @@ async def redeem(db: AsyncSession, user_id: uuid.UUID, feature: str, request_id:
             CreditGrant.id.in_([debit.grant_id for debit in debits])
         )
     )
-    assert expiry is not None
+    if expiry is None:
+        raise ValueError("Missing referral expiration")
     record = LearningReferralRedemption(
         id=redemption_id,
         user_id=user_id,

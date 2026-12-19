@@ -99,4 +99,3 @@ class PracticeMatchService:
             score -= 40.0
 
         return score
-

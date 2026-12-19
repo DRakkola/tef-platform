@@ -65,7 +65,9 @@ async def check_rate_limit(
         return
 
     client_id = identifier or get_client_ip(request)
-    effective_limit = limit or DEFAULT_CATEGORY_LIMITS.get(key_prefix, DEFAULT_CATEGORY_LIMITS["default"])
+    effective_limit = limit or DEFAULT_CATEGORY_LIMITS.get(
+        key_prefix, DEFAULT_CATEGORY_LIMITS["default"]
+    )
     rate_key = f"{key_prefix}:{client_id}"
 
     # Try Redis first
@@ -113,4 +115,3 @@ async def check_rate_limit(
         )
 
     _in_memory_limits[rate_key].append(now)
-

@@ -405,17 +405,19 @@ class QuestionValidationEngine:
                 question, "question_type", None
             )
             response_type = (
-                resp.value
+                getattr(resp, "value", QuestionResponseType.SINGLE_CHOICE.value)
                 if hasattr(resp, "value")
                 else (resp or QuestionResponseType.SINGLE_CHOICE.value)
             )
             target_cefr = getattr(question, "target_cefr", None) or getattr(question, "level", None)
             difficulty_rating = getattr(question, "difficulty_rating", None)
             cog = getattr(question, "cognitive_complexity", None)
-            cognitive_complexity = cog.value if hasattr(cog, "value") else cog
+            cognitive_complexity = getattr(cog, "value", None) if hasattr(cog, "value") else cog
             scoring_payload = getattr(question, "scoring_payload", None)
             raw_author = getattr(question, "author_type", None)
-            author_type = raw_author.value if hasattr(raw_author, "value") else raw_author
+            author_type = (
+                getattr(raw_author, "value", None) if hasattr(raw_author, "value") else raw_author
+            )
             stimulus_id = getattr(question, "stimulus_id", None)
             stimulus_text = getattr(question, "stimulus_text", None)
             extracted_task_type_id = task_type_id or getattr(question, "task_type_id", None)
@@ -446,7 +448,11 @@ class QuestionValidationEngine:
 
             if not author_type and provenance:
                 prov_author = getattr(provenance, "author_type", None)
-                author_type = prov_author.value if hasattr(prov_author, "value") else prov_author
+                author_type = (
+                    getattr(prov_author, "value", None)
+                    if hasattr(prov_author, "value")
+                    else prov_author
+                )
         elif isinstance(question, dict):
             q_id = question.get("id")
             prompt = question.get("prompt", "")
@@ -476,7 +482,7 @@ class QuestionValidationEngine:
                 question, "question_type", None
             )
             response_type = (
-                resp.value
+                getattr(resp, "value", QuestionResponseType.SINGLE_CHOICE.value)
                 if hasattr(resp, "value")
                 else (str(resp) if resp else QuestionResponseType.SINGLE_CHOICE.value)
             )
@@ -484,11 +490,17 @@ class QuestionValidationEngine:
             difficulty_rating = getattr(question, "difficulty_rating", None)
             cog = getattr(question, "cognitive_complexity", None)
             cognitive_complexity = (
-                cog.value if hasattr(cog, "value") else (str(cog) if cog else None)
+                getattr(cog, "value", None)
+                if hasattr(cog, "value")
+                else (str(cog) if cog else None)
             )
             scoring_payload = getattr(question, "scoring_payload", None)
             auth = getattr(question, "author_type", None)
-            author_type = auth.value if hasattr(auth, "value") else (str(auth) if auth else None)
+            author_type = (
+                getattr(auth, "value", None)
+                if hasattr(auth, "value")
+                else (str(auth) if auth else None)
+            )
             options = list(getattr(question, "options", []))
             skill_tags = list(getattr(question, "skill_tags", []))
             stimulus_id = getattr(question, "stimulus_id", None)

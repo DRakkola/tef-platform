@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import AppException
 from app.core.feature_flags import FeatureFlagManager, require_feature
 from app.modules.admin.models import AuditEvent
-from app.modules.users.models import User, UserRole
 
 
 @pytest.mark.asyncio

@@ -50,8 +50,13 @@ class MockPracticeMediaTransport:
 class WebRTCPracticeMediaTransport:
     """Production WebRTC transport with configurable STUN/TURN traversal."""
 
-    def __init__(self, stun_urls: list[str] | None = None, turn_server: dict[str, Any] | None = None) -> None:
-        self.stun_urls = stun_urls or ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]
+    def __init__(
+        self, stun_urls: list[str] | None = None, turn_server: dict[str, Any] | None = None
+    ) -> None:
+        self.stun_urls = stun_urls or [
+            "stun:stun.l.google.com:19302",
+            "stun:stun1.l.google.com:19302",
+        ]
         self.turn_server = turn_server
         self.active_rooms: dict[str, dict[str, Any]] = {}
 

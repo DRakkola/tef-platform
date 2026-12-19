@@ -549,7 +549,11 @@ async def test_api_rejects_archived_skill_on_question(
 
     asmnt_resp = await client.post(
         "/api/v1/admin/content/assessments",
-        json={"title": "Archived Skill Test", "assessment_type": "reading", "duration_seconds": 1800},
+        json={
+            "title": "Archived Skill Test",
+            "assessment_type": "reading",
+            "duration_seconds": 1800,
+        },
         headers=admin_auth_headers,
     )
     asmnt_id = asmnt_resp.json()["id"]

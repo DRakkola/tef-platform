@@ -186,7 +186,12 @@ async def test_get_readiness_profile_with_assessed_skills(
     assert resp.status_code == 200
     data = resp.json()
 
-    assert data["readiness_band"] in ["developing", "progressing", "near_target", "target_consistent"]
+    assert data["readiness_band"] in [
+        "developing",
+        "progressing",
+        "near_target",
+        "target_consistent",
+    ]
     assert data["overall_estimate"] is not None
     assert 50.0 <= data["overall_estimate"] <= 80.0
     assert data["confidence"] > 0.35

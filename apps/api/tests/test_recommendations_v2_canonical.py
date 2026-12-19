@@ -47,7 +47,9 @@ from app.modules.users.models import User
 # ---------------------------------------------------------------------------
 
 
-async def _create_test_taxonomy(db: AsyncSession, name: str = "Test Taxonomy V2") -> TaxonomyVersion:
+async def _create_test_taxonomy(
+    db: AsyncSession, name: str = "Test Taxonomy V2"
+) -> TaxonomyVersion:
     tv = TaxonomyVersion(
         id=uuid.uuid4(),
         version=f"v2-{uuid.uuid4().hex[:6]}",
@@ -183,7 +185,9 @@ async def test_insufficient_vs_emerging_vs_confirmed(
     tv = await _create_test_taxonomy(db_session)
 
     # 1. Insufficient evidence skill: 1 attempt, confidence 0.15
-    sk_insuf = await _create_skill(db_session, tv.id, f"insuf_{uuid.uuid4().hex[:4]}", "Vocabulaire rare")
+    sk_insuf = await _create_skill(
+        db_session, tv.id, f"insuf_{uuid.uuid4().hex[:4]}", "Vocabulaire rare"
+    )
     ss_insuf = StudentSkill(
         user_id=test_student.id,
         skill_id=sk_insuf.id,
@@ -193,7 +197,9 @@ async def test_insufficient_vs_emerging_vs_confirmed(
     )
 
     # 2. Emerging weakness skill: 3 attempts, confidence 0.45
-    sk_emerg = await _create_skill(db_session, tv.id, f"emerg_{uuid.uuid4().hex[:4]}", "Concordance des temps")
+    sk_emerg = await _create_skill(
+        db_session, tv.id, f"emerg_{uuid.uuid4().hex[:4]}", "Concordance des temps"
+    )
     ss_emerg = StudentSkill(
         user_id=test_student.id,
         skill_id=sk_emerg.id,
@@ -203,7 +209,9 @@ async def test_insufficient_vs_emerging_vs_confirmed(
     )
 
     # 3. Confirmed weakness skill: 7 attempts, confidence 0.80
-    sk_conf = await _create_skill(db_session, tv.id, f"conf_{uuid.uuid4().hex[:4]}", "Inférence implicite")
+    sk_conf = await _create_skill(
+        db_session, tv.id, f"conf_{uuid.uuid4().hex[:4]}", "Inférence implicite"
+    )
     ss_conf = StudentSkill(
         user_id=test_student.id,
         skill_id=sk_conf.id,
@@ -250,8 +258,12 @@ async def test_prerequisite_recommendations(
 ):
     """Unmet prerequisite is prioritized before the dependent weak skill."""
     tv = await _create_test_taxonomy(db_session)
-    prereq_skill = await _create_skill(db_session, tv.id, f"syntax_{uuid.uuid4().hex[:4]}", "Syntaxe de base")
-    target_skill = await _create_skill(db_session, tv.id, f"argum_{uuid.uuid4().hex[:4]}", "Argumentation complexe")
+    prereq_skill = await _create_skill(
+        db_session, tv.id, f"syntax_{uuid.uuid4().hex[:4]}", "Syntaxe de base"
+    )
+    target_skill = await _create_skill(
+        db_session, tv.id, f"argum_{uuid.uuid4().hex[:4]}", "Argumentation complexe"
+    )
 
     # Link prerequisite
     rel = SkillRelation(
@@ -335,8 +347,20 @@ async def test_taxonomy_version_filtering(
     skill_v1 = await _create_skill(db_session, v1.id, f"v1_sk_{uuid.uuid4().hex[:4]}", "Skill V1")
     skill_v2 = await _create_skill(db_session, v2.id, f"v2_sk_{uuid.uuid4().hex[:4]}", "Skill V2")
 
-    ss1 = StudentSkill(user_id=test_student.id, skill_id=skill_v1.id, mastery_score=30.0, confidence=0.7, attempts_count=5)
-    ss2 = StudentSkill(user_id=test_student.id, skill_id=skill_v2.id, mastery_score=30.0, confidence=0.7, attempts_count=5)
+    ss1 = StudentSkill(
+        user_id=test_student.id,
+        skill_id=skill_v1.id,
+        mastery_score=30.0,
+        confidence=0.7,
+        attempts_count=5,
+    )
+    ss2 = StudentSkill(
+        user_id=test_student.id,
+        skill_id=skill_v2.id,
+        mastery_score=30.0,
+        confidence=0.7,
+        attempts_count=5,
+    )
     db_session.add_all([ss1, ss2])
     await db_session.commit()
 
@@ -363,7 +387,9 @@ async def test_direct_competency_targeting_without_exercises(
 ):
     """If no exercise exists, recommendation targets the subskill / skill directly."""
     tv = await _create_test_taxonomy(db_session)
-    root = await _create_skill(db_session, tv.id, f"root_{uuid.uuid4().hex[:4]}", "Racine Compréhension")
+    root = await _create_skill(
+        db_session, tv.id, f"root_{uuid.uuid4().hex[:4]}", "Racine Compréhension"
+    )
     subskill = await _create_skill(
         db_session,
         tv.id,
@@ -402,7 +428,9 @@ async def test_hierarchical_exercise_targeting(
 ):
     """Subskill finds exercises tagged on its parent competency."""
     tv = await _create_test_taxonomy(db_session)
-    parent_skill = await _create_skill(db_session, tv.id, f"par_{uuid.uuid4().hex[:4]}", "Stratégies globales")
+    parent_skill = await _create_skill(
+        db_session, tv.id, f"par_{uuid.uuid4().hex[:4]}", "Stratégies globales"
+    )
     child_skill = await _create_skill(
         db_session,
         tv.id,
@@ -516,10 +544,26 @@ async def test_cooldown_and_deduplication(
 ):
     """Completed exercise in last 48h is not recommended, and multiple runs deduplicate."""
     tv = await _create_test_taxonomy(db_session)
-    skill = await _create_skill(db_session, tv.id, f"cool_{uuid.uuid4().hex[:4]}", "Accords du participe")
+    skill = await _create_skill(
+        db_session, tv.id, f"cool_{uuid.uuid4().hex[:4]}", "Accords du participe"
+    )
 
-    ex1 = Exercise(title="Exercice Récent", prompt="P1", category=SkillCategory.GRAMMAR, level="B1", difficulty=2, is_published=True)
-    ex2 = Exercise(title="Exercice Dispo", prompt="P2", category=SkillCategory.GRAMMAR, level="B1", difficulty=2, is_published=True)
+    ex1 = Exercise(
+        title="Exercice Récent",
+        prompt="P1",
+        category=SkillCategory.GRAMMAR,
+        level="B1",
+        difficulty=2,
+        is_published=True,
+    )
+    ex2 = Exercise(
+        title="Exercice Dispo",
+        prompt="P2",
+        category=SkillCategory.GRAMMAR,
+        level="B1",
+        difficulty=2,
+        is_published=True,
+    )
     db_session.add_all([ex1, ex2])
     await db_session.flush()
 

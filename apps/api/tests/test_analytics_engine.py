@@ -1,6 +1,5 @@
 """Tests for the Beta Operations and Analytics telemetry engine."""
 
-import datetime
 import uuid
 
 import pytest
@@ -12,7 +11,6 @@ from app.modules.analytics.enums import (
     SupportTicketPriority,
     SupportTicketStatus,
 )
-from app.modules.analytics.models import AnalyticsEvent, SupportTicket, UserFeedback
 from app.modules.analytics.schemas import (
     AnalyticsEventIngestItem,
     SupportTicketCreateRequest,
@@ -20,7 +18,7 @@ from app.modules.analytics.schemas import (
     UserFeedbackCreateRequest,
 )
 from app.modules.analytics.service import AnalyticsService, sanitize_analytics_metadata
-from app.modules.users.models import User, UserRole
+from app.modules.users.models import User
 
 
 @pytest.mark.asyncio
@@ -56,7 +54,9 @@ async def test_zero_pii_sanitizer():
 
 
 @pytest.mark.asyncio
-async def test_analytics_tracking_idempotency_and_fail_safe(db_session: AsyncSession, test_student: User):
+async def test_analytics_tracking_idempotency_and_fail_safe(
+    db_session: AsyncSession, test_student: User
+):
     """Verify event tracking records events with idempotency and never crashes on duplicate inserts."""
     event_id = uuid.uuid4()
 
@@ -122,7 +122,9 @@ async def test_user_feedback_and_support_tickets(db_session: AsyncSession, test_
         message="Excellent diagnostic test, very realistic TEF questions!",
         context_url="/assessments/diagnostic",
     )
-    feedback = await AnalyticsService.create_feedback(db=db_session, user_id=test_student.id, req=fb_req)
+    feedback = await AnalyticsService.create_feedback(
+        db=db_session, user_id=test_student.id, req=fb_req
+    )
     assert feedback.id is not None
     assert feedback.rating == 5
 
@@ -138,7 +140,9 @@ async def test_user_feedback_and_support_tickets(db_session: AsyncSession, test_
         priority=SupportTicketPriority.HIGH,
         context={"browser": "Mobile Safari", "os": "iOS 18"},
     )
-    ticket = await AnalyticsService.create_support_ticket(db=db_session, user_id=test_student.id, req=ticket_req)
+    ticket = await AnalyticsService.create_support_ticket(
+        db=db_session, user_id=test_student.id, req=ticket_req
+    )
     assert ticket.id is not None
     assert ticket.status == SupportTicketStatus.OPEN
     assert ticket.priority == SupportTicketPriority.HIGH

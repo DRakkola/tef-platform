@@ -129,7 +129,7 @@ class UserFeedback(UUIDModel):
         nullable=False,
     )
 
-    user: Mapped["User"] = relationship("User")
+    user: Mapped[User] = relationship("User")
 
 
 class SupportTicket(TimeStampedUUIDModel):
@@ -179,7 +179,7 @@ class SupportTicket(TimeStampedUUIDModel):
         nullable=True,
     )
 
-    user: Mapped["User"] = relationship("User")
+    user: Mapped[User] = relationship("User")
 
 
 class Experiment(TimeStampedUUIDModel):
@@ -213,7 +213,7 @@ class Experiment(TimeStampedUUIDModel):
         nullable=False,
     )
 
-    variants: Mapped[list["ExperimentVariant"]] = relationship(
+    variants: Mapped[list[ExperimentVariant]] = relationship(
         "ExperimentVariant",
         back_populates="experiment",
         cascade="all, delete-orphan",
@@ -252,11 +252,9 @@ class ExperimentVariant(UUIDModel):
         nullable=False,
     )
 
-    experiment: Mapped["Experiment"] = relationship("Experiment", back_populates="variants")
+    experiment: Mapped[Experiment] = relationship("Experiment", back_populates="variants")
 
-    __table_args__ = (
-        UniqueConstraint("experiment_id", "key", name="uq_experiment_variant_key"),
-    )
+    __table_args__ = (UniqueConstraint("experiment_id", "key", name="uq_experiment_variant_key"),)
 
 
 class ExperimentAssignment(UUIDModel):

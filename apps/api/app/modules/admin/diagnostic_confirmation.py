@@ -207,10 +207,10 @@ async def confirm_proposed_targets(db, actor_id: uuid.UUID, *, apply=False, prog
             )
         applied_ids = [q.id for q, _, _ in plans]
         await db.execute(
-            delete(QuestionSkillTag.__table__).where(QuestionSkillTag.question_id.in_(applied_ids))
+            delete(QuestionSkillTag).where(QuestionSkillTag.question_id.in_(applied_ids))
         )
-        await db.execute(insert(QuestionSkillTag.__table__), tag_rows)
-        await db.execute(insert(AuditEvent.__table__), audit_rows)
+        await db.execute(insert(QuestionSkillTag), tag_rows)
+        await db.execute(insert(AuditEvent), audit_rows)
         await db.flush()
         for question, _, _ in plans:
             db.expire(question, ["skill_tags"])
@@ -252,7 +252,7 @@ async def confirm_proposed_targets(db, actor_id: uuid.UUID, *, apply=False, prog
                 ).where(QuestionSkillTag.question_id.in_([q.id for q, _, _ in plans]))
             )
         ).all()
-        by_question = {}
+        by_question: dict[uuid.UUID, list[dict]] = {}
         for row in stored:
             by_question.setdefault(row.question_id, []).append(dict(row._mapping))
         if any(

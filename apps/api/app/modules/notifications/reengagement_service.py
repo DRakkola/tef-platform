@@ -9,12 +9,12 @@ import uuid
 from typing import Any
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.learning.models import Recommendation, RecommendationStatus
 from app.modules.notifications.models import Notification
-from app.modules.writing.models import WritingCorrection, WritingSubmission, WritingSubmissionStatus
+from app.modules.writing.models import WritingSubmission, WritingSubmissionStatus
 
 logger = structlog.get_logger("tef-api.reengagement")
 
@@ -36,11 +36,13 @@ class ReengagementService:
         cutoff = now - datetime.timedelta(hours=cls.REENGAGEMENT_COOLDOWN_HOURS)
 
         recent_nudge = await db.scalar(
-            select(Notification.id).where(
+            select(Notification.id)
+            .where(
                 Notification.user_id == user_id,
                 Notification.notification_type == "reengagement_nudge",
                 Notification.created_at >= cutoff,
-            ).limit(1)
+            )
+            .limit(1)
         )
         return recent_nudge is None
 
@@ -67,12 +69,28 @@ class ReengagementService:
 
         # 2. Check for completed writing correction ready for review
         recent_correction = await db.scalar(
-            select(WritingSubmission).where(
+            select(WritingSubmission)
+            .where(
                 WritingSubmission.user_id == user_id,
-                WritingSubmission.status == WritingSubmissionStatus.COMPLETED,
-            ).order_by(WritingSubmission.updated_at.desc()).limit(1)
+                WritingSubmission.status.in_(
+                    [WritingSubmissionStatus.CORRECTED, WritingSubmissionStatus.RETURNED]
+                ),
+            )
+            .order_by(WritingSubmission.updated_at.desc())
+            .limit(1)
         )
-        if recent_correction and (now - (recent_correction.updated_at if recent_correction.updated_at.tzinfo else recent_correction.updated_at.replace(tzinfo=datetime.UTC))).days <= 3:
+        if (
+            recent_correction
+            and (
+                now
+                - (
+                    recent_correction.updated_at
+                    if recent_correction.updated_at.tzinfo
+                    else recent_correction.updated_at.replace(tzinfo=datetime.UTC)
+                )
+            ).days
+            <= 3
+        ):
             title = "Votre correction de rédaction est prête"
             message = "Votre évaluation détaillée d'expression écrite est disponible. Consultez les conseils du barème TEF."
             nudge_payload = {
@@ -82,25 +100,33 @@ class ReengagementService:
         else:
             # 3. Check for pending active recommendations
             pending_recs = (
-                await db.execute(
-                    select(Recommendation).where(
-                        Recommendation.user_id == user_id,
-                        Recommendation.status == RecommendationStatus.ACTIVE,
-                    ).limit(3)
+                (
+                    await db.execute(
+                        select(Recommendation)
+                        .where(
+                            Recommendation.user_id == user_id,
+                            Recommendation.status == RecommendationStatus.ACTIVE,
+                        )
+                        .limit(3)
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
 
             if pending_recs:
                 count = len(pending_recs)
                 title = f"Vous avez {count} exercice(s) recommandé(s)"
-                message = f"Des exercices ciblés sur vos compétences clés sont prêts pour consolider votre niveau."
+                message = "Des exercices ciblés sur vos compétences clés sont prêts pour consolider votre niveau."
                 nudge_payload = {
                     "trigger": "pending_recommendations",
                     "recommendations_count": count,
                 }
             else:
                 title = "Point d'étape TEF Canada"
-                message = "Mesurez vos progrès en réalisant une courte série d'entraînement aujourd'hui."
+                message = (
+                    "Mesurez vos progrès en réalisant une courte série d'entraînement aujourd'hui."
+                )
                 nudge_payload = {"trigger": "periodic_progress_check"}
 
         # 4. Create Notification

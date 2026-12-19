@@ -41,7 +41,7 @@ export const config: AppConfig = {
   wsUrl: resolveWsUrl(),
   environment: import.meta.env.MODE || "development",
   isProduction: import.meta.env.PROD,
-  supabaseUrl: import.meta.env.VITE_SUPABASE_URL || "https://lisekikckvvjshculasd.supabase.co",
+  supabaseUrl: import.meta.env.VITE_SUPABASE_URL?.trim() || window.location.origin,
   supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || "",
 };
 

@@ -247,9 +247,14 @@ async def seed_demo_assessments(db: AsyncSession) -> None:
         ]
     )
 
-    assert all([canon_detail, canon_vocab, canon_main_idea, canon_paraphrase]), (
-        "Canonical reading skills not found"
-    )
+    if (
+        canon_detail is None
+        or canon_vocab is None
+        or canon_main_idea is None
+        or canon_paraphrase is None
+        or listening_skill is None
+    ):
+        raise RuntimeError("Canonical reading or listening skills not found")
 
     db.add_all(
         [

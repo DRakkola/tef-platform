@@ -816,11 +816,11 @@ class AdminExerciseCreate(BaseModel):
             if dom and not cat:
                 try:
                     data["category"] = SkillCategory(dom.lower().strip())
-                except Exception:
+                except ValueError, AttributeError, TypeError:
                     data["category"] = SkillCategory.READING
                 data["domain"] = dom.lower().strip()
             elif cat and not dom:
-                cat_val = cat.value if hasattr(cat, "value") else str(cat)
+                cat_val = getattr(cat, "value", None) if hasattr(cat, "value") else str(cat)
                 data["domain"] = cat_val
             elif not dom and not cat:
                 data["domain"] = "reading"
@@ -857,11 +857,11 @@ class AdminExerciseUpdate(BaseModel):
             if dom and not cat:
                 try:
                     data["category"] = SkillCategory(dom.lower().strip())
-                except Exception:
-                    pass
+                except ValueError, AttributeError:
+                    data["category"] = SkillCategory.READING
                 data["domain"] = dom.lower().strip()
             elif cat and not dom:
-                cat_val = cat.value if hasattr(cat, "value") else str(cat)
+                cat_val = getattr(cat, "value", None) if hasattr(cat, "value") else str(cat)
                 data["domain"] = cat_val
         return data
 
@@ -930,23 +930,27 @@ class AdminExerciseResponse(BaseModel):
                 d["skills"] = []
             if "domain" not in d or not d["domain"]:
                 cat = d.get("category")
-                d["domain"] = cat.value if hasattr(cat, "value") else str(cat or "reading")
+                d["domain"] = (
+                    getattr(cat, "value", None) if hasattr(cat, "value") else str(cat or "reading")
+                )
             if "category" not in d or not d["category"]:
                 dom = d.get("domain", "reading")
                 try:
                     d["category"] = SkillCategory(dom)
-                except Exception:
+                except ValueError, AttributeError, TypeError:
                     d["category"] = SkillCategory.READING
             return d
         elif isinstance(data, dict):
             if "domain" not in data or not data["domain"]:
                 cat = data.get("category")
-                data["domain"] = cat.value if hasattr(cat, "value") else str(cat or "reading")
+                data["domain"] = (
+                    getattr(cat, "value", None) if hasattr(cat, "value") else str(cat or "reading")
+                )
             if "category" not in data or not data["category"]:
                 dom = data.get("domain", "reading")
                 try:
                     data["category"] = SkillCategory(dom)
-                except Exception:
+                except ValueError, AttributeError, TypeError:
                     data["category"] = SkillCategory.READING
         return data
 

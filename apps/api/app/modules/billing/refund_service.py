@@ -116,9 +116,7 @@ class RefundService:
 
         # 5. Reverse associated Teacher Earnings and Cancel Booking if applicable
         earning_stmt = (
-            select(TeacherEarning)
-            .where(TeacherEarning.order_id == order.id)
-            .with_for_update()
+            select(TeacherEarning).where(TeacherEarning.order_id == order.id).with_for_update()
         )
         teacher_earning = (await db.execute(earning_stmt)).scalar_one_or_none()
         if teacher_earning:
@@ -151,9 +149,7 @@ class RefundService:
 
         # 6. Reverse granted credits if this was a credit pack purchase
         credit_grant_stmt = (
-            select(CreditGrant)
-            .where(CreditGrant.order_id == order.id)
-            .with_for_update()
+            select(CreditGrant).where(CreditGrant.order_id == order.id).with_for_update()
         )
         credit_grant = (await db.execute(credit_grant_stmt)).scalar_one_or_none()
         if credit_grant and credit_grant.remaining_credits > 0:
@@ -192,7 +188,9 @@ class RefundService:
                 user_id=order.user_id,
                 title="Remboursement effectué",
                 message=f"Un remboursement de {refund_amount / 100:.2f} {order.currency} a été émis pour votre commande {order.order_number}.",
-                notification_type=NotificationType.REFUND_COMPLETED if hasattr(NotificationType, "REFUND_COMPLETED") else NotificationType.SYSTEM_ANNOUNCEMENT,
+                notification_type=NotificationType.REFUND_COMPLETED
+                if hasattr(NotificationType, "REFUND_COMPLETED")
+                else NotificationType.SYSTEM_ANNOUNCEMENT,
                 data={"order_id": str(order.id), "amount_refunded_cents": refund_amount},
             )
         except Exception as notify_err:  # noqa: BLE001

@@ -12,17 +12,14 @@ class AssessmentMappingProvider(ABC):
     @abstractmethod
     def map_score_to_estimate(self, normalized_score: float) -> dict[str, Any]:
         """Convert a normalized percentage score (0-100) to an estimated grade profile."""
-        pass
 
     @abstractmethod
     def get_target_threshold(self, target_level: str) -> float:
         """Return the target threshold score for a requested level."""
-        pass
 
     @abstractmethod
     def get_disclaimer(self) -> str:
         """Return the pedagogical and legal disclaimer."""
-        pass
 
 
 class InternalNormalizedMappingProvider(AssessmentMappingProvider):

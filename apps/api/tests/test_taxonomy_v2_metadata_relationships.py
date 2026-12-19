@@ -103,7 +103,12 @@ async def test_valid_modality_skill_combinations(db_session: AsyncSession) -> No
     """Prove that competencies configured with matching modalities in SkillModality pass validation."""
     tax = await _create_test_taxonomy(db_session)
     reading_skill = await _create_test_skill(
-        db_session, tax.id, "reasoning_reading_test", "Reading Skill", SkillDimension.REASONING, "reading"
+        db_session,
+        tax.id,
+        "reasoning_reading_test",
+        "Reading Skill",
+        SkillDimension.REASONING,
+        "reading",
     )
     reading_task = await _create_test_task_type(
         db_session, "tt_reading_doc", "Reading Task", "reading"
@@ -125,7 +130,12 @@ async def test_transversal_language_modality_combinations(db_session: AsyncSessi
     """Prove that transversal language skills mapped to multiple modalities pass on all of them."""
     tax = await _create_test_taxonomy(db_session)
     lang_skill = await _create_test_skill(
-        db_session, tax.id, "lang_grammar_test", "Grammar Competency", SkillDimension.LANGUAGE, "grammar"
+        db_session,
+        tax.id,
+        "lang_grammar_test",
+        "Grammar Competency",
+        SkillDimension.LANGUAGE,
+        "grammar",
     )
     reading_task = await _create_test_task_type(
         db_session, "tt_reading_lang", "Reading Task", "reading"
@@ -156,7 +166,12 @@ async def test_invalid_modality_skill_combination_rejected(db_session: AsyncSess
     """Prove that tagging a skill onto an incompatible exam modality is rejected via taxonomy metadata."""
     tax = await _create_test_taxonomy(db_session)
     speaking_skill = await _create_test_skill(
-        db_session, tax.id, "reasoning_speaking_fluency", "Oral Expression", SkillDimension.REASONING, "speaking"
+        db_session,
+        tax.id,
+        "reasoning_speaking_fluency",
+        "Oral Expression",
+        SkillDimension.REASONING,
+        "speaking",
     )
     reading_task = await _create_test_task_type(
         db_session, "tt_reading_reject", "Reading Task", "reading"
@@ -182,14 +197,26 @@ async def test_invalid_modality_skill_combination_rejected(db_session: AsyncSess
 
 
 @pytest.mark.asyncio
-async def test_removing_taxonomy_relationship_changes_behavior_dynamically(db_session: AsyncSession) -> None:
+async def test_removing_taxonomy_relationship_changes_behavior_dynamically(
+    db_session: AsyncSession,
+) -> None:
     """Prove that removing a TaskTypeSkill relational row dynamically alters validation WITHOUT Python code changes."""
     tax = await _create_test_taxonomy(db_session)
     skill_a = await _create_test_skill(
-        db_session, tax.id, "reasoning_skill_allowed", "Allowed Skill", SkillDimension.REASONING, "reading"
+        db_session,
+        tax.id,
+        "reasoning_skill_allowed",
+        "Allowed Skill",
+        SkillDimension.REASONING,
+        "reading",
     )
     skill_b = await _create_test_skill(
-        db_session, tax.id, "reasoning_skill_revoked", "Revoked Skill", SkillDimension.REASONING, "reading"
+        db_session,
+        tax.id,
+        "reasoning_skill_revoked",
+        "Revoked Skill",
+        SkillDimension.REASONING,
+        "reading",
     )
     task_type = await _create_test_task_type(
         db_session, "tt_dynamic_test", "Dynamic Task", "reading"
@@ -207,8 +234,12 @@ async def test_removing_taxonomy_relationship_changes_behavior_dynamically(db_se
     tag_a = [MockTag(skill_id=skill_a.id, role=SkillTagRole.PRIMARY, weight=1.0)]
     tag_b = [MockTag(skill_id=skill_b.id, role=SkillTagRole.PRIMARY, weight=1.0)]
 
-    res_a = await TaggingValidationEngine.validate_skill_tags(db=db_session, tags=tag_a, task_type_id=task_type.id)
-    res_b = await TaggingValidationEngine.validate_skill_tags(db=db_session, tags=tag_b, task_type_id=task_type.id)
+    res_a = await TaggingValidationEngine.validate_skill_tags(
+        db=db_session, tags=tag_a, task_type_id=task_type.id
+    )
+    res_b = await TaggingValidationEngine.validate_skill_tags(
+        db=db_session, tags=tag_b, task_type_id=task_type.id
+    )
     assert len(res_a) == 1
     assert len(res_b) == 1
 
@@ -217,12 +248,16 @@ async def test_removing_taxonomy_relationship_changes_behavior_dynamically(db_se
     assert removed is True
 
     # Now, validating skill_a still succeeds
-    res_a_after = await TaggingValidationEngine.validate_skill_tags(db=db_session, tags=tag_a, task_type_id=task_type.id)
+    res_a_after = await TaggingValidationEngine.validate_skill_tags(
+        db=db_session, tags=tag_a, task_type_id=task_type.id
+    )
     assert len(res_a_after) == 1
 
     # But validating skill_b MUST BE REJECTED purely because the DB relationship was deleted!
     with pytest.raises(AppException) as exc_info:
-        await TaggingValidationEngine.validate_skill_tags(db=db_session, tags=tag_b, task_type_id=task_type.id)
+        await TaggingValidationEngine.validate_skill_tags(
+            db=db_session, tags=tag_b, task_type_id=task_type.id
+        )
 
     assert exc_info.value.status_code == 422
     assert exc_info.value.code == "INCOMPATIBLE_SKILL_TASK_TYPE"
@@ -283,7 +318,9 @@ async def test_legacy_code_aliases_resolve_correctly(db_session: AsyncSession) -
     assert res_case is not None and res_case.id == speaking_canonical.id
 
     # Non-existent returns None
-    res_none = await TaxonomyService.resolve_skill_by_code_or_alias(db_session, "non_existent_code_xyz")
+    res_none = await TaxonomyService.resolve_skill_by_code_or_alias(
+        db_session, "non_existent_code_xyz"
+    )
     assert res_none is None
 
 

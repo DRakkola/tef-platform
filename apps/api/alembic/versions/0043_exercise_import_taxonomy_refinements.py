@@ -8,8 +8,9 @@ Create Date: 2026-10-17 01:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "0043_exercise_import_taxonomy_refinements"
 down_revision: str | None = "0042_exercise_import_staging"
@@ -24,25 +25,37 @@ def upgrade() -> None:
     default_empty_array = sa.text("'[]'::jsonb") if is_postgres else sa.text("'[]'")
 
     if is_postgres:
-        op.execute("ALTER TABLE exercise_import_rows ADD COLUMN IF NOT EXISTS taxonomy_suggestions JSONB;")
-        op.execute("ALTER TABLE exercise_import_rows ADD COLUMN IF NOT EXISTS approved_taxonomy JSONB;")
+        op.execute(
+            "ALTER TABLE exercise_import_rows ADD COLUMN IF NOT EXISTS taxonomy_suggestions JSONB;"
+        )
+        op.execute(
+            "ALTER TABLE exercise_import_rows ADD COLUMN IF NOT EXISTS approved_taxonomy JSONB;"
+        )
         op.execute(
             f"ALTER TABLE exercise_import_rows ADD COLUMN IF NOT EXISTS taxonomy_issues JSONB NOT NULL DEFAULT {default_empty_array};"
         )
         op.execute(
             "ALTER TABLE exercise_import_rows ADD COLUMN IF NOT EXISTS is_human_reviewed BOOLEAN NOT NULL DEFAULT FALSE;"
         )
-        op.execute("CREATE INDEX IF NOT EXISTS ix_exercise_import_rows_taxonomy_status ON exercise_import_rows(taxonomy_status);")
-        op.execute("CREATE INDEX IF NOT EXISTS ix_exercise_import_rows_human_reviewed ON exercise_import_rows(is_human_reviewed);")
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_exercise_import_rows_taxonomy_status ON exercise_import_rows(taxonomy_status);"
+        )
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_exercise_import_rows_human_reviewed ON exercise_import_rows(is_human_reviewed);"
+        )
     else:
         with op.batch_alter_table("exercise_import_rows") as batch_op:
             batch_op.add_column(sa.Column("taxonomy_suggestions", json_type, nullable=True))
             batch_op.add_column(sa.Column("approved_taxonomy", json_type, nullable=True))
             batch_op.add_column(
-                sa.Column("taxonomy_issues", json_type, nullable=False, server_default=default_empty_array)
+                sa.Column(
+                    "taxonomy_issues", json_type, nullable=False, server_default=default_empty_array
+                )
             )
             batch_op.add_column(
-                sa.Column("is_human_reviewed", sa.Boolean(), nullable=False, server_default=sa.text("0"))
+                sa.Column(
+                    "is_human_reviewed", sa.Boolean(), nullable=False, server_default=sa.text("0")
+                )
             )
             batch_op.create_index("ix_exercise_import_rows_taxonomy_status", ["taxonomy_status"])
             batch_op.create_index("ix_exercise_import_rows_human_reviewed", ["is_human_reviewed"])

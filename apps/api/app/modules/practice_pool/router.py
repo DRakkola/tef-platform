@@ -105,7 +105,6 @@ def _serialize_session(
     )
 
 
-
 # --- 1. Topics & Queue Management ---
 
 
@@ -278,7 +277,6 @@ async def list_all_practice_requests(
     ]
 
 
-
 @router.get(
     "/requests/incoming",
     response_model=list[PracticeRequestResponse],
@@ -416,7 +414,10 @@ async def get_practice_session(
     """Retrieve session details, countdown, and STUN/TURN servers."""
     session = await PracticePoolService.get_session_by_id(db, session_id, current_user)
     base_res = _serialize_session(session, current_user.id)
-    ice_servers = [s if isinstance(s, dict) else s.model_dump() for s in get_practice_media_transport().get_ice_servers()]
+    ice_servers = [
+        s if isinstance(s, dict) else s.model_dump()
+        for s in get_practice_media_transport().get_ice_servers()
+    ]
     return PracticeSessionDetailResponse(**base_res.model_dump(), ice_servers=ice_servers)
 
 
@@ -685,10 +686,12 @@ async def practice_webrtc_signaling_ws(
                 signaling_msg = PracticeSignalingEnvelope(**raw_data)
             except Exception as val_err:  # noqa: BLE001
                 logger.warning("practice_ws_invalid_envelope", error=str(val_err))
-                await websocket.send_json({
-                    "action": "error",
-                    "message": "Invalid signaling message structure",
-                })
+                await websocket.send_json(
+                    {
+                        "action": "error",
+                        "message": "Invalid signaling message structure",
+                    }
+                )
                 continue
 
             # Anti-video security check: strictly forbid video track SDP negotiations
@@ -705,10 +708,12 @@ async def practice_webrtc_signaling_ws(
                         room_id=room_id,
                         connection_id=connection_id,
                     )
-                    await websocket.send_json({
-                        "action": "error",
-                        "message": "Audio-only room: Video tracks and camera usage are strictly prohibited.",
-                    })
+                    await websocket.send_json(
+                        {
+                            "action": "error",
+                            "message": "Audio-only room: Video tracks and camera usage are strictly prohibited.",
+                        }
+                    )
                     continue
 
             action = signaling_msg.action
@@ -745,4 +750,3 @@ async def practice_webrtc_signaling_ws(
             error=str(exc),
         )
         await signaling_manager.disconnect(room_id=room_id, connection_id=connection_id)
-

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
 from app.core.security import hash_password
+from app.modules.billing.credits_service import CreditsService
 from app.modules.billing.enums import (
     BillingInterval,
     CreditGrantType,
@@ -39,9 +40,8 @@ from app.modules.billing.models import (
     ProductPrice,
     Subscription,
 )
-from app.modules.billing.credits_service import CreditsService
-from app.modules.billing.teacher_billing import TeacherBillingService
 from app.modules.billing.reconciliation import BillingReconciliationService
+from app.modules.billing.teacher_billing import TeacherBillingService
 from app.modules.users.models import TeacherProfile, User, UserRole
 
 
@@ -61,11 +61,25 @@ async def seed_catalog(db_session: AsyncSession) -> dict[str, Product | ProductP
             "premium": all_prods["tef-premium"],
             "pack_med": all_prods["credit-pack-medium"],
             "teacher": all_prods["teacher-lesson-1h"],
-            "price_free": [p for p in all_prices if p.product_id == all_prods["tef-free"].id][0],
-            "price_prem_m": [p for p in all_prices if p.product_id == all_prods["tef-premium"].id and p.billing_interval == BillingInterval.MONTHLY][0],
-            "price_prem_a": [p for p in all_prices if p.product_id == all_prods["tef-premium"].id and p.billing_interval == BillingInterval.ANNUAL][0],
-            "price_pack_med": [p for p in all_prices if p.product_id == all_prods["credit-pack-medium"].id][0],
-            "price_teacher": [p for p in all_prices if p.product_id == all_prods["teacher-lesson-1h"].id][0],
+            "price_free": next(p for p in all_prices if p.product_id == all_prods["tef-free"].id),
+            "price_prem_m": next(
+                p
+                for p in all_prices
+                if p.product_id == all_prods["tef-premium"].id
+                and p.billing_interval == BillingInterval.MONTHLY
+            ),
+            "price_prem_a": next(
+                p
+                for p in all_prices
+                if p.product_id == all_prods["tef-premium"].id
+                and p.billing_interval == BillingInterval.ANNUAL
+            ),
+            "price_pack_med": next(
+                p for p in all_prices if p.product_id == all_prods["credit-pack-medium"].id
+            ),
+            "price_teacher": next(
+                p for p in all_prices if p.product_id == all_prods["teacher-lesson-1h"].id
+            ),
         }
 
     # 1. TEF Free
@@ -194,6 +208,7 @@ def generate_mock_webhook_signature(payload_bytes: bytes, secret: str = "whsec_m
 # 1. CATALOG & CHECKOUT TESTS
 # ==============================================================================
 
+
 @pytest.mark.asyncio
 async def test_catalog_query(
     client: AsyncClient,
@@ -213,7 +228,10 @@ async def test_catalog_query(
     resp = await client.get("/api/v1/billing/products")
     assert resp.status_code == 200
     assert {p["sku"] for p in resp.json()} == {
-        "tef-free", "tef-essentiel", "tef-pack-urgence-ia", "teacher-lesson-1h",
+        "tef-free",
+        "tef-essentiel",
+        "tef-pack-urgence-ia",
+        "teacher-lesson-1h",
     }
     resp = await client.get(f"/api/v1/billing/products/{seed_catalog['premium'].id}")
     assert resp.status_code == 404
@@ -335,6 +353,7 @@ async def test_checkout_with_coupon_discount(
 # ==============================================================================
 # 2. WEBHOOK INGESTION & IDEMPOTENCY TESTS
 # ==============================================================================
+
 
 @pytest.mark.asyncio
 async def test_webhook_signature_verification_and_order_fulfillment(
@@ -481,7 +500,9 @@ async def test_webhook_idempotency_duplicate_events(
 
     # Send 5 identical requests
     for _ in range(5):
-        resp = await client.post("/api/v1/billing/webhook/mock", content=raw_payload, headers=headers)
+        resp = await client.post(
+            "/api/v1/billing/webhook/mock", content=raw_payload, headers=headers
+        )
         assert resp.status_code == 200
 
     # Ensure only ONE webhook event record was logged
@@ -500,6 +521,7 @@ async def test_webhook_idempotency_duplicate_events(
 # ==============================================================================
 # 3. SUBSCRIPTION LIFECYCLE TESTS
 # ==============================================================================
+
 
 @pytest.mark.asyncio
 async def test_subscription_cancel_at_period_end_and_resume(
@@ -568,7 +590,9 @@ async def test_payment_method_portal_uses_owned_customer_and_trusted_origin(
     create_session = AsyncMock(return_value="https://billing.stripe.com/p/session/fixture")
     monkeypatch.setattr(provider, "create_payment_method_session", create_session)
     monkeypatch.setattr(service, "get_payment_provider", lambda: provider)
-    monkeypatch.setattr(service.settings, "CHECKOUT_ALLOWED_ORIGINS", ["https://student.example.test"])
+    monkeypatch.setattr(
+        service.settings, "CHECKOUT_ALLOWED_ORIGINS", ["https://student.example.test"]
+    )
     valid_headers = {**student_auth_headers, "Origin": "https://student.example.test"}
     path = "/api/v1/billing/portal"
 
@@ -579,20 +603,24 @@ async def test_payment_method_portal_uses_owned_customer_and_trusted_origin(
     create_session.assert_not_awaited()
 
     now = datetime.now(UTC)
-    db_session.add(Subscription(
-        user_id=test_student.id,
-        product_id=seed_catalog["premium"].id,
-        price_id=seed_catalog["price_prem_m"].id,
-        status=SubscriptionStatus.ACTIVE,
-        current_period_start=now,
-        current_period_end=now + timedelta(days=30),
-        provider="stripe",
-        provider_subscription_id="sub_portal_fixture",
-        provider_customer_id="cus_student_fixture",
-    ))
+    db_session.add(
+        Subscription(
+            user_id=test_student.id,
+            product_id=seed_catalog["premium"].id,
+            price_id=seed_catalog["price_prem_m"].id,
+            status=SubscriptionStatus.ACTIVE,
+            current_period_start=now,
+            current_period_end=now + timedelta(days=30),
+            provider="stripe",
+            provider_subscription_id="sub_portal_fixture",
+            provider_customer_id="cus_student_fixture",
+        )
+    )
     await db_session.commit()
 
-    response = await client.post(path, headers={**student_auth_headers, "Origin": "https://other.example.test"})
+    response = await client.post(
+        path, headers={**student_auth_headers, "Origin": "https://other.example.test"}
+    )
     assert response.status_code == 422
     create_session.assert_not_awaited()
     response = await client.post(path, headers=valid_headers)
@@ -607,6 +635,7 @@ async def test_payment_method_portal_uses_owned_customer_and_trusted_origin(
 # ==============================================================================
 # 4. CREDITS ACCOUNTING & CONCURRENCY TESTS
 # ==============================================================================
+
 
 @pytest.mark.asyncio
 async def test_credits_fifo_soonest_expiring_order(
@@ -703,6 +732,7 @@ async def test_credits_concurrency_race_condition_protection(
 # 5. TEACHER LESSONS & SLOT RESERVATIONS TESTS
 # ==============================================================================
 
+
 @pytest.mark.asyncio
 async def test_teacher_slot_reservation_held_ttl_and_double_booking(
     test_student: User,
@@ -787,7 +817,7 @@ async def test_teacher_earning_80_20_split_calculation(
     await db_session.commit()
 
     # 3. Confirm reservation
-    booking, earning = await TeacherBillingService.confirm_paid_reservation(
+    _booking, earning = await TeacherBillingService.confirm_paid_reservation(
         db=db_session,
         reservation_id=res.id,
         order=order,
@@ -801,7 +831,9 @@ async def test_teacher_earning_80_20_split_calculation(
     assert earning.status == TeacherEarningStatus.AVAILABLE
 
     # Check earnings summary
-    summary = await TeacherBillingService.get_teacher_earnings_summary(db=db_session, teacher_user_id=test_teacher.id)
+    summary = await TeacherBillingService.get_teacher_earnings_summary(
+        db=db_session, teacher_user_id=test_teacher.id
+    )
     assert summary["total_gross_cents"] == 4000
     assert summary["total_platform_fee_cents"] == 800
     assert summary["total_net_cents"] == 3200
@@ -811,6 +843,7 @@ async def test_teacher_earning_80_20_split_calculation(
 # ==============================================================================
 # 6. REFUND & FINANCIAL RECONCILIATION TESTS
 # ==============================================================================
+
 
 @pytest.mark.asyncio
 async def test_admin_refund_and_ledger_reversal(
@@ -841,7 +874,9 @@ async def test_admin_refund_and_ledger_reversal(
         "amount_cents": 1500,
         "reason": "Test partial refund",
     }
-    resp = await client.post("/api/v1/admin/billing/refunds", json=payload, headers=admin_auth_headers)
+    resp = await client.post(
+        "/api/v1/admin/billing/refunds", json=payload, headers=admin_auth_headers
+    )
     assert resp.status_code == 200
     data = resp.json()
     assert data["status"] == "partially_refunded"
@@ -872,6 +907,7 @@ async def test_billing_reconciliation_audit(
 # ==============================================================================
 # 7. SECURITY & RBAC ISOLATION TESTS
 # ==============================================================================
+
 
 @pytest.mark.asyncio
 async def test_security_idor_order_isolation(
@@ -904,7 +940,9 @@ async def test_security_idor_order_isolation(
     await db_session.commit()
 
     # Student A attempts to access other_order
-    resp = await client.get(f"/api/v1/billing/orders/{other_order.id}", headers=student_auth_headers)
+    resp = await client.get(
+        f"/api/v1/billing/orders/{other_order.id}", headers=student_auth_headers
+    )
     assert resp.status_code == 403
 
 

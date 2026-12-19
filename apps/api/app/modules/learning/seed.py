@@ -1,4 +1,5 @@
 import uuid
+
 import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -226,7 +227,9 @@ async def seed_learning_data(db: AsyncSession) -> None:
     db.add(ex1)
     await db.flush()
 
-    ex1_skill1 = ExerciseSkill(exercise_id=ex1.id, skill_id=grammar_skill.id, role=SkillTagRole.PRIMARY, weight=0.75)
+    ex1_skill1 = ExerciseSkill(
+        exercise_id=ex1.id, skill_id=grammar_skill.id, role=SkillTagRole.PRIMARY, weight=0.75
+    )
     ex1_skill2 = ExerciseSkill(
         exercise_id=ex1.id,
         skill_id=relative_pronouns_skill.id,
@@ -275,7 +278,9 @@ async def seed_learning_data(db: AsyncSession) -> None:
     db.add(ex2)
     await db.flush()
 
-    ex2_skill1 = ExerciseSkill(exercise_id=ex2.id, skill_id=vocab_skill.id, role=SkillTagRole.PRIMARY, weight=0.75)
+    ex2_skill1 = ExerciseSkill(
+        exercise_id=ex2.id, skill_id=vocab_skill.id, role=SkillTagRole.PRIMARY, weight=0.75
+    )
     ex2_skill2 = ExerciseSkill(
         exercise_id=ex2.id,
         skill_id=connectors_skill.id,
@@ -324,7 +329,9 @@ async def seed_learning_data(db: AsyncSession) -> None:
     db.add(ex3)
     await db.flush()
 
-    ex3_skill1 = ExerciseSkill(exercise_id=ex3.id, skill_id=conjugation_skill.id, role=SkillTagRole.PRIMARY, weight=0.75)
+    ex3_skill1 = ExerciseSkill(
+        exercise_id=ex3.id, skill_id=conjugation_skill.id, role=SkillTagRole.PRIMARY, weight=0.75
+    )
     ex3_skill2 = ExerciseSkill(
         exercise_id=ex3.id,
         skill_id=past_tenses_skill.id,

@@ -70,12 +70,22 @@ async def test_seed_idempotency_creates_no_duplicates(db_session: AsyncSession):
     assert stats1 == stats2 == stats3
 
     # Check database counts
-    version_count = (await db_session.execute(text("SELECT count(*) FROM taxonomy_versions WHERE version = 'v1'"))).scalar()
+    version_count = (
+        await db_session.execute(
+            text("SELECT count(*) FROM taxonomy_versions WHERE version = 'v1'")
+        )
+    ).scalar()
     task_type_count = (await db_session.execute(text("SELECT count(*) FROM task_types"))).scalar()
     skill_count = (await db_session.execute(text("SELECT count(*) FROM skills"))).scalar()
-    modality_count = (await db_session.execute(text("SELECT count(*) FROM skill_modalities"))).scalar()
-    relation_count = (await db_session.execute(text("SELECT count(*) FROM skill_relations"))).scalar()
-    descriptor_count = (await db_session.execute(text("SELECT count(*) FROM skill_level_descriptors"))).scalar()
+    modality_count = (
+        await db_session.execute(text("SELECT count(*) FROM skill_modalities"))
+    ).scalar()
+    relation_count = (
+        await db_session.execute(text("SELECT count(*) FROM skill_relations"))
+    ).scalar()
+    descriptor_count = (
+        await db_session.execute(text("SELECT count(*) FROM skill_level_descriptors"))
+    ).scalar()
 
     assert version_count == 1
     assert task_type_count == 24
@@ -91,10 +101,16 @@ async def test_active_version_invariants(db_session: AsyncSession):
     await TaxonomySeeder.seed(db_session)
 
     active_versions = (
-        await db_session.execute(
-            select(TaxonomyVersion).where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
+        (
+            await db_session.execute(
+                select(TaxonomyVersion).where(
+                    TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE
+                )
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     assert len(active_versions) == 1
     assert active_versions[0].version == "v1"
@@ -134,10 +150,14 @@ async def test_skills_dimensions_and_metadata(db_session: AsyncSession):
             assert s.description, f"Assessable skill {s.code} missing description"
             # Verify it has at least one skill_modality mapping
             modalities = (
-                await db_session.execute(
-                    select(SkillModality).where(SkillModality.skill_id == s.id)
+                (
+                    await db_session.execute(
+                        select(SkillModality).where(SkillModality.skill_id == s.id)
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert len(modalities) >= 1, f"Assessable skill {s.code} has no modality mapping"
 
 
@@ -210,11 +230,13 @@ def test_validator_rejects_invalid_cefr_band():
     raw = TaxonomySeeder.load_yaml()
     data = copy.deepcopy(raw)
 
-    data["cefr_descriptors"].append({
-        "skill_code": "locate_information",
-        "level": "D1",  # Invalid CEFR level
-        "descriptor": "Invalid level test descriptor",
-    })
+    data["cefr_descriptors"].append(
+        {
+            "skill_code": "locate_information",
+            "level": "D1",  # Invalid CEFR level
+            "descriptor": "Invalid level test descriptor",
+        }
+    )
 
     with pytest.raises(TaxonomyValidationError) as exc:
         TaxonomySeedValidator.validate_dataset(data)
@@ -226,20 +248,25 @@ def test_validator_rejects_legacy_forbidden_codes():
     raw = TaxonomySeeder.load_yaml()
     data = copy.deepcopy(raw)
 
-    data["skills"].append({
-        "code": "reading_comprehension",
-        "name": "Legacy Reading",
-        "dimension": "reasoning",
-        "domain": "reasoning",
-        "description": "Legacy node",
-        "parent_code": None,
-        "assessable": True,
-        "applicable_modalities": ["reading"],
-    })
+    data["skills"].append(
+        {
+            "code": "reading_comprehension",
+            "name": "Legacy Reading",
+            "dimension": "reasoning",
+            "domain": "reasoning",
+            "description": "Legacy node",
+            "parent_code": None,
+            "assessable": True,
+            "applicable_modalities": ["reading"],
+        }
+    )
 
     with pytest.raises(TaxonomyValidationError) as exc:
         TaxonomySeedValidator.validate_dataset(data)
-    assert any("Forbidden legacy skill code encountered: 'reading_comprehension'" in err for err in exc.value.errors)
+    assert any(
+        "Forbidden legacy skill code encountered: 'reading_comprehension'" in err
+        for err in exc.value.errors
+    )
 
 
 def test_validator_rejects_relation_cycle():
@@ -248,11 +275,13 @@ def test_validator_rejects_relation_cycle():
     data = copy.deepcopy(raw)
 
     # Add cycle: A depends_on B, B depends_on A
-    data["skill_relations"].append({
-        "from_skill": "sentence_structure",
-        "to_skill": "relative_clauses",
-        "relation_type": "depends_on",
-    })
+    data["skill_relations"].append(
+        {
+            "from_skill": "sentence_structure",
+            "to_skill": "relative_clauses",
+            "relation_type": "depends_on",
+        }
+    )
 
     with pytest.raises(TaxonomyValidationError) as exc:
         TaxonomySeedValidator.validate_dataset(data)
@@ -277,10 +306,10 @@ async def test_lexique_structure_modality_is_seeded(db_session: AsyncSession):
     await TaxonomySeeder.seed(db_session)
 
     lexique_types = (
-        await db_session.execute(
-            select(TaskType).where(TaskType.modality == "lexique_structure")
-        )
-    ).scalars().all()
+        (await db_session.execute(select(TaskType).where(TaskType.modality == "lexique_structure")))
+        .scalars()
+        .all()
+    )
 
     assert {tt.code for tt in lexique_types} == set(LEXIQUE_TASK_TYPE_CODES)
 
@@ -293,12 +322,16 @@ async def test_every_task_type_has_at_least_one_skill(db_session: AsyncSession):
     task_types = (await db_session.execute(select(TaskType))).scalars().all()
     for tt in task_types:
         linked = (
-            await db_session.execute(
-                select(Skill.code)
-                .join(TaskTypeSkill, TaskTypeSkill.skill_id == Skill.id)
-                .where(TaskTypeSkill.task_type_id == tt.id)
+            (
+                await db_session.execute(
+                    select(Skill.code)
+                    .join(TaskTypeSkill, TaskTypeSkill.skill_id == Skill.id)
+                    .where(TaskTypeSkill.task_type_id == tt.id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert linked, f"Task type '{tt.code}' has no linked skills"
 
 
@@ -324,9 +357,7 @@ async def test_registry_formats_map_one_to_one_onto_task_types(db_session: Async
     )
 
     for spec in specs:
-        assert spec.code in by_code, (
-            f"registry format '{spec.code}' has no taxonomy task type"
-        )
+        assert spec.code in by_code, f"registry format '{spec.code}' has no taxonomy task type"
         assert by_code[spec.code].modality == spec.module, (
             f"registry format '{spec.code}' is module '{spec.module}' but taxonomy "
             f"says '{by_code[spec.code].modality}'"

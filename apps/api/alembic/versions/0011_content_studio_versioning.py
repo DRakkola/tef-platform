@@ -25,36 +25,121 @@ def upgrade() -> None:
     op.create_table(
         "sub_skills",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("skill_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("skills.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column(
+            "skill_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("skills.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("code", sa.String(100), nullable=False, unique=True, index=True),
         sa.Column("name", sa.String(255), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
     )
     op.create_index("ix_sub_skills_id", "sub_skills", ["id"])
 
     # 2. Add author & versioning columns to publishable tables if not present
     # assessments
-    op.add_column("assessments", sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True))
-    op.add_column("assessments", sa.Column("updated_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True))
+    op.add_column(
+        "assessments",
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    op.add_column(
+        "assessments",
+        sa.Column(
+            "updated_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
 
     # questions
-    op.add_column("questions", sa.Column("status", sa.String(20), nullable=False, server_default="published"))
-    op.add_column("questions", sa.Column("version", sa.Integer(), nullable=False, server_default="1"))
-    op.add_column("questions", sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True))
-    op.add_column("questions", sa.Column("updated_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True))
+    op.add_column(
+        "questions", sa.Column("status", sa.String(20), nullable=False, server_default="published")
+    )
+    op.add_column(
+        "questions", sa.Column("version", sa.Integer(), nullable=False, server_default="1")
+    )
+    op.add_column(
+        "questions",
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    op.add_column(
+        "questions",
+        sa.Column(
+            "updated_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
 
     # exercises
-    op.add_column("exercises", sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True))
-    op.add_column("exercises", sa.Column("updated_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True))
+    op.add_column(
+        "exercises",
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    op.add_column(
+        "exercises",
+        sa.Column(
+            "updated_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
 
     # writing_tasks
-    op.add_column("writing_tasks", sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True))
-    op.add_column("writing_tasks", sa.Column("updated_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True))
+    op.add_column(
+        "writing_tasks",
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    op.add_column(
+        "writing_tasks",
+        sa.Column(
+            "updated_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
 
     # media_assets
-    op.add_column("media_assets", sa.Column("bucket", sa.String(100), nullable=False, server_default="tef-private"))
+    op.add_column(
+        "media_assets",
+        sa.Column("bucket", sa.String(100), nullable=False, server_default="tef-private"),
+    )
     op.add_column("media_assets", sa.Column("checksum", sa.String(64), nullable=True))
     op.add_column("media_assets", sa.Column("duration_seconds", sa.Float(), nullable=True))
 
@@ -62,7 +147,13 @@ def upgrade() -> None:
     op.create_table(
         "assessment_versions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("assessment_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column(
+            "assessment_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("assessments.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(255), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
@@ -71,9 +162,21 @@ def upgrade() -> None:
         sa.Column("navigation_policy", sa.String(50), nullable=False),
         sa.Column("scoring_policy", sa.String(50), nullable=False),
         sa.Column("pass_percentage", sa.Float(), nullable=True),
-        sa.Column("sections_snapshot", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default="[]"),
-        sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "sections_snapshot",
+            postgresql.JSONB(astext_type=sa.Text()),
+            nullable=False,
+            server_default="[]",
+        ),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("assessment_id", "version", name="uq_assessment_version"),
     )
     op.create_index("ix_assessment_versions_id", "assessment_versions", ["id"])
@@ -82,7 +185,13 @@ def upgrade() -> None:
     op.create_table(
         "question_versions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("question_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("questions.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column(
+            "question_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("questions.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("prompt", sa.Text(), nullable=False),
         sa.Column("explanation", sa.Text(), nullable=True),
@@ -90,10 +199,27 @@ def upgrade() -> None:
         sa.Column("difficulty", sa.Integer(), nullable=False),
         sa.Column("level", sa.String(10), nullable=False),
         sa.Column("points", sa.Integer(), nullable=False),
-        sa.Column("options_snapshot", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default="[]"),
-        sa.Column("media_asset_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "options_snapshot",
+            postgresql.JSONB(astext_type=sa.Text()),
+            nullable=False,
+            server_default="[]",
+        ),
+        sa.Column(
+            "media_asset_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("media_assets.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("question_id", "version", name="uq_question_version"),
     )
     op.create_index("ix_question_versions_id", "question_versions", ["id"])
@@ -102,7 +228,13 @@ def upgrade() -> None:
     op.create_table(
         "exercise_versions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("exercise_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("exercises.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column(
+            "exercise_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("exercises.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(255), nullable=False),
         sa.Column("instructions", sa.Text(), nullable=True),
@@ -112,9 +244,21 @@ def upgrade() -> None:
         sa.Column("prompt", sa.Text(), nullable=False),
         sa.Column("explanation", sa.Text(), nullable=True),
         sa.Column("points", sa.Integer(), nullable=False),
-        sa.Column("options_payload", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default="[]"),
-        sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "options_payload",
+            postgresql.JSONB(astext_type=sa.Text()),
+            nullable=False,
+            server_default="[]",
+        ),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("exercise_id", "version", name="uq_exercise_version"),
     )
     op.create_index("ix_exercise_versions_id", "exercise_versions", ["id"])
@@ -123,7 +267,13 @@ def upgrade() -> None:
     op.create_table(
         "writing_task_versions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("writing_task_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("writing_tasks.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column(
+            "writing_task_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("writing_tasks.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(255), nullable=False),
         sa.Column("instructions", sa.Text(), nullable=True),
@@ -133,9 +283,21 @@ def upgrade() -> None:
         sa.Column("min_words", sa.Integer(), nullable=False),
         sa.Column("max_words", sa.Integer(), nullable=False),
         sa.Column("duration_minutes", sa.Integer(), nullable=False),
-        sa.Column("evaluation_criteria", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default="[]"),
-        sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "evaluation_criteria",
+            postgresql.JSONB(astext_type=sa.Text()),
+            nullable=False,
+            server_default="[]",
+        ),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("writing_task_id", "version", name="uq_writing_task_version"),
     )
     op.create_index("ix_writing_task_versions_id", "writing_task_versions", ["id"])
@@ -147,11 +309,21 @@ def upgrade() -> None:
         sa.Column("entity_type", sa.String(50), nullable=False, index=True),
         sa.Column("entity_id", postgresql.UUID(as_uuid=True), nullable=False, index=True),
         sa.Column("version", sa.Integer(), nullable=False),
-        sa.Column("reviewer_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True),
+        sa.Column(
+            "reviewer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
         sa.Column("status", sa.String(20), nullable=False, server_default="pending", index=True),
         sa.Column("comments", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
     )
     op.create_index("ix_content_reviews_id", "content_reviews", ["id"])
 

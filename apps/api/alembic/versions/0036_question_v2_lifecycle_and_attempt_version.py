@@ -8,6 +8,7 @@ Create Date: 2026-10-04 06:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0036_question_v2_lifecycle_and_attempt_version"

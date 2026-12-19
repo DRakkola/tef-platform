@@ -117,11 +117,7 @@ async def get_exercise_reassessment_eligibility(
     current_user: User = Depends(get_current_user),
 ) -> ReassessmentRecommendationResponse:
     """Evaluate whether the student has completed sufficient targeted drills for this exercise's skill to unlock a validation checkpoint."""
-    stmt = (
-        select(Exercise)
-        .where(Exercise.id == exercise_id)
-        .options(selectinload(Exercise.skills))
-    )
+    stmt = select(Exercise).where(Exercise.id == exercise_id).options(selectinload(Exercise.skills))
     exercise = (await db.execute(stmt)).scalar_one_or_none()
     target_skill_id: uuid.UUID | None = None
     if exercise and exercise.skills:

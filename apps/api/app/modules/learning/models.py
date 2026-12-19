@@ -359,7 +359,7 @@ class Exercise(TimeStampedUUIDModel):
             kwargs["domain"] = dom_str
             try:
                 kwargs["category"] = SkillCategory(dom_str)
-            except Exception:
+            except ValueError, TypeError:
                 kwargs["category"] = SkillCategory.READING
         elif "category" in kwargs and "domain" not in kwargs:
             cat = kwargs["category"]
@@ -369,7 +369,6 @@ class Exercise(TimeStampedUUIDModel):
                 cat = kwargs["category"]
                 kwargs["domain"] = cat.value if hasattr(cat, "value") else str(cat)
         super().__init__(**kwargs)
-
 
 
 class ExerciseSkill(UUIDModel):
@@ -624,4 +623,3 @@ __all__ = [
     "StudentActivityEvent",
     "StudentSkill",
 ]
-

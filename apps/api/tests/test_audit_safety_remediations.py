@@ -7,22 +7,25 @@
 
 import datetime
 import uuid
+
 import pytest
-from httpx import AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
 from app.modules.admin.enums import SkillDimension, TaxonomyLifecycleStatus
-from app.modules.admin.models import SubSkill, TaxonomyVersion
-from app.modules.admin.service import SubSkillService
+from app.modules.admin.models import TaxonomyVersion
 from app.modules.admin.taxonomy_service import TaxonomyService
-from app.modules.assessments.enums import AssessmentType, NavigationPolicy, QuestionType, ScoringPolicy
+from app.modules.assessments.enums import (
+    AssessmentType,
+    NavigationPolicy,
+    QuestionType,
+    ScoringPolicy,
+)
 from app.modules.assessments.models import (
     Assessment,
     AssessmentSection,
     Question,
-    QuestionOption,
     QuestionSkillTag,
     Skill,
 )
@@ -32,14 +35,12 @@ from app.modules.learning.levels import CEFR_LEVEL_THRESHOLDS, LevelEstimationSe
 from app.modules.learning.models import (
     Exercise,
     ExerciseSkill,
-    ReadinessProfile,
     SkillAssessment,
     SkillEvidence,
     StudentSkill,
 )
 from app.modules.learning.readiness_engine import ReadinessEngine
 from app.modules.users.models import User
-
 
 # ===========================================================================
 # F-05: CEFR Boundary and Unification Tests
@@ -90,10 +91,16 @@ def test_cefr_cutoffs_boundaries():
         scoring_cefr = ScoringEngine.estimate_cefr_level(score)
 
         # Both must match the expected canonical benchmark
-        assert learning_cefr == expected, f"Learning estimate failed for score={score}: got {learning_cefr}, expected {expected}"
-        assert scoring_cefr == expected, f"Scoring estimate failed for score={score}: got {scoring_cefr}, expected {expected}"
+        assert learning_cefr == expected, (
+            f"Learning estimate failed for score={score}: got {learning_cefr}, expected {expected}"
+        )
+        assert scoring_cefr == expected, (
+            f"Scoring estimate failed for score={score}: got {scoring_cefr}, expected {expected}"
+        )
         # Both engines must be 100% synchronized
-        assert learning_cefr == scoring_cefr, f"Discrepancy at score={score}: learning={learning_cefr} vs scoring={scoring_cefr}"
+        assert learning_cefr == scoring_cefr, (
+            f"Discrepancy at score={score}: learning={learning_cefr} vs scoring={scoring_cefr}"
+        )
 
 
 def test_cefr_thresholds_mapping_consistency():
@@ -116,7 +123,7 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
     - multiple occurrences
     - zero usage
     """
-    now = datetime.datetime.now(datetime.UTC)
+    datetime.datetime.now(datetime.UTC)
     version = await TaxonomyService.get_active_version(db_session)
 
     # 1. Create container skill and leaf skill
@@ -200,9 +207,9 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
         id=uuid.uuid4(),
         question_id=q1.id,
         skill_id=container.id,
-        subskill_id=leaf.id,
         weight=1.0,
     )
+    db_session.add(QuestionSkillTag(question_id=q1.id, skill_id=leaf.id, weight=1.0))
     db_session.add(tag1)
     await db_session.flush()
 
@@ -224,9 +231,9 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
         id=uuid.uuid4(),
         exercise_id=ex1.id,
         skill_id=container.id,
-        subskill_id=leaf.id,
         weight=1.0,
     )
+    db_session.add(ExerciseSkill(exercise_id=ex1.id, skill_id=leaf.id, weight=1.0))
     db_session.add(ex_tag1)
     await db_session.flush()
 
@@ -250,7 +257,10 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
     with pytest.raises(AppException) as exc_info:
         await TaxonomyService.delete_skill_safe(db_session, leaf.id)
     assert exc_info.value.status_code in (400, 409)
-    assert "dependencies" in exc_info.value.message.lower() or "active dependencies" in exc_info.value.message.lower()
+    assert (
+        "dependencies" in exc_info.value.message.lower()
+        or "active dependencies" in exc_info.value.message.lower()
+    )
 
 
 # ===========================================================================
@@ -259,7 +269,9 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_subskill_delete_safeguards_and_archival(db_session: AsyncSession, test_student: User):
+async def test_subskill_delete_safeguards_and_archival(
+    db_session: AsyncSession, test_student: User
+):
     """Prove that:
     1. Unused competency can be archived
     2. Used competency cannot be physically destroyed
@@ -334,9 +346,9 @@ async def test_subskill_delete_safeguards_and_archival(db_session: AsyncSession,
 
     # 3. Attempt to hard-delete subskill via SubSkillService -> MUST FAIL with 409
     with pytest.raises(AppException) as exc_info:
-        await SubSkillService.delete_subskill(db_session, child_skill.id)
-    assert exc_info.value.status_code == 409
-    assert exc_info.value.code == "SUBSKILL_IN_USE"
+        await TaxonomyService.delete_skill_safe(db_session, child_skill.id)
+    assert exc_info.value.status_code == 400
+    assert "dependencies" in exc_info.value.message
 
     # Verify that child_skill STILL exists physically in DB
     refetched_skill = await db_session.get(Skill, child_skill.id)
@@ -357,14 +369,14 @@ async def test_subskill_delete_safeguards_and_archival(db_session: AsyncSession,
     assert refetched_assessment is not None
 
     # 5. Archive subskill safely
-    archived = await SubSkillService.archive_subskill(db_session, child_skill.id)
+    archived = await TaxonomyService.archive_skill(db_session, child_skill.id)
     assert archived.is_active is False
 
     refetched_skill = await db_session.get(Skill, child_skill.id)
     assert refetched_skill.is_active is False
 
     # 6. Idempotence: calling archive again succeeds without error and remains False
-    archived_again = await SubSkillService.archive_subskill(db_session, child_skill.id)
+    archived_again = await TaxonomyService.archive_skill(db_session, child_skill.id)
     assert archived_again.is_active is False
     assert (await db_session.get(Skill, child_skill.id)).is_active is False
 

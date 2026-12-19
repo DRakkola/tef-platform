@@ -28,8 +28,12 @@ class SpeakingExaminerConfigUpdateRequest(BaseModel):
 
     section: str = Field(..., description="TEF Section ('section_a' or 'section_b')")
     model: str = Field(default="models/gemini-3.8-live", description="Gemini model identifier")
-    voice_persona: str = Field(default="Aoede", description="Voice persona: Aoede, Charon, Fenrir, Kore, Puck")
+    voice_persona: str = Field(
+        default="Aoede", description="Voice persona: Aoede, Charon, Fenrir, Kore, Puck"
+    )
     system_prompt: str = Field(..., description="Examiner system instructions")
-    scepticism_level: float = Field(default=0.5, ge=0.0, le=1.0, description="Resistance level for Section B")
+    scepticism_level: float = Field(
+        default=0.5, ge=0.0, le=1.0, description="Resistance level for Section B"
+    )
     temperature: float = Field(default=0.7, ge=0.0, le=1.5, description="Generation temperature")
     top_p: float = Field(default=0.95, ge=0.0, le=1.0, description="Nucleus sampling top_p")

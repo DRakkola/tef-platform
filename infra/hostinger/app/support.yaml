@@ -1,0 +1,21 @@
+# Independent of the application rollout. No published ports.
+name: tef-support
+services:
+  tef-gateway:
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: unless-stopped
+    networks: [application, supabase]
+    volumes:
+      - ./gateway.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+networks:
+  application:
+    external: true
+    name: openship-tef-private
+  supabase:
+    external: true
+    name: tef-supabase_default

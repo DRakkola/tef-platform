@@ -78,7 +78,6 @@ class PracticeQueueEntry(TimeStampedUUIDModel):
 
     __tablename__ = "practice_queue_entries"
 
-
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -502,7 +501,9 @@ class PracticeReport(TimeStampedUUIDModel):
     )
     reason: Mapped[PracticeReportReason] = mapped_column(
         SQLEnum(PracticeReportReason, name="practice_report_reason", native_enum=False),
-        default=PracticeReportReason.INAPPROAPPROPRIATE_BEHAVIOR if hasattr(PracticeReportReason, "INAPPROAPPROPRIATE_BEHAVIOR") else PracticeReportReason.INAPPROPRIATE_BEHAVIOR,
+        default=PracticeReportReason.INAPPROAPPROPRIATE_BEHAVIOR
+        if hasattr(PracticeReportReason, "INAPPROAPPROPRIATE_BEHAVIOR")
+        else PracticeReportReason.INAPPROPRIATE_BEHAVIOR,
         nullable=False,
         index=True,
     )
@@ -533,7 +534,6 @@ class PracticeReport(TimeStampedUUIDModel):
         foreign_keys=[session_id],
         lazy="selectin",
     )
-
 
 
 class PracticeBlock(TimeStampedUUIDModel):

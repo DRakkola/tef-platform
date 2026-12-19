@@ -9,12 +9,11 @@ from typing import Any
 
 import structlog
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
-from app.modules.admin.enums import ContentStatus, SkillTagRole
-from app.modules.admin.exercise_duplicate_service import ExerciseDuplicateService
+from app.modules.admin.enums import ContentStatus
 from app.modules.admin.exercise_import_models import (
     ExerciseImportJob,
     ExerciseImportRow,
@@ -71,7 +70,9 @@ class ExerciseCommitService:
         # 2. Duplicate resolution check
         if row.duplicate_resolution == "skip":
             blocking_reasons.append("Ligne explicitement marquée comme ignorée (skip).")
-        elif row.duplicate_status == "exact_duplicate" and row.duplicate_resolution != "keep_as_new":
+        elif (
+            row.duplicate_status == "exact_duplicate" and row.duplicate_resolution != "keep_as_new"
+        ):
             blocking_reasons.append(
                 "Doublon exact détecté. Une résolution explicite ('keep_as_new' ou 'skip') est obligatoire."
             )
@@ -81,11 +82,17 @@ class ExerciseCommitService:
             blocking_reasons.append("La taxonomie de l'exercice est non résolue.")
 
         # Require human review for any AI suggestion
-        if row.taxonomy_status in ("ai_suggested_high", "ai_suggested_medium") or row.ai_confidence is not None:
-            if not row.is_human_reviewed and row.taxonomy_status != "human_approved":
-                blocking_reasons.append(
-                    "Une suggestion de taxonomie assistée par IA requiert une approbation humaine explicite avant commit."
-                )
+        if (
+            (
+                row.taxonomy_status in ("ai_suggested_high", "ai_suggested_medium")
+                or row.ai_confidence is not None
+            )
+            and not row.is_human_reviewed
+            and row.taxonomy_status != "human_approved"
+        ):
+            blocking_reasons.append(
+                "Une suggestion de taxonomie assistée par IA requiert une approbation humaine explicite avant commit."
+            )
 
         # Revalidate canonical taxonomy records in DB at commit time
         primary_id = None
@@ -102,20 +109,28 @@ class ExerciseCommitService:
             primary_id = row.resolved_skill_id
             subskill_id = row.resolved_subskill_id
             if row.taxonomy_suggestions:
-                secondary_tags_raw = row.taxonomy_suggestions.get("suggested_secondary_skills") or []
+                secondary_tags_raw = (
+                    row.taxonomy_suggestions.get("suggested_secondary_skills") or []
+                )
 
         if not primary_id:
             blocking_reasons.append("Aucune compétence principale valide n'est assignée.")
             return False, blocking_reasons, []
 
-        primary_skill = (await db.execute(select(Skill).where(Skill.id == primary_id))).scalar_one_or_none()
+        primary_skill = (
+            await db.execute(select(Skill).where(Skill.id == primary_id))
+        ).scalar_one_or_none()
         if not primary_skill:
             blocking_reasons.append(f"Compétence principale introuvable : {primary_id}.")
         elif not primary_skill.is_active:
-            blocking_reasons.append(f"La compétence '{primary_skill.code}' a été archivée et ne peut plus être assignée.")
+            blocking_reasons.append(
+                f"La compétence '{primary_skill.code}' a été archivée et ne peut plus être assignée."
+            )
 
         if subskill_id:
-            subskill = (await db.execute(select(Skill).where(Skill.id == subskill_id))).scalar_one_or_none()
+            subskill = (
+                await db.execute(select(Skill).where(Skill.id == subskill_id))
+            ).scalar_one_or_none()
             if not subskill:
                 blocking_reasons.append(f"Sous-compétence introuvable : {subskill_id}.")
             elif not subskill.is_active:
@@ -145,6 +160,8 @@ class ExerciseCommitService:
             for sec in secondary_tags_raw:
                 s_id_raw = sec.get("skill_id")
                 sec_id = uuid.UUID(s_id_raw) if isinstance(s_id_raw, str) else s_id_raw
+                if not isinstance(sec_id, uuid.UUID):
+                    raise TypeError("Missing secondary skill ID")
                 sub_id_raw = sec.get("subskill_id")
                 sec_sub_id = uuid.UUID(sub_id_raw) if isinstance(sub_id_raw, str) else sub_id_raw
                 sec_weight = float(sec.get("weight", 0.2))
@@ -165,8 +182,8 @@ class ExerciseCommitService:
                 await TaggingValidationEngine.validate_skill_tags(db=db, tags=skill_tags)
             except AppException as e:
                 blocking_reasons.append(f"Validation taxonomique échouée : {e.message}")
-            except Exception as e:
-                blocking_reasons.append(f"Erreur de validation taxonomique : {str(e)}")
+            except (ValueError, TypeError, KeyError, AppException, SQLAlchemyError) as e:
+                blocking_reasons.append(f"Erreur de validation taxonomique : {e!s}")
 
         is_eligible = len(blocking_reasons) == 0
         return is_eligible, blocking_reasons, skill_tags
@@ -249,7 +266,9 @@ class ExerciseCommitService:
         """
         # Idempotency: if already committed and points to an existing exercise, return it
         if row.commit_status == "committed" and row.created_exercise_id is not None:
-            existing = (await db.execute(select(Exercise).where(Exercise.id == row.created_exercise_id))).scalar_one_or_none()
+            existing = (
+                await db.execute(select(Exercise).where(Exercise.id == row.created_exercise_id))
+            ).scalar_one_or_none()
             if existing:
                 return existing, "already_committed"
 
@@ -336,9 +355,17 @@ class ExerciseCommitService:
         job_stmt = select(ExerciseImportJob).where(ExerciseImportJob.id == job_id)
         job = (await db.execute(job_stmt)).scalar_one_or_none()
         if not job:
-            raise AppException(message="Job d'import introuvable.", code="NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Job d'import introuvable.", code="NOT_FOUND", status_code=404
+            )
 
-        if job.status not in ("ready_to_commit", "staged", "partially_committed", "failed", "committed"):
+        if job.status not in (
+            "ready_to_commit",
+            "staged",
+            "partially_committed",
+            "failed",
+            "committed",
+        ):
             raise AppException(
                 message=f"Le job ne peut pas être commité dans son statut actuel : '{job.status}'.",
                 code="INVALID_JOB_STATE",
@@ -425,7 +452,7 @@ class ExerciseCommitService:
                             status="skipped",
                         )
                     )
-            except Exception as exc:
+            except (ValueError, TypeError, KeyError, AppException, SQLAlchemyError) as exc:
                 failed_count += 1
                 err_dict = {
                     "code": getattr(exc, "code", "COMMIT_FAILED"),
@@ -452,12 +479,16 @@ class ExerciseCommitService:
         job.committed_rows = total_committed_in_job
 
         # Derive final job state
-        all_rows_stmt = select(ExerciseImportRow.commit_status).where(ExerciseImportRow.job_id == job_id)
+        all_rows_stmt = select(ExerciseImportRow.commit_status).where(
+            ExerciseImportRow.job_id == job_id
+        )
         all_statuses = set((await db.execute(all_rows_stmt)).scalars().all())
 
         if all_statuses.issubset({"committed", "skipped"}):
             job.status = "committed"
-        elif "committed" in all_statuses and ("failed" in all_statuses or "uncommitted" in all_statuses):
+        elif "committed" in all_statuses and (
+            "failed" in all_statuses or "uncommitted" in all_statuses
+        ):
             job.status = "partially_committed"
         elif "failed" in all_statuses and "committed" not in all_statuses:
             job.status = "failed"
@@ -547,7 +578,7 @@ class ExerciseCommitService:
                             exercise_id=ex.id if ex else None,
                         )
                     )
-            except Exception as e:
+            except (ValueError, TypeError, KeyError, AppException, SQLAlchemyError) as e:
                 failed += 1
                 err_dict = {"message": str(e)}
                 r.commit_status = "failed"

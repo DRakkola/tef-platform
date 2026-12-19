@@ -3,7 +3,7 @@
 import datetime
 import uuid
 from enum import Enum
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from app.modules.admin.beta_models import BetaCohort
@@ -55,7 +55,10 @@ class User(TimeStampedUUIDModel):
     __tablename__ = "users"
 
     # Transient in-memory attribute for test fixtures (never mapped to database)
-    _password_hash: ClassVar[str | None] = None
+    if TYPE_CHECKING:
+        _password_hash: str | None
+    else:
+        _password_hash = None
 
     email: Mapped[str] = mapped_column(
         String(255),

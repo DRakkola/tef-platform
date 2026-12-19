@@ -8,6 +8,7 @@ import io
 import json
 import re
 import uuid
+from typing import ClassVar
 from typing import Any, ClassVar
 
 import structlog
@@ -132,7 +133,11 @@ class BulkQuestionService:
                         action=AuditAction.PUBLISH,
                         entity_type="question",
                         entity_id=q.id,
-                        payload={"old_status": old_status, "new_status": q.status, "notes": payload.notes},
+                        payload={
+                            "old_status": old_status,
+                            "new_status": q.status,
+                            "notes": payload.notes,
+                        },
                     )
                     affected_ids.append(q.id)
 
@@ -148,7 +153,11 @@ class BulkQuestionService:
                         action=AuditAction.ARCHIVE,
                         entity_type="question",
                         entity_id=q.id,
-                        payload={"old_status": old_status, "new_status": q.status, "notes": payload.notes},
+                        payload={
+                            "old_status": old_status,
+                            "new_status": q.status,
+                            "notes": payload.notes,
+                        },
                     )
                     affected_ids.append(q.id)
 
@@ -267,15 +276,32 @@ class BulkQuestionService:
         r_raw = (raw_r_type or q_raw).strip().lower()
 
         # If question has gaps or task type is gap-based, prioritize gap_fill
-        if has_gaps or (task_type_code and str(task_type_code).strip().lower() in ("text_gap", "sentence_gap")):
-            if r_raw not in ("matching", "ordering", "long_text", "spoken_response", "interaction"):
-                return ("text_input", "gap_fill")
+        if (
+            has_gaps
+            or (
+                task_type_code
+                and str(task_type_code).strip().lower() in ("text_gap", "sentence_gap")
+            )
+        ) and r_raw not in ("matching", "ordering", "long_text", "spoken_response", "interaction"):
+            return ("text_input", "gap_fill")
 
-        if r_raw in ("text_gap", "sentence_gap", "gap_fill", "cloze", "texte_a_trous", "texte_à_trous", "trous", "lacunes"):
+        if r_raw in (
+            "text_gap",
+            "sentence_gap",
+            "gap_fill",
+            "cloze",
+            "texte_a_trous",
+            "texte_à_trous",
+            "trous",
+            "lacunes",
+        ):
             return ("text_input", "gap_fill")
 
         if not r_raw:
-            if task_type_code and str(task_type_code).strip().lower() in ("document_matching", "graph_matching"):
+            if task_type_code and str(task_type_code).strip().lower() in (
+                "document_matching",
+                "graph_matching",
+            ):
                 return ("multiple_choice", "matching")
             if task_type_code and str(task_type_code).strip().lower() in ("text_ordering",):
                 return ("multiple_choice", "ordering")
@@ -298,7 +324,6 @@ class BulkQuestionService:
         if r_raw == "interaction":
             return ("text_input", "interaction")
         return ("single_choice", "single_choice")
-
 
     @classmethod
     def _compute_difficulty_rating(cls, cefr: str | None, difficulty: int) -> int:
@@ -343,7 +368,11 @@ class BulkQuestionService:
             try:
                 decoded = cls._decode_text_bytes(content_bytes)
                 data = json.loads(decoded)
-                raw_list = data if isinstance(data, list) else (data.get("items") or data.get("questions") or [])
+                raw_list = (
+                    data
+                    if isinstance(data, list)
+                    else (data.get("items") or data.get("questions") or [])
+                )
                 for idx, raw in enumerate(raw_list):
                     try:
                         item = cls._dict_to_import_item(raw, f"row_{idx + 1}")
@@ -395,11 +424,15 @@ class BulkQuestionService:
                 else:
                     parse_errors.append("Excel sheet is empty or contains no headers.")
             except ImportError:
-                parse_errors.append("Excel parser is not installed on this system. Please upload CSV or JSON instead.")
+                parse_errors.append(
+                    "Excel parser is not installed on this system. Please upload CSV or JSON instead."
+                )
             except Exception as e:  # noqa: BLE001
                 parse_errors.append(f"Invalid Excel file: {e!s}")
         else:
-            parse_errors.append(f"Unsupported file format: '.{ext}'. Supported formats are: CSV, XLSX, JSON.")
+            parse_errors.append(
+                f"Unsupported file format: '.{ext}'. Supported formats are: CSV, XLSX, JSON."
+            )
 
         # Check intra-batch duplicates and mark them
         seen_hashes: dict[str, int] = {}
@@ -444,11 +477,24 @@ class BulkQuestionService:
             if k and isinstance(k, str)
         }
 
-        prompt = clean.get("prompt") or clean.get("question") or clean.get("enonce") or clean.get("énoncé") or ""
-        modality = (clean.get("modality") or clean.get("modalite") or clean.get("modalité") or "reading").lower()
+        prompt = (
+            clean.get("prompt")
+            or clean.get("question")
+            or clean.get("enonce")
+            or clean.get("énoncé")
+            or ""
+        )
+        modality = (
+            clean.get("modality") or clean.get("modalite") or clean.get("modalité") or "reading"
+        ).lower()
 
-
-        level = clean.get("level") or clean.get("target_cefr") or clean.get("cefr") or clean.get("niveau") or "B1"
+        level = (
+            clean.get("level")
+            or clean.get("target_cefr")
+            or clean.get("cefr")
+            or clean.get("niveau")
+            or "B1"
+        )
         level = level.upper()
         if level not in ("A1", "A2", "B1", "B2", "C1", "C2"):
             level = "B1"
@@ -487,7 +533,12 @@ class BulkQuestionService:
 
         # Build options
         options: list[BulkOptionPayload] = []
-        correct_col_keys = ("correct_option", "correct_answer", "reponse_correcte", "réponse_correcte")
+        correct_col_keys = (
+            "correct_option",
+            "correct_answer",
+            "reponse_correcte",
+            "réponse_correcte",
+        )
         has_correct_col = any(k in clean for k in correct_col_keys)
         correct_raw = (
             clean.get("correct_option")
@@ -499,16 +550,50 @@ class BulkQuestionService:
 
         # Support multiple correct answers for multiple_choice, matching, ordering, short_text, gap_fill
         if r_type in ("multiple_choice", "matching", "ordering", "short_text", "gap_fill"):
-            correct_tokens = {t.strip().lower() for t in re.split(r"[,;|/]\s*", correct_raw) if t.strip()}
+            correct_tokens = {
+                t.strip().lower() for t in re.split(r"[,;|/]\s*", correct_raw) if t.strip()
+            }
         else:
             correct_tokens = {correct_raw.lower()} if correct_raw else set()
 
         # Collect options with both letter ('a'..'d') and number ('1'..'4') aliases
         opt_slots = [
-            ("a", "1", clean.get("option_a") or clean.get("opt_a") or clean.get("choice_a") or clean.get("option_1") or clean.get("choice_1")),
-            ("b", "2", clean.get("option_b") or clean.get("opt_b") or clean.get("choice_b") or clean.get("option_2") or clean.get("choice_2")),
-            ("c", "3", clean.get("option_c") or clean.get("opt_c") or clean.get("choice_c") or clean.get("option_3") or clean.get("choice_3")),
-            ("d", "4", clean.get("option_d") or clean.get("opt_d") or clean.get("choice_d") or clean.get("option_4") or clean.get("choice_4")),
+            (
+                "a",
+                "1",
+                clean.get("option_a")
+                or clean.get("opt_a")
+                or clean.get("choice_a")
+                or clean.get("option_1")
+                or clean.get("choice_1"),
+            ),
+            (
+                "b",
+                "2",
+                clean.get("option_b")
+                or clean.get("opt_b")
+                or clean.get("choice_b")
+                or clean.get("option_2")
+                or clean.get("choice_2"),
+            ),
+            (
+                "c",
+                "3",
+                clean.get("option_c")
+                or clean.get("opt_c")
+                or clean.get("choice_c")
+                or clean.get("option_3")
+                or clean.get("choice_3"),
+            ),
+            (
+                "d",
+                "4",
+                clean.get("option_d")
+                or clean.get("opt_d")
+                or clean.get("choice_d")
+                or clean.get("option_4")
+                or clean.get("choice_4"),
+            ),
         ]
 
         for letter, num, opt_text in opt_slots:
@@ -546,7 +631,9 @@ class BulkQuestionService:
                             or clean.get(f"piège_{letter}")
                             or clean.get(f"misconception_{num}")
                             or clean.get(f"piege_{num}")
-                        ) if not is_corr else None,
+                        )
+                        if not is_corr
+                        else None,
                         distractor_rationale=(
                             clean.get(f"rationale_{letter}")
                             or clean.get(f"distractor_rationale_{letter}")
@@ -554,7 +641,9 @@ class BulkQuestionService:
                             or clean.get(f"justification_piege_{letter}")
                             or clean.get(f"rationale_{num}")
                             or clean.get(f"justification_{num}")
-                        ) if not is_corr else None,
+                        )
+                        if not is_corr
+                        else None,
                     )
                 )
 
@@ -587,12 +676,14 @@ class BulkQuestionService:
                                     order_index=g_idx,
                                     cue_text=g.get("cue_text"),
                                     options=opts_list,
-                                    expected_answers=[str(x) for x in g.get("expected_answers") or []],
+                                    expected_answers=[
+                                        str(x) for x in g.get("expected_answers") or []
+                                    ],
                                     case_sensitive=bool(g.get("case_sensitive", False)),
                                 )
                             )
-            except Exception:
-                pass
+            except (TypeError,ValueError,KeyError):
+                logger.warning("invalid_gap")
 
         if gaps and not options:
             for g in gaps:
@@ -619,42 +710,82 @@ class BulkQuestionService:
                         )
 
         # For matching/ordering/short_text/gap_fill, auto-handle options or direct correct_option text
-        if r_type in ("matching", "ordering") and options and not any(o.is_correct for o in options):
+        if (
+            r_type in ("matching", "ordering")
+            and options
+            and not any(o.is_correct for o in options)
+        ):
             for o in options:
                 o.is_correct = True
         elif r_type in ("short_text", "gap_fill"):
-            if not options and not gaps and correct_raw and correct_raw.lower() not in ("a", "b", "c", "d", "1", "2", "3", "4"):
-                options.append(BulkOptionPayload(content=correct_raw, is_correct=True, order_index=0))
+            if (
+                not options
+                and not gaps
+                and correct_raw
+                and correct_raw.lower() not in ("a", "b", "c", "d", "1", "2", "3", "4")
+            ):
+                options.append(
+                    BulkOptionPayload(content=correct_raw, is_correct=True, order_index=0)
+                )
             elif options and not any(o.is_correct for o in options) and not correct_raw:
                 options[0].is_correct = True
 
         validation_errors: list[str] = []
-        if modality not in ("reading","listening") or r_type in ("spoken_response","interaction","long_text"):
+        if modality not in ("reading", "listening") or r_type in (
+            "spoken_response",
+            "interaction",
+            "long_text",
+        ):
             validation_errors.append("La banque est réservée aux questions de CE et de CO.")
         if not prompt:
             validation_errors.append("Le champ 'prompt' (énoncé de la question) est obligatoire.")
-        if r_type in ("single_choice", "multiple_choice", "matching", "ordering") and len(options) < 2:
-            validation_errors.append("Au moins 2 options de réponse sont obligatoires pour ce type de question.")
+        if (
+            r_type in ("single_choice", "multiple_choice", "matching", "ordering")
+            and len(options) < 2
+        ):
+            validation_errors.append(
+                "Au moins 2 options de réponse sont obligatoires pour ce type de question."
+            )
         if r_type == "gap_fill":
             if gaps:
                 for g in gaps:
                     if g.options:
                         if len(g.options) < 2:
-                            validation_errors.append(f"Le trou [{g.gap_id}] doit comporter au moins 2 options.")
+                            validation_errors.append(
+                                f"Le trou [{g.gap_id}] doit comporter au moins 2 options."
+                            )
                         if not any(o.is_correct for o in g.options):
-                            validation_errors.append(f"Le trou [{g.gap_id}] doit comporter une option correcte.")
+                            validation_errors.append(
+                                f"Le trou [{g.gap_id}] doit comporter une option correcte."
+                            )
                     elif not g.expected_answers:
-                        validation_errors.append(f"Le trou [{g.gap_id}] doit définir des options ou des réponses attendues.")
+                        validation_errors.append(
+                            f"Le trou [{g.gap_id}] doit définir des options ou des réponses attendues."
+                        )
             elif len(options) < 1:
-                validation_errors.append("Cette question de type texte à trous ne comporte aucun trou configuré (champ 'gaps' ou option_a..d).")
+                validation_errors.append(
+                    "Cette question de type texte à trous ne comporte aucun trou configuré (champ 'gaps' ou option_a..d)."
+                )
         elif r_type == "short_text" and len(options) < 1 and not gaps:
-            validation_errors.append("Au moins 1 réponse attendue (option_a ou correct_option) est obligatoire.")
+            validation_errors.append(
+                "Au moins 1 réponse attendue (option_a ou correct_option) est obligatoire."
+            )
         if options and not gaps and not any(o.is_correct for o in options):
-            validation_errors.append("Au moins une réponse correcte est obligatoire (vérifiez 'correct_option').")
+            validation_errors.append(
+                "Au moins une réponse correcte est obligatoire (vérifiez 'correct_option')."
+            )
         if r_type == "single_choice" and not gaps and sum(1 for o in options if o.is_correct) > 1:
-            validation_errors.append("Une question à choix unique ne peut avoir qu'une seule réponse correcte.")
+            validation_errors.append(
+                "Une question à choix unique ne peut avoir qu'une seule réponse correcte."
+            )
 
-        skill_codes_raw = clean.get("skill_codes") or clean.get("skills") or clean.get("competences") or clean.get("compétences") or ""
+        skill_codes_raw = (
+            clean.get("skill_codes")
+            or clean.get("skills")
+            or clean.get("competences")
+            or clean.get("compétences")
+            or ""
+        )
         raw_codes = [s.strip() for s in re.split(r"[,;]\s*", skill_codes_raw) if s.strip()]
         skill_codes = [cls.LEGACY_SKILL_ALIASES.get(c.lower(), c) for c in raw_codes]
 
@@ -676,12 +807,16 @@ class BulkQuestionService:
             level=level,
             target_cefr=level,
             difficulty=diff,
-            cognitive_complexity=cls._normalize_cognitive_complexity(clean.get("cognitive_complexity")),
+            cognitive_complexity=cls._normalize_cognitive_complexity(
+                clean.get("cognitive_complexity")
+            ),
             points=points,
             penalty_points=penalty,
             explanation=clean.get("explanation") or clean.get("explication"),
             stimulus_title=clean.get("stimulus_title") or clean.get("titre_document"),
-            stimulus_text=clean.get("stimulus_text") or clean.get("texte_document") or clean.get("passage"),
+            stimulus_text=clean.get("stimulus_text")
+            or clean.get("texte_document")
+            or clean.get("passage"),
             media_url=clean.get("media_url") or clean.get("audio_url"),
             options=options,
             gaps=gaps,
@@ -739,7 +874,7 @@ class BulkQuestionService:
                 if isinstance(container, str):
                     try:
                         container = json.loads(container)
-                    except Exception:
+                    except (ValueError,TypeError):
                         container = None
                 if isinstance(container, dict):
                     raw_gaps = (
@@ -761,14 +896,25 @@ class BulkQuestionService:
         if isinstance(raw_gaps, str):
             try:
                 raw_gaps = json.loads(raw_gaps)
-            except Exception:
+            except (ValueError,TypeError):
                 raw_gaps = []
 
         # If raw_gaps is a dictionary (e.g. {"1": {...}, "2": {...}} or {"gaps": [...]})
         # Unpack nested dictionary until we get a list of gap dicts
         while isinstance(raw_gaps, dict):
             found_inner = False
-            for k in ("gaps", "gap", "trous", "trou", "lacunes", "lacune", "blanks", "blank", "gap_items", "gap_solutions"):
+            for k in (
+                "gaps",
+                "gap",
+                "trous",
+                "trou",
+                "lacunes",
+                "lacune",
+                "blanks",
+                "blank",
+                "gap_items",
+                "gap_solutions",
+            ):
                 if k in raw_gaps and isinstance(raw_gaps[k], (list, dict)):
                     raw_gaps = raw_gaps[k]
                     found_inner = True
@@ -788,7 +934,14 @@ class BulkQuestionService:
         if isinstance(raw_gaps, list):
             for g_idx, g in enumerate(raw_gaps):
                 if isinstance(g, dict):
-                    gap_id = str(g.get("gap_id") or g.get("id") or g.get("numero") or g.get("num") or g.get("trou") or (g_idx + 1))
+                    gap_id = str(
+                        g.get("gap_id")
+                        or g.get("id")
+                        or g.get("numero")
+                        or g.get("num")
+                        or g.get("trou")
+                        or (g_idx + 1)
+                    )
                     opts_list: list[BulkGapChoiceOption] = []
                     raw_opts = (
                         g.get("options")
@@ -802,7 +955,10 @@ class BulkQuestionService:
                         or []
                     )
                     # Check for flat options on the gap dict (option_a..option_d)
-                    if not raw_opts and any(g.get(f"option_{k}") or g.get(f"opt_{k}") or g.get(f"choice_{k}") for k in ("a", "b", "c", "d")):
+                    if not raw_opts and any(
+                        g.get(f"option_{k}") or g.get(f"opt_{k}") or g.get(f"choice_{k}")
+                        for k in ("a", "b", "c", "d")
+                    ):
                         flat_opts = []
                         for k in ("a", "b", "c", "d"):
                             val = g.get(f"option_{k}") or g.get(f"opt_{k}") or g.get(f"choice_{k}")
@@ -817,18 +973,24 @@ class BulkQuestionService:
                             if isinstance(opt_val, dict):
                                 dict_opts.append({**opt_val, "key": str(opt_key).upper()})
                             elif isinstance(opt_val, str) and opt_val.strip():
-                                dict_opts.append({"content": opt_val.strip(), "key": str(opt_key).upper()})
+                                dict_opts.append(
+                                    {"content": opt_val.strip(), "key": str(opt_key).upper()}
+                                )
                         raw_opts = dict_opts
 
                     # Gap-level correct answer indicator
-                    gap_correct_ref = str(
-                        g.get("correct_option")
-                        or g.get("correct_answer")
-                        or g.get("reponse_correcte")
-                        or g.get("solution")
-                        or g.get("bonne_reponse")
-                        or ""
-                    ).strip().upper()
+                    gap_correct_ref = (
+                        str(
+                            g.get("correct_option")
+                            or g.get("correct_answer")
+                            or g.get("reponse_correcte")
+                            or g.get("solution")
+                            or g.get("bonne_reponse")
+                            or ""
+                        )
+                        .strip()
+                        .upper()
+                    )
 
                     if isinstance(raw_opts, list):
                         for o_idx, o in enumerate(raw_opts):
@@ -848,11 +1010,20 @@ class BulkQuestionService:
                                     or ""
                                 ).strip()
                                 if content_str:
-                                    is_corr = bool(o.get("is_correct") or o.get("correct") or o.get("est_correct", False))
+                                    is_corr = bool(
+                                        o.get("is_correct")
+                                        or o.get("correct")
+                                        or o.get("est_correct", False)
+                                    )
                                     # Fallback to gap-level correct_option if not explicitly marked
                                     if not is_corr and gap_correct_ref:
                                         o_key = str(o.get("key", "")).strip().upper()
-                                        if gap_correct_ref in (opt_letter, opt_num, o_key, content_str.upper()):
+                                        if gap_correct_ref in (
+                                            opt_letter,
+                                            opt_num,
+                                            o_key,
+                                            content_str.upper(),
+                                        ):
                                             is_corr = True
 
                                     opts_list.append(
@@ -860,15 +1031,24 @@ class BulkQuestionService:
                                             content=content_str,
                                             is_correct=is_corr,
                                             order_index=int(o.get("order_index", o_idx)),
-                                            misconception_type=o.get("misconception_type") or o.get("piege") or o.get("piège"),
-                                            distractor_rationale=o.get("distractor_rationale") or o.get("rationale") or o.get("justification_piege"),
-                                            explanation=o.get("explanation") or o.get("explication"),
+                                            misconception_type=o.get("misconception_type")
+                                            or o.get("piege")
+                                            or o.get("piège"),
+                                            distractor_rationale=o.get("distractor_rationale")
+                                            or o.get("rationale")
+                                            or o.get("justification_piege"),
+                                            explanation=o.get("explanation")
+                                            or o.get("explication"),
                                         )
                                     )
                             elif isinstance(o, str) and o.strip():
-                                is_corr = (o_idx == 0)
+                                is_corr = o_idx == 0
                                 if gap_correct_ref:
-                                    is_corr = gap_correct_ref in (opt_letter, opt_num, o.strip().upper())
+                                    is_corr = gap_correct_ref in (
+                                        opt_letter,
+                                        opt_num,
+                                        o.strip().upper(),
+                                    )
                                 opts_list.append(
                                     BulkGapChoiceOption(
                                         content=o.strip(),
@@ -890,7 +1070,11 @@ class BulkQuestionService:
                     if isinstance(exp_answers_raw, str):
                         exp_answers = [exp_answers_raw.strip()] if exp_answers_raw.strip() else []
                     elif isinstance(exp_answers_raw, list):
-                        exp_answers = [str(x).strip() for x in exp_answers_raw if x is not None and str(x).strip()]
+                        exp_answers = [
+                            str(x).strip()
+                            for x in exp_answers_raw
+                            if x is not None and str(x).strip()
+                        ]
                     else:
                         exp_answers = []
 
@@ -931,7 +1115,9 @@ class BulkQuestionService:
                                 order_index=len(synth_options),
                             )
                         )
-            if synth_options and (not options or not any(o.content.startswith("[") for o in options)):
+            if synth_options and (
+                not options or not any(o.content.startswith("[") for o in options)
+            ):
                 options = synth_options
 
         # Case 2: No gaps, but options contain gap markers like '[1] ...', '[2] ...' or '(1) ...'
@@ -948,7 +1134,9 @@ class BulkQuestionService:
                     grouped_by_gap.setdefault(gid, []).append((opt, clean_content))
 
             if has_markers and len(grouped_by_gap) >= 1:
-                for g_idx, (gid, opt_pairs) in enumerate(sorted(grouped_by_gap.items(), key=lambda x: int(x[0]))):
+                for g_idx, (gid, opt_pairs) in enumerate(
+                    sorted(grouped_by_gap.items(), key=lambda x: int(x[0]))
+                ):
                     gap_opts = []
                     for o_idx, (orig_opt, clean_c) in enumerate(opt_pairs):
                         gap_opts.append(
@@ -970,7 +1158,9 @@ class BulkQuestionService:
                         )
                     )
 
-        task_type_code_raw = raw.get("task_type_code") or raw.get("task_type") or raw.get("task_type_id")
+        task_type_code_raw = (
+            raw.get("task_type_code") or raw.get("task_type") or raw.get("task_type_id")
+        )
         task_type_code = str(task_type_code_raw).strip() if task_type_code_raw else None
 
         q_type, r_type = cls._normalize_question_and_response_type(
@@ -979,36 +1169,59 @@ class BulkQuestionService:
             task_type_code=task_type_code,
             has_gaps=bool(gaps),
         )
-        if r_type in ("matching", "ordering") and options and not any(o.is_correct for o in options):
+        if (
+            r_type in ("matching", "ordering")
+            and options
+            and not any(o.is_correct for o in options)
+        ):
             for o in options:
                 o.is_correct = True
 
         validation_errors: list[str] = []
         if not prompt:
             validation_errors.append("Le champ 'prompt' (énoncé de la question) est obligatoire.")
-        if r_type in ("single_choice", "multiple_choice", "matching", "ordering") and len(options) < 2:
-            validation_errors.append("Au moins 2 options de réponse sont obligatoires pour ce type de question.")
+        if (
+            r_type in ("single_choice", "multiple_choice", "matching", "ordering")
+            and len(options) < 2
+        ):
+            validation_errors.append(
+                "Au moins 2 options de réponse sont obligatoires pour ce type de question."
+            )
         if r_type == "gap_fill":
             if gaps:
                 for g in gaps:
                     if g.options:
                         if len(g.options) < 2:
-                            validation_errors.append(f"Le trou [{g.gap_id}] doit comporter au moins 2 options.")
+                            validation_errors.append(
+                                f"Le trou [{g.gap_id}] doit comporter au moins 2 options."
+                            )
                         if not any(o.is_correct for o in g.options):
-                            validation_errors.append(f"Le trou [{g.gap_id}] doit comporter une option correcte.")
+                            validation_errors.append(
+                                f"Le trou [{g.gap_id}] doit comporter une option correcte."
+                            )
                     elif not g.expected_answers:
-                        validation_errors.append(f"Le trou [{g.gap_id}] doit définir des options ou des réponses attendues.")
+                        validation_errors.append(
+                            f"Le trou [{g.gap_id}] doit définir des options ou des réponses attendues."
+                        )
             elif len(options) < 1:
-                validation_errors.append("Cette question de type texte à trous ne comporte aucun trou configuré (champ 'gaps').")
+                validation_errors.append(
+                    "Cette question de type texte à trous ne comporte aucun trou configuré (champ 'gaps')."
+                )
         elif r_type == "short_text" and len(options) < 1 and not gaps:
             validation_errors.append("Au moins 1 réponse attendue est obligatoire.")
         if options and not gaps and not any(o.is_correct for o in options):
             validation_errors.append("Au moins une réponse correcte est obligatoire.")
         if r_type == "single_choice" and not gaps and sum(1 for o in options if o.is_correct) > 1:
-            validation_errors.append("Une question à choix unique ne peut avoir qu'une seule réponse correcte.")
+            validation_errors.append(
+                "Une question à choix unique ne peut avoir qu'une seule réponse correcte."
+            )
 
         modality = str(raw.get("modality", "reading")).lower()
-        if modality not in ("reading","listening") or r_type in ("spoken_response","interaction","long_text"):
+        if modality not in ("reading", "listening") or r_type in (
+            "spoken_response",
+            "interaction",
+            "long_text",
+        ):
             validation_errors.append("La banque est réservée aux questions de CE et de CO.")
 
         level = str(raw.get("level") or raw.get("target_cefr") or "B1").upper()
@@ -1016,16 +1229,22 @@ class BulkQuestionService:
             level = "B1"
 
         raw_codes = raw.get("skill_codes") or []
-        skill_codes = [cls.LEGACY_SKILL_ALIASES.get(str(c).strip().lower(), str(c).strip()) for c in raw_codes if str(c).strip()]
+        skill_codes = [
+            cls.LEGACY_SKILL_ALIASES.get(str(c).strip().lower(), str(c).strip())
+            for c in raw_codes
+            if str(c).strip()
+        ]
 
-        task_type_code_raw = raw.get("task_type_code") or raw.get("task_type") or raw.get("task_type_id")
+        task_type_code_raw = (
+            raw.get("task_type_code") or raw.get("task_type") or raw.get("task_type_id")
+        )
         task_type_code = str(task_type_code_raw).strip() if task_type_code_raw else None
 
         scoring_payload_dict = raw.get("scoring_payload")
         if isinstance(scoring_payload_dict, str):
             try:
                 scoring_payload_dict = json.loads(scoring_payload_dict)
-            except Exception:
+            except (ValueError,TypeError):
                 scoring_payload_dict = None
         elif not isinstance(scoring_payload_dict, dict):
             scoring_payload_dict = None
@@ -1040,7 +1259,9 @@ class BulkQuestionService:
             level=level,
             target_cefr=level,
             difficulty=max(1, min(5, int(raw.get("difficulty", 3)))),
-            cognitive_complexity=cls._normalize_cognitive_complexity(raw.get("cognitive_complexity")),
+            cognitive_complexity=cls._normalize_cognitive_complexity(
+                raw.get("cognitive_complexity")
+            ),
             points=max(1, int(raw.get("points", 1))),
             penalty_points=int(raw.get("penalty_points", 0)),
             explanation=raw.get("explanation"),
@@ -1128,34 +1349,61 @@ class BulkQuestionService:
                 task_type_code=item.task_type_code,
                 has_gaps=bool(item.gaps),
             )
-            item.cognitive_complexity = cls._normalize_cognitive_complexity(item.cognitive_complexity)
+            item.cognitive_complexity = cls._normalize_cognitive_complexity(
+                item.cognitive_complexity
+            )
 
             # Revalidate
             item.validation_errors = []
-            if item.modality not in ("reading", "listening") or item.response_type in ("spoken_response", "interaction", "long_text"):
-                item.validation_errors.append("La banque est réservée aux questions de CE et de CO.")
+            if item.modality not in ("reading", "listening") or item.response_type in (
+                "spoken_response",
+                "interaction",
+                "long_text",
+            ):
+                item.validation_errors.append(
+                    "La banque est réservée aux questions de CE et de CO."
+                )
             if not item.prompt:
                 item.validation_errors.append("Le champ 'prompt' est obligatoire.")
-            if item.response_type in ("single_choice", "multiple_choice", "matching", "ordering") and len(item.options) < 2:
-                item.validation_errors.append("Au moins 2 options de réponse sont obligatoires pour ce type de question.")
+            if (
+                item.response_type in ("single_choice", "multiple_choice", "matching", "ordering")
+                and len(item.options) < 2
+            ):
+                item.validation_errors.append(
+                    "Au moins 2 options de réponse sont obligatoires pour ce type de question."
+                )
             if item.response_type == "gap_fill":
                 if item.gaps:
                     for g in item.gaps:
                         if g.options:
                             if len(g.options) < 2:
-                                item.validation_errors.append(f"Le trou [{g.gap_id}] doit comporter au moins 2 options.")
+                                item.validation_errors.append(
+                                    f"Le trou [{g.gap_id}] doit comporter au moins 2 options."
+                                )
                             if not any(o.is_correct for o in g.options):
-                                item.validation_errors.append(f"Le trou [{g.gap_id}] doit comporter une option correcte.")
+                                item.validation_errors.append(
+                                    f"Le trou [{g.gap_id}] doit comporter une option correcte."
+                                )
                         elif not g.expected_answers:
-                            item.validation_errors.append(f"Le trou [{g.gap_id}] doit définir des options ou des réponses attendues.")
+                            item.validation_errors.append(
+                                f"Le trou [{g.gap_id}] doit définir des options ou des réponses attendues."
+                            )
                 elif len(item.options) < 1:
-                    item.validation_errors.append("Cette question de type texte à trous ne comporte aucun trou configuré (champ 'gaps').")
+                    item.validation_errors.append(
+                        "Cette question de type texte à trous ne comporte aucun trou configuré (champ 'gaps')."
+                    )
             elif item.response_type == "short_text" and len(item.options) < 1 and not item.gaps:
                 item.validation_errors.append("Au moins 1 réponse attendue est obligatoire.")
             if item.options and not item.gaps and not any(o.is_correct for o in item.options):
                 item.validation_errors.append("Au moins une réponse correcte est obligatoire.")
-            if item.response_type == "single_choice" and not item.gaps and sum(1 for o in item.options if o.is_correct) > 1:
-                item.validation_errors.append("Une question à choix unique ne peut avoir qu'une seule réponse correcte.")
+            if (
+                item.response_type == "single_choice"
+                and not item.gaps
+                and sum(1 for o in item.options if o.is_correct) > 1
+            ):
+                item.validation_errors.append(
+                    "Une question à choix unique ne peut avoir qu'une seule réponse correcte."
+                )
             item.is_valid = len(item.validation_errors) == 0
 
             enriched_items.append(item)
@@ -1220,9 +1468,34 @@ class BulkQuestionService:
         word_count = len(combined.split())
 
         # Lexical markers
-        c1_c2_markers = ["nonobstant", "d'ores et déjà", "implicite", "ambiguïté", "corollaire", "envergure", "paradoxe", "controverse"]
-        b2_markers = ["considérablement", "néanmoins", "par conséquent", "toutefois", "en outre", "aboutir", "nuance"]
-        b1_markers = ["cependant", "puisque", "avis", "opinion", "événement", "quotidien", "participer"]
+        c1_c2_markers = [
+            "nonobstant",
+            "d'ores et déjà",
+            "implicite",
+            "ambiguïté",
+            "corollaire",
+            "envergure",
+            "paradoxe",
+            "controverse",
+        ]
+        b2_markers = [
+            "considérablement",
+            "néanmoins",
+            "par conséquent",
+            "toutefois",
+            "en outre",
+            "aboutir",
+            "nuance",
+        ]
+        b1_markers = [
+            "cependant",
+            "puisque",
+            "avis",
+            "opinion",
+            "événement",
+            "quotidien",
+            "participer",
+        ]
         a2_markers = ["parce que", "toujours", "souvent", "famille", "vacances", "ville", "magasin"]
 
         if any(w in combined for w in c1_c2_markers) or word_count > 300:
@@ -1235,7 +1508,7 @@ class BulkQuestionService:
             return "A2"
         return "A1"
 
-    TASK_TYPE_ALLOWED_SKILLS: dict[str, list[str]] = {
+    TASK_TYPE_ALLOWED_SKILLS: ClassVar[dict[str, list[str]]] = {
         "daily_document": [
             "locate_information",
             "identify_specific_detail",
@@ -1463,80 +1736,181 @@ class BulkQuestionService:
         matched: list[str] = []
 
         # 1. High-precision semantic matching against canonical skills
-        if any(w in text for w in ("ce document est", "carte de visite", "petite annonce", "situation", "qui parle", "à qui", "contexte")):
-            if "understand_context" in skills_by_code:
-                matched.append("understand_context")
+        if (
+            any(
+                w in text
+                for w in (
+                    "ce document est",
+                    "carte de visite",
+                    "petite annonce",
+                    "situation",
+                    "qui parle",
+                    "à qui",
+                    "contexte",
+                )
+            )
+            and "understand_context" in skills_by_code
+        ):
+            matched.append("understand_context")
 
-        if any(w in text for w in ("global", "thème", "idée principale", "sujet principal", "objectif principal", "traite principalement")):
-            if "identify_main_idea" in skills_by_code:
-                matched.append("identify_main_idea")
+        if (
+            any(
+                w in text
+                for w in (
+                    "global",
+                    "thème",
+                    "idée principale",
+                    "sujet principal",
+                    "objectif principal",
+                    "traite principalement",
+                )
+            )
+            and "identify_main_idea" in skills_by_code
+        ):
+            matched.append("identify_main_idea")
 
-        if any(w in text for w in ("intention", "but", "pourquoi", "vise à", "cherche à", "objectif")):
-            if "identify_communicative_intention" in skills_by_code:
-                matched.append("identify_communicative_intention")
+        if (
+            any(
+                w in text
+                for w in ("intention", "but", "pourquoi", "vise à", "cherche à", "objectif")
+            )
+            and "identify_communicative_intention" in skills_by_code
+        ):
+            matched.append("identify_communicative_intention")
 
-        if any(w in text for w in ("ton", "tonalité", "ironique", "humoristique", "critique", "alarmiste")):
-            if "identify_tone" in skills_by_code:
-                matched.append("identify_tone")
+        if (
+            any(
+                w in text
+                for w in ("ton", "tonalité", "ironique", "humoristique", "critique", "alarmiste")
+            )
+            and "identify_tone" in skills_by_code
+        ):
+            matched.append("identify_tone")
 
-        if any(w in text for w in ("avis", "opinion", "point de vue", "prise de position", "favorable", "opposé", "hostile")):
-            if "identify_stance_and_perspective" in skills_by_code:
-                matched.append("identify_stance_and_perspective")
+        if (
+            any(
+                w in text
+                for w in (
+                    "avis",
+                    "opinion",
+                    "point de vue",
+                    "prise de position",
+                    "favorable",
+                    "opposé",
+                    "hostile",
+                )
+            )
+            and "identify_stance_and_perspective" in skills_by_code
+        ):
+            matched.append("identify_stance_and_perspective")
 
-        if any(w in text for w in ("implicite", "suggère", "déduire", "sous-entend", "on peut comprendre")):
-            if "infer_implicit_information" in skills_by_code:
-                matched.append("infer_implicit_information")
+        if (
+            any(
+                w in text
+                for w in ("implicite", "suggère", "déduire", "sous-entend", "on peut comprendre")
+            )
+            and "infer_implicit_information" in skills_by_code
+        ):
+            matched.append("infer_implicit_information")
 
-        if any(w in text for w in ("détail", "condition", "restriction", "garantie", "règle", "clause", "particulier", "seconde main", "vendu")):
-            if "identify_specific_detail" in skills_by_code:
-                matched.append("identify_specific_detail")
+        if (
+            any(
+                w in text
+                for w in (
+                    "détail",
+                    "condition",
+                    "restriction",
+                    "garantie",
+                    "règle",
+                    "clause",
+                    "particulier",
+                    "seconde main",
+                    "vendu",
+                )
+            )
+            and "identify_specific_detail" in skills_by_code
+        ):
+            matched.append("identify_specific_detail")
 
-        if any(w in text for w in ("tél", "email", "adresse", "site", "prix", "date", "lieu", "quand", "où", "combien", "horaire", "numéro", "coordonnées")):
-            if "locate_information" in skills_by_code:
-                matched.append("locate_information")
+        if (
+            any(
+                w in text
+                for w in (
+                    "tél",
+                    "email",
+                    "adresse",
+                    "site",
+                    "prix",
+                    "date",
+                    "lieu",
+                    "quand",
+                    "où",
+                    "combien",
+                    "horaire",
+                    "numéro",
+                    "coordonnées",
+                )
+            )
+            and "locate_information" in skills_by_code
+        ):
+            matched.append("locate_information")
 
-        if any(w in text for w in ("synonyme", "équivaut", "reformulation", "veut dire", "remplacer")):
-            if "paraphrase_and_synonym_recognition" in skills_by_code:
-                matched.append("paraphrase_and_synonym_recognition")
+        if (
+            any(
+                w in text
+                for w in ("synonyme", "équivaut", "reformulation", "veut dire", "remplacer")
+            )
+            and "paraphrase_and_synonym_recognition" in skills_by_code
+        ):
+            matched.append("paraphrase_and_synonym_recognition")
 
-        if any(w in text for w in ("associez", "correspond", "compar", "différence", "profil")):
-            if "compare_information" in skills_by_code:
+        if any(w in text for w in ("associez", "correspond", "compar", "différence", "profil")) and "compare_information" in skills_by_code:
                 matched.append("compare_information")
 
-        if any(w in text for w in ("ordre", "chronolog", "étape", "premier", "ensuite", "succession")):
-            if "understand_sequence" in skills_by_code:
-                matched.append("understand_sequence")
+        if (
+            any(
+                w in text
+                for w in ("ordre", "chronolog", "étape", "premier", "ensuite", "succession")
+            )
+            and "understand_sequence" in skills_by_code
+        ):
+            matched.append("understand_sequence")
 
-        if any(w in text for w in ("connecteur", "liaison", "néanmoins", "cependant", "en effet", "par conséquent")):
-            if "discourse_connectors" in skills_by_code:
-                matched.append("discourse_connectors")
+        if (
+            any(
+                w in text
+                for w in (
+                    "connecteur",
+                    "liaison",
+                    "néanmoins",
+                    "cependant",
+                    "en effet",
+                    "par conséquent",
+                )
+            )
+            and "discourse_connectors" in skills_by_code
+        ):
+            matched.append("discourse_connectors")
 
-        if any(w in text for w in ("préfixe", "suffixe", "radical", "formation du mot", "dérivé")):
-            if "word_formation" in skills_by_code:
+        if any(w in text for w in ("préfixe", "suffixe", "radical", "formation du mot", "dérivé")) and "word_formation" in skills_by_code:
                 matched.append("word_formation")
 
-        if any(w in text for w in ("grammaire", "accord", "pluriel", "féminin", "participe passé")):
-            if "grammatical_agreement" in skills_by_code:
+        if any(w in text for w in ("grammaire", "accord", "pluriel", "féminin", "participe passé")) and "grammatical_agreement" in skills_by_code:
                 matched.append("grammatical_agreement")
 
-        if any(w in text for w in ("subjonctif", "conditionnel", "mode")):
-            if "mood_selection" in skills_by_code:
+        if any(w in text for w in ("subjonctif", "conditionnel", "mode")) and "mood_selection" in skills_by_code:
                 matched.append("mood_selection")
-        elif any(w in text for w in ("imparfait", "passé composé", "temps du verbe", "futur")):
-            if "tense_selection" in skills_by_code:
+        elif any(w in text for w in ("imparfait", "passé composé", "temps du verbe", "futur")) and "tense_selection" in skills_by_code:
                 matched.append("tense_selection")
-        elif any(w in text for w in ("conjug", "verbe")):
-            if "verb_conjugation" in skills_by_code:
+        elif any(w in text for w in ("conjug", "verbe")) and "verb_conjugation" in skills_by_code:
                 matched.append("verb_conjugation")
 
-        if any(w in text for w in ("pronom", "antécédent", "renvoie à", "désigne", "remplace")):
-            if "pronoun_usage" in skills_by_code:
+        if any(w in text for w in ("pronom", "antécédent", "renvoie à", "désigne", "remplace")) and "pronoun_usage" in skills_by_code:
                 matched.append("pronoun_usage")
             elif "reference_resolution" in skills_by_code:
                 matched.append("reference_resolution")
 
-        if any(w in text for w in ("mot", "sens", "vocabulaire", "expression", "locution")):
-            if "vocabulary_in_context" in skills_by_code:
+        if any(w in text for w in ("mot", "sens", "vocabulaire", "expression", "locution")) and "vocabulary_in_context" in skills_by_code:
                 matched.append("vocabulary_in_context")
 
         # 2. Filter and align with TaskType allowed skills if available
@@ -1558,33 +1932,57 @@ class BulkQuestionService:
                 if not getattr(sk, "is_assessable", True):
                     continue
                 code_upper = code.upper()
-                is_reading_skill = code_upper.startswith("CE-") or "read" in (sk.domain or "") or sk.category == "reading"
-                is_listening_skill = code_upper.startswith("CO-") or "listen" in (sk.domain or "") or sk.category == "listening"
+                is_reading_skill = (
+                    code_upper.startswith("CE-")
+                    or "read" in (sk.domain or "")
+                    or sk.category == "reading"
+                )
+                is_listening_skill = (
+                    code_upper.startswith("CO-")
+                    or "listen" in (sk.domain or "")
+                    or sk.category == "listening"
+                )
                 if modality == "reading" and is_reading_skill:
                     matches_reading = (
-                        (any(w in text for w in ("global", "thème", "idée")) and any(t in code_upper for t in ("COMP-GLOB", "GLOBAL", "MAIN")))
-                        or (any(w in text for w in ("détail", "information")) and any(t in code_upper for t in ("COMP-FIN", "DETAIL")))
-                        or (any(w in text for w in ("grammaire", "temps", "accord")) and "GRAM" in code_upper)
+                        (
+                            any(w in text for w in ("global", "thème", "idée"))
+                            and any(t in code_upper for t in ("COMP-GLOB", "GLOBAL", "MAIN"))
+                        )
+                        or (
+                            any(w in text for w in ("détail", "information"))
+                            and any(t in code_upper for t in ("COMP-FIN", "DETAIL"))
+                        )
+                        or (
+                            any(w in text for w in ("grammaire", "temps", "accord"))
+                            and "GRAM" in code_upper
+                        )
                     )
                     if matches_reading:
                         matched.append(code)
                 elif modality == "listening" and is_listening_skill:
                     matches_listening = (
-                        (any(w in text for w in ("intention", "sentiment")) and any(t in code_upper for t in ("INTENT", "INFER")))
-                        or any(t in code_upper for t in ("COMP-GLOB", "MAIN"))
-                    )
+                        any(w in text for w in ("intention", "sentiment"))
+                        and any(t in code_upper for t in ("INTENT", "INFER"))
+                    ) or any(t in code_upper for t in ("COMP-GLOB", "MAIN"))
                     if matches_listening:
                         matched.append(code)
 
         # 4. Deterministic fallback to canonical skills
         if not matched:
-            for default_code in ("identify_main_idea", "identify_specific_detail", "locate_information", "vocabulary_in_context"):
+            for default_code in (
+                "identify_main_idea",
+                "identify_specific_detail",
+                "locate_information",
+                "vocabulary_in_context",
+            ):
                 if default_code in skills_by_code:
                     matched.append(default_code)
                     break
 
         if not matched and skills_by_code:
-            assessable_codes = [c for c, s in skills_by_code.items() if getattr(s, "is_assessable", True)]
+            assessable_codes = [
+                c for c, s in skills_by_code.items() if getattr(s, "is_assessable", True)
+            ]
             if assessable_codes:
                 matched.append(assessable_codes[0])
 
@@ -1609,7 +2007,10 @@ class BulkQuestionService:
         if response_type == "ordering" and "text_ordering" in task_types_by_code:
             return "text_ordering"
         if response_type == "matching":
-            if any(w in text for w in ("graph", "tableau", "statistique", "chiffre")) and "graph_matching" in task_types_by_code:
+            if (
+                any(w in text for w in ("graph", "tableau", "statistique", "chiffre"))
+                and "graph_matching" in task_types_by_code
+            ):
                 return "graph_matching"
             if modality == "listening" and "public_survey" in task_types_by_code:
                 return "public_survey"
@@ -1624,24 +2025,76 @@ class BulkQuestionService:
         # 2. Modality: Reading
         if modality == "reading":
             if (
-                any(w in text for w in ("règlement", "formulaire", "administration", "préfecture", "démarche", "loi", "décret", "consigne"))
+                any(
+                    w in text
+                    for w in (
+                        "règlement",
+                        "formulaire",
+                        "administration",
+                        "préfecture",
+                        "démarche",
+                        "loi",
+                        "décret",
+                        "consigne",
+                    )
+                )
                 and "administrative_document" in task_types_by_code
             ):
                 return "administrative_document"
             if (
-                any(w in text for w in ("note de service", "collaborateur", "entreprise", "réunion", "poste à pourvoir", "ressources humaines", "direction"))
+                any(
+                    w in text
+                    for w in (
+                        "note de service",
+                        "collaborateur",
+                        "entreprise",
+                        "réunion",
+                        "poste à pourvoir",
+                        "ressources humaines",
+                        "direction",
+                    )
+                )
                 and "professional_document" in task_types_by_code
             ):
                 return "professional_document"
             if (
-                any(w in text for w in ("article", "tribune", "journal", "presse", "éditorial", "édito", "auteur", "débat", "analyse", "chronique", "essai", "point de vue"))
+                any(
+                    w in text
+                    for w in (
+                        "article",
+                        "tribune",
+                        "journal",
+                        "presse",
+                        "éditorial",
+                        "édito",
+                        "auteur",
+                        "débat",
+                        "analyse",
+                        "chronique",
+                        "essai",
+                        "point de vue",
+                    )
+                )
                 and "press_article" in task_types_by_code
             ):
                 return "press_article"
             if (
-                (lvl in ("A1", "A2") or any(w in text for w in ("annonce", "vendre", "louer", "affiche", "horaire", "menu", "prix", "contactez", "offre d'emploi")))
-                and "daily_document" in task_types_by_code
-            ):
+                lvl in ("A1", "A2")
+                or any(
+                    w in text
+                    for w in (
+                        "annonce",
+                        "vendre",
+                        "louer",
+                        "affiche",
+                        "horaire",
+                        "menu",
+                        "prix",
+                        "contactez",
+                        "offre d'emploi",
+                    )
+                )
+            ) and "daily_document" in task_types_by_code:
                 return "daily_document"
             if lvl in ("B1", "B2", "C1", "C2") and "press_article" in task_types_by_code:
                 return "press_article"
@@ -1650,22 +2103,43 @@ class BulkQuestionService:
 
         # 3. Modality: Listening
         elif modality == "listening":
-            if any(w in text for w in ("dialogue", "conversation", "parlent", "interlocuteur")) and "conversation_extract" in task_types_by_code:
+            if (
+                any(w in text for w in ("dialogue", "conversation", "parlent", "interlocuteur"))
+                and "conversation_extract" in task_types_by_code
+            ):
                 return "conversation_extract"
-            if any(w in text for w in ("radio", "chronique", "journal", "reportage", "émission")) and "radio_broadcast" in task_types_by_code:
+            if (
+                any(w in text for w in ("radio", "chronique", "journal", "reportage", "émission"))
+                and "radio_broadcast" in task_types_by_code
+            ):
                 return "radio_broadcast"
-            if any(w in text for w in ("gare", "aéroport", "magasin", "message répondeur", "annonce")) and "short_message" in task_types_by_code:
+            if (
+                any(
+                    w in text
+                    for w in ("gare", "aéroport", "magasin", "message répondeur", "annonce")
+                )
+                and "short_message" in task_types_by_code
+            ):
                 return "short_message"
             if "radio_broadcast" in task_types_by_code:
                 return "radio_broadcast"
 
         # 4. Modality: Lexique & Structure
         elif modality == "lexique_structure":
-            if any(w in text for w in ("suffixe", "préfixe", "formation")) and "word_formation" in task_types_by_code:
+            if (
+                any(w in text for w in ("suffixe", "préfixe", "formation"))
+                and "word_formation" in task_types_by_code
+            ):
                 return "word_formation"
-            if any(w in text for w in ("adjectif", "accord")) and "adjective_agreement" in task_types_by_code:
+            if (
+                any(w in text for w in ("adjectif", "accord"))
+                and "adjective_agreement" in task_types_by_code
+            ):
                 return "adjective_agreement"
-            if any(w in text for w in ("pronom", "anaphore", "remplace")) and "pronoun_reference" in task_types_by_code:
+            if (
+                any(w in text for w in ("pronom", "anaphore", "remplace"))
+                and "pronoun_reference" in task_types_by_code
+            ):
                 return "pronoun_reference"
             if "syntax_construction" in task_types_by_code:
                 return "syntax_construction"
@@ -1692,7 +2166,11 @@ class BulkQuestionService:
         errors: list[dict[str, Any]] = []
 
         # Query active assessable skills for tag linking
-        stmt = select(Skill).where(Skill.is_active.is_(True), Skill.is_assessable.is_(True)).order_by(Skill.order_index)
+        stmt = (
+            select(Skill)
+            .where(Skill.is_active.is_(True), Skill.is_assessable.is_(True))
+            .order_by(Skill.order_index)
+        )
         all_skills = list((await db.execute(stmt)).scalars().all())
         skills_by_code = {s.code: s for s in all_skills}
         skills_by_lower = {s.code.lower(): s for s in all_skills}
@@ -1707,12 +2185,28 @@ class BulkQuestionService:
         committed_hashes: set[str] = set()
 
         for idx, item in enumerate(payload.items):
-            task=task_types_by_code.get((item.task_type_code or "").lower())
-            if item.modality not in ("reading","listening") or item.response_type in ("spoken_response","interaction","long_text") or (task and task.modality not in ("reading","listening")):
-                errors.append({"item_index":idx,"prompt":item.prompt[:50],"errors":["La banque est réservée aux questions de CE et de CO."]})
+            task = task_types_by_code.get((item.task_type_code or "").lower())
+            if (
+                item.modality not in ("reading", "listening")
+                or item.response_type in ("spoken_response", "interaction", "long_text")
+                or (task and task.modality not in ("reading", "listening"))
+            ):
+                errors.append(
+                    {
+                        "item_index": idx,
+                        "prompt": item.prompt[:50],
+                        "errors": ["La banque est réservée aux questions de CE et de CO."],
+                    }
+                )
                 continue
             if not item.is_valid:
-                errors.append({"item_index": idx, "prompt": item.prompt[:50], "errors": item.validation_errors})
+                errors.append(
+                    {
+                        "item_index": idx,
+                        "prompt": item.prompt[:50],
+                        "errors": item.validation_errors,
+                    }
+                )
                 continue
 
             # 0. Duplicate check
@@ -1750,7 +2244,9 @@ class BulkQuestionService:
                         media_url=item.media_url,
                         text_format="markdown",
                     )
-                    stim = await AdminContentService.create_stimulus(db=db, payload=stim_create, actor_id=actor_id)
+                    stim = await AdminContentService.create_stimulus(
+                        db=db, payload=stim_create, actor_id=actor_id
+                    )
                     stim_id = stim.id
 
                 # 2. Difficulty Rating and Cognitive Complexity
@@ -1793,25 +2289,29 @@ class BulkQuestionService:
                             left_part, right_part = o.content.split("->", 1)
                             l_val = left_part.strip()
                             r_val = right_part.strip()
-                            pairs.append({
-                                "left": l_val,
-                                "right": r_val,
-                                "source_id": l_val,
-                                "target_id": r_val,
-                                "left_text": l_val,
-                                "right_text": r_val,
-                            })
+                            pairs.append(
+                                {
+                                    "left": l_val,
+                                    "right": r_val,
+                                    "source_id": l_val,
+                                    "target_id": r_val,
+                                    "left_text": l_val,
+                                    "right_text": r_val,
+                                }
+                            )
                         else:
                             l_val = f"Élément {o.order_index + 1}"
                             r_val = o.content.strip()
-                            pairs.append({
-                                "left": l_val,
-                                "right": r_val,
-                                "source_id": l_val,
-                                "target_id": r_val,
-                                "left_text": l_val,
-                                "right_text": r_val,
-                            })
+                            pairs.append(
+                                {
+                                    "left": l_val,
+                                    "right": r_val,
+                                    "source_id": l_val,
+                                    "target_id": r_val,
+                                    "left_text": l_val,
+                                    "right_text": r_val,
+                                }
+                            )
                     scoring_payload = {"pairs": pairs}
                 elif norm_r_type == "ordering":
                     scoring_payload = {"sequence": [o.content for o in item.options]}
@@ -1821,13 +2321,19 @@ class BulkQuestionService:
                     elif item.scoring_payload and "gaps" in item.scoring_payload:
                         scoring_payload = item.scoring_payload
                     else:
-                        accepted = [o.content for o in item.options if o.is_correct] or [o.content for o in item.options]
+                        accepted = [o.content for o in item.options if o.is_correct] or [
+                            o.content for o in item.options
+                        ]
                         scoring_payload = {"accepted_answers": accepted}
                 elif norm_r_type == "short_text":
-                    accepted = [o.content for o in item.options if o.is_correct] or [o.content for o in item.options]
+                    accepted = [o.content for o in item.options if o.is_correct] or [
+                        o.content for o in item.options
+                    ]
                     scoring_payload = {"accepted_answers": accepted}
                 elif norm_r_type in ("long_text", "spoken_response", "interaction"):
-                    scoring_payload = {"criteria": ["pertinence", "coherence", "lexique", "grammaire"]}
+                    scoring_payload = {
+                        "criteria": ["pertinence", "coherence", "lexique", "grammaire"]
+                    }
 
                 author_type_str = (
                     QuestionAuthorType.IMPORTED.value
@@ -1880,14 +2386,23 @@ class BulkQuestionService:
                     db.add(opt)
                     created_opts.append(opt)
 
-                if created_opts and norm_r_type == "gap_fill" and scoring_payload and "gaps" in scoring_payload:
+                if (
+                    created_opts
+                    and norm_r_type == "gap_fill"
+                    and scoring_payload
+                    and "gaps" in scoring_payload
+                ):
                     await db.flush()
                     opt_pointer = 0
                     has_updated_payload = False
                     new_gaps: list[dict[str, Any]] = []
                     for gap_dict in scoring_payload.get("gaps", []):
                         gap_copy = dict(gap_dict) if isinstance(gap_dict, dict) else gap_dict
-                        if isinstance(gap_copy, dict) and "options" in gap_copy and gap_copy["options"]:
+                        if (
+                            isinstance(gap_copy, dict)
+                            and "options" in gap_copy
+                            and gap_copy["options"]
+                        ):
                             new_opts = []
                             for gap_opt in gap_copy["options"]:
                                 opt_copy = dict(gap_opt) if isinstance(gap_opt, dict) else gap_opt
@@ -1906,7 +2421,9 @@ class BulkQuestionService:
                 matched_skills: list[Skill] = []
                 seen_skill_ids: set[uuid.UUID] = set()
                 for raw_code in item.skill_codes:
-                    norm_code = cls.LEGACY_SKILL_ALIASES.get(raw_code.strip().lower(), raw_code.strip())
+                    norm_code = cls.LEGACY_SKILL_ALIASES.get(
+                        raw_code.strip().lower(), raw_code.strip()
+                    )
                     sk = skills_by_code.get(norm_code) or skills_by_lower.get(norm_code.lower())
                     if sk and sk.id not in seen_skill_ids:
                         matched_skills.append(sk)
@@ -1977,7 +2494,9 @@ class BulkQuestionService:
 
             except Exception as item_ex:  # noqa: BLE001
                 logger.error("bulk_import_commit_item_error", index=idx, error=str(item_ex))
-                errors.append({"item_index": idx, "prompt": item.prompt[:50], "error": str(item_ex)})
+                errors.append(
+                    {"item_index": idx, "prompt": item.prompt[:50], "error": str(item_ex)}
+                )
 
         await db.commit()
 
@@ -1988,7 +2507,11 @@ class BulkQuestionService:
                 action=AuditAction.CREATE,
                 entity_type="question_bulk_import",
                 entity_id=None,
-                payload={"created_count": len(created_ids), "skipped_duplicates_count": skipped_duplicates_count, "error_count": len(errors)},
+                payload={
+                    "created_count": len(created_ids),
+                    "skipped_duplicates_count": skipped_duplicates_count,
+                    "error_count": len(errors),
+                },
             )
 
         return BulkImportCommitResponse(
@@ -2147,10 +2670,20 @@ class BulkQuestionService:
             # 7. Compréhension orale
             [
                 "Pourquoi la journaliste nuance-t-elle le résultat annoncé ?",
-                "radio_interview", "single_choice", "listening", "B2", "4", "critical_evaluation",
-                "La mesure est trop coûteuse.", "La période observée est courte.",
-                "Les chiffres se contredisent.", "Les résultats sont définitifs.", "B",
-                "Entretien sur la mobilité", "", "",
+                "radio_interview",
+                "single_choice",
+                "listening",
+                "B2",
+                "4",
+                "critical_evaluation",
+                "La mesure est trop coûteuse.",
+                "La période observée est courte.",
+                "Les chiffres se contredisent.",
+                "Les résultats sont définitifs.",
+                "B",
+                "Entretien sur la mobilité",
+                "",
+                "",
                 "La journaliste souligne que les données ne portent que sur une semaine.",
                 "identify_main_idea",
             ],

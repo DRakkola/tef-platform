@@ -40,9 +40,22 @@ def upgrade() -> None:
             unique=True,
             index=True,
         ),
-        sa.Column("status", sa.String(length=32), server_default="created", nullable=False, index=True),
-        sa.Column("current_section_type", sa.String(length=32), server_default="section_a", nullable=True, index=True),
-        sa.Column("topic", sa.String(length=255), server_default="TEF Expression Orale — Épreuve Officielle Simulée", nullable=False),
+        sa.Column(
+            "status", sa.String(length=32), server_default="created", nullable=False, index=True
+        ),
+        sa.Column(
+            "current_section_type",
+            sa.String(length=32),
+            server_default="section_a",
+            nullable=True,
+            index=True,
+        ),
+        sa.Column(
+            "topic",
+            sa.String(length=255),
+            server_default="TEF Expression Orale — Épreuve Officielle Simulée",
+            nullable=False,
+        ),
         sa.Column("target_level", sa.String(length=10), server_default="B2", nullable=False),
         sa.Column("total_duration_minutes", sa.Integer(), server_default="25", nullable=False),
         sa.Column("config_version", sa.String(length=32), server_default="v1", nullable=False),
@@ -55,8 +68,18 @@ def upgrade() -> None:
             nullable=True,
             index=True,
         ),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
     )
     op.create_index(
         "ix_speaking_exams_student_status",
@@ -84,12 +107,24 @@ def upgrade() -> None:
         sa.Column("examiner_persona", sa.String(length=64), server_default="Aoede", nullable=False),
         sa.Column("system_prompt", sa.Text(), nullable=True),
         sa.Column("duration_seconds", sa.Integer(), server_default="600", nullable=False),
-        sa.Column("status", sa.String(length=32), server_default="pending", nullable=False, index=True),
+        sa.Column(
+            "status", sa.String(length=32), server_default="pending", nullable=False, index=True
+        ),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True, index=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True, index=True),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.UniqueConstraint("exam_id", "sequence", name="uq_speaking_sections_exam_sequence"),
         sa.UniqueConstraint("exam_id", "section_type", name="uq_speaking_sections_exam_type"),
     )
@@ -116,11 +151,26 @@ def upgrade() -> None:
         sa.Column("content_text", sa.Text(), nullable=True),
         sa.Column("audio_key", sa.String(length=255), nullable=True),
         sa.Column("duration_seconds", sa.Float(), nullable=True),
-        sa.Column("started_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "started_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("client_turn_id", sa.String(length=64), nullable=True, index=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
     )
     op.create_index(
         "ix_speaking_turns_section_order",

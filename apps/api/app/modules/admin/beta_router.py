@@ -93,9 +93,7 @@ async def get_beta_overview(
     teacher_bks = (await db.scalar(select(func.count(TeacherBooking.id)))) or 0
 
     # 5. Financials
-    total_rev = (
-        await db.scalar(select(func.coalesce(func.sum(Order.total_cents), 0)))
-    ) or 0
+    total_rev = (await db.scalar(select(func.coalesce(func.sum(Order.total_cents), 0)))) or 0
 
     # 6. AI cost
     from app.modules.costs.models import Receipt
@@ -188,9 +186,7 @@ async def create_cohort(
     current_user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> BetaCohortResponse:
-    existing = (
-        await db.scalar(select(BetaCohort).where(BetaCohort.name == payload.name.strip()))
-    )
+    existing = await db.scalar(select(BetaCohort).where(BetaCohort.name == payload.name.strip()))
     if existing:
         raise AppException(
             message=f"Une cohorte nommée '{payload.name}' existe déjà.",
@@ -430,7 +426,11 @@ async def suspend_user(
         raise AppException("Utilisateur introuvable", code="USER_NOT_FOUND", status_code=404)
 
     if target_user.role == UserRole.ADMIN:
-        raise AppException("Impossible de suspendre un administrateur", code="CANNOT_SUSPEND_ADMIN", status_code=400)
+        raise AppException(
+            "Impossible de suspendre un administrateur",
+            code="CANNOT_SUSPEND_ADMIN",
+            status_code=400,
+        )
 
     target_user.is_active = not payload.suspended
 
@@ -548,7 +548,9 @@ async def update_global_rate(
         BetaRateLimit.action == payload.action,
     )
     rate_record = (await db.execute(stmt)).scalar_one_or_none()
-    old_value = rate_record.limit_value if rate_record else LIMIT_DEFINITIONS[payload.action]["default"]
+    old_value = (
+        rate_record.limit_value if rate_record else LIMIT_DEFINITIONS[payload.action]["default"]
+    )
 
     if rate_record:
         rate_record.limit_value = payload.limit_value
@@ -649,7 +651,9 @@ async def update_cohort_rate(
     db: AsyncSession = Depends(get_db),
 ) -> BetaRateLimitItemResponse:
     if payload.action not in LIMIT_DEFINITIONS:
-        raise AppException(f"Action inconnue '{payload.action}'", code="INVALID_ACTION", status_code=400)
+        raise AppException(
+            f"Action inconnue '{payload.action}'", code="INVALID_ACTION", status_code=400
+        )
 
     cohort = await db.get(BetaCohort, payload.cohort_id)
     if not cohort:
@@ -732,7 +736,10 @@ async def delete_cohort_rate(
     )
     rate_record = (await db.execute(stmt)).scalar_one_or_none()
     if not rate_record:
-        return {"message": "Aucun plafond spécifique pour cette cohorte", "cohort_id": str(cohort_id)}
+        return {
+            "message": "Aucun plafond spécifique pour cette cohorte",
+            "cohort_id": str(cohort_id),
+        }
 
     await db.delete(rate_record)
 
@@ -749,7 +756,11 @@ async def delete_cohort_rate(
     await db.commit()
 
     await BetaLimitsService.invalidate_cache()
-    return {"message": "Plafond spécifique supprimé pour la cohorte", "cohort_id": str(cohort_id), "action": action}
+    return {
+        "message": "Plafond spécifique supprimé pour la cohorte",
+        "cohort_id": str(cohort_id),
+        "action": action,
+    }
 
 
 @router.put(
@@ -764,7 +775,9 @@ async def update_student_rate(
     db: AsyncSession = Depends(get_db),
 ) -> BetaRateLimitItemResponse:
     if payload.action not in LIMIT_DEFINITIONS:
-        raise AppException(f"Action inconnue '{payload.action}'", code="INVALID_ACTION", status_code=400)
+        raise AppException(
+            f"Action inconnue '{payload.action}'", code="INVALID_ACTION", status_code=400
+        )
 
     student = await db.get(User, payload.user_id)
     if not student:
@@ -867,7 +880,11 @@ async def delete_student_rate(
     await db.commit()
 
     await BetaLimitsService.invalidate_cache(user_id=user_id, action=action)
-    return {"message": "Plafond spécifique supprimé pour l'étudiant", "user_id": str(user_id), "action": action}
+    return {
+        "message": "Plafond spécifique supprimé pour l'étudiant",
+        "user_id": str(user_id),
+        "action": action,
+    }
 
 
 @router.get(
@@ -883,7 +900,9 @@ async def list_students_rates_status(
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> BetaStudentRateListResponse:
-    query = select(User).options(selectinload(User.beta_cohort)).where(User.role == UserRole.STUDENT)
+    query = (
+        select(User).options(selectinload(User.beta_cohort)).where(User.role == UserRole.STUDENT)
+    )
 
     if search:
         query = query.where(User.email.ilike(f"%{search.strip()}%"))
@@ -898,10 +917,10 @@ async def list_students_rates_status(
     total_count = (await db.scalar(count_query)) or 0
 
     users = (
-        await db.execute(
-            query.order_by(User.created_at.desc()).offset(offset).limit(limit)
-        )
-    ).scalars().all()
+        (await db.execute(query.order_by(User.created_at.desc()).offset(offset).limit(limit)))
+        .scalars()
+        .all()
+    )
 
     user_ids = [u.id for u in users]
     override_user_ids: set[uuid.UUID] = set()
@@ -951,7 +970,9 @@ async def reset_student_quota(
         raise AppException("Étudiant introuvable", code="USER_NOT_FOUND", status_code=404)
 
     if payload.action and payload.action not in LIMIT_DEFINITIONS:
-        raise AppException(f"Action inconnue '{payload.action}'", code="INVALID_ACTION", status_code=400)
+        raise AppException(
+            f"Action inconnue '{payload.action}'", code="INVALID_ACTION", status_code=400
+        )
 
     await BetaLimitsService.reset_user_consumption(user_id, action=payload.action)
 
@@ -979,4 +1000,3 @@ async def reset_student_quota(
         "action": payload.action,
         "quotas": updated_status,
     }
-

@@ -8,8 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.database import get_db
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.exceptions import AppException
 from app.modules.auth.dependencies import get_current_user, require_role
 from app.modules.billing.admin_service import AdminBillingService
@@ -78,7 +78,12 @@ async def get_product(product_id: uuid.UUID, db: AsyncSession = Depends(get_db))
     return await BillingService.get_product(db=db, product_id=product_id)
 
 
-@router.post("/checkout", response_model=CheckoutResponse, status_code=status.HTTP_201_CREATED, summary="Create checkout session")
+@router.post(
+    "/checkout",
+    response_model=CheckoutResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create checkout session",
+)
 async def create_checkout_session(
     payload: CheckoutRequest,
     current_user: User = Depends(get_current_user),
@@ -95,10 +100,14 @@ async def get_checkout_session_status(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Verify fulfillment state of a completed checkout session."""
-    stmt = select(Order).where(Order.provider_order_reference == session_id, Order.user_id == current_user.id)
+    stmt = select(Order).where(
+        Order.provider_order_reference == session_id, Order.user_id == current_user.id
+    )
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:
-        raise AppException(message="Session de commande introuvable", code="ORDER_NOT_FOUND", status_code=404)
+        raise AppException(
+            message="Session de commande introuvable", code="ORDER_NOT_FOUND", status_code=404
+        )
 
     return {
         "session_id": session_id,
@@ -129,7 +138,9 @@ async def handle_provider_webhook(
     )
 
 
-@router.get("/subscription", response_model=SubscriptionResponse, summary="Get current user subscription")
+@router.get(
+    "/subscription", response_model=SubscriptionResponse, summary="Get current user subscription"
+)
 async def get_subscription(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -154,16 +165,26 @@ async def create_payment_method_session(
     )
 
 
-@router.post("/subscription/cancel", response_model=SubscriptionResponse, summary="Cancel subscription at period end")
+@router.post(
+    "/subscription/cancel",
+    response_model=SubscriptionResponse,
+    summary="Cancel subscription at period end",
+)
 async def cancel_subscription(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SubscriptionResponse:
     """Schedule subscription cancellation at current period end, preserving access."""
-    return await BillingService.cancel_subscription(db=db, user_id=current_user.id, at_period_end=True)
+    return await BillingService.cancel_subscription(
+        db=db, user_id=current_user.id, at_period_end=True
+    )
 
 
-@router.post("/subscription/resume", response_model=SubscriptionResponse, summary="Resume cancelled subscription")
+@router.post(
+    "/subscription/resume",
+    response_model=SubscriptionResponse,
+    summary="Resume cancelled subscription",
+)
 async def resume_subscription(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -198,7 +219,9 @@ async def get_order(
         raise AppException(message="Commande introuvable", code="ORDER_NOT_FOUND", status_code=404)
 
     if order.user_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise AppException(message="Accès refusé à cette commande", code="FORBIDDEN_ORDER_ACCESS", status_code=403)
+        raise AppException(
+            message="Accès refusé à cette commande", code="FORBIDDEN_ORDER_ACCESS", status_code=403
+        )
 
     items = [
         OrderItemResponse(
@@ -259,7 +282,9 @@ async def get_urgency_pack(
     )
 
 
-@router.get("/credits", response_model=CreditBalanceResponse, summary="Get practice credits balance")
+@router.get(
+    "/credits", response_model=CreditBalanceResponse, summary="Get practice credits balance"
+)
 async def get_credits(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -268,7 +293,11 @@ async def get_credits(
     return await BillingService.get_credit_balance(db=db, user_id=current_user.id)
 
 
-@router.get("/usage", response_model=CreditUsageOverviewResponse, summary="Get credit ledger and usage history")
+@router.get(
+    "/usage",
+    response_model=CreditUsageOverviewResponse,
+    summary="Get credit ledger and usage history",
+)
 async def get_usage(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -314,7 +343,9 @@ async def get_usage(
     )
 
 
-@router.get("/invoices", response_model=list[InvoiceResponse], summary="List past invoices/receipts")
+@router.get(
+    "/invoices", response_model=list[InvoiceResponse], summary="List past invoices/receipts"
+)
 async def get_invoices(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -332,7 +363,12 @@ async def get_entitlements(
     return await EntitlementService.get_entitlements(db=db, user=current_user)
 
 
-@router.post("/reservations", response_model=ReservationResponse, status_code=status.HTTP_201_CREATED, summary="Hold teacher booking slot")
+@router.post(
+    "/reservations",
+    response_model=ReservationResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Hold teacher booking slot",
+)
 async def create_reservation(
     payload: ReservationCreateRequest,
     current_user: User = Depends(get_current_user),
@@ -375,23 +411,33 @@ async def receive_webhook(
 teacher_billing_router = APIRouter(prefix="/teacher/earnings", tags=["Teacher Earnings"])
 
 
-@teacher_billing_router.get("", response_model=list[TeacherEarningResponse], summary="List teacher lesson earnings")
+@teacher_billing_router.get(
+    "", response_model=list[TeacherEarningResponse], summary="List teacher lesson earnings"
+)
 async def list_teacher_earnings(
     current_user: User = Depends(require_role(UserRole.TEACHER, UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> list[TeacherEarningResponse]:
     """Retrieve itemized earnings per completed lesson for authenticated teacher."""
-    earnings = await TeacherBillingService.get_teacher_earnings(db=db, teacher_user_id=current_user.id)
+    earnings = await TeacherBillingService.get_teacher_earnings(
+        db=db, teacher_user_id=current_user.id
+    )
     return [TeacherEarningResponse.model_validate(e) for e in earnings]
 
 
-@teacher_billing_router.get("/summary", response_model=TeacherEarningsSummaryResponse, summary="Get teacher earnings summary")
+@teacher_billing_router.get(
+    "/summary",
+    response_model=TeacherEarningsSummaryResponse,
+    summary="Get teacher earnings summary",
+)
 async def get_teacher_earnings_summary(
     current_user: User = Depends(require_role(UserRole.TEACHER, UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> TeacherEarningsSummaryResponse:
     """Retrieve gross earnings, platform commissions, and available balance."""
-    data = await TeacherBillingService.get_teacher_earnings_summary(db=db, teacher_user_id=current_user.id)
+    data = await TeacherBillingService.get_teacher_earnings_summary(
+        db=db, teacher_user_id=current_user.id
+    )
     return TeacherEarningsSummaryResponse(**data)
 
 
@@ -401,7 +447,9 @@ async def get_teacher_earnings_summary(
 admin_billing_router = APIRouter(prefix="/admin/billing", tags=["Admin Billing"])
 
 
-@admin_billing_router.get("/orders", response_model=list[OrderResponse], summary="Admin list orders")
+@admin_billing_router.get(
+    "/orders", response_model=list[OrderResponse], summary="Admin list orders"
+)
 async def admin_list_orders(
     limit: int = 50,
     offset: int = 0,
@@ -412,14 +460,21 @@ async def admin_list_orders(
     return await AdminBillingService.get_all_orders(db=db, limit=limit, offset=offset)
 
 
-@admin_billing_router.get("/subscriptions", response_model=list[SubscriptionResponse], summary="Admin list subscriptions")
+@admin_billing_router.get(
+    "/subscriptions", response_model=list[SubscriptionResponse], summary="Admin list subscriptions"
+)
 async def admin_list_subscriptions(
     limit: int = 50,
     current_user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> list[SubscriptionResponse]:
     """Admin inspect active and historical subscriptions."""
-    stmt = select(Subscription).order_by(Subscription.created_at.desc()).options(selectinload(Subscription.product)).limit(limit)
+    stmt = (
+        select(Subscription)
+        .order_by(Subscription.created_at.desc())
+        .options(selectinload(Subscription.product))
+        .limit(limit)
+    )
     subs = list((await db.execute(stmt)).scalars().all())
     return [
         SubscriptionResponse(
@@ -441,7 +496,9 @@ async def admin_list_subscriptions(
     ]
 
 
-@admin_billing_router.get("/webhooks", response_model=list[PaymentWebhookEventResponse], summary="Admin inspect webhooks")
+@admin_billing_router.get(
+    "/webhooks", response_model=list[PaymentWebhookEventResponse], summary="Admin inspect webhooks"
+)
 async def admin_list_webhooks(
     limit: int = 50,
     current_user: User = Depends(require_role(UserRole.ADMIN)),
@@ -451,7 +508,9 @@ async def admin_list_webhooks(
     return await AdminBillingService.get_webhook_events(db=db, limit=limit)
 
 
-@admin_billing_router.get("/ledger", response_model=list[BillingLedgerEntryResponse], summary="Admin inspect ledger")
+@admin_billing_router.get(
+    "/ledger", response_model=list[BillingLedgerEntryResponse], summary="Admin inspect ledger"
+)
 async def admin_list_ledger(
     limit: int = 50,
     offset: int = 0,
@@ -477,22 +536,28 @@ async def admin_issue_refund(
         actor_id=current_user.id,
     )
     await db.commit()
-    return await BillingService.get_orders(db, order.user_id).then(lambda orders: next(o for o in orders if o.id == order.id)) if False else OrderResponse(
-        id=order.id,
-        order_number=order.order_number,
-        user_id=order.user_id,
-        status=order.status,
-        currency=order.currency,
-        subtotal_cents=order.subtotal_cents,
-        tax_cents=order.tax_cents,
-        total_cents=order.total_cents,
-        refunded_amount_cents=order.refunded_amount_cents,
-        provider=order.provider,
-        provider_order_reference=order.provider_order_reference,
-        paid_at=order.paid_at,
-        refunded_at=order.refunded_at,
-        created_at=order.created_at,
-        items=[],
+    return (
+        await BillingService.get_orders(db, order.user_id).then(
+            lambda orders: next(o for o in orders if o.id == order.id)
+        )
+        if False
+        else OrderResponse(
+            id=order.id,
+            order_number=order.order_number,
+            user_id=order.user_id,
+            status=order.status,
+            currency=order.currency,
+            subtotal_cents=order.subtotal_cents,
+            tax_cents=order.tax_cents,
+            total_cents=order.total_cents,
+            refunded_amount_cents=order.refunded_amount_cents,
+            provider=order.provider,
+            provider_order_reference=order.provider_order_reference,
+            paid_at=order.paid_at,
+            refunded_at=order.refunded_at,
+            created_at=order.created_at,
+            items=[],
+        )
     )
 
 
@@ -508,7 +573,11 @@ async def admin_create_grant(
     return res
 
 
-@admin_billing_router.get("/teacher-earnings", response_model=list[TeacherEarningResponse], summary="Admin inspect all teacher earnings")
+@admin_billing_router.get(
+    "/teacher-earnings",
+    response_model=list[TeacherEarningResponse],
+    summary="Admin inspect all teacher earnings",
+)
 async def admin_list_teacher_earnings(
     limit: int = 50,
     current_user: User = Depends(require_role(UserRole.ADMIN)),

@@ -90,7 +90,7 @@ class WritingStorage:
         if object_key.endswith(".json"):
             try:
                 return json.loads(decoded)
-            except Exception:
+            except json.JSONDecodeError:
                 return {"content": decoded}
         return decoded
 

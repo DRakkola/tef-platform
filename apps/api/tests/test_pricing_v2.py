@@ -64,6 +64,7 @@ def configure_rollout(monkeypatch):
     monkeypatch.setattr(settings, "AI_WRITING_ENABLED", True)
     monkeypatch.setattr(settings, "AI_SPEAKING_ENABLED", True)
     monkeypatch.setattr(settings, "STRIPE_LEARNING_PRICE_IDS", {})
+    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "offline-stub")
 
 
 @pytest.mark.asyncio

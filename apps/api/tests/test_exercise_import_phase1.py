@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import importlib.util
-import io
 import json
 import uuid
 from pathlib import Path
@@ -28,7 +27,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token, hash_password
-from app.modules.admin.exercise_import_models import ExerciseImportJob, ExerciseImportRow
 from app.modules.learning.models import Exercise
 from app.modules.users.models import User, UserRole
 
@@ -221,7 +219,10 @@ async def test_unsupported_schema_version_rejected(
                 "category": "reading",
                 "level": "B1",
                 "prompt": "Prompt",
-                "options": [{"id": "1", "content": "A", "is_correct": True}, {"id": "2", "content": "B", "is_correct": False}],
+                "options": [
+                    {"id": "1", "content": "A", "is_correct": True},
+                    {"id": "2", "content": "B", "is_correct": False},
+                ],
             }
         ],
     }
@@ -248,14 +249,19 @@ async def test_unsupported_response_type_rejected_in_row(
                 "level": "B1",
                 "response_type": "matching",
                 "prompt": "Reliez les éléments",
-                "options": [{"id": "1", "content": "A", "is_correct": True}, {"id": "2", "content": "B", "is_correct": False}],
+                "options": [
+                    {"id": "1", "content": "A", "is_correct": True},
+                    {"id": "2", "content": "B", "is_correct": False},
+                ],
             }
         ],
     }
     resp = await client.post(
         "/api/v1/admin/content/exercises/import/upload",
         headers=admin_headers,
-        files={"file": ("unsupported_rt.json", json.dumps(payload).encode("utf-8"), "application/json")},
+        files={
+            "file": ("unsupported_rt.json", json.dumps(payload).encode("utf-8"), "application/json")
+        },
     )
     assert resp.status_code == 201
     job_data = resp.json()
@@ -289,14 +295,19 @@ async def test_invalid_cefr_and_malformed_options(
                 "category": "reading",
                 "level": "Z9",  # Invalid
                 "prompt": "Prompt",
-                "options": [{"id": "opt-1", "content": "", "is_correct": True}, {"id": "opt-2", "content": "B", "is_correct": False}],
+                "options": [
+                    {"id": "opt-1", "content": "", "is_correct": True},
+                    {"id": "opt-2", "content": "B", "is_correct": False},
+                ],
             }
         ],
     }
     resp = await client.post(
         "/api/v1/admin/content/exercises/import/upload",
         headers=admin_headers,
-        files={"file": ("invalid_cefr.json", json.dumps(payload).encode("utf-8"), "application/json")},
+        files={
+            "file": ("invalid_cefr.json", json.dumps(payload).encode("utf-8"), "application/json")
+        },
     )
     assert resp.status_code == 201
     job_id = resp.json()["id"]
@@ -360,7 +371,13 @@ async def test_single_choice_answer_cardinality_and_duplicate_ids(
     resp = await client.post(
         "/api/v1/admin/content/exercises/import/upload",
         headers=admin_headers,
-        files={"file": ("cardinality_tests.json", json.dumps(payload).encode("utf-8"), "application/json")},
+        files={
+            "file": (
+                "cardinality_tests.json",
+                json.dumps(payload).encode("utf-8"),
+                "application/json",
+            )
+        },
     )
     assert resp.status_code == 201
     job_data = resp.json()
@@ -394,7 +411,10 @@ async def test_duplicate_external_ids_in_batch(
                 "category": "reading",
                 "level": "B1",
                 "prompt": "Prompt 1",
-                "options": [{"id": "1", "content": "A", "is_correct": True}, {"id": "2", "content": "B", "is_correct": False}],
+                "options": [
+                    {"id": "1", "content": "A", "is_correct": True},
+                    {"id": "2", "content": "B", "is_correct": False},
+                ],
             },
             {
                 "external_id": "DRILL-001",  # Duplicate external_id!
@@ -402,14 +422,19 @@ async def test_duplicate_external_ids_in_batch(
                 "category": "reading",
                 "level": "B1",
                 "prompt": "Prompt 2",
-                "options": [{"id": "1", "content": "A", "is_correct": True}, {"id": "2", "content": "B", "is_correct": False}],
+                "options": [
+                    {"id": "1", "content": "A", "is_correct": True},
+                    {"id": "2", "content": "B", "is_correct": False},
+                ],
             },
         ],
     }
     resp = await client.post(
         "/api/v1/admin/content/exercises/import/upload",
         headers=admin_headers,
-        files={"file": ("dup_ext_id.json", json.dumps(payload).encode("utf-8"), "application/json")},
+        files={
+            "file": ("dup_ext_id.json", json.dumps(payload).encode("utf-8"), "application/json")
+        },
     )
     assert resp.status_code == 201
     job_id = resp.json()["id"]
@@ -454,7 +479,10 @@ async def test_exercise_count_limit_exceeded(
         "category": "reading",
         "level": "B1",
         "prompt": "Question text",
-        "options": [{"id": "1", "content": "A", "is_correct": True}, {"id": "2", "content": "B", "is_correct": False}],
+        "options": [
+            {"id": "1", "content": "A", "is_correct": True},
+            {"id": "2", "content": "B", "is_correct": False},
+        ],
     }
     payload = {
         "schema_version": "tef.exercise.import.v1",
@@ -487,7 +515,10 @@ async def test_partial_validity_staging(
                 "category": "reading",
                 "level": "B2",
                 "prompt": "What is the conclusion?",
-                "options": [{"id": "1", "content": "A", "is_correct": True}, {"id": "2", "content": "B", "is_correct": False}],
+                "options": [
+                    {"id": "1", "content": "A", "is_correct": True},
+                    {"id": "2", "content": "B", "is_correct": False},
+                ],
             },
             # Row 2: Invalid (bad category)
             {
@@ -496,7 +527,10 @@ async def test_partial_validity_staging(
                 "category": "unsupported_cat",
                 "level": "B2",
                 "prompt": "Another prompt",
-                "options": [{"id": "1", "content": "A", "is_correct": True}, {"id": "2", "content": "B", "is_correct": False}],
+                "options": [
+                    {"id": "1", "content": "A", "is_correct": True},
+                    {"id": "2", "content": "B", "is_correct": False},
+                ],
             },
         ],
     }
@@ -573,7 +607,9 @@ async def test_no_canonical_exercises_created_during_import(
     admin_headers: dict[str, str],
     db_session: AsyncSession,
 ) -> None:
-    initial_exercise_count = (await db_session.execute(select(func.count(Exercise.id)))).scalar() or 0
+    initial_exercise_count = (
+        await db_session.execute(select(func.count(Exercise.id)))
+    ).scalar() or 0
 
     fixture_path = Path(__file__).parent / "fixtures" / "exercise_import_valid.json"
     content_bytes = fixture_path.read_bytes()
@@ -585,7 +621,9 @@ async def test_no_canonical_exercises_created_during_import(
     )
     assert resp.status_code == 201
 
-    post_import_exercise_count = (await db_session.execute(select(func.count(Exercise.id)))).scalar() or 0
+    post_import_exercise_count = (
+        await db_session.execute(select(func.count(Exercise.id)))
+    ).scalar() or 0
     # Crucial guarantee: staging records do NOT create canonical exercises!
     assert post_import_exercise_count == initial_exercise_count
 
@@ -595,7 +633,9 @@ async def test_no_canonical_exercises_created_during_import(
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_migration_0042_structure_and_reversibility() -> None:
-    migration_path = Path(__file__).parent.parent / "alembic" / "versions" / "0042_exercise_import_staging.py"
+    migration_path = (
+        Path(__file__).parent.parent / "alembic" / "versions" / "0042_exercise_import_staging.py"
+    )
     assert migration_path.exists(), f"Migration file not found at {migration_path}"
 
     spec = importlib.util.spec_from_file_location("migration_0042", migration_path)
@@ -651,8 +691,8 @@ async def test_paste_json_direct_array_wrapping(
             "response_type": "single_choice",
             "options": [
                 {"id": "a", "content": "exactement", "is_correct": True, "feedback": "Correct"},
-                {"id": "b", "content": "faussement", "is_correct": False, "feedback": "Incorrect"}
-            ]
+                {"id": "b", "content": "faussement", "is_correct": False, "feedback": "Incorrect"},
+            ],
         }
     ]
 
@@ -690,24 +730,24 @@ async def test_paste_json_alias_route(
         "/api/v1/admin/exercises/import/paste-json",
         headers=admin_headers,
         json={
-            "json_content": json.dumps([
-                {
-                    "external_id": "alias-item-001",
-                    "title": "Alias route test",
-                    "instructions": "Écoutez et choisissez.",
-                    "prompt": "Choisissez le bon mot.",
-                    "category": "listening",
-                    "level": "A2",
-                    "response_type": "single_choice",
-                    "options": [
-                        {"id": "1", "content": "Oui", "is_correct": True},
-                        {"id": "2", "content": "Non", "is_correct": False}
-                    ]
-                }
-            ])
+            "json_content": json.dumps(
+                [
+                    {
+                        "external_id": "alias-item-001",
+                        "title": "Alias route test",
+                        "instructions": "Écoutez et choisissez.",
+                        "prompt": "Choisissez le bon mot.",
+                        "category": "listening",
+                        "level": "A2",
+                        "response_type": "single_choice",
+                        "options": [
+                            {"id": "1", "content": "Oui", "is_correct": True},
+                            {"id": "2", "content": "Non", "is_correct": False},
+                        ],
+                    }
+                ]
+            )
         },
     )
     assert resp.status_code == 201
     assert resp.json()["valid_rows"] == 1
-
-

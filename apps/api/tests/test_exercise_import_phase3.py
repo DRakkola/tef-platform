@@ -25,7 +25,6 @@ Duplicate Detection, Fingerprinting, Content Similarity, and Safe Batch Commit.
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from typing import Any
 
@@ -39,19 +38,12 @@ from app.modules.admin.enums import ContentStatus, SkillDimension, SkillTagRole
 from app.modules.admin.exercise_commit_service import ExerciseCommitService
 from app.modules.admin.exercise_duplicate_service import ExerciseDuplicateService
 from app.modules.admin.exercise_import_models import ExerciseImportJob, ExerciseImportRow
-from app.modules.admin.exercise_import_schemas import (
-    CommitJobRequest,
-    DuplicateResolutionRequest,
-    TaxonomyReviewRequest,
-)
-from app.modules.admin.exercise_taxonomy_service import ExerciseTaxonomyService
-from app.modules.admin.models import AuditEvent, ExerciseVersion, SkillAlias
+from app.modules.admin.models import AuditEvent, SkillAlias
 from app.modules.assessments.enums import QuestionType
 from app.modules.assessments.models import Skill
 from app.modules.learning.enums import SkillCategory
 from app.modules.learning.models import Exercise, ExerciseSkill
 from app.modules.users.models import User, UserRole
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -302,7 +294,10 @@ async def test_identical_content_across_separate_jobs(
 
     await ExerciseDuplicateService.detect_duplicates_for_job(db_session, job2.id)
     assert row.duplicate_status == "exact_duplicate"
-    assert any(m["source"] == "existing_exercise" and m["exercise_id"] == str(existing_ex.id) for m in row.duplicate_matches)
+    assert any(
+        m["source"] == "existing_exercise" and m["exercise_id"] == str(existing_ex.id)
+        for m in row.duplicate_matches
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -456,7 +451,9 @@ async def test_similar_exercises_not_automatically_discarded(
     assert resolved_row.duplicate_resolution == "keep_as_new"
     assert resolved_row.duplicate_status == "resolved"
 
-    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(db_session, resolved_row)
+    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(
+        db_session, resolved_row
+    )
     assert is_eligible is True
     assert len(issues) == 0
 
@@ -495,7 +492,9 @@ async def test_unapproved_ai_taxonomy_blocked_from_commit(
     db_session.add(row)
     await db_session.commit()
 
-    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(db_session, row)
+    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(
+        db_session, row
+    )
     assert is_eligible is False
     assert any("approbation humaine explicite" in i for i in issues)
 
@@ -509,7 +508,7 @@ async def test_invalid_secondary_tag_weights_and_inconsistent_subskill(
     admin_user: User,
     seeded_taxonomy: dict[str, Skill | SkillAlias],
 ) -> None:
-    primary = seeded_taxonomy["primary_a"]
+    seeded_taxonomy["primary_a"]
     other_primary = seeded_taxonomy["primary_b"]
 
     job = ExerciseImportJob(
@@ -540,7 +539,9 @@ async def test_invalid_secondary_tag_weights_and_inconsistent_subskill(
     db_session.add(row)
     await db_session.commit()
 
-    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(db_session, row)
+    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(
+        db_session, row
+    )
     assert is_eligible is False
     assert any("ne dépend pas" in i for i in issues)
 
@@ -580,7 +581,9 @@ async def test_taxonomy_deactivated_between_review_and_commit(
     db_session.add(row)
     await db_session.commit()
 
-    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(db_session, row)
+    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(
+        db_session, row
+    )
     assert is_eligible is False
     assert any("archivée" in i for i in issues)
 
@@ -626,7 +629,9 @@ async def test_successful_commit_creates_unpublished_exercise_and_skills(
     db_session.add(row)
     await db_session.commit()
 
-    created_ex, outcome = await ExerciseCommitService.commit_row(db_session, row, actor_id=admin_user.id)
+    created_ex, outcome = await ExerciseCommitService.commit_row(
+        db_session, row, actor_id=admin_user.id
+    )
     assert outcome == "committed"
     assert created_ex is not None
     assert created_ex.status == "draft"
@@ -799,7 +804,9 @@ async def test_concurrent_commit_requests_idempotent(
     assert resp2.committed_count == 0
 
     # Ensure only 1 canonical exercise exists
-    count = await db_session.scalar(select(func.count(Exercise.id)).where(Exercise.id == row.created_exercise_id))
+    count = await db_session.scalar(
+        select(func.count(Exercise.id)).where(Exercise.id == row.created_exercise_id)
+    )
     assert count == 1
 
 
@@ -1145,6 +1152,8 @@ async def test_unsupported_response_formats_rejected_before_commit(
     db_session.add(row)
     await db_session.commit()
 
-    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(db_session, row)
+    is_eligible, issues, _ = await ExerciseCommitService.check_row_commit_eligibility(
+        db_session, row
+    )
     assert is_eligible is False
     assert any("Format de réponse non supporté" in i for i in issues)

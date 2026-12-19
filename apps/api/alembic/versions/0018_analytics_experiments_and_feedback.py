@@ -24,7 +24,9 @@ def upgrade() -> None:
     # 1. Add onboarding columns to student_profiles
     op.add_column(
         "student_profiles",
-        sa.Column("onboarding_status", sa.String(length=20), server_default="incomplete", nullable=False),
+        sa.Column(
+            "onboarding_status", sa.String(length=20), server_default="incomplete", nullable=False
+        ),
     )
     op.add_column(
         "student_profiles",
@@ -36,11 +38,21 @@ def upgrade() -> None:
         "analytics_events",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("event_type", sa.String(length=64), nullable=False),
-        sa.Column("actor_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "actor_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("session_id", sa.String(length=64), nullable=True),
         sa.Column("entity_type", sa.String(length=64), nullable=True),
         sa.Column("entity_id", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("metadata_payload", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
+        sa.Column(
+            "metadata_payload",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
         sa.Column("schema_version", sa.String(length=16), server_default="v1.0.0", nullable=False),
         sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("received_at", sa.DateTime(timezone=True), nullable=False),
@@ -64,12 +76,22 @@ def upgrade() -> None:
     op.create_table(
         "user_feedback",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("category", sa.String(length=32), server_default="general", nullable=False),
         sa.Column("rating", sa.Integer(), nullable=True),
         sa.Column("message", sa.Text(), nullable=False),
         sa.Column("context_url", sa.String(length=255), nullable=True),
-        sa.Column("metadata_payload", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
+        sa.Column(
+            "metadata_payload",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index("ix_user_feedback_user_id", "user_feedback", ["user_id"])
@@ -79,13 +101,23 @@ def upgrade() -> None:
     op.create_table(
         "support_tickets",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("category", sa.String(length=32), server_default="general", nullable=False),
         sa.Column("subject", sa.String(length=255), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column("status", sa.String(length=32), server_default="open", nullable=False),
         sa.Column("priority", sa.String(length=16), server_default="medium", nullable=False),
-        sa.Column("context_payload", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
+        sa.Column(
+            "context_payload",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
         sa.Column("internal_notes", sa.Text(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
@@ -103,7 +135,12 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=128), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("status", sa.String(length=32), server_default="draft", nullable=False),
-        sa.Column("target_audience", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
+        sa.Column(
+            "target_audience",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
     )
@@ -114,26 +151,55 @@ def upgrade() -> None:
     op.create_table(
         "experiment_variants",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("experiment_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("experiments.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "experiment_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("experiments.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("key", sa.String(length=32), nullable=False),
         sa.Column("weight", sa.Integer(), server_default="50", nullable=False),
-        sa.Column("config_payload", postgresql.JSON(astext_type=sa.Text()), server_default="{}", nullable=False),
+        sa.Column(
+            "config_payload",
+            postgresql.JSON(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("experiment_id", "key", name="uq_experiment_variant_key"),
     )
-    op.create_index("ix_experiment_variants_experiment_id", "experiment_variants", ["experiment_id"])
+    op.create_index(
+        "ix_experiment_variants_experiment_id", "experiment_variants", ["experiment_id"]
+    )
 
     # 7. experiment_assignments
     op.create_table(
         "experiment_assignments",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("experiment_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("experiments.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("variant_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("experiment_variants.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "experiment_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("experiments.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "variant_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("experiment_variants.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("assigned_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("experiment_id", "user_id", name="uq_experiment_user_assignment"),
     )
-    op.create_index("ix_experiment_assignments_experiment_id", "experiment_assignments", ["experiment_id"])
+    op.create_index(
+        "ix_experiment_assignments_experiment_id", "experiment_assignments", ["experiment_id"]
+    )
     op.create_index("ix_experiment_assignments_user_id", "experiment_assignments", ["user_id"])
 
 

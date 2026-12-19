@@ -6,8 +6,10 @@ Create Date: 2026-10-02 19:30:00.000000
 """
 
 from collections.abc import Sequence
+
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
 from alembic import op
 
 revision: str = "0030_taxonomy_v2_normalization"
@@ -61,34 +63,59 @@ def upgrade() -> None:
     # 2.1 taxonomy_versions
     op.create_table(
         "taxonomy_versions",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("version", sa.String(length=32), nullable=False, unique=True),
         sa.Column("name", sa.String(length=255), nullable=False),
         sa.Column(
             "status",
-            postgresql.ENUM("draft", "active", "deprecated", "archived", name="taxonomy_lifecycle_status", create_type=False),
+            postgresql.ENUM(
+                "draft",
+                "active",
+                "deprecated",
+                "archived",
+                name="taxonomy_lifecycle_status",
+                create_type=False,
+            ),
             nullable=False,
             server_default="draft",
         ),
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("activated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("archived_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_taxonomy_versions_status", "taxonomy_versions", ["status"])
 
     # 2.2 task_types
     op.create_table(
         "task_types",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("modality", sa.String(length=30), nullable=False),
         sa.Column("code", sa.String(length=100), nullable=False, unique=True),
         sa.Column("name", sa.String(length=255), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
     op.create_index("ix_task_types_modality", "task_types", ["modality"])
     op.create_index("ix_task_types_is_active", "task_types", ["is_active"])
@@ -96,17 +123,43 @@ def upgrade() -> None:
     # 2.3 skill_relations
     op.create_table(
         "skill_relations",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
-        sa.Column("from_skill_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("skills.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("to_skill_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("skills.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
+        sa.Column(
+            "from_skill_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("skills.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "to_skill_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("skills.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column(
             "relation_type",
-            postgresql.ENUM("prerequisite", "depends_on", "supports", "related", name="skill_relation_type", create_type=False),
+            postgresql.ENUM(
+                "prerequisite",
+                "depends_on",
+                "supports",
+                "related",
+                name="skill_relation_type",
+                create_type=False,
+            ),
             nullable=False,
             server_default="prerequisite",
         ),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.UniqueConstraint("from_skill_id", "to_skill_id", "relation_type", name="uq_skill_relation"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.UniqueConstraint(
+            "from_skill_id", "to_skill_id", "relation_type", name="uq_skill_relation"
+        ),
         sa.CheckConstraint("from_skill_id <> to_skill_id", name="ck_no_self_relation"),
     )
     op.create_index("ix_skill_relations_from", "skill_relations", ["from_skill_id"])
@@ -115,20 +168,38 @@ def upgrade() -> None:
     # 2.4 skill_level_descriptors
     op.create_table(
         "skill_level_descriptors",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
-        sa.Column("skill_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("skills.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
+        sa.Column(
+            "skill_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("skills.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column(
             "level",
-            postgresql.ENUM("A1", "A2", "B1", "B2", "C1", "C2", name="cefr_band", create_type=False),
+            postgresql.ENUM(
+                "A1", "A2", "B1", "B2", "C1", "C2", name="cefr_band", create_type=False
+            ),
             nullable=False,
         ),
         sa.Column("descriptor", sa.Text(), nullable=False),
         sa.Column("evidence_guidance", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.UniqueConstraint("skill_id", "level", name="uq_skill_cefr_level"),
     )
-    op.create_index("ix_skill_descriptors_skill_level", "skill_level_descriptors", ["skill_id", "level"])
+    op.create_index(
+        "ix_skill_descriptors_skill_level", "skill_level_descriptors", ["skill_id", "level"]
+    )
 
     # -------------------------------------------------------------------------
     # 3. Add V2 Columns to Existing Tables (Nullable First)
@@ -136,7 +207,12 @@ def upgrade() -> None:
     # 3.1 skills
     op.add_column(
         "skills",
-        sa.Column("taxonomy_version_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("taxonomy_versions.id", ondelete="RESTRICT"), nullable=True),
+        sa.Column(
+            "taxonomy_version_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("taxonomy_versions.id", ondelete="RESTRICT"),
+            nullable=True,
+        ),
     )
     op.add_column(
         "skills",
@@ -157,7 +233,12 @@ def upgrade() -> None:
     # 3.2 question_skill_tags
     op.add_column(
         "question_skill_tags",
-        sa.Column("subskill_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("skills.id", ondelete="RESTRICT"), nullable=True),
+        sa.Column(
+            "subskill_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("skills.id", ondelete="RESTRICT"),
+            nullable=True,
+        ),
     )
     op.add_column(
         "question_skill_tags",
@@ -174,7 +255,12 @@ def upgrade() -> None:
     # 3.3 exercise_skills
     op.add_column(
         "exercise_skills",
-        sa.Column("subskill_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("skills.id", ondelete="RESTRICT"), nullable=True),
+        sa.Column(
+            "subskill_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("skills.id", ondelete="RESTRICT"),
+            nullable=True,
+        ),
     )
     op.add_column(
         "exercise_skills",
@@ -191,7 +277,12 @@ def upgrade() -> None:
     # 3.4 mistakes
     op.add_column(
         "mistakes",
-        sa.Column("subskill_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("skills.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "subskill_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("skills.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
     )
     op.create_index("ix_mistakes_subskill_id", "mistakes", ["subskill_id"])
 
@@ -507,7 +598,9 @@ def upgrade() -> None:
     )
 
     # Protect question_skill_tags
-    op.drop_constraint("question_skill_tags_skill_id_fkey", "question_skill_tags", type_="foreignkey")
+    op.drop_constraint(
+        "question_skill_tags_skill_id_fkey", "question_skill_tags", type_="foreignkey"
+    )
     op.create_foreign_key(
         "question_skill_tags_skill_id_fkey",
         "question_skill_tags",
@@ -541,7 +634,9 @@ def downgrade() -> None:
         ondelete="CASCADE",
     )
 
-    op.drop_constraint("question_skill_tags_skill_id_fkey", "question_skill_tags", type_="foreignkey")
+    op.drop_constraint(
+        "question_skill_tags_skill_id_fkey", "question_skill_tags", type_="foreignkey"
+    )
     op.create_foreign_key(
         "question_skill_tags_skill_id_fkey",
         "question_skill_tags",

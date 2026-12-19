@@ -285,7 +285,8 @@ async def start_public_diagnostic(
     attempt = await AssessmentService.create_attempt(
         db=db,
         assessment_id=assessment.id,
-        **actor.owner_kwargs(),
+        user_id=actor.user_id,
+        guest_session_id=actor.guest_session_id,
     )
     if actor.guest_session is not None and attempt.expires_at is not None:
         actor.guest_session.expires_at = max(

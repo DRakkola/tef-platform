@@ -183,4 +183,8 @@ class AISandboxRun(TimeStampedUUIDModel):
 
 # Indexes for rapid retrieval and comparison
 Index("ix_ai_sandbox_runs_created_at_desc", AISandboxRun.created_at.desc())
-Index("ix_ai_sandbox_runs_feature_created_at", AISandboxRun.feature_type, AISandboxRun.created_at.desc())
+Index(
+    "ix_ai_sandbox_runs_feature_created_at",
+    AISandboxRun.feature_type,
+    AISandboxRun.created_at.desc(),
+)

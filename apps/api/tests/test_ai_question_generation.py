@@ -150,9 +150,7 @@ async def test_taxonomy_restriction_rejects_hallucinations(db_session: AsyncSess
     fake_id = uuid.uuid4()
     mappings = AIQuestionGenerationService._bind_skill_mappings(
         allowed_skills=[valid_skill],
-        parsed_skill_ids=[
-            {"skill_id": str(fake_id), "role": "primary", "weight": 1.0}
-        ],
+        parsed_skill_ids=[{"skill_id": str(fake_id), "role": "primary", "weight": 1.0}],
         target_skill_ids=[],
     )
 
@@ -215,9 +213,13 @@ async def test_second_pass_ai_review():
         prompt="Quelle idée directrice l'auteur cherche-t-il à mettre en relief ?",
         target_cefr="B2",
         options=[
-            CandidateOptionPayload(content="L'innovation doit s'accompagner de sobriété.", is_correct=True),
+            CandidateOptionPayload(
+                content="L'innovation doit s'accompagner de sobriété.", is_correct=True
+            ),
             CandidateOptionPayload(content="Les énergies vertes sont inutiles.", is_correct=False),
-            CandidateOptionPayload(content="L'isolation thermique suffit à elle seule.", is_correct=False),
+            CandidateOptionPayload(
+                content="L'isolation thermique suffit à elle seule.", is_correct=False
+            ),
             CandidateOptionPayload(content="La population refuse de changer.", is_correct=False),
         ],
         generation_metadata=CandidateGenerationMetadata(
@@ -274,14 +276,20 @@ async def test_create_draft_from_candidate(db_session: AsyncSession):
         stimulus_title="Décret sur la circulation urbaine",
         stimulus_content="La mairie annonce la restriction des véhicules polluants en centre-ville dès le 1er janvier...",
         options=[
-            CandidateOptionPayload(content="Réduire la pollution atmosphérique.", is_correct=True, order_index=0),
-            CandidateOptionPayload(content="Augmenter le tarif du stationnement.", is_correct=False, order_index=1),
-            CandidateOptionPayload(content="Supprimer les pistes cyclables.", is_correct=False, order_index=2),
-            CandidateOptionPayload(content="Interdire les transports en commun.", is_correct=False, order_index=3),
+            CandidateOptionPayload(
+                content="Réduire la pollution atmosphérique.", is_correct=True, order_index=0
+            ),
+            CandidateOptionPayload(
+                content="Augmenter le tarif du stationnement.", is_correct=False, order_index=1
+            ),
+            CandidateOptionPayload(
+                content="Supprimer les pistes cyclables.", is_correct=False, order_index=2
+            ),
+            CandidateOptionPayload(
+                content="Interdire les transports en commun.", is_correct=False, order_index=3
+            ),
         ],
-        skill_mappings=[
-            CandidateSkillMapping(skill_id=skill.id, role="primary", weight=1.0)
-        ],
+        skill_mappings=[CandidateSkillMapping(skill_id=skill.id, role="primary", weight=1.0)],
         explanation="Le premier paragraphe précise explicitement la réduction de pollution.",
         generation_metadata=CandidateGenerationMetadata(
             model="models/gemini-2.5-flash",
@@ -685,7 +693,9 @@ async def test_multi_format_generation_matching_and_gap(db_session: AsyncSession
         count=1,
         force_simulation=True,
     )
-    resp_m = await AIQuestionGenerationService.generate_candidates(db=db_session, request=req_matching)
+    resp_m = await AIQuestionGenerationService.generate_candidates(
+        db=db_session, request=req_matching
+    )
     cand_m = resp_m.candidates[0]
     assert cand_m.response_type == "matching"
     assert cand_m.scoring_payload is not None
@@ -731,7 +741,9 @@ async def test_multi_format_generation_matching_and_gap(db_session: AsyncSession
 @pytest.mark.asyncio
 async def test_stimulus_content_hash_deduplication(db_session: AsyncSession):
     """Verify candidates sharing the same stimulus content reuse the same Stimulus row."""
-    shared_content = "Le festival annuel des francophonies se déroulera à Limoges du 20 au 30 septembre."
+    shared_content = (
+        "Le festival annuel des francophonies se déroulera à Limoges du 20 au 30 septembre."
+    )
     cand1 = GeneratedQuestionCandidate(
         prompt="Où se déroule le festival ?",
         response_type=QuestionResponseType.SINGLE_CHOICE.value,
@@ -770,8 +782,12 @@ async def test_stimulus_content_hash_deduplication(db_session: AsyncSession):
     )
 
     actor = uuid.uuid4()
-    q1 = await AIQuestionGenerationService.create_draft_from_candidate(db=db_session, candidate=cand1, actor_id=actor)
-    q2 = await AIQuestionGenerationService.create_draft_from_candidate(db=db_session, candidate=cand2, actor_id=actor)
+    q1 = await AIQuestionGenerationService.create_draft_from_candidate(
+        db=db_session, candidate=cand1, actor_id=actor
+    )
+    q2 = await AIQuestionGenerationService.create_draft_from_candidate(
+        db=db_session, candidate=cand2, actor_id=actor
+    )
 
     assert q1.stimulus_id is not None
     assert q2.stimulus_id is not None
@@ -973,4 +989,3 @@ async def test_granular_multi_tagging_validates_cleanly(db_session: AsyncSession
         tags=cand.skill_mappings,
     )
     assert len(validated_skills) == 4
-

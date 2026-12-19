@@ -1,9 +1,7 @@
 """Prometheus-compatible in-memory application metrics collector."""
 
 import threading
-import time
 from collections import defaultdict
-from typing import Any
 
 
 class MetricsCollector:

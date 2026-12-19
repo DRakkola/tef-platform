@@ -203,7 +203,10 @@ async def sample_staging_job(
             "prompt": "À quelle heure part le train ?",
             "passage_text": "Le train part à 14h30.",
             "response_type": "single_choice",
-            "options": [{"id": "1", "content": "14h30", "is_correct": True}, {"id": "2", "content": "15h00", "is_correct": False}],
+            "options": [
+                {"id": "1", "content": "14h30", "is_correct": True},
+                {"id": "2", "content": "15h00", "is_correct": False},
+            ],
         },
         validation_status="valid",
         taxonomy_status="unverified",
@@ -357,17 +360,23 @@ async def test_ai_response_parsing_and_malformed_output(
     primary_a = seeded_taxonomy["primary_a"]
     subskill_a1 = seeded_taxonomy["subskill_a1"]
 
-    valid_ai_json = json.dumps({
-        "suggested_primary_code": primary_a.code,
-        "suggested_subskill_code": subskill_a1.code,
-        "confidence": 0.94,
-        "rationale": "L'exercice cible la localisation d'une information factuelle explicite.",
-        "alternatives": [],
-        "unclassifiable": False,
-    })
+    valid_ai_json = json.dumps(
+        {
+            "suggested_primary_code": primary_a.code,
+            "suggested_subskill_code": subskill_a1.code,
+            "confidence": 0.94,
+            "rationale": "L'exercice cible la localisation d'une information factuelle explicite.",
+            "alternatives": [],
+            "unclassifiable": False,
+        }
+    )
 
-    with patch.object(ExerciseTaxonomyService, "_generate_deterministic_simulation", return_value=valid_ai_json):
-        success = await ExerciseTaxonomyService.classify_row_taxonomy_ai(db_session, row, force_simulation=True)
+    with patch.object(
+        ExerciseTaxonomyService, "_generate_deterministic_simulation", return_value=valid_ai_json
+    ):
+        success = await ExerciseTaxonomyService.classify_row_taxonomy_ai(
+            db_session, row, force_simulation=True
+        )
         assert success is True
         assert row.taxonomy_status == "ai_suggested_high"
         assert row.ai_confidence == 0.94
@@ -376,8 +385,14 @@ async def test_ai_response_parsing_and_malformed_output(
         assert row.is_human_reviewed is False  # AI suggestions are never auto-approved!
 
     # Malformed output test
-    with patch.object(ExerciseTaxonomyService, "_generate_deterministic_simulation", return_value="INVALID NON-JSON {{"):
-        success = await ExerciseTaxonomyService.classify_row_taxonomy_ai(db_session, row, force_simulation=True)
+    with patch.object(
+        ExerciseTaxonomyService,
+        "_generate_deterministic_simulation",
+        return_value="INVALID NON-JSON {{",
+    ):
+        success = await ExerciseTaxonomyService.classify_row_taxonomy_ai(
+            db_session, row, force_simulation=True
+        )
         assert success is False
         assert row.taxonomy_status == "unresolved"
 
@@ -391,16 +406,24 @@ async def test_ai_invented_codes_rejected(
     sample_staging_job: tuple[ExerciseImportJob, ExerciseImportRow],
 ) -> None:
     _, row = sample_staging_job
-    hallucinated_ai_json = json.dumps({
-        "suggested_primary_code": "HALLUCINATED_SKILL_CODE_999",
-        "suggested_subskill_code": "HALLUCINATED_SUBSKILL_888",
-        "confidence": 0.99,
-        "rationale": "Compétence inventée par le modèle.",
-        "unclassifiable": False,
-    })
+    hallucinated_ai_json = json.dumps(
+        {
+            "suggested_primary_code": "HALLUCINATED_SKILL_CODE_999",
+            "suggested_subskill_code": "HALLUCINATED_SUBSKILL_888",
+            "confidence": 0.99,
+            "rationale": "Compétence inventée par le modèle.",
+            "unclassifiable": False,
+        }
+    )
 
-    with patch.object(ExerciseTaxonomyService, "_generate_deterministic_simulation", return_value=hallucinated_ai_json):
-        success = await ExerciseTaxonomyService.classify_row_taxonomy_ai(db_session, row, force_simulation=True)
+    with patch.object(
+        ExerciseTaxonomyService,
+        "_generate_deterministic_simulation",
+        return_value=hallucinated_ai_json,
+    ):
+        success = await ExerciseTaxonomyService.classify_row_taxonomy_ai(
+            db_session, row, force_simulation=True
+        )
         assert success is False
         assert row.taxonomy_status == "unresolved"
         assert any(i.get("code") == "AI_INVENTED_CODE" for i in row.taxonomy_issues)
@@ -419,27 +442,39 @@ async def test_confidence_threshold_policy(
     primary_a = seeded_taxonomy["primary_a"]
 
     # 1. Medium confidence (0.75) -> flagged as ai_suggested_medium
-    medium_json = json.dumps({
-        "suggested_primary_code": primary_a.code,
-        "suggested_subskill_code": None,
-        "confidence": 0.75,
-        "rationale": "Suggestion de certitude moyenne.",
-        "unclassifiable": False,
-    })
-    with patch.object(ExerciseTaxonomyService, "_generate_deterministic_simulation", return_value=medium_json):
-        await ExerciseTaxonomyService.classify_row_taxonomy_ai(db_session, row, force_simulation=True)
+    medium_json = json.dumps(
+        {
+            "suggested_primary_code": primary_a.code,
+            "suggested_subskill_code": None,
+            "confidence": 0.75,
+            "rationale": "Suggestion de certitude moyenne.",
+            "unclassifiable": False,
+        }
+    )
+    with patch.object(
+        ExerciseTaxonomyService, "_generate_deterministic_simulation", return_value=medium_json
+    ):
+        await ExerciseTaxonomyService.classify_row_taxonomy_ai(
+            db_session, row, force_simulation=True
+        )
         assert row.taxonomy_status == "ai_suggested_medium"
 
     # 2. Low confidence (0.45) -> flagged as unresolved
-    low_json = json.dumps({
-        "suggested_primary_code": primary_a.code,
-        "suggested_subskill_code": None,
-        "confidence": 0.45,
-        "rationale": "Certitude insuffisante.",
-        "unclassifiable": False,
-    })
-    with patch.object(ExerciseTaxonomyService, "_generate_deterministic_simulation", return_value=low_json):
-        await ExerciseTaxonomyService.classify_row_taxonomy_ai(db_session, row, force_simulation=True)
+    low_json = json.dumps(
+        {
+            "suggested_primary_code": primary_a.code,
+            "suggested_subskill_code": None,
+            "confidence": 0.45,
+            "rationale": "Certitude insuffisante.",
+            "unclassifiable": False,
+        }
+    )
+    with patch.object(
+        ExerciseTaxonomyService, "_generate_deterministic_simulation", return_value=low_json
+    ):
+        await ExerciseTaxonomyService.classify_row_taxonomy_ai(
+            db_session, row, force_simulation=True
+        )
         assert row.taxonomy_status == "unresolved"
 
 
@@ -454,10 +489,19 @@ async def test_ai_provider_outage_graceful_fallback(
 ) -> None:
     _, row = sample_staging_job
 
-    with patch("app.modules.admin.exercise_taxonomy_service.settings.GEMINI_API_KEY", "test-key-mock"), \
-         patch("app.modules.admin.ai_sandbox_service.AISandboxService._call_gemini_api", side_effect=Exception("API connection timeout")):
+    with (
+        patch(
+            "app.modules.admin.exercise_taxonomy_service.settings.GEMINI_API_KEY", "test-key-mock"
+        ),
+        patch(
+            "app.modules.admin.ai_sandbox_service.AISandboxService._call_gemini_api",
+            side_effect=Exception("API connection timeout"),
+        ),
+    ):
         # Must fall back gracefully to simulation without crashing or losing staged row data
-        await ExerciseTaxonomyService.classify_row_taxonomy_ai(db_session, row, force_simulation=False)
+        await ExerciseTaxonomyService.classify_row_taxonomy_ai(
+            db_session, row, force_simulation=False
+        )
         assert row.taxonomy_suggestions is not None
         assert row.taxonomy_suggestions["is_simulation"] is True
 
@@ -611,7 +655,12 @@ async def test_no_canonical_exercises_created_during_classification(
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_migration_0043_structure_and_reversibility() -> None:
-    migration_path = Path(__file__).parent.parent / "alembic" / "versions" / "0043_exercise_import_taxonomy_refinements.py"
+    migration_path = (
+        Path(__file__).parent.parent
+        / "alembic"
+        / "versions"
+        / "0043_exercise_import_taxonomy_refinements.py"
+    )
     assert migration_path.exists(), f"Migration file not found at {migration_path}"
 
     spec = importlib.util.spec_from_file_location("migration_0043", migration_path)

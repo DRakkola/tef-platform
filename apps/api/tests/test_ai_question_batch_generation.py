@@ -139,9 +139,13 @@ async def test_build_prompt_single_skill(
         generate_for_subskills=False,
     )
 
-    skill, subskills, locked_category, system_prompt, user_prompt = (
-        await AIExerciseGenerationService.build_batch_question_prompt(db_session, req)
-    )
+    (
+        skill,
+        subskills,
+        locked_category,
+        system_prompt,
+        user_prompt,
+    ) = await AIExerciseGenerationService.build_batch_question_prompt(db_session, req)
 
     assert skill.id == reading_skill.id
     assert subskills == []
@@ -150,7 +154,10 @@ async def test_build_prompt_single_skill(
     assert "COMPATIBILITÉ CATÉGORIE" in system_prompt
     assert f"Catégorie imposée (obligatoire) : {locked_category}" in user_prompt
     assert "Du niveau A2 au niveau B1" in user_prompt
-    assert "Concentre l'ensemble des 4 questions exclusivement sur la compétence principale" in user_prompt
+    assert (
+        "Concentre l'ensemble des 4 questions exclusivement sur la compétence principale"
+        in user_prompt
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -169,13 +176,20 @@ async def test_build_prompt_with_subskills(
         generate_for_subskills=True,
     )
 
-    _skill, subskills, locked_category, _, user_prompt = (
-        await AIExerciseGenerationService.build_batch_question_prompt(db_session, req)
-    )
+    (
+        _skill,
+        subskills,
+        locked_category,
+        _,
+        user_prompt,
+    ) = await AIExerciseGenerationService.build_batch_question_prompt(db_session, req)
 
     assert len(subskills) == 2
     assert locked_category == "grammar"
-    assert "Répartis équitablement les 6 questions sur les sous-compétences canoniques suivantes" in user_prompt
+    assert (
+        "Répartis équitablement les 6 questions sur les sous-compétences canoniques suivantes"
+        in user_prompt
+    )
     for sub in subskills:
         assert sub.code in user_prompt
 
@@ -501,9 +515,13 @@ async def test_build_prompt_with_specific_subskills(
         subskill_ids=[chosen_subskill.id],
     )
 
-    _skill, target_subskills, _cat, _, user_prompt = (
-        await AIExerciseGenerationService.build_batch_question_prompt(db_session, req)
-    )
+    (
+        _skill,
+        target_subskills,
+        _cat,
+        _,
+        user_prompt,
+    ) = await AIExerciseGenerationService.build_batch_question_prompt(db_session, req)
 
     assert len(target_subskills) == 1
     assert target_subskills[0].id == chosen_subskill.id
@@ -561,5 +579,3 @@ async def test_batch_generate_api_with_specific_subskills_simulation(
     for ex in exercises:
         # All simulated exercises should have the chosen subskill
         assert ex["taxonomy"]["subskill"] == chosen_sub.code
-
-

@@ -101,6 +101,7 @@ async def validation_assessment(
     skill_a, _ = canonical_skills
 
     from app.modules.assessments.enums import ScoringPolicy
+
     assessment = Assessment(
         title="Contrôle de Validation — Syntaxe B2",
         assessment_type=AssessmentType.READING,

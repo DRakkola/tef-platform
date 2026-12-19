@@ -96,14 +96,11 @@ class TeacherBillingService:
                 status_code=409,
             )
 
-        booking_stmt = (
-            select(TeacherBooking)
-            .where(
-                TeacherBooking.teacher_id == teacher_id,
-                TeacherBooking.status.in_([BookingStatus.REQUESTED, BookingStatus.CONFIRMED]),
-                TeacherBooking.start_time < end_utc,
-                TeacherBooking.end_time > start_utc,
-            )
+        booking_stmt = select(TeacherBooking).where(
+            TeacherBooking.teacher_id == teacher_id,
+            TeacherBooking.status.in_([BookingStatus.REQUESTED, BookingStatus.CONFIRMED]),
+            TeacherBooking.start_time < end_utc,
+            TeacherBooking.end_time > start_utc,
         )
         if (await db.execute(booking_stmt)).scalar_one_or_none():
             raise AppException(
@@ -226,7 +223,9 @@ class TeacherBillingService:
                     user_id=teacher_profile.user_id,
                     title="Nouvelle session réservée et rémunérée",
                     message=f"Une session a été réservée pour le {reservation.start_time.strftime('%d/%m/%Y à %H:%M UTC')}. Gain net : {net_amount_cents / 100:.2f} {order.currency}.",
-                    notification_type=NotificationType.TEACHER_EARNING_CREATED if hasattr(NotificationType, "TEACHER_EARNING_CREATED") else NotificationType.SYSTEM_ANNOUNCEMENT,
+                    notification_type=NotificationType.TEACHER_EARNING_CREATED
+                    if hasattr(NotificationType, "TEACHER_EARNING_CREATED")
+                    else NotificationType.SYSTEM_ANNOUNCEMENT,
                     data={"booking_id": str(booking.id), "net_amount_cents": net_amount_cents},
                 )
             except Exception as notify_err:  # noqa: BLE001
@@ -276,24 +275,18 @@ class TeacherBillingService:
                 "completed_lessons_count": 0,
             }
 
-        stmt = (
-            select(
-                func.coalesce(func.sum(TeacherEarning.gross_amount_cents), 0),
-                func.coalesce(func.sum(TeacherEarning.platform_fee_cents), 0),
-                func.coalesce(func.sum(TeacherEarning.net_amount_cents), 0),
-                func.count(TeacherEarning.id),
-            )
-            .where(TeacherEarning.teacher_id == teacher.id)
-        )
+        stmt = select(
+            func.coalesce(func.sum(TeacherEarning.gross_amount_cents), 0),
+            func.coalesce(func.sum(TeacherEarning.platform_fee_cents), 0),
+            func.coalesce(func.sum(TeacherEarning.net_amount_cents), 0),
+            func.count(TeacherEarning.id),
+        ).where(TeacherEarning.teacher_id == teacher.id)
         row = (await db.execute(stmt)).one()
         gross, fee, net, count = row
 
-        avail_stmt = (
-            select(func.coalesce(func.sum(TeacherEarning.net_amount_cents), 0))
-            .where(
-                TeacherEarning.teacher_id == teacher.id,
-                TeacherEarning.status == TeacherEarningStatus.AVAILABLE,
-            )
+        avail_stmt = select(func.coalesce(func.sum(TeacherEarning.net_amount_cents), 0)).where(
+            TeacherEarning.teacher_id == teacher.id,
+            TeacherEarning.status == TeacherEarningStatus.AVAILABLE,
         )
         available = (await db.execute(avail_stmt)).scalar() or 0
 

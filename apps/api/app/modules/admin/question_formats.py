@@ -142,9 +142,7 @@ class TaskFormatSpec:
         self.name = name
         self.admin_hint = admin_hint
         self.stimulus_kind = stimulus_kind
-        self.allowed_response_types = allowed_response_types or (
-            RESPONSE_SINGLE_CHOICE,
-        )
+        self.allowed_response_types = allowed_response_types or (RESPONSE_SINGLE_CHOICE,)
         self.option_count = option_count
         self.prompt_guidance = prompt_guidance
         self.few_shot = few_shot or {}
@@ -195,7 +193,6 @@ class TaskFormatSpec:
             return maximum
         return max(minimum, min(maximum, requested))
 
-
     def as_dict(self) -> dict[str, Any]:
         """Serialisable projection consumed by the admin frontend."""
         minimum, maximum = self.option_count
@@ -206,9 +203,7 @@ class TaskFormatSpec:
             "name": self.name,
             "admin_hint": self.admin_hint,
             "stimulus_kind": self.stimulus_kind,
-            "stimulus_kind_label": STIMULUS_KIND_LABELS.get(
-                self.stimulus_kind, self.stimulus_kind
-            ),
+            "stimulus_kind_label": STIMULUS_KIND_LABELS.get(self.stimulus_kind, self.stimulus_kind),
             "requires_stimulus": self.requires_stimulus,
             "allowed_response_types": list(self.allowed_response_types),
             "default_response_type": self.default_response_type,
@@ -304,24 +299,70 @@ _SPEC_LIST: Final[tuple[TaskFormatSpec, ...]] = (
                     "order_index": 0,
                     "cue_text": "Connecteur logique d'opposition",
                     "options": [
-                        {"content": "Cependant", "is_correct": True, "order_index": 0, "explanation": "Exprime une restriction en accord avec le contexte."},
-                        {"content": "De plus", "is_correct": False, "order_index": 1, "misconception_type": "contradiction", "distractor_rationale": "Marque une addition alors que le texte exige une opposition."},
-                        {"content": "En effet", "is_correct": False, "order_index": 2, "misconception_type": "false_friend", "distractor_rationale": "Introduit une explication causale inadaptée."},
-                        {"content": "Pourtant que", "is_correct": False, "order_index": 3, "misconception_type": "morphosyntax", "distractor_rationale": "Tournure agrammaticale en français."}
-                    ]
+                        {
+                            "content": "Cependant",
+                            "is_correct": True,
+                            "order_index": 0,
+                            "explanation": "Exprime une restriction en accord avec le contexte.",
+                        },
+                        {
+                            "content": "De plus",
+                            "is_correct": False,
+                            "order_index": 1,
+                            "misconception_type": "contradiction",
+                            "distractor_rationale": "Marque une addition alors que le texte exige une opposition.",
+                        },
+                        {
+                            "content": "En effet",
+                            "is_correct": False,
+                            "order_index": 2,
+                            "misconception_type": "false_friend",
+                            "distractor_rationale": "Introduit une explication causale inadaptée.",
+                        },
+                        {
+                            "content": "Pourtant que",
+                            "is_correct": False,
+                            "order_index": 3,
+                            "misconception_type": "morphosyntax",
+                            "distractor_rationale": "Tournure agrammaticale en français.",
+                        },
+                    ],
                 },
                 {
                     "gap_id": "2",
                     "order_index": 1,
                     "cue_text": "Vocabulaire en contexte",
                     "options": [
-                        {"content": "développé", "is_correct": True, "order_index": 0, "explanation": "Collocation naturelle avec 'un réseau'."},
-                        {"content": "fabriqué", "is_correct": False, "order_index": 1, "misconception_type": "collocations", "distractor_rationale": "Incompatible avec la notion abstraite de réseau."},
-                        {"content": "inventé", "is_correct": False, "order_index": 2, "misconception_type": "overgeneralization", "distractor_rationale": "Sens inapproprié dans ce contexte industriel."},
-                        {"content": "commis", "is_correct": False, "order_index": 3, "misconception_type": "false_friend", "distractor_rationale": "S'emploie principalement pour une faute ou une erreur."}
-                    ]
-                }
-            ]
+                        {
+                            "content": "développé",
+                            "is_correct": True,
+                            "order_index": 0,
+                            "explanation": "Collocation naturelle avec 'un réseau'.",
+                        },
+                        {
+                            "content": "fabriqué",
+                            "is_correct": False,
+                            "order_index": 1,
+                            "misconception_type": "collocations",
+                            "distractor_rationale": "Incompatible avec la notion abstraite de réseau.",
+                        },
+                        {
+                            "content": "inventé",
+                            "is_correct": False,
+                            "order_index": 2,
+                            "misconception_type": "overgeneralization",
+                            "distractor_rationale": "Sens inapproprié dans ce contexte industriel.",
+                        },
+                        {
+                            "content": "commis",
+                            "is_correct": False,
+                            "order_index": 3,
+                            "misconception_type": "false_friend",
+                            "distractor_rationale": "S'emploie principalement pour une faute ou une erreur.",
+                        },
+                    ],
+                },
+            ],
         },
     ),
     _spec(
@@ -702,9 +743,7 @@ _SPEC_LIST: Final[tuple[TaskFormatSpec, ...]] = (
 )
 
 
-QUESTION_FORMAT_SPECS: Final[dict[str, TaskFormatSpec]] = {
-    spec.code: spec for spec in _SPEC_LIST
-}
+QUESTION_FORMAT_SPECS: Final[dict[str, TaskFormatSpec]] = {spec.code: spec for spec in _SPEC_LIST}
 
 
 def get_spec(code: str | None) -> TaskFormatSpec | None:
@@ -776,9 +815,7 @@ def accepts_response_type(code: str | None, response_type: str | None) -> bool:
 def catalog_payload() -> dict[str, Any]:
     """Serialisable catalogue served to the admin frontend."""
     return {
-        "modules": [
-            {"code": code, "label": label} for code, label in MODULE_LABELS.items()
-        ],
+        "modules": [{"code": code, "label": label} for code, label in MODULE_LABELS.items()],
         "stimulus_kinds": [
             {"code": code, "label": label} for code, label in STIMULUS_KIND_LABELS.items()
         ],

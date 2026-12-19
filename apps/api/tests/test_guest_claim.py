@@ -606,8 +606,11 @@ async def test_claimed_completed_diagnostic_creates_learning_records(
     from app.modules.admin.bank_service import BankContentService
     from app.modules.assessments.bank_schemas import GroupQuestionInput
     from app.modules.assessments.models import AttemptAnswer
+
     for item in (await db_session.scalars(select(Question))).all():
-        await BankContentService._question_version(db_session, GroupQuestionInput(question_id=item.id), None)
+        await BankContentService._question_version(
+            db_session, GroupQuestionInput(question_id=item.id), None
+        )
     await db_session.commit()
     await _bootstrap(client)
     attempt_id = (await _start(client)).json()["id"]

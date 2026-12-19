@@ -156,7 +156,9 @@ class ExerciseEvaluator:
 
         distractor_rationale = None
         if not is_correct:
-            distractor_rationale = selected_opt.get("distractor_rationale") or selected_opt.get("explanation")
+            distractor_rationale = selected_opt.get("distractor_rationale") or selected_opt.get(
+                "explanation"
+            )
 
         return ExerciseEvaluationResult(
             is_correct=is_correct,

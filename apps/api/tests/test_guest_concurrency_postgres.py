@@ -248,11 +248,7 @@ async def _complete_attempt(
     )
     if not tagged_ids:
         tagged_ids = list(
-            (
-                await db.execute(select(Question.id).order_by(Question.id))
-            )
-            .scalars()
-            .all()
+            (await db.execute(select(Question.id).order_by(Question.id))).scalars().all()
         )
 
     questions = (
@@ -435,16 +431,13 @@ async def test_concurrent_claims_do_not_duplicate_learning(
         assert not isinstance(result, Exception), result
 
     linked = (
-        (
-            await pg_session.execute(
-                select(Attempt)
-                .where(Attempt.id == attempt.id)
-                .options(selectinload(Attempt.score))
-                .execution_options(populate_existing=True)
-            )
+        await pg_session.execute(
+            select(Attempt)
+            .where(Attempt.id == attempt.id)
+            .options(selectinload(Attempt.score))
+            .execution_options(populate_existing=True)
         )
-        .scalar_one()
-    )
+    ).scalar_one()
     assert linked.user_id == user.id
     assert linked.guest_session_id is None
 
@@ -455,17 +448,14 @@ async def test_concurrent_claims_do_not_duplicate_learning(
     )
     assert attempt_count == 1
     snapshot_rows = (
-        (
-            await pg_session.execute(
-                select(
-                    SkillAssessment.skill_id,
-                    SkillAssessment.source_type,
-                    SkillAssessment.source_id,
-                ).where(SkillAssessment.user_id == user.id)
-            )
+        await pg_session.execute(
+            select(
+                SkillAssessment.skill_id,
+                SkillAssessment.source_type,
+                SkillAssessment.source_id,
+            ).where(SkillAssessment.user_id == user.id)
         )
-        .all()
-    )
+    ).all()
     assert snapshot_rows, "claiming a completed attempt must replay learning snapshots"
     # Every snapshot is anchored on this attempt through the idempotency key.
     assert all(
@@ -587,16 +577,13 @@ async def test_claim_racing_completion_links_scored_attempt_once(
     # in the session's identity map, which otherwise keeps the pre-claim
     # ownership values.
     linked = (
-        (
-            await pg_session.execute(
-                select(Attempt)
-                .where(Attempt.id == attempt.id)
-                .options(selectinload(Attempt.score))
-                .execution_options(populate_existing=True)
-            )
+        await pg_session.execute(
+            select(Attempt)
+            .where(Attempt.id == attempt.id)
+            .options(selectinload(Attempt.score))
+            .execution_options(populate_existing=True)
         )
-        .scalar_one()
-    )
+    ).scalar_one()
     assert linked.user_id == user.id
     assert linked.guest_session_id is None
     assert linked.status == AttemptStatus.SUBMITTED
@@ -628,17 +615,14 @@ async def test_repeated_learning_replay_is_idempotent(pg_session: AsyncSession) 
     )
     await pg_session.commit()
     snapshot_rows = (
-        (
-            await pg_session.execute(
-                select(
-                    SkillAssessment.skill_id,
-                    SkillAssessment.source_type,
-                    SkillAssessment.source_id,
-                ).where(SkillAssessment.user_id == user.id)
-            )
+        await pg_session.execute(
+            select(
+                SkillAssessment.skill_id,
+                SkillAssessment.source_type,
+                SkillAssessment.source_id,
+            ).where(SkillAssessment.user_id == user.id)
         )
-        .all()
-    )
+    ).all()
     assert snapshot_rows, "claiming a completed attempt must replay learning snapshots"
     assert all(
         row.source_type == "assessment_attempt" and row.source_id == attempt.id
@@ -648,16 +632,13 @@ async def test_repeated_learning_replay_is_idempotent(pg_session: AsyncSession) 
 
     # Replaying for the already-claimed attempt must not add snapshots.
     linked = (
-        (
-            await pg_session.execute(
-                select(Attempt)
-                .where(Attempt.id == attempt.id)
-                .options(selectinload(Attempt.score))
-                .execution_options(populate_existing=True)
-            )
+        await pg_session.execute(
+            select(Attempt)
+            .where(Attempt.id == attempt.id)
+            .options(selectinload(Attempt.score))
+            .execution_options(populate_existing=True)
         )
-        .scalar_one()
-    )
+    ).scalar_one()
     await AssessmentService._replay_learning_for_claimed_attempt(
         db=pg_session, attempt=linked, user_id=user.id
     )

@@ -149,7 +149,7 @@ class TaxonomySkillListItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    taxonomy_version_id: uuid.UUID
+    taxonomy_version_id: uuid.UUID | None
     code: str
     name: str
     dimension: SkillDimension
@@ -220,7 +220,7 @@ class TaxonomySkillDetailResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    taxonomy_version_id: uuid.UUID
+    taxonomy_version_id: uuid.UUID | None
     code: str
     name: str
     dimension: SkillDimension

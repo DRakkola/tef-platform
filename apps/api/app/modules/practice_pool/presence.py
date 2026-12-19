@@ -173,7 +173,11 @@ class InMemoryPracticePresenceManager:
             s1, s2 = students[0], students[1]
             pair_key = f"{s1}_{s2}"
 
-            if s1 in self._student_locks or s2 in self._student_locks or pair_key in self._match_locks:
+            if (
+                s1 in self._student_locks
+                or s2 in self._student_locks
+                or pair_key in self._match_locks
+            ):
                 return False
 
             self._student_locks[s1] = now + ttl_seconds
@@ -202,9 +206,7 @@ class InMemoryPracticePresenceManager:
         async with self._lock:
             return str(user_id) in self._active_sessions
 
-    async def check_rate_limit(
-        self, key: str, max_requests: int, window_seconds: int = 60
-    ) -> bool:
+    async def check_rate_limit(self, key: str, max_requests: int, window_seconds: int = 60) -> bool:
         async with self._lock:
             now = asyncio.get_event_loop().time()
             window_start = now - window_seconds
@@ -284,9 +286,7 @@ class RedisPracticePresenceManager:
             is_waiting = await redis_service.client.hexists(self.QUEUE_KEY, str(user_id))
             if not is_waiting:
                 return False
-            await redis_service.client.set(
-                f"{self.PRESENCE_PREFIX}{user_id}", "1", ex=ttl_seconds
-            )
+            await redis_service.client.set(f"{self.PRESENCE_PREFIX}{user_id}", "1", ex=ttl_seconds)
             return True
         except Exception as exc:  # noqa: BLE001
             logger.warning("redis_touch_presence_failed", error=str(exc))
@@ -386,9 +386,7 @@ class RedisPracticePresenceManager:
             logger.warning("redis_is_user_in_active_session_failed", error=str(exc))
             return False
 
-    async def check_rate_limit(
-        self, key: str, max_requests: int, window_seconds: int = 60
-    ) -> bool:
+    async def check_rate_limit(self, key: str, max_requests: int, window_seconds: int = 60) -> bool:
         try:
             limit_key = f"{self.RATELIMIT_PREFIX}{key}"
             current = await redis_service.client.incr(limit_key)
@@ -418,4 +416,3 @@ def set_presence_manager(manager: PracticePresenceManager) -> None:
     """Override active practice presence manager (e.g. for testing)."""
     global current_presence_manager
     current_presence_manager = manager
-

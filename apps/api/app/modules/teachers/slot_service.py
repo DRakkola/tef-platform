@@ -20,7 +20,7 @@ def get_safe_zoneinfo(tz_name: str | None) -> ZoneInfo:
         return ZoneInfo("UTC")
     try:
         return ZoneInfo(tz_name)
-    except (ZoneInfoNotFoundError, ValueError, KeyError):
+    except ZoneInfoNotFoundError, ValueError, KeyError:
         return ZoneInfo("UTC")
 
 
@@ -104,15 +104,25 @@ def generate_available_slots(
         day_overrides = overrides_by_date.get(curr_date, [])
         for ov in day_overrides:
             if ov.is_available:
-                windows.append((ov.start_time, ov.end_time, ov.timezone or teacher.timezone or "UTC"))
+                windows.append(
+                    (ov.start_time, ov.end_time, ov.timezone or teacher.timezone or "UTC")
+                )
 
         # Blackout windows from overrides with is_available=False
         blackouts = []
         for ov in day_overrides:
             if not ov.is_available:
                 ov_tz = get_safe_zoneinfo(ov.timezone or teacher.timezone or "UTC")
-                b_start = datetime.datetime.combine(curr_date, ov.start_time).replace(tzinfo=ov_tz).astimezone(datetime.UTC)
-                b_end = datetime.datetime.combine(curr_date, ov.end_time).replace(tzinfo=ov_tz).astimezone(datetime.UTC)
+                b_start = (
+                    datetime.datetime.combine(curr_date, ov.start_time)
+                    .replace(tzinfo=ov_tz)
+                    .astimezone(datetime.UTC)
+                )
+                b_end = (
+                    datetime.datetime.combine(curr_date, ov.end_time)
+                    .replace(tzinfo=ov_tz)
+                    .astimezone(datetime.UTC)
+                )
                 blackouts.append((b_start, b_end))
 
         for w_start, w_end, w_tz_str in windows:

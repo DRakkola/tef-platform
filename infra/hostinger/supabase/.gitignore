@@ -1,0 +1,8 @@
+.env*
+*.old
+*.key
+*.pem
+*.crt
+.synthetic*
+tls/
+volumes/

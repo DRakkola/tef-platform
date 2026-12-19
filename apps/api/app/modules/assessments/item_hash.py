@@ -61,13 +61,17 @@ def _normalize_gaps_for_hash(gaps: list[Any] | None) -> str:
             opts = g.get("options") or []
             exp = g.get("expected_answers") or []
         else:
-            gid = str(getattr(g, "gap_id", "") or getattr(g, "id", "") or getattr(g, "order_index", ""))
+            gid = str(
+                getattr(g, "gap_id", "") or getattr(g, "id", "") or getattr(g, "order_index", "")
+            )
             opts = getattr(g, "options", []) or []
             exp = getattr(g, "expected_answers", []) or []
 
         opt_str = _normalize_options_for_hash(opts)
         exp_list = exp if isinstance(exp, list) else [exp]
-        exp_str = "|".join(sorted(normalize_text_for_hash(str(e)) for e in exp_list if str(e).strip()))
+        exp_str = "|".join(
+            sorted(normalize_text_for_hash(str(e)) for e in exp_list if str(e).strip())
+        )
         gap_parts.append(f"{gid}:o={opt_str}:e={exp_str}")
     gap_parts.sort()
     return ";".join(gap_parts)

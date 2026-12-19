@@ -11,14 +11,14 @@ Verifies:
 8. Adaptive difficulty selection: appropriate / challenging / too_easy tiers
 """
 
-import datetime
-import math
 import uuid
+
 import pytest
+
 from app.modules.learning.adaptive_selector import AdaptiveDifficultySelector
 from app.modules.learning.assessment_mapping import InternalNormalizedMappingProvider
 from app.modules.learning.readiness_engine import ReadinessEngine
-from app.modules.learning.readiness_models import ReadinessBand, SkillEvidenceSourceType
+from app.modules.learning.readiness_models import ReadinessBand
 
 
 def test_confidence_bounds_and_separation():
@@ -35,7 +35,7 @@ def test_confidence_bounds_and_separation():
     assert is_insufficient is True
 
     # 1 observation -> insufficient data (< 2 observations required)
-    conf_1, label_1, is_insufficient_1 = ReadinessEngine.calculate_skill_confidence(
+    conf_1, _label_1, is_insufficient_1 = ReadinessEngine.calculate_skill_confidence(
         observation_count=1,
         source_types={"assessment"},
         scores=[85.0],
@@ -99,7 +99,7 @@ def test_readiness_band_assignment():
         {"category": "reading", "estimate": 75.0, "confidence": 0.8, "insufficient_data": False},
         {"category": "grammar", "estimate": 70.0, "confidence": 0.8, "insufficient_data": False},
     ]
-    est, lvl, conf, clbl, band = ReadinessEngine.calculate_overall_readiness(
+    est, _lvl, _conf, _clbl, band = ReadinessEngine.calculate_overall_readiness(
         skills_summary=skills_insufficient,
         target_level="B2",
     )
@@ -111,7 +111,7 @@ def test_readiness_band_assignment():
         {"category": "reading", "estimate": 72.0, "confidence": 0.8, "insufficient_data": False},
         {"category": "listening", "estimate": 70.0, "confidence": 0.8, "insufficient_data": False},
     ]
-    est_c, lvl_c, conf_c, _, band_c = ReadinessEngine.calculate_overall_readiness(
+    est_c, _lvl_c, _conf_c, _, band_c = ReadinessEngine.calculate_overall_readiness(
         skills_summary=skills_consistent,
         target_level="B2",
     )

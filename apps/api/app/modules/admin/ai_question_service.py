@@ -396,7 +396,8 @@ class AIQuestionGenerationService:
             response_type=request.response_type,
             modality=request.modality,
         )
-        assert spec is not None  # press_article is always present in the registry
+        if spec is None:
+            raise RuntimeError("Missing press article specification")
         task_type_code = spec.code
         response_type = spec.coerce_response_type(request.response_type)
         option_count = spec.coerce_option_count(request.option_count)
@@ -405,7 +406,9 @@ class AIQuestionGenerationService:
         allowed_skills = await cls._resolve_allowed_skills(db, request, task_type)
 
         # 4. Resolve Stimulus Content if existing or supplied
-        stimulus_content, stimulus_title, stimulus_id = await cls._resolve_stimulus_context(db, request)
+        stimulus_content, stimulus_title, stimulus_id = await cls._resolve_stimulus_context(
+            db, request
+        )
 
         # 5. Build System & User Prompts
         template_version = prompt_template_version_for(task_type_code)
@@ -446,7 +449,9 @@ class AIQuestionGenerationService:
 
                 # Reuse stimulus for subsequent items in the bundle
                 if (i + 1) % q_per_stim != 0:
-                    current_stimulus_content = candidate.stimulus_content or current_stimulus_content
+                    current_stimulus_content = (
+                        candidate.stimulus_content or current_stimulus_content
+                    )
                     current_stimulus_title = candidate.stimulus_title or current_stimulus_title
                     current_stimulus_id = candidate.stimulus_id or current_stimulus_id
                 else:
@@ -521,7 +526,8 @@ class AIQuestionGenerationService:
         start_time = time.perf_counter()
         task_code = request.task_type_code or "press_article"
         spec = get_spec(task_code) or get_spec("press_article")
-        assert spec is not None  # press_article is always present in the registry
+        if spec is None:
+            raise RuntimeError("Missing press article specification")
         task_code = spec.code
         target_cefr = (request.target_cefr or "B2").upper()
 
@@ -565,7 +571,9 @@ class AIQuestionGenerationService:
                 meta.completion_tokens = comp_tok
                 meta.total_tokens = prompt_tok + comp_tok
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Stimulus generation via LLM failed, using template simulation", error=str(exc))
+                logger.warning(
+                    "Stimulus generation via LLM failed, using template simulation", error=str(exc)
+                )
                 meta.is_simulation = True
 
         if not parsed_data or meta.is_simulation:
@@ -580,11 +588,13 @@ class AIQuestionGenerationService:
                 for idx in range(1, len(parts), 2):
                     label = parts[idx].strip()
                     doc_content = parts[idx + 1].strip() if idx + 1 < len(parts) else ""
-                    sub_docs.append({
-                        "label": label,
-                        "title": label,
-                        "content": doc_content,
-                    })
+                    sub_docs.append(
+                        {
+                            "label": label,
+                            "title": label,
+                            "content": doc_content,
+                        }
+                    )
 
         text_fmt = parsed_data.get("text_format", "markdown")
         if spec.stimulus_kind == STIMULUS_TABLE:
@@ -618,6 +628,7 @@ class AIQuestionGenerationService:
     ) -> Stimulus:
         """Persist an accepted AI-generated stimulus candidate into the database."""
         import hashlib
+
         c_hash = hashlib.sha256(
             f"{candidate.title}:{candidate.modality}:{candidate.content_text}".encode()
         ).hexdigest()
@@ -663,10 +674,26 @@ class AIQuestionGenerationService:
                 "text_format": "multi_doc",
                 "source_attribution": "Guide des Ateliers Métropolitains",
                 "sub_documents": [
-                    {"label": "Document A", "title": "Atelier d'artisanat du bois", "content": "Initiation ébénisterie samedi matin."},
-                    {"label": "Document B", "title": "Séminaire de communication numérique", "content": "Marketing digital vendredi soir."},
-                    {"label": "Document C", "title": "Stage de cuisine du terroir", "content": "Gastronomie régionale mardi/jeudi."},
-                    {"label": "Document D", "title": "Programme de perfectionnement comptable", "content": "Fiscalité mardi matin en visio."},
+                    {
+                        "label": "Document A",
+                        "title": "Atelier d'artisanat du bois",
+                        "content": "Initiation ébénisterie samedi matin.",
+                    },
+                    {
+                        "label": "Document B",
+                        "title": "Séminaire de communication numérique",
+                        "content": "Marketing digital vendredi soir.",
+                    },
+                    {
+                        "label": "Document C",
+                        "title": "Stage de cuisine du terroir",
+                        "content": "Gastronomie régionale mardi/jeudi.",
+                    },
+                    {
+                        "label": "Document D",
+                        "title": "Programme de perfectionnement comptable",
+                        "content": "Fiscalité mardi matin en visio.",
+                    },
                 ],
             }
         elif task_code == "graph_matching":
@@ -1010,14 +1037,10 @@ class AIQuestionGenerationService:
             option_count=option_count,
             stimulus_id=stimulus_id if uses_stimulus else None,
             stimulus_title=(
-                (parsed_data.get("stimulus_title") or stimulus_title)
-                if uses_stimulus
-                else None
+                (parsed_data.get("stimulus_title") or stimulus_title) if uses_stimulus else None
             ),
             stimulus_content=(
-                (parsed_data.get("stimulus_content") or stimulus_content)
-                if uses_stimulus
-                else None
+                (parsed_data.get("stimulus_content") or stimulus_content) if uses_stimulus else None
             ),
             stimulus_mode=request.stimulus_mode if uses_stimulus else STIMULUS_NONE,
             source_attribution=(
@@ -1066,7 +1089,8 @@ class AIQuestionGenerationService:
                 return candidate
 
         fallback = QUESTION_FORMAT_SPECS.get("press_article")
-        assert fallback is not None
+        if fallback is None:
+            raise RuntimeError("Missing fallback specification")
         return fallback
 
     @classmethod
@@ -1095,7 +1119,9 @@ class AIQuestionGenerationService:
         return True
 
     @staticmethod
-    def _extract_scoring_payload(parsed_data: dict[str, Any], response_type: str) -> dict[str, Any] | None:
+    def _extract_scoring_payload(
+        parsed_data: dict[str, Any], response_type: str
+    ) -> dict[str, Any] | None:
         """Normalise the LLM scoring payload into the canonical keys the scorers expect."""
         raw = parsed_data.get("scoring_payload")
         if not isinstance(raw, dict):
@@ -1109,9 +1135,7 @@ class AIQuestionGenerationService:
                 return None
             normalised: list[dict[str, str]] = []
             if isinstance(pairs, dict):
-                normalised = [
-                    {"source_id": str(k), "target_id": str(v)} for k, v in pairs.items()
-                ]
+                normalised = [{"source_id": str(k), "target_id": str(v)} for k, v in pairs.items()]
             elif isinstance(pairs, list):
                 for item in pairs:
                     if isinstance(item, dict):
@@ -1135,6 +1159,7 @@ class AIQuestionGenerationService:
             if not sequence:
                 items = raw.get("items")
                 if isinstance(items, list) and items:
+
                     def _position(entry: Any) -> int:
                         if not isinstance(entry, dict):
                             return 0
@@ -1270,7 +1295,9 @@ class AIQuestionGenerationService:
                 "skill_id": str(s.id),
                 "code": s.code,
                 "name": s.name,
-                "dimension": getattr(s.dimension, "value", str(s.dimension)) if s.dimension else "reasoning",
+                "dimension": getattr(s.dimension, "value", str(s.dimension))
+                if s.dimension
+                else "reasoning",
             }
             for s in allowed_skills
         ]
@@ -1454,9 +1481,7 @@ class AIQuestionGenerationService:
                 + '  "options": [],\n'
                 + '  "scoring_payload": {\n'
                 + '    "gaps": [{"index": 1, "accepted_answers": ["cependant", "toutefois"],'
-                ' "ignore_case": true, "ignore_accents": true}]\n'
-                + "  }\n"
-                + tail
+                ' "ignore_case": true, "ignore_accents": true}]\n' + "  }\n" + tail
             )
 
         if response_type == QuestionResponseType.SHORT_TEXT.value:
@@ -1528,12 +1553,16 @@ class AIQuestionGenerationService:
         if request.modality:
             # Filter skills whose domain matches modality, is general, or is None
             stmt = stmt.where(
-                (Skill.domain == request.modality) | (Skill.domain == "general") | (Skill.domain == None)
+                (Skill.domain == request.modality)
+                | (Skill.domain == "general")
+                | (Skill.domain == None)
             )
 
         # Restrict by TaskTypeSkill whitelist if defined for this task type
         if task_type is not None:
-            tts_stmt = select(TaskTypeSkill.skill_id).where(TaskTypeSkill.task_type_id == task_type.id)
+            tts_stmt = select(TaskTypeSkill.skill_id).where(
+                TaskTypeSkill.task_type_id == task_type.id
+            )
             whitelisted_ids = set((await db.execute(tts_stmt)).scalars().all())
             if whitelisted_ids:
                 stmt = stmt.where(
@@ -1550,8 +1579,12 @@ class AIQuestionGenerationService:
                 return filtered
 
         # Partition skills to balance reasoning and language
-        reasoning = [s for s in skills if getattr(s.dimension, "value", str(s.dimension)) == "reasoning"]
-        language = [s for s in skills if getattr(s.dimension, "value", str(s.dimension)) == "language"]
+        reasoning = [
+            s for s in skills if getattr(s.dimension, "value", str(s.dimension)) == "reasoning"
+        ]
+        language = [
+            s for s in skills if getattr(s.dimension, "value", str(s.dimension)) == "language"
+        ]
         other = [s for s in skills if s not in reasoning and s not in language]
 
         # Return balanced set (up to 8 reasoning and up to 8 language)
@@ -1591,11 +1624,17 @@ class AIQuestionGenerationService:
 
         # 1. If target skills were explicitly specified by admin, prioritize those
         if target_skill_ids:
-            target_skills = [allowed_map[str(tid)] for tid in target_skill_ids if str(tid) in allowed_map]
+            target_skills = [
+                allowed_map[str(tid)] for tid in target_skill_ids if str(tid) in allowed_map
+            ]
             if target_skills:
                 res_by_dim: dict[str, list[Skill]] = {}
                 for s in target_skills:
-                    dim = getattr(s.dimension, "value", str(s.dimension)) if s.dimension else "reasoning"
+                    dim = (
+                        getattr(s.dimension, "value", str(s.dimension))
+                        if s.dimension
+                        else "reasoning"
+                    )
                     res_by_dim.setdefault(dim, []).append(s)
                 mappings: list[CandidateSkillMapping] = []
                 for dim, sk_list in res_by_dim.items():
@@ -1655,7 +1694,11 @@ class AIQuestionGenerationService:
 
             if matched_skill and matched_skill.id not in seen_ids:
                 seen_ids.add(matched_skill.id)
-                dim = getattr(matched_skill.dimension, "value", str(matched_skill.dimension)) if matched_skill.dimension else "reasoning"
+                dim = (
+                    getattr(matched_skill.dimension, "value", str(matched_skill.dimension))
+                    if matched_skill.dimension
+                    else "reasoning"
+                )
                 matched_by_dim.setdefault(dim, []).append(matched_skill)
 
         results: list[CandidateSkillMapping] = []
@@ -1693,23 +1736,87 @@ class AIQuestionGenerationService:
 
         # 3. Fallback if no skills matched or LLM hallucinated
         if not results:
-            reasoning_skills = [s for s in allowed_skills if getattr(s.dimension, "value", str(s.dimension)) == "reasoning"]
-            language_skills = [s for s in allowed_skills if getattr(s.dimension, "value", str(s.dimension)) == "language"]
+            reasoning_skills = [
+                s
+                for s in allowed_skills
+                if getattr(s.dimension, "value", str(s.dimension)) == "reasoning"
+            ]
+            language_skills = [
+                s
+                for s in allowed_skills
+                if getattr(s.dimension, "value", str(s.dimension)) == "language"
+            ]
 
             if len(reasoning_skills) >= 2:
-                results.append(CandidateSkillMapping(skill_id=reasoning_skills[0].id, skill_code=reasoning_skills[0].code, skill_name=reasoning_skills[0].name, role="primary", weight=0.75))
-                results.append(CandidateSkillMapping(skill_id=reasoning_skills[1].id, skill_code=reasoning_skills[1].code, skill_name=reasoning_skills[1].name, role="secondary", weight=0.25))
+                results.append(
+                    CandidateSkillMapping(
+                        skill_id=reasoning_skills[0].id,
+                        skill_code=reasoning_skills[0].code,
+                        skill_name=reasoning_skills[0].name,
+                        role="primary",
+                        weight=0.75,
+                    )
+                )
+                results.append(
+                    CandidateSkillMapping(
+                        skill_id=reasoning_skills[1].id,
+                        skill_code=reasoning_skills[1].code,
+                        skill_name=reasoning_skills[1].name,
+                        role="secondary",
+                        weight=0.25,
+                    )
+                )
             elif reasoning_skills:
-                results.append(CandidateSkillMapping(skill_id=reasoning_skills[0].id, skill_code=reasoning_skills[0].code, skill_name=reasoning_skills[0].name, role="primary", weight=1.0))
+                results.append(
+                    CandidateSkillMapping(
+                        skill_id=reasoning_skills[0].id,
+                        skill_code=reasoning_skills[0].code,
+                        skill_name=reasoning_skills[0].name,
+                        role="primary",
+                        weight=1.0,
+                    )
+                )
 
             if len(language_skills) >= 2:
-                results.append(CandidateSkillMapping(skill_id=language_skills[0].id, skill_code=language_skills[0].code, skill_name=language_skills[0].name, role="primary", weight=0.75))
-                results.append(CandidateSkillMapping(skill_id=language_skills[1].id, skill_code=language_skills[1].code, skill_name=language_skills[1].name, role="secondary", weight=0.25))
+                results.append(
+                    CandidateSkillMapping(
+                        skill_id=language_skills[0].id,
+                        skill_code=language_skills[0].code,
+                        skill_name=language_skills[0].name,
+                        role="primary",
+                        weight=0.75,
+                    )
+                )
+                results.append(
+                    CandidateSkillMapping(
+                        skill_id=language_skills[1].id,
+                        skill_code=language_skills[1].code,
+                        skill_name=language_skills[1].name,
+                        role="secondary",
+                        weight=0.25,
+                    )
+                )
             elif language_skills:
-                results.append(CandidateSkillMapping(skill_id=language_skills[0].id, skill_code=language_skills[0].code, skill_name=language_skills[0].name, role="primary", weight=1.0))
+                results.append(
+                    CandidateSkillMapping(
+                        skill_id=language_skills[0].id,
+                        skill_code=language_skills[0].code,
+                        skill_name=language_skills[0].name,
+                        role="primary",
+                        weight=1.0,
+                    )
+                )
 
             if not results and allowed_skills:
-                results.append(CandidateSkillMapping(skill_id=allowed_skills[0].id, skill_code=allowed_skills[0].code, skill_name=allowed_skills[0].name, role="primary", weight=1.0))
+                results.append(
+                    CandidateSkillMapping(
+                        skill_id=allowed_skills[0].id,
+                        skill_code=allowed_skills[0].code,
+                        skill_name=allowed_skills[0].name,
+                        role="primary",
+                        weight=1.0,
+                    )
+                )
 
         return results
 
@@ -1743,15 +1850,19 @@ class AIQuestionGenerationService:
         #    compares the un-collapsed form because SQL cannot portably reproduce
         #    the hash normalization, so it stays a best-effort net only.
         legacy_prompt = prompt.strip().lower()
-        exact_stmt = select(Question).where(
-            or_(
-                Question.item_hash == candidate_hash,
-                and_(
-                    Question.item_hash.is_(None),
-                    func.lower(func.trim(Question.prompt)) == legacy_prompt,
-                ),
+        exact_stmt = (
+            select(Question)
+            .where(
+                or_(
+                    Question.item_hash == candidate_hash,
+                    and_(
+                        Question.item_hash.is_(None),
+                        func.lower(func.trim(Question.prompt)) == legacy_prompt,
+                    ),
+                )
             )
-        ).limit(1)
+            .limit(1)
+        )
         exact_match = (await db.execute(exact_stmt)).scalar_one_or_none()
 
         if exact_match:
@@ -1916,14 +2027,26 @@ class AIQuestionGenerationService:
                     quality_score=float(parsed.get("quality_score", 88.0)),
                     naturalness_score=float(parsed.get("naturalness_score", 92.0)),
                     pedagogical_alignment=str(parsed.get("pedagogical_alignment", "high")),
-                    distractor_quality=str(parsed.get("distractor_quality", "Distracteurs équilibrés et plausibles.")),
-                    strengths=list(parsed.get("strengths", ["Excellente fidélité au niveau CECRL visé", "Distracteurs fondés sur des pièges textuels crédibles"])),
+                    distractor_quality=str(
+                        parsed.get("distractor_quality", "Distracteurs équilibrés et plausibles.")
+                    ),
+                    strengths=list(
+                        parsed.get(
+                            "strengths",
+                            [
+                                "Excellente fidélité au niveau CECRL visé",
+                                "Distracteurs fondés sur des pièges textuels crédibles",
+                            ],
+                        )
+                    ),
                     weaknesses=list(parsed.get("weaknesses", [])),
                     warnings=list(parsed.get("warnings", [])),
                     suggested_improvements=list(parsed.get("suggested_improvements", [])),
                 )
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Second-pass AI review failed, using heuristic audit", error=str(exc))
+                logger.warning(
+                    "Second-pass AI review failed, using heuristic audit", error=str(exc)
+                )
 
         # Deterministic heuristic critique fallback
         has_correct = any(o.is_correct for o in cand.options)
@@ -1933,7 +2056,9 @@ class AIQuestionGenerationService:
         quality = 90.0 if has_correct and len_variance <= 5 else 75.0
         warnings = []
         if len_variance > 7:
-            warnings.append("Écart de longueur important entre les options (risque d'indice visuel).")
+            warnings.append(
+                "Écart de longueur important entre les options (risque d'indice visuel)."
+            )
 
         return AIReviewReport(
             quality_score=quality,
@@ -1975,10 +2100,13 @@ class AIQuestionGenerationService:
         stimulus_id = candidate.stimulus_id
         if not stimulus_id and candidate.stimulus_content and candidate.stimulus_content.strip():
             import hashlib
+
             stim_title = candidate.stimulus_title or "Document support"
             stim_modality = candidate.modality or "reading"
             stim_content = candidate.stimulus_content.strip()
-            c_hash = hashlib.sha256(f"{stim_title}:{stim_modality}:{stim_content}".encode()).hexdigest()
+            c_hash = hashlib.sha256(
+                f"{stim_title}:{stim_modality}:{stim_content}".encode()
+            ).hexdigest()
             existing_stim = await db.scalar(select(Stimulus).where(Stimulus.content_hash == c_hash))
             if existing_stim:
                 stimulus_id = existing_stim.id
@@ -1997,7 +2125,6 @@ class AIQuestionGenerationService:
                 db.add(stim)
                 await db.flush()
                 stimulus_id = stim.id
-
 
         # 2. Validate and map the response format onto the coarse QuestionType enum.
         try:
@@ -2169,9 +2296,7 @@ class AIQuestionGenerationService:
             return None
         if response_type == QuestionResponseType.ORDERING:
             # The sequence is rewritten once option UUIDs exist.
-            payload = {
-                k: v for k, v in candidate.scoring_payload.items() if k not in {"sequence"}
-            }
+            payload = {k: v for k, v in candidate.scoring_payload.items() if k not in {"sequence"}}
             payload["sequence"] = [str(x) for x in candidate.scoring_payload.get("sequence") or []]
             return payload
         return dict(candidate.scoring_payload)
@@ -2416,7 +2541,9 @@ class AIQuestionGenerationService:
                 # Keep the duplicate-detection index in sync with the new text.
                 question.item_hash = compute_item_hash(new_prompt)
         elif request.component == "explanation":
-            new_explanation = regen_payload.get("explanation") or regen_payload.get("global_explanation")
+            new_explanation = regen_payload.get("explanation") or regen_payload.get(
+                "global_explanation"
+            )
             if isinstance(new_explanation, str) and new_explanation.strip():
                 question.explanation = new_explanation.strip()
 
@@ -2594,8 +2721,7 @@ class AIQuestionGenerationService:
             }
         return {
             "explanation": (
-                f"[Simulation] Explication enrichie pour la famille {family} "
-                f"au niveau {cefr}."
+                f"[Simulation] Explication enrichie pour la famille {family} au niveau {cefr}."
             )
         }
 
@@ -2722,10 +2848,29 @@ class AIQuestionGenerationService:
                 ),
                 "Quel est le tarif horaire du cours ?",
                 [
-                    {"content": "25 euros", "is_correct": True, "explanation": "Mentionné explicitement : 25 euros de l'heure."},
-                    {"content": "20 euros", "is_correct": False, "misconception_type": "false_fact", "explanation": "Faux chiffre."},
-                    {"content": "30 euros", "is_correct": False, "misconception_type": "false_fact", "explanation": "Faux chiffre."},
-                    {"content": "35 euros", "is_correct": False, "misconception_type": "false_fact", "explanation": "Faux chiffre."},
+                    {
+                        "content": "25 euros",
+                        "is_correct": True,
+                        "explanation": "Mentionné explicitement : 25 euros de l'heure.",
+                    },
+                    {
+                        "content": "20 euros",
+                        "is_correct": False,
+                        "misconception_type": "false_fact",
+                        "explanation": "Faux chiffre.",
+                    },
+                    {
+                        "content": "30 euros",
+                        "is_correct": False,
+                        "misconception_type": "false_fact",
+                        "explanation": "Faux chiffre.",
+                    },
+                    {
+                        "content": "35 euros",
+                        "is_correct": False,
+                        "misconception_type": "false_fact",
+                        "explanation": "Faux chiffre.",
+                    },
                 ],
             ),
             "A2": (
@@ -2736,10 +2881,29 @@ class AIQuestionGenerationService:
                 ),
                 "Pourquoi la médiathèque est-elle fermée ?",
                 [
-                    {"content": "Pour réaliser des travaux dans la section jeunesse.", "is_correct": True, "explanation": "Le texte indique la rénovation de l'espace jeunesse."},
-                    {"content": "En raison des congés annuels des employés.", "is_correct": False, "misconception_type": "extrapolation", "explanation": "Non mentionné."},
-                    {"content": "Pour organiser une rencontre d'auteurs.", "is_correct": False, "misconception_type": "extrapolation", "explanation": "Non mentionné."},
-                    {"content": "Pour déménager vers de nouveaux locaux.", "is_correct": False, "misconception_type": "extrapolation", "explanation": "Il s'agit de travaux, pas d'un déménagement."},
+                    {
+                        "content": "Pour réaliser des travaux dans la section jeunesse.",
+                        "is_correct": True,
+                        "explanation": "Le texte indique la rénovation de l'espace jeunesse.",
+                    },
+                    {
+                        "content": "En raison des congés annuels des employés.",
+                        "is_correct": False,
+                        "misconception_type": "extrapolation",
+                        "explanation": "Non mentionné.",
+                    },
+                    {
+                        "content": "Pour organiser une rencontre d'auteurs.",
+                        "is_correct": False,
+                        "misconception_type": "extrapolation",
+                        "explanation": "Non mentionné.",
+                    },
+                    {
+                        "content": "Pour déménager vers de nouveaux locaux.",
+                        "is_correct": False,
+                        "misconception_type": "extrapolation",
+                        "explanation": "Il s'agit de travaux, pas d'un déménagement.",
+                    },
                 ],
             ),
             "B1": (
@@ -2751,10 +2915,29 @@ class AIQuestionGenerationService:
                 ),
                 "D'après l'article, quel est l'avantage social majeur des jardins partagés ?",
                 [
-                    {"content": "Ils favorisent les rencontres et les échanges entre habitants de différents âges.", "is_correct": True, "explanation": "Correspond au renforcement des liens intergénérationnels."},
-                    {"content": "Ils réduisent le coût global de la vie quotidienne pour les citadins.", "is_correct": False, "misconception_type": "extrapolation", "explanation": "Avantage financier non précisé."},
-                    {"content": "Ils suppriment totalement la pollution atmosphérique dans les quartiers.", "is_correct": False, "misconception_type": "overgeneralization", "explanation": "Généralisation excessive."},
-                    {"content": "Ils garantissent un approvisionnement complet en nourriture biologique.", "is_correct": False, "misconception_type": "overgeneralization", "explanation": "Production locale mais pas approvisionnement complet."},
+                    {
+                        "content": "Ils favorisent les rencontres et les échanges entre habitants de différents âges.",
+                        "is_correct": True,
+                        "explanation": "Correspond au renforcement des liens intergénérationnels.",
+                    },
+                    {
+                        "content": "Ils réduisent le coût global de la vie quotidienne pour les citadins.",
+                        "is_correct": False,
+                        "misconception_type": "extrapolation",
+                        "explanation": "Avantage financier non précisé.",
+                    },
+                    {
+                        "content": "Ils suppriment totalement la pollution atmosphérique dans les quartiers.",
+                        "is_correct": False,
+                        "misconception_type": "overgeneralization",
+                        "explanation": "Généralisation excessive.",
+                    },
+                    {
+                        "content": "Ils garantissent un approvisionnement complet en nourriture biologique.",
+                        "is_correct": False,
+                        "misconception_type": "overgeneralization",
+                        "explanation": "Production locale mais pas approvisionnement complet.",
+                    },
                 ],
             ),
             "B2": (
@@ -2767,10 +2950,29 @@ class AIQuestionGenerationService:
                 ),
                 "Quelle idée directrice l'auteur cherche-t-il à mettre en relief ?",
                 [
-                    {"content": "L'innovation technologique doit impérativement s'accompagner d'une modération de nos usages.", "is_correct": True, "explanation": "L'auteur insiste sur le fait que les énergies renouvelables ne suffisent pas sans sobriété des usages."},
-                    {"content": "Les énergies renouvelables sont inefficaces pour lutter contre le réchauffement.", "is_correct": False, "misconception_type": "contradiction", "explanation": "L'auteur dit qu'elles sont indispensables ('pilier indiscutable')."},
-                    {"content": "Seule une politique d'isolation thermique permettra d'atteindre les objectifs climatiques.", "is_correct": False, "misconception_type": "overgeneralization", "explanation": "L'isolation est un exemple parmi d'autres de sobriété."},
-                    {"content": "La population refuse catégoriquement d'adapter ses habitudes de transport.", "is_correct": False, "misconception_type": "unjustified_inference", "explanation": "Rien n'indique un refus catégorique de la population."},
+                    {
+                        "content": "L'innovation technologique doit impérativement s'accompagner d'une modération de nos usages.",
+                        "is_correct": True,
+                        "explanation": "L'auteur insiste sur le fait que les énergies renouvelables ne suffisent pas sans sobriété des usages.",
+                    },
+                    {
+                        "content": "Les énergies renouvelables sont inefficaces pour lutter contre le réchauffement.",
+                        "is_correct": False,
+                        "misconception_type": "contradiction",
+                        "explanation": "L'auteur dit qu'elles sont indispensables ('pilier indiscutable').",
+                    },
+                    {
+                        "content": "Seule une politique d'isolation thermique permettra d'atteindre les objectifs climatiques.",
+                        "is_correct": False,
+                        "misconception_type": "overgeneralization",
+                        "explanation": "L'isolation est un exemple parmi d'autres de sobriété.",
+                    },
+                    {
+                        "content": "La population refuse catégoriquement d'adapter ses habitudes de transport.",
+                        "is_correct": False,
+                        "misconception_type": "unjustified_inference",
+                        "explanation": "Rien n'indique un refus catégorique de la population.",
+                    },
                 ],
             ),
             "C1": (
@@ -2781,10 +2983,29 @@ class AIQuestionGenerationService:
                 ),
                 "Quelle critique fondamentale ce texte formule-t-il à l'égard de l'utilisation des algorithmes ?",
                 [
-                    {"content": "Attribuer une impartialité naturelle aux algorithmes masque les partis pris humains incorporés dans leur conception.", "is_correct": True, "explanation": "Synthèse fidèle du texte."},
-                    {"content": "Les modèles prédictifs s'avèrent incapables de traiter des volumes massifs d'informations.", "is_correct": False, "misconception_type": "extrapolation", "explanation": "Le volume de données n'est pas le sujet du texte."},
-                    {"content": "Les développeurs conçoivent volontairement des outils biaisés pour influencer les choix des utilisateurs.", "is_correct": False, "misconception_type": "unjustified_inference", "explanation": "Le texte parle de préjugés inhérents aux données, pas d'une malveillance volontaire."},
-                    {"content": "L'abandon des mathématiques dans les modèles prédictifs altère leur fonctionnement logique.", "is_correct": False, "misconception_type": "contradiction", "explanation": "Les modèles reposent sur les mathématiques."},
+                    {
+                        "content": "Attribuer une impartialité naturelle aux algorithmes masque les partis pris humains incorporés dans leur conception.",
+                        "is_correct": True,
+                        "explanation": "Synthèse fidèle du texte.",
+                    },
+                    {
+                        "content": "Les modèles prédictifs s'avèrent incapables de traiter des volumes massifs d'informations.",
+                        "is_correct": False,
+                        "misconception_type": "extrapolation",
+                        "explanation": "Le volume de données n'est pas le sujet du texte.",
+                    },
+                    {
+                        "content": "Les développeurs conçoivent volontairement des outils biaisés pour influencer les choix des utilisateurs.",
+                        "is_correct": False,
+                        "misconception_type": "unjustified_inference",
+                        "explanation": "Le texte parle de préjugés inhérents aux données, pas d'une malveillance volontaire.",
+                    },
+                    {
+                        "content": "L'abandon des mathématiques dans les modèles prédictifs altère leur fonctionnement logique.",
+                        "is_correct": False,
+                        "misconception_type": "contradiction",
+                        "explanation": "Les modèles reposent sur les mathématiques.",
+                    },
                 ],
             ),
             "C2": (
@@ -2795,10 +3016,29 @@ class AIQuestionGenerationService:
                 ),
                 "Quel est l'impératif méthodologique assigné à la recherche historique selon l'auteur ?",
                 [
-                    {"content": "Interroger la finalité sous-jacente des récits établis pour en révéler le caractère circonstanciel.", "is_correct": True, "explanation": "Traduit fidèlement l'impératif de déconstruire la téléologie et restituer la contingence."},
-                    {"content": "Privilégier la tradition orale aux dépends de l'analyse des archives écrites.", "is_correct": False, "misconception_type": "contradiction", "explanation": "Contredit le texte."},
-                    {"content": "Considérer les récits mémoriels canonisés comme des vérités immuables.", "is_correct": False, "misconception_type": "contradiction", "explanation": "Le texte exige au contraire une défiance constante."},
-                    {"content": "Limiter la recherche à l'accumulation passive de documents d'époque.", "is_correct": False, "misconception_type": "contradiction", "explanation": "L'auteur dit qu'il ne saurait se contenter d'exhumer des témoignages."},
+                    {
+                        "content": "Interroger la finalité sous-jacente des récits établis pour en révéler le caractère circonstanciel.",
+                        "is_correct": True,
+                        "explanation": "Traduit fidèlement l'impératif de déconstruire la téléologie et restituer la contingence.",
+                    },
+                    {
+                        "content": "Privilégier la tradition orale aux dépends de l'analyse des archives écrites.",
+                        "is_correct": False,
+                        "misconception_type": "contradiction",
+                        "explanation": "Contredit le texte.",
+                    },
+                    {
+                        "content": "Considérer les récits mémoriels canonisés comme des vérités immuables.",
+                        "is_correct": False,
+                        "misconception_type": "contradiction",
+                        "explanation": "Le texte exige au contraire une défiance constante.",
+                    },
+                    {
+                        "content": "Limiter la recherche à l'accumulation passive de documents d'époque.",
+                        "is_correct": False,
+                        "misconception_type": "contradiction",
+                        "explanation": "L'auteur dit qu'il ne saurait se contenter d'exhumer des témoignages.",
+                    },
                 ],
             ),
         }
@@ -2810,10 +3050,29 @@ class AIQuestionGenerationService:
             content = None
             prompt = "Malgré les intempéries survenues durant la nuit, l'équipe municipale a réussi à ______ l'accès au centre-ville."
             options = [
-                {"content": "rétablir", "is_correct": True, "explanation": "Forme verbale à l'infinitif régie par la préposition 'à'."},
-                {"content": "rétabli", "is_correct": False, "misconception_type": "morphosyntax", "distractor_rationale": "Participe passé erroné après préposition."},
-                {"content": "rétablira", "is_correct": False, "misconception_type": "morphosyntax", "distractor_rationale": "Futur conjugué erroné après préposition."},
-                {"content": "rétablissant", "is_correct": False, "misconception_type": "morphosyntax", "distractor_rationale": "Participe présent erroné après préposition."},
+                {
+                    "content": "rétablir",
+                    "is_correct": True,
+                    "explanation": "Forme verbale à l'infinitif régie par la préposition 'à'.",
+                },
+                {
+                    "content": "rétabli",
+                    "is_correct": False,
+                    "misconception_type": "morphosyntax",
+                    "distractor_rationale": "Participe passé erroné après préposition.",
+                },
+                {
+                    "content": "rétablira",
+                    "is_correct": False,
+                    "misconception_type": "morphosyntax",
+                    "distractor_rationale": "Futur conjugué erroné après préposition.",
+                },
+                {
+                    "content": "rétablissant",
+                    "is_correct": False,
+                    "misconception_type": "morphosyntax",
+                    "distractor_rationale": "Participe présent erroné après préposition.",
+                },
             ]
         elif task_type_code == "document_matching":
             title = "Offres de formation et d'ateliers professionnels"
@@ -2829,10 +3088,29 @@ class AIQuestionGenerationService:
             )
             prompt = "Léa souhaite développer ses compétences professionnelles en stratégie numérique en soirée."
             options = [
-                {"content": "Document A", "is_correct": False, "misconception_type": "content_mismatch", "distractor_rationale": "Atelier bois le samedi matin."},
-                {"content": "Document B", "is_correct": True, "explanation": "Marketing digital et réseaux sociaux le vendredi soir."},
-                {"content": "Document C", "is_correct": False, "misconception_type": "content_mismatch", "distractor_rationale": "Cuisine du terroir en semaine."},
-                {"content": "Document D", "is_correct": False, "misconception_type": "content_mismatch", "distractor_rationale": "Comptabilité et fiscalité."},
+                {
+                    "content": "Document A",
+                    "is_correct": False,
+                    "misconception_type": "content_mismatch",
+                    "distractor_rationale": "Atelier bois le samedi matin.",
+                },
+                {
+                    "content": "Document B",
+                    "is_correct": True,
+                    "explanation": "Marketing digital et réseaux sociaux le vendredi soir.",
+                },
+                {
+                    "content": "Document C",
+                    "is_correct": False,
+                    "misconception_type": "content_mismatch",
+                    "distractor_rationale": "Cuisine du terroir en semaine.",
+                },
+                {
+                    "content": "Document D",
+                    "is_correct": False,
+                    "misconception_type": "content_mismatch",
+                    "distractor_rationale": "Comptabilité et fiscalité.",
+                },
             ]
         elif task_type_code == "graph_matching":
             title = "Enquête mobilité urbaine : Répartition des modes de transport (2020-2025)"
@@ -2846,10 +3124,29 @@ class AIQuestionGenerationService:
             )
             prompt = "D'après les données présentées dans le tableau, quelle évolution majeure caractérise la période 2020-2025 ?"
             options = [
-                {"content": "La part du vélo a plus que doublé tandis que celle de la voiture a chuté de plus de moitié.", "is_correct": True, "explanation": "Vélo passe de 8% à 21%, voiture de 32% à 13%."},
-                {"content": "La fréquentation des transports en commun a diminué de manière continue.", "is_correct": False, "misconception_type": "contradiction", "distractor_rationale": "Elle est passée de 45% à 54%."},
-                {"content": "La voiture individuelle est restée le mode de déplacement majoritaire.", "is_correct": False, "misconception_type": "contradiction", "distractor_rationale": "Elle est passée à 13%."},
-                {"content": "L'usage du vélo a stagné sur toute la période considérée.", "is_correct": False, "misconception_type": "false_fact", "distractor_rationale": "Il a augmenté de 13 points."},
+                {
+                    "content": "La part du vélo a plus que doublé tandis que celle de la voiture a chuté de plus de moitié.",
+                    "is_correct": True,
+                    "explanation": "Vélo passe de 8% à 21%, voiture de 32% à 13%.",
+                },
+                {
+                    "content": "La fréquentation des transports en commun a diminué de manière continue.",
+                    "is_correct": False,
+                    "misconception_type": "contradiction",
+                    "distractor_rationale": "Elle est passée de 45% à 54%.",
+                },
+                {
+                    "content": "La voiture individuelle est restée le mode de déplacement majoritaire.",
+                    "is_correct": False,
+                    "misconception_type": "contradiction",
+                    "distractor_rationale": "Elle est passée à 13%.",
+                },
+                {
+                    "content": "L'usage du vélo a stagné sur toute la période considérée.",
+                    "is_correct": False,
+                    "misconception_type": "false_fact",
+                    "distractor_rationale": "Il a augmenté de 13 points.",
+                },
             ]
         elif task_type_code == "text_gap":
             title = "L'essor du télétravail dans les petites communes"
@@ -2860,10 +3157,29 @@ class AIQuestionGenerationService:
             )
             prompt = "Quel connecteur logique permet de compléter la phrase de manière cohérente ?"
             options = [
-                {"content": "Bien que", "is_correct": True, "explanation": "Concession logique articulée avec la nuance qui suit."},
-                {"content": "Puisque", "is_correct": False, "misconception_type": "logical_fallacy", "distractor_rationale": "Cause inadaptée au sens concessif."},
-                {"content": "C'est pourquoi", "is_correct": False, "misconception_type": "logical_fallacy", "distractor_rationale": "Conséquence inadaptée."},
-                {"content": "Afin que", "is_correct": False, "misconception_type": "logical_fallacy", "distractor_rationale": "But inadapté."},
+                {
+                    "content": "Bien que",
+                    "is_correct": True,
+                    "explanation": "Concession logique articulée avec la nuance qui suit.",
+                },
+                {
+                    "content": "Puisque",
+                    "is_correct": False,
+                    "misconception_type": "logical_fallacy",
+                    "distractor_rationale": "Cause inadaptée au sens concessif.",
+                },
+                {
+                    "content": "C'est pourquoi",
+                    "is_correct": False,
+                    "misconception_type": "logical_fallacy",
+                    "distractor_rationale": "Conséquence inadaptée.",
+                },
+                {
+                    "content": "Afin que",
+                    "is_correct": False,
+                    "misconception_type": "logical_fallacy",
+                    "distractor_rationale": "But inadapté.",
+                },
             ]
         elif task_type_code == "short_announcement":
             title = "Message de service : Ligne de métro 4"
@@ -2875,10 +3191,29 @@ class AIQuestionGenerationService:
             )
             prompt = "Que doivent faire les voyageurs pour poursuivre leur trajet vers le nord ?"
             options = [
-                {"content": "Emprunter les bus de substitution mis en place place Saint-Sulpice.", "is_correct": True, "explanation": "Indiqué : bus de substitution mis à votre disposition place Saint-Sulpice."},
-                {"content": "Attendre la réouverture complète de la ligne avant 17h00.", "is_correct": False, "misconception_type": "false_fact", "distractor_rationale": "Reprise estimée à 18h45."},
-                {"content": "Prendre une correspondance directe à la station Châtelet.", "is_correct": False, "misconception_type": "contradiction", "distractor_rationale": "L'incident a lieu précisément à Châtelet."},
-                {"content": "Se rendre immédiatement au guichet pour un remboursement.", "is_correct": False, "misconception_type": "extrapolation", "distractor_rationale": "Non mentionné dans le message."},
+                {
+                    "content": "Emprunter les bus de substitution mis en place place Saint-Sulpice.",
+                    "is_correct": True,
+                    "explanation": "Indiqué : bus de substitution mis à votre disposition place Saint-Sulpice.",
+                },
+                {
+                    "content": "Attendre la réouverture complète de la ligne avant 17h00.",
+                    "is_correct": False,
+                    "misconception_type": "false_fact",
+                    "distractor_rationale": "Reprise estimée à 18h45.",
+                },
+                {
+                    "content": "Prendre une correspondance directe à la station Châtelet.",
+                    "is_correct": False,
+                    "misconception_type": "contradiction",
+                    "distractor_rationale": "L'incident a lieu précisément à Châtelet.",
+                },
+                {
+                    "content": "Se rendre immédiatement au guichet pour un remboursement.",
+                    "is_correct": False,
+                    "misconception_type": "extrapolation",
+                    "distractor_rationale": "Non mentionné dans le message.",
+                },
             ]
         elif task_type_code == "radio_broadcast":
             title = "Chronique environnement : L'agroécologie périurbaine"
@@ -2889,12 +3224,33 @@ class AIQuestionGenerationService:
                 "Thomas : 'L'idée n'est pas de produire des quantités industrielles, mais de nourrir durablement 5000 familles avec des variétés anciennes "
                 "parfaitement adaptées aux épisodes de sécheresse.'"
             )
-            prompt = "Quel objectif prioritaire l'agronome Thomas Guérin assigne-t-il à son projet ?"
+            prompt = (
+                "Quel objectif prioritaire l'agronome Thomas Guérin assigne-t-il à son projet ?"
+            )
             options = [
-                {"content": "Approvisionner durablement la population locale avec des cultures résilientes.", "is_correct": True, "explanation": "Nourrir 5000 familles avec des variétés adaptées à la sécheresse."},
-                {"content": "Développer une production agro-industrielle intensive pour l'export.", "is_correct": False, "misconception_type": "contradiction", "distractor_rationale": "Il réfute explicitement les quantités industrielles."},
-                {"content": "Créer le premier réseau national de distribution automatisé.", "is_correct": False, "misconception_type": "extrapolation", "distractor_rationale": "Non mentionné."},
-                {"content": "Remplacer l'ensemble des marchés traditionnels du département.", "is_correct": False, "misconception_type": "overgeneralization", "distractor_rationale": "Projet à dimension locale (5000 familles)."},
+                {
+                    "content": "Approvisionner durablement la population locale avec des cultures résilientes.",
+                    "is_correct": True,
+                    "explanation": "Nourrir 5000 familles avec des variétés adaptées à la sécheresse.",
+                },
+                {
+                    "content": "Développer une production agro-industrielle intensive pour l'export.",
+                    "is_correct": False,
+                    "misconception_type": "contradiction",
+                    "distractor_rationale": "Il réfute explicitement les quantités industrielles.",
+                },
+                {
+                    "content": "Créer le premier réseau national de distribution automatisé.",
+                    "is_correct": False,
+                    "misconception_type": "extrapolation",
+                    "distractor_rationale": "Non mentionné.",
+                },
+                {
+                    "content": "Remplacer l'ensemble des marchés traditionnels du département.",
+                    "is_correct": False,
+                    "misconception_type": "overgeneralization",
+                    "distractor_rationale": "Projet à dimension locale (5000 familles).",
+                },
             ]
         elif task_type_code == "public_survey":
             title = "Sondage radiophonique : La piétonnisation intégrale du centre-ville"
@@ -2907,10 +3263,29 @@ class AIQuestionGenerationService:
             )
             prompt = "Quel intervenant souligne un bénéfice direct pour son activité commerciale ?"
             options = [
-                {"content": "Le locuteur 1", "is_correct": True, "explanation": "Antoine précise que les piétons découvrent sa vitrine et entrent dans sa boutique."},
-                {"content": "Le locuteur 2", "is_correct": False, "misconception_type": "content_mismatch", "distractor_rationale": "Valérie est automobiliste et déplore les détours."},
-                {"content": "Le locuteur 3", "is_correct": False, "misconception_type": "content_mismatch", "distractor_rationale": "Camille est cycliste et mentionne la santé et la sécurité des enfants."},
-                {"content": "Le locuteur 4", "is_correct": False, "misconception_type": "content_mismatch", "distractor_rationale": "Nathalie est riveraine et évoque les courses."},
+                {
+                    "content": "Le locuteur 1",
+                    "is_correct": True,
+                    "explanation": "Antoine précise que les piétons découvrent sa vitrine et entrent dans sa boutique.",
+                },
+                {
+                    "content": "Le locuteur 2",
+                    "is_correct": False,
+                    "misconception_type": "content_mismatch",
+                    "distractor_rationale": "Valérie est automobiliste et déplore les détours.",
+                },
+                {
+                    "content": "Le locuteur 3",
+                    "is_correct": False,
+                    "misconception_type": "content_mismatch",
+                    "distractor_rationale": "Camille est cycliste et mentionne la santé et la sécurité des enfants.",
+                },
+                {
+                    "content": "Le locuteur 4",
+                    "is_correct": False,
+                    "misconception_type": "content_mismatch",
+                    "distractor_rationale": "Nathalie est riveraine et évoque les courses.",
+                },
             ]
         elif task_type_code == "phonological_recognition":
             title = "Discrimination phonétique et intonation"
@@ -2920,10 +3295,29 @@ class AIQuestionGenerationService:
             )
             prompt = "Quelle intention communicative correspond à l'énoncé entendu ?"
             options = [
-                {"content": "Une interrogation formulée avec une intonation montante.", "is_correct": True, "explanation": "Hausse mélodique caractéristique de la question polaire."},
-                {"content": "Un ordre strict exigeant une exécution immédiate.", "is_correct": False, "misconception_type": "intonation_mismatch", "distractor_rationale": "Pas d'intonation descendante impérative."},
-                {"content": "Une simple déclaration affirmative et neutre.", "is_correct": False, "misconception_type": "intonation_mismatch", "distractor_rationale": "Il y a une nette montée intonative en fin de phrase."},
-                {"content": "Une hésitation ou un doute non résolu.", "is_correct": False, "misconception_type": "intonation_mismatch", "distractor_rationale": "Énoncé complet et direct."},
+                {
+                    "content": "Une interrogation formulée avec une intonation montante.",
+                    "is_correct": True,
+                    "explanation": "Hausse mélodique caractéristique de la question polaire.",
+                },
+                {
+                    "content": "Un ordre strict exigeant une exécution immédiate.",
+                    "is_correct": False,
+                    "misconception_type": "intonation_mismatch",
+                    "distractor_rationale": "Pas d'intonation descendante impérative.",
+                },
+                {
+                    "content": "Une simple déclaration affirmative et neutre.",
+                    "is_correct": False,
+                    "misconception_type": "intonation_mismatch",
+                    "distractor_rationale": "Il y a une nette montée intonative en fin de phrase.",
+                },
+                {
+                    "content": "Une hésitation ou un doute non résolu.",
+                    "is_correct": False,
+                    "misconception_type": "intonation_mismatch",
+                    "distractor_rationale": "Énoncé complet et direct.",
+                },
             ]
         elif task_type_code == "fait_divers":
             title = "Fait divers : Insolite disparition au musée"
@@ -2989,24 +3383,46 @@ class AIQuestionGenerationService:
             content = None
 
         # Granular Multi-Tagging (up to 2 skills per dimension: 1 Primary at 0.75 + 1 Secondary at 0.25)
-        reasoning_skills = [s for s in allowed_skills if getattr(s.dimension, "value", str(s.dimension)) == "reasoning"]
-        language_skills = [s for s in allowed_skills if getattr(s.dimension, "value", str(s.dimension)) == "language"]
+        reasoning_skills = [
+            s
+            for s in allowed_skills
+            if getattr(s.dimension, "value", str(s.dimension)) == "reasoning"
+        ]
+        language_skills = [
+            s
+            for s in allowed_skills
+            if getattr(s.dimension, "value", str(s.dimension)) == "language"
+        ]
 
         skill_mappings_payload = []
         if len(reasoning_skills) >= 2:
-            skill_mappings_payload.append({"skill_id": str(reasoning_skills[0].id), "role": "primary", "weight": 0.75})
-            skill_mappings_payload.append({"skill_id": str(reasoning_skills[1].id), "role": "secondary", "weight": 0.25})
+            skill_mappings_payload.append(
+                {"skill_id": str(reasoning_skills[0].id), "role": "primary", "weight": 0.75}
+            )
+            skill_mappings_payload.append(
+                {"skill_id": str(reasoning_skills[1].id), "role": "secondary", "weight": 0.25}
+            )
         elif len(reasoning_skills) == 1:
-            skill_mappings_payload.append({"skill_id": str(reasoning_skills[0].id), "role": "primary", "weight": 1.0})
+            skill_mappings_payload.append(
+                {"skill_id": str(reasoning_skills[0].id), "role": "primary", "weight": 1.0}
+            )
 
         if len(language_skills) >= 2:
-            skill_mappings_payload.append({"skill_id": str(language_skills[0].id), "role": "primary", "weight": 0.75})
-            skill_mappings_payload.append({"skill_id": str(language_skills[1].id), "role": "secondary", "weight": 0.25})
+            skill_mappings_payload.append(
+                {"skill_id": str(language_skills[0].id), "role": "primary", "weight": 0.75}
+            )
+            skill_mappings_payload.append(
+                {"skill_id": str(language_skills[1].id), "role": "secondary", "weight": 0.25}
+            )
         elif len(language_skills) == 1:
-            skill_mappings_payload.append({"skill_id": str(language_skills[0].id), "role": "primary", "weight": 1.0})
+            skill_mappings_payload.append(
+                {"skill_id": str(language_skills[0].id), "role": "primary", "weight": 1.0}
+            )
 
         if not skill_mappings_payload and allowed_skills:
-            skill_mappings_payload.append({"skill_id": str(allowed_skills[0].id), "role": "primary", "weight": 1.0})
+            skill_mappings_payload.append(
+                {"skill_id": str(allowed_skills[0].id), "role": "primary", "weight": 1.0}
+            )
 
         return {
             "stimulus_title": title,
@@ -3015,7 +3431,8 @@ class AIQuestionGenerationService:
             "prompt": prompt,
             "instructions": shaped["instructions"] or cls._default_instructions_for(response_type),
             "target_cefr": cefr,
-            "cognitive_complexity": request.cognitive_complexity or CognitiveComplexityLevel.INTERPRETATION.value,
+            "cognitive_complexity": request.cognitive_complexity
+            or CognitiveComplexityLevel.INTERPRETATION.value,
             "explanation": (
                 "La bonne réponse découle directement de l'analyse du support. "
                 "Les autres propositions constituent des extrapolations ou des contresens fréquents."
@@ -3072,9 +3489,7 @@ class AIQuestionGenerationService:
             items = [
                 {"id": f"seg_{i + 1}", "text": opt.get("content", f"Segment {i + 1}")}
                 for i, opt in enumerate(options[:n])
-            ] or [
-                {"id": f"seg_{i + 1}", "text": f"Segment {i + 1} du recit"} for i in range(n)
-            ]
+            ] or [{"id": f"seg_{i + 1}", "text": f"Segment {i + 1} du recit"} for i in range(n)]
             sequence = [it["id"] for it in items]
             return {
                 "options": [],
@@ -3088,7 +3503,9 @@ class AIQuestionGenerationService:
                 "cependant",
             )
             alternatives = [
-                o.get("content", "") for o in options if not o.get("is_correct") and o.get("content")
+                o.get("content", "")
+                for o in options
+                if not o.get("is_correct") and o.get("content")
             ]
             return {
                 "options": [],

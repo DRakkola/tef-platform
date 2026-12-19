@@ -1,0 +1,19 @@
+name: TEF main release check
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+permissions:
+  contents: read
+jobs:
+  main:
+    runs-on: [self-hosted, linux, tef-check]
+    timeout-minutes: 2
+    steps:
+      - name: Read current main revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(git ls-remote --exit-code https://github.com/DRakkola/tef-platform.git refs/heads/main | cut -f1)
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          printf 'TEF_MAIN=%s\n' "$head"

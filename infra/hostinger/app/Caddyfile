@@ -1,0 +1,7 @@
+prepyourtef.com {
+	redir https://www.prepyourtef.com{uri} permanent
+}
+
+www.prepyourtef.com {
+	reverse_proxy tef-web:8080
+}

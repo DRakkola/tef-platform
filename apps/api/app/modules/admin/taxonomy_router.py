@@ -404,7 +404,7 @@ async def reparent_skill(
     db: AsyncSession = Depends(get_db),
     current_admin: User = Depends(require_role(UserRole.ADMIN)),
 ) -> TaxonomySkillDetailResponse:
-    update_payload = TaxonomySkillUpdate(parent_id=payload.new_parent_id)
+    update_payload = TaxonomySkillUpdate.model_validate({"parent_id": payload.new_parent_id})
     return await TaxonomyService.update_skill(
         db, skill_id, update_payload, actor_id=current_admin.id
     )

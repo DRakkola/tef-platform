@@ -28,11 +28,18 @@ def upgrade() -> None:
         )
         op.execute("ALTER TABLE exercises ADD COLUMN IF NOT EXISTS passage_text TEXT;")
         op.execute("ALTER TABLE exercises ADD COLUMN IF NOT EXISTS media_url VARCHAR(500);")
-        op.execute("CREATE INDEX IF NOT EXISTS ix_exercises_response_type ON exercises(response_type);")
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_exercises_response_type ON exercises(response_type);"
+        )
     else:
         with op.batch_alter_table("exercises") as batch_op:
             batch_op.add_column(
-                sa.Column("response_type", sa.String(50), nullable=False, server_default=sa.text("'single_choice'"))
+                sa.Column(
+                    "response_type",
+                    sa.String(50),
+                    nullable=False,
+                    server_default=sa.text("'single_choice'"),
+                )
             )
             batch_op.add_column(sa.Column("passage_text", sa.Text(), nullable=True))
             batch_op.add_column(sa.Column("media_url", sa.String(500), nullable=True))
@@ -48,7 +55,12 @@ def upgrade() -> None:
     else:
         with op.batch_alter_table("exercise_versions") as batch_op:
             batch_op.add_column(
-                sa.Column("response_type", sa.String(50), nullable=False, server_default=sa.text("'single_choice'"))
+                sa.Column(
+                    "response_type",
+                    sa.String(50),
+                    nullable=False,
+                    server_default=sa.text("'single_choice'"),
+                )
             )
             batch_op.add_column(sa.Column("passage_text", sa.Text(), nullable=True))
             batch_op.add_column(sa.Column("media_url", sa.String(500), nullable=True))
@@ -58,11 +70,18 @@ def upgrade() -> None:
         op.execute(
             "ALTER TABLE exercise_skills ADD COLUMN IF NOT EXISTS subskill_id UUID REFERENCES skills(id) ON DELETE RESTRICT;"
         )
-        op.execute("CREATE INDEX IF NOT EXISTS ix_exercise_skills_subskill_id ON exercise_skills(subskill_id);")
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_exercise_skills_subskill_id ON exercise_skills(subskill_id);"
+        )
     else:
         with op.batch_alter_table("exercise_skills") as batch_op:
             batch_op.add_column(
-                sa.Column("subskill_id", sa.UUID(as_uuid=True), sa.ForeignKey("skills.id", ondelete="RESTRICT"), nullable=True)
+                sa.Column(
+                    "subskill_id",
+                    sa.UUID(as_uuid=True),
+                    sa.ForeignKey("skills.id", ondelete="RESTRICT"),
+                    nullable=True,
+                )
             )
             batch_op.create_index("ix_exercise_skills_subskill_id", ["subskill_id"])
 
@@ -71,21 +90,36 @@ def upgrade() -> None:
         op.execute(
             "ALTER TABLE exercise_attempts ADD COLUMN IF NOT EXISTS exercise_version_id UUID REFERENCES exercise_versions(id) ON DELETE SET NULL;"
         )
-        op.execute("ALTER TABLE exercise_attempts ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);")
-        op.execute("ALTER TABLE exercise_attempts ADD COLUMN IF NOT EXISTS payload_hash VARCHAR(64);")
-        op.execute("CREATE INDEX IF NOT EXISTS ix_exercise_attempts_exercise_version_id ON exercise_attempts(exercise_version_id);")
-        op.execute("CREATE INDEX IF NOT EXISTS ix_exercise_attempts_idempotency_key ON exercise_attempts(idempotency_key);")
+        op.execute(
+            "ALTER TABLE exercise_attempts ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);"
+        )
+        op.execute(
+            "ALTER TABLE exercise_attempts ADD COLUMN IF NOT EXISTS payload_hash VARCHAR(64);"
+        )
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_exercise_attempts_exercise_version_id ON exercise_attempts(exercise_version_id);"
+        )
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_exercise_attempts_idempotency_key ON exercise_attempts(idempotency_key);"
+        )
         op.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_exercise_attempts_user_idempotency ON exercise_attempts (user_id, exercise_id, idempotency_key) WHERE idempotency_key IS NOT NULL;"
         )
     else:
         with op.batch_alter_table("exercise_attempts") as batch_op:
             batch_op.add_column(
-                sa.Column("exercise_version_id", sa.UUID(as_uuid=True), sa.ForeignKey("exercise_versions.id", ondelete="SET NULL"), nullable=True)
+                sa.Column(
+                    "exercise_version_id",
+                    sa.UUID(as_uuid=True),
+                    sa.ForeignKey("exercise_versions.id", ondelete="SET NULL"),
+                    nullable=True,
+                )
             )
             batch_op.add_column(sa.Column("idempotency_key", sa.String(128), nullable=True))
             batch_op.add_column(sa.Column("payload_hash", sa.String(64), nullable=True))
-            batch_op.create_index("ix_exercise_attempts_exercise_version_id", ["exercise_version_id"])
+            batch_op.create_index(
+                "ix_exercise_attempts_exercise_version_id", ["exercise_version_id"]
+            )
             batch_op.create_index("ix_exercise_attempts_idempotency_key", ["idempotency_key"])
             batch_op.create_index(
                 "ix_exercise_attempts_user_idempotency",

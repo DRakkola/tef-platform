@@ -70,9 +70,13 @@ async def test_reading_question_bank_canonical_tagging(db_session: AsyncSession)
 
                 # 1. Must have task_type_id
                 assert q.task_type_id is not None, f"Question '{q.prompt[:30]}' lacks task_type_id"
-                task_type = await db_session.scalar(select(TaskType).where(TaskType.id == q.task_type_id))
+                task_type = await db_session.scalar(
+                    select(TaskType).where(TaskType.id == q.task_type_id)
+                )
                 assert task_type is not None, f"TaskType {q.task_type_id} not found"
-                assert task_type.modality == "reading", f"TaskType modality must be 'reading', got {task_type.modality}"
+                assert task_type.modality == "reading", (
+                    f"TaskType modality must be 'reading', got {task_type.modality}"
+                )
                 assert task_type.is_active is True
 
                 # 2. Must have skill tags
@@ -87,8 +91,12 @@ async def test_reading_question_bank_canonical_tagging(db_session: AsyncSession)
                 assert len(resolved_skills) == len(q.skill_tags)
 
                 # 4. Check dimension decomposition
-                reasoning_tags = [t for t in q.skill_tags if t.skill.dimension == SkillDimension.REASONING]
-                language_tags = [t for t in q.skill_tags if t.skill.dimension == SkillDimension.LANGUAGE]
+                reasoning_tags = [
+                    t for t in q.skill_tags if t.skill.dimension == SkillDimension.REASONING
+                ]
+                language_tags = [
+                    t for t in q.skill_tags if t.skill.dimension == SkillDimension.LANGUAGE
+                ]
 
                 # Exactly one PRIMARY reasoning skill
                 primary_reasoning = [t for t in reasoning_tags if t.role == SkillTagRole.PRIMARY]
@@ -115,11 +123,15 @@ async def test_reading_question_bank_canonical_tagging(db_session: AsyncSession)
                     assert tag.weight > 0.0
                     assert tag.weight <= 1.0
 
-    assert total_reading_questions >= 2, f"Expected at least 2 reading questions, found {total_reading_questions}"
+    assert total_reading_questions >= 2, (
+        f"Expected at least 2 reading questions, found {total_reading_questions}"
+    )
 
 
 @pytest.mark.asyncio
-async def test_reading_assessment_submission_generates_granular_evidence(db_session: AsyncSession) -> None:
+async def test_reading_assessment_submission_generates_granular_evidence(
+    db_session: AsyncSession,
+) -> None:
     """Verify that completing a reading assessment generates granular SkillEvidence for each tagged competency."""
     await seed_reading_taxonomy(db_session)
     await seed_demo_assessments(db_session)
@@ -175,6 +187,7 @@ async def test_reading_assessment_submission_generates_granular_evidence(db_sess
     # Process submission through ScoringEngine and LearningService
     attempt.status = "submitted"
     from app.modules.assessments.scoring import ScoringEngine
+
     score_result = ScoringEngine.calculate_score(asmt, answers)
     assert score_result.percentage == 100.0
 
@@ -203,27 +216,57 @@ async def test_content_studio_reading_questions_validation(db_session: AsyncSess
     """Verify Content Studio Reading Simulation questions and drill exercise satisfy canonical validation."""
     await seed_reading_taxonomy(db_session)
 
-    daily_doc_tt = await db_session.scalar(select(TaskType).where(TaskType.code == "daily_document"))
+    daily_doc_tt = await db_session.scalar(
+        select(TaskType).where(TaskType.code == "daily_document")
+    )
     press_art_tt = await db_session.scalar(select(TaskType).where(TaskType.code == "press_article"))
-    prof_doc_tt = await db_session.scalar(select(TaskType).where(TaskType.code == "professional_document"))
+    prof_doc_tt = await db_session.scalar(
+        select(TaskType).where(TaskType.code == "professional_document")
+    )
 
-    canon_detail = await db_session.scalar(select(Skill).where(Skill.code == "reasoning_identify_specific_detail"))
-    canon_main_idea = await db_session.scalar(select(Skill).where(Skill.code == "reasoning_identify_main_idea"))
-    canon_inference = await db_session.scalar(select(Skill).where(Skill.code == "reasoning_infer_implicit_meaning"))
-    canon_vocab = await db_session.scalar(select(Skill).where(Skill.code == "lang_vocab_in_context"))
-    canon_paraphrase = await db_session.scalar(select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms"))
-    canon_context = await db_session.scalar(select(Skill).where(Skill.code == "reasoning_understand_context"))
-    canon_register = await db_session.scalar(select(Skill).where(Skill.code == "lang_register_and_style"))
+    canon_detail = await db_session.scalar(
+        select(Skill).where(Skill.code == "reasoning_identify_specific_detail")
+    )
+    canon_main_idea = await db_session.scalar(
+        select(Skill).where(Skill.code == "reasoning_identify_main_idea")
+    )
+    canon_inference = await db_session.scalar(
+        select(Skill).where(Skill.code == "reasoning_infer_implicit_meaning")
+    )
+    canon_vocab = await db_session.scalar(
+        select(Skill).where(Skill.code == "lang_vocab_in_context")
+    )
+    canon_paraphrase = await db_session.scalar(
+        select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms")
+    )
+    canon_context = await db_session.scalar(
+        select(Skill).where(Skill.code == "reasoning_understand_context")
+    )
+    canon_register = await db_session.scalar(
+        select(Skill).where(Skill.code == "lang_register_and_style")
+    )
 
     assert all([daily_doc_tt, press_art_tt, prof_doc_tt])
-    assert all([canon_detail, canon_main_idea, canon_inference, canon_vocab, canon_paraphrase, canon_context, canon_register])
+    assert all(
+        [
+            canon_detail,
+            canon_main_idea,
+            canon_inference,
+            canon_vocab,
+            canon_paraphrase,
+            canon_context,
+            canon_register,
+        ]
+    )
 
     # Q1: Daily Document - Main Idea (1.0) + Vocab in context (1.0)
     q1_tags = [
         QuestionSkillTag(skill_id=canon_main_idea.id, role=SkillTagRole.PRIMARY, weight=1.0),
         QuestionSkillTag(skill_id=canon_vocab.id, role=SkillTagRole.PRIMARY, weight=1.0),
     ]
-    resolved_q1 = await TaggingValidationEngine.validate_skill_tags(db_session, q1_tags, daily_doc_tt.id)
+    resolved_q1 = await TaggingValidationEngine.validate_skill_tags(
+        db_session, q1_tags, daily_doc_tt.id
+    )
     assert len(resolved_q1) == 2
 
     # Q2: Daily Document - Specific Detail (1.0) + Paraphrase (1.0)
@@ -231,7 +274,9 @@ async def test_content_studio_reading_questions_validation(db_session: AsyncSess
         QuestionSkillTag(skill_id=canon_detail.id, role=SkillTagRole.PRIMARY, weight=1.0),
         QuestionSkillTag(skill_id=canon_paraphrase.id, role=SkillTagRole.PRIMARY, weight=1.0),
     ]
-    resolved_q2 = await TaggingValidationEngine.validate_skill_tags(db_session, q2_tags, daily_doc_tt.id)
+    resolved_q2 = await TaggingValidationEngine.validate_skill_tags(
+        db_session, q2_tags, daily_doc_tt.id
+    )
     assert len(resolved_q2) == 2
 
     # Q3: Press Article - Composite: Specific Detail (0.7) + Infer Implicit (0.3) + Paraphrase (1.0)
@@ -240,7 +285,9 @@ async def test_content_studio_reading_questions_validation(db_session: AsyncSess
         QuestionSkillTag(skill_id=canon_inference.id, role=SkillTagRole.SECONDARY, weight=0.30),
         QuestionSkillTag(skill_id=canon_paraphrase.id, role=SkillTagRole.PRIMARY, weight=1.0),
     ]
-    resolved_q3 = await TaggingValidationEngine.validate_skill_tags(db_session, q3_tags, press_art_tt.id)
+    resolved_q3 = await TaggingValidationEngine.validate_skill_tags(
+        db_session, q3_tags, press_art_tt.id
+    )
     assert len(resolved_q3) == 3
 
     # Exercise: Professional Document - Understand Context (1.0) + Register & Style (1.0)
@@ -248,7 +295,9 @@ async def test_content_studio_reading_questions_validation(db_session: AsyncSess
         QuestionSkillTag(skill_id=canon_context.id, role=SkillTagRole.PRIMARY, weight=1.0),
         QuestionSkillTag(skill_id=canon_register.id, role=SkillTagRole.PRIMARY, weight=1.0),
     ]
-    resolved_ex = await TaggingValidationEngine.validate_skill_tags(db_session, ex_tags, prof_doc_tt.id)
+    resolved_ex = await TaggingValidationEngine.validate_skill_tags(
+        db_session, ex_tags, prof_doc_tt.id
+    )
     assert len(resolved_ex) == 2
 
 
@@ -258,18 +307,30 @@ async def test_demo_blanc_reading_questions_validation(db_session: AsyncSession)
     await seed_reading_taxonomy(db_session)
 
     press_art_tt = await db_session.scalar(select(TaskType).where(TaskType.code == "press_article"))
-    canon_cause_effect = await db_session.scalar(select(Skill).where(Skill.code == "reasoning_identify_cause_effect"))
-    canon_detail = await db_session.scalar(select(Skill).where(Skill.code == "reasoning_identify_specific_detail"))
-    canon_inference = await db_session.scalar(select(Skill).where(Skill.code == "reasoning_infer_implicit_meaning"))
-    canon_paraphrase = await db_session.scalar(select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms"))
-    canon_nuance = await db_session.scalar(select(Skill).where(Skill.code == "lang_semantic_nuance"))
+    canon_cause_effect = await db_session.scalar(
+        select(Skill).where(Skill.code == "reasoning_identify_cause_effect")
+    )
+    canon_detail = await db_session.scalar(
+        select(Skill).where(Skill.code == "reasoning_identify_specific_detail")
+    )
+    canon_inference = await db_session.scalar(
+        select(Skill).where(Skill.code == "reasoning_infer_implicit_meaning")
+    )
+    canon_paraphrase = await db_session.scalar(
+        select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms")
+    )
+    canon_nuance = await db_session.scalar(
+        select(Skill).where(Skill.code == "lang_semantic_nuance")
+    )
 
     # Q1: Cause & Effect (1.0) + Paraphrase (1.0)
     q1_tags = [
         QuestionSkillTag(skill_id=canon_cause_effect.id, role=SkillTagRole.PRIMARY, weight=1.0),
         QuestionSkillTag(skill_id=canon_paraphrase.id, role=SkillTagRole.PRIMARY, weight=1.0),
     ]
-    resolved_q1 = await TaggingValidationEngine.validate_skill_tags(db_session, q1_tags, press_art_tt.id)
+    resolved_q1 = await TaggingValidationEngine.validate_skill_tags(
+        db_session, q1_tags, press_art_tt.id
+    )
     assert len(resolved_q1) == 2
 
     # Q2: Composite: Specific Detail (0.7) + Infer Implicit (0.3) + Semantic Nuance (1.0)
@@ -278,5 +339,7 @@ async def test_demo_blanc_reading_questions_validation(db_session: AsyncSession)
         QuestionSkillTag(skill_id=canon_inference.id, role=SkillTagRole.SECONDARY, weight=0.30),
         QuestionSkillTag(skill_id=canon_nuance.id, role=SkillTagRole.PRIMARY, weight=1.0),
     ]
-    resolved_q2 = await TaggingValidationEngine.validate_skill_tags(db_session, q2_tags, press_art_tt.id)
+    resolved_q2 = await TaggingValidationEngine.validate_skill_tags(
+        db_session, q2_tags, press_art_tt.id
+    )
     assert len(resolved_q2) == 3

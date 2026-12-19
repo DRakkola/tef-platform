@@ -104,7 +104,9 @@ async def test_attempt_results_structured_weaknesses_links_published_drill(
     )
     db_session.add(q)
     await db_session.flush()
-    db_session.add(AssessmentSectionQuestion(assessment_section_id=section.id, question_id=q.id, order_index=0))
+    db_session.add(
+        AssessmentSectionQuestion(assessment_section_id=section.id, question_id=q.id, order_index=0)
+    )
 
     opt_correct = QuestionOption(
         question_id=q.id,
@@ -263,10 +265,14 @@ async def test_attempt_results_structured_weakness_honest_empty_state(
     )
     db_session.add(q)
     await db_session.flush()
-    db_session.add(AssessmentSectionQuestion(assessment_section_id=section.id, question_id=q.id, order_index=0))
+    db_session.add(
+        AssessmentSectionQuestion(assessment_section_id=section.id, question_id=q.id, order_index=0)
+    )
 
     opt_correct = QuestionOption(question_id=q.id, content="Bonne", is_correct=True, order_index=0)
-    opt_wrong = QuestionOption(question_id=q.id, content="Mauvaise", is_correct=False, order_index=1)
+    opt_wrong = QuestionOption(
+        question_id=q.id, content="Mauvaise", is_correct=False, order_index=1
+    )
     db_session.add_all([opt_correct, opt_wrong])
 
     tag = QuestionSkillTag(
@@ -377,10 +383,14 @@ async def test_attempt_results_filters_out_unsupported_or_unpublished_drills(
     )
     db_session.add(q)
     await db_session.flush()
-    db_session.add(AssessmentSectionQuestion(assessment_section_id=section.id, question_id=q.id, order_index=0))
+    db_session.add(
+        AssessmentSectionQuestion(assessment_section_id=section.id, question_id=q.id, order_index=0)
+    )
 
     opt_correct = QuestionOption(question_id=q.id, content="Bonne", is_correct=True, order_index=0)
-    opt_wrong = QuestionOption(question_id=q.id, content="Mauvaise", is_correct=False, order_index=1)
+    opt_wrong = QuestionOption(
+        question_id=q.id, content="Mauvaise", is_correct=False, order_index=1
+    )
     db_session.add_all([opt_correct, opt_wrong])
 
     tag = QuestionSkillTag(

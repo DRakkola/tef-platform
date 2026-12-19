@@ -2,17 +2,17 @@
 
 import datetime
 import uuid
-from typing import Any
 
 import structlog
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.exceptions import AppException
 from app.core.feature_flags import FeatureFlagManager
 from app.core.rate_limit import get_client_ip
 from app.modules.admin.models import AuditEvent
-from app.modules.auth.dependencies import get_current_user, require_role
+from app.modules.auth.dependencies import require_role
 from app.modules.system.schemas import (
     FeatureFlagsResponse,
     SupportTicketRequest,
@@ -66,10 +66,11 @@ async def submit_support_ticket(
     if auth_header and auth_header.startswith("Bearer "):
         try:
             from app.core.security import decode_access_token
+
             payload = decode_access_token(auth_header.split(" ")[1])
             actor_id = uuid.UUID(payload["sub"])
-        except Exception:
-            pass
+        except AppException, ValueError, KeyError, IndexError, TypeError:
+            logger.debug("support_request_invalid_actor")
 
     event = AuditEvent(
         id=ticket_id,

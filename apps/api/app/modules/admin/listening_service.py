@@ -621,7 +621,7 @@ async def register_listening_asset(
         "reviewed_at": None,
         "notes": "Écoute et validation éditoriale requises.",
     }
-    provenance = {
+    provenance: dict[str, Any] = {
         "origin": "AI_AUTHORED" if generator else "UNKNOWN",
         "source_refs": [],
         "derived_from": [],
@@ -815,6 +815,8 @@ async def revise_audio_attachment(
             "segment": None,
         },
     )
+    from app.modules.assessments.bank_schemas import StudentPresentation
+
     metadata = copy.deepcopy(row.source_metadata or {})
     metadata["listening_audio"] = audio_metadata
     return await BankContentService.revise_stimulus(
@@ -825,7 +827,9 @@ async def revise_audio_attachment(
             content_type="AUDIO",
             content_text=None,
             content_blocks=TypeAdapter(list[RichBlock]).validate_python(blocks),
-            student_presentation=row.student_presentation,
+            student_presentation=StudentPresentation.model_validate(row.student_presentation)
+            if row.student_presentation is not None
+            else None,
             source_metadata=metadata,
         ),
         actor_id,

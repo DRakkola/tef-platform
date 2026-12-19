@@ -65,9 +65,7 @@ async def duplicate_question(db_session):
         difficulty=2,
         difficulty_rating=2,
         points=1,
-        item_hash=compute_item_hash(
-            "Quelle ligne de transport est temporairement interrompue ?"
-        ),
+        item_hash=compute_item_hash("Quelle ligne de transport est temporairement interrompue ?"),
     )
     db_session.add(question)
     await db_session.flush()
@@ -78,7 +76,9 @@ async def duplicate_question(db_session):
 
 @pytest.mark.asyncio
 class TestCheckQuestionDuplicates:
-    async def test_detects_exact_duplicate_via_item_hash(self, db_session, duplicate_question) -> None:
+    async def test_detects_exact_duplicate_via_item_hash(
+        self, db_session, duplicate_question
+    ) -> None:
         report = await AIQuestionGenerationService.check_question_duplicates(
             db_session,
             prompt="quelle ligne de transport est   temporairement interrompue ?",
@@ -97,7 +97,9 @@ class TestCheckQuestionDuplicates:
         assert report.is_duplicate is False
 
     async def test_empty_prompt_is_skipped(self, db_session) -> None:
-        report = await AIQuestionGenerationService.check_question_duplicates(db_session, prompt="   ")
+        report = await AIQuestionGenerationService.check_question_duplicates(
+            db_session, prompt="   "
+        )
 
         assert report.is_duplicate is False
         assert report.status == "unique"

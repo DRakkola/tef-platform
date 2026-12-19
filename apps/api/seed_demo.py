@@ -65,6 +65,7 @@ async def seed():
     async with async_session_factory() as session:
         # -1. Canonical Reading Taxonomy
         from app.modules.admin.reading_taxonomy_data import seed_reading_taxonomy
+
         await seed_reading_taxonomy(session)
 
         # 0. Admin User
@@ -142,16 +143,38 @@ async def seed():
 
         # 3. Skills
         skills_data = [
-            ("GRAM_SUBJ", "Subjonctif et Connecteurs Logiques", SkillCategory.GRAMMAR, "Grammaire complexe et argumentation"),
-            ("LIST_RADIO", "Compréhension Orale Rapide", SkillCategory.LISTENING, "Documents audio natifs et chroniques radio"),
-            ("READ_FAITS", "Compréhension Écrite — Faits Divers", SkillCategory.READING, "Articles de presse et notes administratives"),
-            ("WRIT_SECTB", "Expression Écrite — Section B", SkillCategory.WRITING, "Lettre formelle argumentative et plaidoyer"),
+            (
+                "GRAM_SUBJ",
+                "Subjonctif et Connecteurs Logiques",
+                SkillCategory.GRAMMAR,
+                "Grammaire complexe et argumentation",
+            ),
+            (
+                "LIST_RADIO",
+                "Compréhension Orale Rapide",
+                SkillCategory.LISTENING,
+                "Documents audio natifs et chroniques radio",
+            ),
+            (
+                "READ_FAITS",
+                "Compréhension Écrite — Faits Divers",
+                SkillCategory.READING,
+                "Articles de presse et notes administratives",
+            ),
+            (
+                "WRIT_SECTB",
+                "Expression Écrite — Section B",
+                SkillCategory.WRITING,
+                "Lettre formelle argumentative et plaidoyer",
+            ),
         ]
 
         active_tax = await session.scalar(
             select(TaxonomyVersion).where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
         )
-        tax_ver_id = active_tax.id if active_tax else uuid.UUID("00000000-0000-0000-0000-000000000002")
+        tax_ver_id = (
+            active_tax.id if active_tax else uuid.UUID("00000000-0000-0000-0000-000000000002")
+        )
 
         cat_dim_map = {
             SkillCategory.READING: (SkillDimension.REASONING, "reading"),
@@ -339,12 +362,24 @@ async def seed():
             await session.flush()
 
             # Resolve canonical reading task types and competencies
-            press_art_tt = await session.scalar(select(TaskType).where(TaskType.code == "press_article"))
-            canon_cause_effect = await session.scalar(select(Skill).where(Skill.code == "reasoning_identify_cause_effect"))
-            canon_detail = await session.scalar(select(Skill).where(Skill.code == "reasoning_identify_specific_detail"))
-            canon_inference = await session.scalar(select(Skill).where(Skill.code == "reasoning_infer_implicit_meaning"))
-            canon_paraphrase = await session.scalar(select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms"))
-            canon_nuance = await session.scalar(select(Skill).where(Skill.code == "lang_semantic_nuance"))
+            press_art_tt = await session.scalar(
+                select(TaskType).where(TaskType.code == "press_article")
+            )
+            canon_cause_effect = await session.scalar(
+                select(Skill).where(Skill.code == "reasoning_identify_cause_effect")
+            )
+            canon_detail = await session.scalar(
+                select(Skill).where(Skill.code == "reasoning_identify_specific_detail")
+            )
+            canon_inference = await session.scalar(
+                select(Skill).where(Skill.code == "reasoning_infer_implicit_meaning")
+            )
+            canon_paraphrase = await session.scalar(
+                select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms")
+            )
+            canon_nuance = await session.scalar(
+                select(Skill).where(Skill.code == "lang_semantic_nuance")
+            )
 
             # Question 1
             q1 = Question(
@@ -360,26 +395,52 @@ async def seed():
             session.add(q1)
             await session.flush()
 
-            session.add_all([
-                QuestionOption(question_id=q1.id, content="La diminution globale des coûts des transports en commun.", is_correct=False, order_index=1),
-                QuestionOption(question_id=q1.id, content="La recherche d'une meilleure conciliation vie professionnelle-personnelle et la réduction des trajets.", is_correct=True, order_index=2),
-                QuestionOption(question_id=q1.id, content="La fermeture définitive de l'ensemble des locaux d'entreprise.", is_correct=False, order_index=3),
-                QuestionOption(question_id=q1.id, content="Une obligation légale et sanitaire permanente.", is_correct=False, order_index=4),
-            ])
-            session.add_all([
-                QuestionSkillTag(
-                    question_id=q1.id,
-                    skill_id=canon_cause_effect.id if canon_cause_effect else created_skills[2].id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=1.0,
-                ),
-                QuestionSkillTag(
-                    question_id=q1.id,
-                    skill_id=canon_paraphrase.id if canon_paraphrase else created_skills[2].id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=1.0,
-                ),
-            ])
+            session.add_all(
+                [
+                    QuestionOption(
+                        question_id=q1.id,
+                        content="La diminution globale des coûts des transports en commun.",
+                        is_correct=False,
+                        order_index=1,
+                    ),
+                    QuestionOption(
+                        question_id=q1.id,
+                        content="La recherche d'une meilleure conciliation vie professionnelle-personnelle et la réduction des trajets.",
+                        is_correct=True,
+                        order_index=2,
+                    ),
+                    QuestionOption(
+                        question_id=q1.id,
+                        content="La fermeture définitive de l'ensemble des locaux d'entreprise.",
+                        is_correct=False,
+                        order_index=3,
+                    ),
+                    QuestionOption(
+                        question_id=q1.id,
+                        content="Une obligation légale et sanitaire permanente.",
+                        is_correct=False,
+                        order_index=4,
+                    ),
+                ]
+            )
+            session.add_all(
+                [
+                    QuestionSkillTag(
+                        question_id=q1.id,
+                        skill_id=canon_cause_effect.id
+                        if canon_cause_effect
+                        else created_skills[2].id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=1.0,
+                    ),
+                    QuestionSkillTag(
+                        question_id=q1.id,
+                        skill_id=canon_paraphrase.id if canon_paraphrase else created_skills[2].id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=1.0,
+                    ),
+                ]
+            )
 
             # Question 2
             q2 = Question(
@@ -395,32 +456,56 @@ async def seed():
             session.add(q2)
             await session.flush()
 
-            session.add_all([
-                QuestionOption(question_id=q2.id, content="Une baisse irrémédiable de la vitesse de connexion internet.", is_correct=False, order_index=1),
-                QuestionOption(question_id=q2.id, content="L'effritement du lien social et le risque d'isolement des collaborateurs.", is_correct=True, order_index=2),
-                QuestionOption(question_id=q2.id, content="L'augmentation injustifiée des salaires dans le secteur numérique.", is_correct=False, order_index=3),
-                QuestionOption(question_id=q2.id, content="Une incompatibilité totale avec les objectifs écologiques.", is_correct=False, order_index=4),
-            ])
-            session.add_all([
-                QuestionSkillTag(
-                    question_id=q2.id,
-                    skill_id=canon_detail.id if canon_detail else created_skills[2].id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=0.70,
-                ),
-                QuestionSkillTag(
-                    question_id=q2.id,
-                    skill_id=canon_inference.id if canon_inference else created_skills[2].id,
-                    role=SkillTagRole.SECONDARY,
-                    weight=0.30,
-                ),
-                QuestionSkillTag(
-                    question_id=q2.id,
-                    skill_id=canon_nuance.id if canon_nuance else created_skills[2].id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=1.0,
-                ),
-            ])
+            session.add_all(
+                [
+                    QuestionOption(
+                        question_id=q2.id,
+                        content="Une baisse irrémédiable de la vitesse de connexion internet.",
+                        is_correct=False,
+                        order_index=1,
+                    ),
+                    QuestionOption(
+                        question_id=q2.id,
+                        content="L'effritement du lien social et le risque d'isolement des collaborateurs.",
+                        is_correct=True,
+                        order_index=2,
+                    ),
+                    QuestionOption(
+                        question_id=q2.id,
+                        content="L'augmentation injustifiée des salaires dans le secteur numérique.",
+                        is_correct=False,
+                        order_index=3,
+                    ),
+                    QuestionOption(
+                        question_id=q2.id,
+                        content="Une incompatibilité totale avec les objectifs écologiques.",
+                        is_correct=False,
+                        order_index=4,
+                    ),
+                ]
+            )
+            session.add_all(
+                [
+                    QuestionSkillTag(
+                        question_id=q2.id,
+                        skill_id=canon_detail.id if canon_detail else created_skills[2].id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=0.70,
+                    ),
+                    QuestionSkillTag(
+                        question_id=q2.id,
+                        skill_id=canon_inference.id if canon_inference else created_skills[2].id,
+                        role=SkillTagRole.SECONDARY,
+                        weight=0.30,
+                    ),
+                    QuestionSkillTag(
+                        question_id=q2.id,
+                        skill_id=canon_nuance.id if canon_nuance else created_skills[2].id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=1.0,
+                    ),
+                ]
+            )
             await session.flush()
 
             attempt = Attempt(

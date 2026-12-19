@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import datetime
 import uuid
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
-    DateTime,
     Float,
     ForeignKey,
     Index,
@@ -99,9 +97,7 @@ class ExerciseImportJob(TimeStampedUUIDModel):
         order_by="ExerciseImportRow.row_number",
     )
 
-    __table_args__ = (
-        Index("ix_exercise_import_jobs_status_created", "status", "created_at"),
-    )
+    __table_args__ = (Index("ix_exercise_import_jobs_status_created", "status", "created_at"),)
 
 
 class ExerciseImportRow(TimeStampedUUIDModel):
@@ -231,8 +227,12 @@ class ExerciseImportRow(TimeStampedUUIDModel):
 
     job: Mapped[ExerciseImportJob] = relationship("ExerciseImportJob", back_populates="rows")
     resolved_skill: Mapped[Skill | None] = relationship("Skill", foreign_keys=[resolved_skill_id])
-    resolved_subskill: Mapped[Skill | None] = relationship("Skill", foreign_keys=[resolved_subskill_id])
-    created_exercise: Mapped[Exercise | None] = relationship("Exercise", foreign_keys=[created_exercise_id])
+    resolved_subskill: Mapped[Skill | None] = relationship(
+        "Skill", foreign_keys=[resolved_subskill_id]
+    )
+    created_exercise: Mapped[Exercise | None] = relationship(
+        "Exercise", foreign_keys=[created_exercise_id]
+    )
 
     @property
     def job_filename(self) -> str | None:

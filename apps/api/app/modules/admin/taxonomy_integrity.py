@@ -171,7 +171,11 @@ class TaxonomyIntegrityChecker:
                 )
 
         # SkillRelation missing endpoints
-        relations = (await db.execute(select(SkillRelation.id, SkillRelation.from_skill_id, SkillRelation.to_skill_id))).all()
+        relations = (
+            await db.execute(
+                select(SkillRelation.id, SkillRelation.from_skill_id, SkillRelation.to_skill_id)
+            )
+        ).all()
         for rel_id, f_id, t_id in relations:
             if f_id not in skill_ids:
                 issues.append(
@@ -243,9 +247,9 @@ class TaxonomyIntegrityChecker:
 
         # SkillEvidence missing taxonomy_version
         version_ids = set((await db.execute(select(TaxonomyVersion.id))).scalars().all())
-        ev_stmt = select(SkillEvidence.id, SkillEvidence.skill_id, SkillEvidence.taxonomy_version_id).where(
-            SkillEvidence.taxonomy_version_id.is_not(None)
-        )
+        ev_stmt = select(
+            SkillEvidence.id, SkillEvidence.skill_id, SkillEvidence.taxonomy_version_id
+        ).where(SkillEvidence.taxonomy_version_id.is_not(None))
         for ev_id, sk_id, ver_id in (await db.execute(ev_stmt)).all():
             if sk_id not in skill_ids:
                 issues.append(
@@ -295,7 +299,12 @@ class TaxonomyIntegrityChecker:
 
         # Duplicate concept warning: identical names in the same version and dimension
         concept_stmt = (
-            select(Skill.taxonomy_version_id, Skill.dimension, Skill.name, func.count(Skill.id).label("cnt"))
+            select(
+                Skill.taxonomy_version_id,
+                Skill.dimension,
+                Skill.name,
+                func.count(Skill.id).label("cnt"),
+            )
             .group_by(Skill.taxonomy_version_id, Skill.dimension, Skill.name)
             .having(func.count(Skill.id) > 1)
         )
@@ -307,7 +316,12 @@ class TaxonomyIntegrityChecker:
                     severity="warning",
                     message=f"Potential duplicate competency concept '{name}' ({cnt} skills) in dimension '{dim_val}'.",
                     entity_type="skill",
-                    details={"name": name, "dimension": dim_val, "taxonomy_version_id": str(ver_id), "count": cnt},
+                    details={
+                        "name": name,
+                        "dimension": dim_val,
+                        "taxonomy_version_id": str(ver_id),
+                        "count": cnt,
+                    },
                 )
             )
 
@@ -340,7 +354,11 @@ class TaxonomyIntegrityChecker:
                     ),
                     entity_type="question_skill_tag",
                     entity_id=str(tag_id),
-                    details={"question_id": str(q_id), "skill_id": str(sk_id), "skill_code": sk_code},
+                    details={
+                        "question_id": str(q_id),
+                        "skill_id": str(sk_id),
+                        "skill_code": sk_code,
+                    },
                 )
             )
 
@@ -365,7 +383,11 @@ class TaxonomyIntegrityChecker:
                     ),
                     entity_type="exercise_skill",
                     entity_id=str(tag_id),
-                    details={"exercise_id": str(ex_id), "skill_id": str(sk_id), "skill_code": sk_code},
+                    details={
+                        "exercise_id": str(ex_id),
+                        "skill_id": str(sk_id),
+                        "skill_code": sk_code,
+                    },
                 )
             )
 
@@ -378,7 +400,9 @@ class TaxonomyIntegrityChecker:
         cls, db: AsyncSession, issues: list[TaxonomyIntegrityIssue]
     ) -> None:
         # Self-referencing relations
-        self_stmt = select(SkillRelation).where(SkillRelation.from_skill_id == SkillRelation.to_skill_id)
+        self_stmt = select(SkillRelation).where(
+            SkillRelation.from_skill_id == SkillRelation.to_skill_id
+        )
         for rel in (await db.execute(self_stmt)).scalars().all():
             issues.append(
                 TaxonomyIntegrityIssue(
@@ -387,7 +411,10 @@ class TaxonomyIntegrityChecker:
                     message=f"Self-referencing SkillRelation {rel.id} on skill {rel.from_skill_id}.",
                     entity_type="skill_relation",
                     entity_id=str(rel.id),
-                    details={"skill_id": str(rel.from_skill_id), "relation_type": str(rel.relation_type)},
+                    details={
+                        "skill_id": str(rel.from_skill_id),
+                        "relation_type": str(rel.relation_type),
+                    },
                 )
             )
 
@@ -431,12 +458,20 @@ class TaxonomyIntegrityChecker:
             SkillRelationType.MERGED_INTO,
             SkillRelationType.DEPRECATED_BY,
         }
-        all_skills_ver = dict((await db.execute(select(Skill.id, Skill.taxonomy_version_id))).all())
+        all_skills_ver = {
+            key: version
+            for key, version in await db.execute(select(Skill.id, Skill.taxonomy_version_id))
+        }
         all_rels = (await db.execute(select(SkillRelation))).scalars().all()
         for r in all_rels:
             from_ver = all_skills_ver.get(r.from_skill_id)
             to_ver = all_skills_ver.get(r.to_skill_id)
-            if from_ver and to_ver and from_ver != to_ver and r.relation_type not in migration_relation_types:
+            if (
+                from_ver
+                and to_ver
+                and from_ver != to_ver
+                and r.relation_type not in migration_relation_types
+            ):
                 issues.append(
                     TaxonomyIntegrityIssue(
                         category="invalid_relationships",
@@ -445,17 +480,17 @@ class TaxonomyIntegrityChecker:
                             f"SkillRelation {r.id} ({r.relation_type}) links skills across different "
                             f"taxonomy versions ({from_ver} -> {to_ver}) without using a migration relation type."
                         ),
-                            entity_type="skill_relation",
-                            entity_id=str(r.id),
-                            details={
-                                "from_skill_id": str(r.from_skill_id),
-                                "to_skill_id": str(r.to_skill_id),
-                                "from_version": str(from_ver),
-                                "to_version": str(to_ver),
-                                "relation_type": str(r.relation_type),
-                            },
-                        )
+                        entity_type="skill_relation",
+                        entity_id=str(r.id),
+                        details={
+                            "from_skill_id": str(r.from_skill_id),
+                            "to_skill_id": str(r.to_skill_id),
+                            "from_version": str(from_ver),
+                            "to_version": str(to_ver),
+                            "relation_type": str(r.relation_type),
+                        },
                     )
+                )
 
     # -------------------------------------------------------------------------
     # 6. Inactive Version References on Active Content

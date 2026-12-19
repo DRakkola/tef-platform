@@ -14,6 +14,7 @@ import datetime
 import uuid
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.security import hash_password
 from app.modules.admin.enums import (
@@ -63,6 +64,7 @@ async def run_seed():
 
         # -1. Canonical Reading Taxonomy
         from app.modules.admin.reading_taxonomy_data import seed_reading_taxonomy
+
         await seed_reading_taxonomy(session)
 
         # 0. Admin User
@@ -92,10 +94,26 @@ async def run_seed():
                 "category": SkillCategory.READING,
                 "description": "Compréhension de textes, notes d'information, courriels et articles de presse en français.",
                 "subskills": [
-                    ("reading_factual_info", "Repérage d'informations factuelles", "Identifier des détails, chiffres et faits explicites dans un document."),
-                    ("reading_main_theme", "Identification du thème principal", "Dégager l'idée directrice, la visée communicative et l'intention de l'auteur."),
-                    ("reading_implicit_inference", "Déduction du sens implicite", "Inférer des intentions sous-jacentes, des allusions et des hypothèses."),
-                    ("reading_author_stance", "Analyse du ton et point de vue", "Percevoir l'ironie, l'engagement argumentatif et la nuance éditoriale."),
+                    (
+                        "reading_factual_info",
+                        "Repérage d'informations factuelles",
+                        "Identifier des détails, chiffres et faits explicites dans un document.",
+                    ),
+                    (
+                        "reading_main_theme",
+                        "Identification du thème principal",
+                        "Dégager l'idée directrice, la visée communicative et l'intention de l'auteur.",
+                    ),
+                    (
+                        "reading_implicit_inference",
+                        "Déduction du sens implicite",
+                        "Inférer des intentions sous-jacentes, des allusions et des hypothèses.",
+                    ),
+                    (
+                        "reading_author_stance",
+                        "Analyse du ton et point de vue",
+                        "Percevoir l'ironie, l'engagement argumentatif et la nuance éditoriale.",
+                    ),
                 ],
             },
             {
@@ -104,10 +122,26 @@ async def run_seed():
                 "category": SkillCategory.LISTENING,
                 "description": "Compréhension de messages vocaux, annonces publiques, émissions et entretiens oraux.",
                 "subskills": [
-                    ("listening_short_announcements", "Annonces et messages courts", "Saisir l'essentiel d'annonces diffusées dans des lieux publics."),
-                    ("listening_conversation_details", "Détails d'interactions orales", "Identifier des rendez-vous, des prix et des consignes précises."),
-                    ("listening_formal_debates", "Débats et chroniques radio", "Suivre le fil d'une discussion argumentative complexe."),
-                    ("listening_speaker_attitudes", "Attitudes et émotions des locuteurs", "Reconnaître le désaccord, l'hésitation, l'ironie ou la certitude."),
+                    (
+                        "listening_short_announcements",
+                        "Annonces et messages courts",
+                        "Saisir l'essentiel d'annonces diffusées dans des lieux publics.",
+                    ),
+                    (
+                        "listening_conversation_details",
+                        "Détails d'interactions orales",
+                        "Identifier des rendez-vous, des prix et des consignes précises.",
+                    ),
+                    (
+                        "listening_formal_debates",
+                        "Débats et chroniques radio",
+                        "Suivre le fil d'une discussion argumentative complexe.",
+                    ),
+                    (
+                        "listening_speaker_attitudes",
+                        "Attitudes et émotions des locuteurs",
+                        "Reconnaître le désaccord, l'hésitation, l'ironie ou la certitude.",
+                    ),
                 ],
             },
             {
@@ -116,10 +150,26 @@ async def run_seed():
                 "category": SkillCategory.GRAMMAR,
                 "description": "Maîtrise des structures syntaxiques, modes verbaux et connecteurs logiques de la langue française.",
                 "subskills": [
-                    ("grammar_subjunctive_mood", "Emploi du subjonctif", "Maîtriser les déclencheurs de doute, nécessité, émotion et volonté."),
-                    ("grammar_logical_connectors", "Connecteurs argumentatifs", "Articuler cause, conséquence, opposition, concession et restriction."),
-                    ("grammar_relative_pronouns", "Pronoms relatifs simples et composés", "Utiliser dont, où, auquel, pour lequel, duquel sans hésitation."),
-                    ("grammar_hypothetical_systems", "Systèmes hypothétiques (si...)", "Construire des hypothèses réelles, potentielles et irréelles."),
+                    (
+                        "grammar_subjunctive_mood",
+                        "Emploi du subjonctif",
+                        "Maîtriser les déclencheurs de doute, nécessité, émotion et volonté.",
+                    ),
+                    (
+                        "grammar_logical_connectors",
+                        "Connecteurs argumentatifs",
+                        "Articuler cause, conséquence, opposition, concession et restriction.",
+                    ),
+                    (
+                        "grammar_relative_pronouns",
+                        "Pronoms relatifs simples et composés",
+                        "Utiliser dont, où, auquel, pour lequel, duquel sans hésitation.",
+                    ),
+                    (
+                        "grammar_hypothetical_systems",
+                        "Systèmes hypothétiques (si...)",
+                        "Construire des hypothèses réelles, potentielles et irréelles.",
+                    ),
                 ],
             },
             {
@@ -128,10 +178,26 @@ async def run_seed():
                 "category": SkillCategory.VOCABULARY,
                 "description": "Étendue lexicale, précision terminologique, collocations et registres de langue.",
                 "subskills": [
-                    ("vocab_environment_climate", "Environnement et écologie", "Vocabulaire ciblé du développement durable, énergie et climat."),
-                    ("vocab_tech_workplace", "Technologie et travail", "Terminologie du numérique, de l'entreprise et des carrières."),
-                    ("vocab_abstract_argumentation", "Nuance et abstraction argumentative", "Mots-charnières et substantifs pour structurer un plaidoyer."),
-                    ("vocab_society_media", "Société, culture et médias", "Champs lexicaux des faits sociétaux, justice et citoyenneté."),
+                    (
+                        "vocab_environment_climate",
+                        "Environnement et écologie",
+                        "Vocabulaire ciblé du développement durable, énergie et climat.",
+                    ),
+                    (
+                        "vocab_tech_workplace",
+                        "Technologie et travail",
+                        "Terminologie du numérique, de l'entreprise et des carrières.",
+                    ),
+                    (
+                        "vocab_abstract_argumentation",
+                        "Nuance et abstraction argumentative",
+                        "Mots-charnières et substantifs pour structurer un plaidoyer.",
+                    ),
+                    (
+                        "vocab_society_media",
+                        "Société, culture et médias",
+                        "Champs lexicaux des faits sociétaux, justice et citoyenneté.",
+                    ),
                 ],
             },
             {
@@ -140,10 +206,26 @@ async def run_seed():
                 "category": SkillCategory.CONJUGATION,
                 "description": "Morphologie verbale, concordance des temps et accords participiaux.",
                 "subskills": [
-                    ("conjug_pc_vs_imparfait", "Passé composé vs Imparfait", "Choisir le bon temps pour actions ponctuelles vs description d'arrière-plan."),
-                    ("conjug_conditional_modes", "Conditionnel présent et passé", "Exprimer le conseil, l'atténuation de politesse et le regret."),
-                    ("conjug_irregular_verbs", "Verbes irréguliers fréquents", "Conjuguer sans faute acquérir, résoudre, joindre, falloir..."),
-                    ("conjug_past_participle_agreement", "Accord du participe passé", "Règles avec l'auxiliaire avoir, les verbes pronominaux et le COD antéposé."),
+                    (
+                        "conjug_pc_vs_imparfait",
+                        "Passé composé vs Imparfait",
+                        "Choisir le bon temps pour actions ponctuelles vs description d'arrière-plan.",
+                    ),
+                    (
+                        "conjug_conditional_modes",
+                        "Conditionnel présent et passé",
+                        "Exprimer le conseil, l'atténuation de politesse et le regret.",
+                    ),
+                    (
+                        "conjug_irregular_verbs",
+                        "Verbes irréguliers fréquents",
+                        "Conjuguer sans faute acquérir, résoudre, joindre, falloir...",
+                    ),
+                    (
+                        "conjug_past_participle_agreement",
+                        "Accord du participe passé",
+                        "Règles avec l'auxiliaire avoir, les verbes pronominaux et le COD antéposé.",
+                    ),
                 ],
             },
             {
@@ -152,10 +234,26 @@ async def run_seed():
                 "category": SkillCategory.WRITING,
                 "description": "Rédaction formelle, récits de faits divers, argumentation et défense d'un point de vue.",
                 "subskills": [
-                    ("writing_narrative_fait_divers", "Section A : Récit de fait divers", "Développer une intrigue cohérente, respecter la chronologie des faits."),
-                    ("writing_persuasive_letter", "Section B : Lettre argumentative", "Défendre une position avec 3 arguments étayés et exemples."),
-                    ("writing_syntactic_variety", "Variété et complexité des phrases", "Alterner propositions subordonnées, participiales et coordonées."),
-                    ("writing_textual_cohesion", "Cohésion et transitions de texte", "Assurer la fluidité entre paragraphes et la progression thématique."),
+                    (
+                        "writing_narrative_fait_divers",
+                        "Section A : Récit de fait divers",
+                        "Développer une intrigue cohérente, respecter la chronologie des faits.",
+                    ),
+                    (
+                        "writing_persuasive_letter",
+                        "Section B : Lettre argumentative",
+                        "Défendre une position avec 3 arguments étayés et exemples.",
+                    ),
+                    (
+                        "writing_syntactic_variety",
+                        "Variété et complexité des phrases",
+                        "Alterner propositions subordonnées, participiales et coordonées.",
+                    ),
+                    (
+                        "writing_textual_cohesion",
+                        "Cohésion et transitions de texte",
+                        "Assurer la fluidité entre paragraphes et la progression thématique.",
+                    ),
                 ],
             },
             {
@@ -164,10 +262,26 @@ async def run_seed():
                 "category": SkillCategory.SPEAKING,
                 "description": "Interaction orale spontanée, questionnement formel et persuasion convaincante.",
                 "subskills": [
-                    ("speaking_section_a_inquiries", "Section A : Collecte d'informations", "Poser 10 questions variées, précises et pertinentes à un interlocuteur."),
-                    ("speaking_section_b_persuasion", "Section B : Persuasion et plaidoyer", "Convaincre un ami d'adhérer à un projet ou une activité."),
-                    ("speaking_fluency_phonetics", "Aisance et phonétique", "Maintenir un débit naturel, une intonation expressive et une prononciation claire."),
-                    ("speaking_rebuttal_objections", "Réfutation et réponse aux objections", "Rebondir avec tact sur les hésitations de l'examinateur."),
+                    (
+                        "speaking_section_a_inquiries",
+                        "Section A : Collecte d'informations",
+                        "Poser 10 questions variées, précises et pertinentes à un interlocuteur.",
+                    ),
+                    (
+                        "speaking_section_b_persuasion",
+                        "Section B : Persuasion et plaidoyer",
+                        "Convaincre un ami d'adhérer à un projet ou une activité.",
+                    ),
+                    (
+                        "speaking_fluency_phonetics",
+                        "Aisance et phonétique",
+                        "Maintenir un débit naturel, une intonation expressive et une prononciation claire.",
+                    ),
+                    (
+                        "speaking_rebuttal_objections",
+                        "Réfutation et réponse aux objections",
+                        "Rebondir avec tact sur les hésitations de l'examinateur.",
+                    ),
                 ],
             },
         ]
@@ -176,7 +290,9 @@ async def run_seed():
         active_tax = await session.scalar(
             select(TaxonomyVersion).where(TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE)
         )
-        tax_ver_id = active_tax.id if active_tax else uuid.UUID("00000000-0000-0000-0000-000000000002")
+        tax_ver_id = (
+            active_tax.id if active_tax else uuid.UUID("00000000-0000-0000-0000-000000000002")
+        )
 
         dim_domain_map = {
             SkillCategory.READING: (SkillDimension.REASONING, "reading"),
@@ -192,7 +308,9 @@ async def run_seed():
         for s_data in skills_spec:
             s_res = await session.execute(select(Skill).where(Skill.code == s_data["code"]))
             sk = s_res.scalar_one_or_none()
-            dim, domain = dim_domain_map.get(s_data["category"], (SkillDimension.LANGUAGE, "general"))
+            dim, domain = dim_domain_map.get(
+                s_data["category"], (SkillDimension.LANGUAGE, "general")
+            )
             if not sk:
                 sk = Skill(
                     taxonomy_version_id=tax_ver_id,
@@ -211,7 +329,9 @@ async def run_seed():
             # Subskills: maintain both canonical Skill hierarchy and legacy SubSkill table
             for sub_code, sub_name, sub_desc in s_data["subskills"]:
                 # Check canonical Skill table
-                canonical_sub = (await session.execute(select(Skill).where(Skill.code == sub_code))).scalar_one_or_none()
+                canonical_sub = (
+                    await session.execute(select(Skill).where(Skill.code == sub_code))
+                ).scalar_one_or_none()
                 if not canonical_sub:
                     canonical_sub = Skill(
                         taxonomy_version_id=tax_ver_id,
@@ -229,10 +349,34 @@ async def run_seed():
 
         # 2. Media Assets
         media_items = [
-            ("tef_audio_announcement_gare.mp3", "audio/mpeg", 524288, "Audios/Examens", "Annonce en gare TGV — Retard et voie de départ"),
-            ("tef_audio_chronique_environnement.mp3", "audio/mpeg", 1245184, "Audios/Examens", "Chronique Radio Canada — Transition énergétique"),
-            ("tef_image_fait_divers_chat.png", "image/png", 312000, "Images/Presse", "Photo d'illustration fait divers insolite"),
-            ("tef_infographie_recyclage_canada.png", "image/png", 450000, "Images/Documents", "Infographie statistique sur le tri sélectif"),
+            (
+                "tef_audio_announcement_gare.mp3",
+                "audio/mpeg",
+                524288,
+                "Audios/Examens",
+                "Annonce en gare TGV — Retard et voie de départ",
+            ),
+            (
+                "tef_audio_chronique_environnement.mp3",
+                "audio/mpeg",
+                1245184,
+                "Audios/Examens",
+                "Chronique Radio Canada — Transition énergétique",
+            ),
+            (
+                "tef_image_fait_divers_chat.png",
+                "image/png",
+                312000,
+                "Images/Presse",
+                "Photo d'illustration fait divers insolite",
+            ),
+            (
+                "tef_infographie_recyclage_canada.png",
+                "image/png",
+                450000,
+                "Images/Documents",
+                "Infographie statistique sur le tri sélectif",
+            ),
         ]
         for fname, mime, size, prefix, desc in media_items:
             m_res = await session.execute(select(MediaAsset).where(MediaAsset.filename == fname))
@@ -275,14 +419,28 @@ async def run_seed():
             await session.flush()
 
             # Resolve canonical reading task types and competencies
-            daily_doc_tt = await session.scalar(select(TaskType).where(TaskType.code == "daily_document"))
-            press_art_tt = await session.scalar(select(TaskType).where(TaskType.code == "press_article"))
+            daily_doc_tt = await session.scalar(
+                select(TaskType).where(TaskType.code == "daily_document")
+            )
+            press_art_tt = await session.scalar(
+                select(TaskType).where(TaskType.code == "press_article")
+            )
 
-            canon_detail = await session.scalar(select(Skill).where(Skill.code == "reasoning_identify_specific_detail"))
-            canon_main_idea = await session.scalar(select(Skill).where(Skill.code == "reasoning_identify_main_idea"))
-            canon_inference = await session.scalar(select(Skill).where(Skill.code == "reasoning_infer_implicit_meaning"))
-            canon_vocab = await session.scalar(select(Skill).where(Skill.code == "lang_vocab_in_context"))
-            canon_paraphrase = await session.scalar(select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms"))
+            canon_detail = await session.scalar(
+                select(Skill).where(Skill.code == "reasoning_identify_specific_detail")
+            )
+            canon_main_idea = await session.scalar(
+                select(Skill).where(Skill.code == "reasoning_identify_main_idea")
+            )
+            canon_inference = await session.scalar(
+                select(Skill).where(Skill.code == "reasoning_infer_implicit_meaning")
+            )
+            canon_vocab = await session.scalar(
+                select(Skill).where(Skill.code == "lang_vocab_in_context")
+            )
+            canon_paraphrase = await session.scalar(
+                select(Skill).where(Skill.code == "lang_paraphrase_and_synonyms")
+            )
 
             # Section 1
             sec1 = AssessmentSection(
@@ -324,30 +482,55 @@ async def run_seed():
             )
             session.add(q1)
             await session.flush()
-            session.add_all([
-                QuestionOption(question_id=q1.id, content="Une hausse des tarifs mensuels de transport", order_index=0, is_correct=False),
-                QuestionOption(question_id=q1.id, content="Une modification d'itinéraire pour deux lignes de bus", order_index=1, is_correct=True, explanation="Les lignes 22 et 34 sont détournées."),
-                QuestionOption(question_id=q1.id, content="L'inauguration d'une nouvelle ligne express", order_index=2, is_correct=False),
-                QuestionOption(question_id=q1.id, content="La fermeture totale du réseau d'autobus", order_index=3, is_correct=False),
-            ])
-            session.add_all([
-                QuestionSkillTag(
-                    question_id=q1.id,
-                    skill_id=canon_main_idea.id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=1.0,
-                    created_at=now,
-                    updated_at=now,
-                ),
-                QuestionSkillTag(
-                    question_id=q1.id,
-                    skill_id=canon_vocab.id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=1.0,
-                    created_at=now,
-                    updated_at=now,
-                ),
-            ])
+            session.add_all(
+                [
+                    QuestionOption(
+                        question_id=q1.id,
+                        content="Une hausse des tarifs mensuels de transport",
+                        order_index=0,
+                        is_correct=False,
+                    ),
+                    QuestionOption(
+                        question_id=q1.id,
+                        content="Une modification d'itinéraire pour deux lignes de bus",
+                        order_index=1,
+                        is_correct=True,
+                        explanation="Les lignes 22 et 34 sont détournées.",
+                    ),
+                    QuestionOption(
+                        question_id=q1.id,
+                        content="L'inauguration d'une nouvelle ligne express",
+                        order_index=2,
+                        is_correct=False,
+                    ),
+                    QuestionOption(
+                        question_id=q1.id,
+                        content="La fermeture totale du réseau d'autobus",
+                        order_index=3,
+                        is_correct=False,
+                    ),
+                ]
+            )
+            session.add_all(
+                [
+                    QuestionSkillTag(
+                        question_id=q1.id,
+                        skill_id=canon_main_idea.id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=1.0,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                    QuestionSkillTag(
+                        question_id=q1.id,
+                        skill_id=canon_vocab.id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=1.0,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                ]
+            )
 
             # Q2
             q2 = Question(
@@ -369,30 +552,54 @@ async def run_seed():
             )
             session.add(q2)
             await session.flush()
-            session.add_all([
-                QuestionOption(question_id=q2.id, content="Se rendre aux arrêts temporaires situés rue Montcalm", order_index=0, is_correct=True),
-                QuestionOption(question_id=q2.id, content="Acheter un titre de transport spécifique", order_index=1, is_correct=False),
-                QuestionOption(question_id=q2.id, content="Téléphoner au service client avant chaque départ", order_index=2, is_correct=False),
-                QuestionOption(question_id=q2.id, content="Attendre le rétablissement de la circulation normale", order_index=3, is_correct=False),
-            ])
-            session.add_all([
-                QuestionSkillTag(
-                    question_id=q2.id,
-                    skill_id=canon_detail.id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=1.0,
-                    created_at=now,
-                    updated_at=now,
-                ),
-                QuestionSkillTag(
-                    question_id=q2.id,
-                    skill_id=canon_paraphrase.id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=1.0,
-                    created_at=now,
-                    updated_at=now,
-                ),
-            ])
+            session.add_all(
+                [
+                    QuestionOption(
+                        question_id=q2.id,
+                        content="Se rendre aux arrêts temporaires situés rue Montcalm",
+                        order_index=0,
+                        is_correct=True,
+                    ),
+                    QuestionOption(
+                        question_id=q2.id,
+                        content="Acheter un titre de transport spécifique",
+                        order_index=1,
+                        is_correct=False,
+                    ),
+                    QuestionOption(
+                        question_id=q2.id,
+                        content="Téléphoner au service client avant chaque départ",
+                        order_index=2,
+                        is_correct=False,
+                    ),
+                    QuestionOption(
+                        question_id=q2.id,
+                        content="Attendre le rétablissement de la circulation normale",
+                        order_index=3,
+                        is_correct=False,
+                    ),
+                ]
+            )
+            session.add_all(
+                [
+                    QuestionSkillTag(
+                        question_id=q2.id,
+                        skill_id=canon_detail.id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=1.0,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                    QuestionSkillTag(
+                        question_id=q2.id,
+                        skill_id=canon_paraphrase.id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=1.0,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                ]
+            )
 
             # Section 2
             sec2 = AssessmentSection(
@@ -434,38 +641,62 @@ async def run_seed():
             )
             session.add(q3)
             await session.flush()
-            session.add_all([
-                QuestionOption(question_id=q3.id, content="Une baisse notable de la productivité des employés", order_index=0, is_correct=False),
-                QuestionOption(question_id=q3.id, content="Une fragilisation des relations humaines et de l'équilibre personnel", order_index=1, is_correct=True),
-                QuestionOption(question_id=q3.id, content="Une augmentation spectaculaire des dépenses en matériel", order_index=2, is_correct=False),
-                QuestionOption(question_id=q3.id, content="Le refus des employeurs de fournir un équipement adéquat", order_index=3, is_correct=False),
-            ])
-            session.add_all([
-                QuestionSkillTag(
-                    question_id=q3.id,
-                    skill_id=canon_detail.id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=0.70,
-                    created_at=now,
-                    updated_at=now,
-                ),
-                QuestionSkillTag(
-                    question_id=q3.id,
-                    skill_id=canon_inference.id,
-                    role=SkillTagRole.SECONDARY,
-                    weight=0.30,
-                    created_at=now,
-                    updated_at=now,
-                ),
-                QuestionSkillTag(
-                    question_id=q3.id,
-                    skill_id=canon_paraphrase.id,
-                    role=SkillTagRole.PRIMARY,
-                    weight=1.0,
-                    created_at=now,
-                    updated_at=now,
-                ),
-            ])
+            session.add_all(
+                [
+                    QuestionOption(
+                        question_id=q3.id,
+                        content="Une baisse notable de la productivité des employés",
+                        order_index=0,
+                        is_correct=False,
+                    ),
+                    QuestionOption(
+                        question_id=q3.id,
+                        content="Une fragilisation des relations humaines et de l'équilibre personnel",
+                        order_index=1,
+                        is_correct=True,
+                    ),
+                    QuestionOption(
+                        question_id=q3.id,
+                        content="Une augmentation spectaculaire des dépenses en matériel",
+                        order_index=2,
+                        is_correct=False,
+                    ),
+                    QuestionOption(
+                        question_id=q3.id,
+                        content="Le refus des employeurs de fournir un équipement adéquat",
+                        order_index=3,
+                        is_correct=False,
+                    ),
+                ]
+            )
+            session.add_all(
+                [
+                    QuestionSkillTag(
+                        question_id=q3.id,
+                        skill_id=canon_detail.id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=0.70,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                    QuestionSkillTag(
+                        question_id=q3.id,
+                        skill_id=canon_inference.id,
+                        role=SkillTagRole.SECONDARY,
+                        weight=0.30,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                    QuestionSkillTag(
+                        question_id=q3.id,
+                        skill_id=canon_paraphrase.id,
+                        role=SkillTagRole.PRIMARY,
+                        weight=1.0,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                ]
+            )
 
             # Freeze AssessmentVersion snapshot
             session.add(
@@ -497,7 +728,10 @@ async def run_seed():
                                     "points": q1.points,
                                     "options": [
                                         {"content": "Une hausse des tarifs", "is_correct": False},
-                                        {"content": "Une modification d'itinéraire", "is_correct": True},
+                                        {
+                                            "content": "Une modification d'itinéraire",
+                                            "is_correct": True,
+                                        },
                                     ],
                                 }
                             ],
@@ -514,56 +748,132 @@ async def run_seed():
 
         # 4. 10 Targeted Drill Exercises
         exercises_data = [
-            ("Subjonctif Présent : Verbes d'obligation", "Complétez : Il est primordial que nous ___ (prendre) cette mesure sans tarder.", SkillCategory.GRAMMAR, "B2", 3, [
-                {"content": "prenions", "is_correct": True},
-                {"content": "prenons", "is_correct": False},
-                {"content": "prendrons", "is_correct": False},
-            ]),
-            ("Subjonctif Présent : Expressions de sentiment", "Complétez : Je suis ravi qu'elle ___ (pouvoir) nous rejoindre au colloque.", SkillCategory.GRAMMAR, "B2", 3, [
-                {"content": "puisse", "is_correct": True},
-                {"content": "peut", "is_correct": False},
-                {"content": "pourra", "is_correct": False},
-            ]),
-            ("Connecteurs Logiques : Concession", "Choisissez le connecteur adéquat : ___ ses multiples mises en garde, le projet a été validé.", SkillCategory.GRAMMAR, "C1", 4, [
-                {"content": "En dépit de", "is_correct": True},
-                {"content": "Grâce à", "is_correct": False},
-                {"content": "Parce que", "is_correct": False},
-            ]),
-            ("Pronoms Relatifs Composés", "Le comité d'éthique ___ j'ai soumis mon rapport rendra son verdict vendredi.", SkillCategory.GRAMMAR, "C1", 4, [
-                {"content": "auquel", "is_correct": True},
-                {"content": "duquel", "is_correct": False},
-                {"content": "dont", "is_correct": False},
-            ]),
-            ("Vocabulaire : Transition Écologique", "Quel terme désigne la quantité totale de gaz à effet de serre émise par une activité ?", SkillCategory.VOCABULARY, "B2", 3, [
-                {"content": "L'empreinte carbone", "is_correct": True},
-                {"content": "Le bilan financier", "is_correct": False},
-                {"content": "L'impact acoustique", "is_correct": False},
-            ]),
-            ("Vocabulaire : Registre Soutenu TEF", "Trouvez le synonyme soutenu de l'expression 'commencer à faire des efforts' :", SkillCategory.VOCABULARY, "C1", 4, [
-                {"content": "S'atteler à la tâche", "is_correct": True},
-                {"content": "Prendre du bon temps", "is_correct": False},
-                {"content": "Passer un coup de main", "is_correct": False},
-            ]),
-            ("Conjugaison : Concordance Passé Composé et Imparfait", "Pendant que nous ___ (marcher) dans la forêt, un orage soudain a éclaté.", SkillCategory.CONJUGATION, "B1", 2, [
-                {"content": "marchions", "is_correct": True},
-                {"content": "avons marché", "is_correct": False},
-                {"content": "marcherions", "is_correct": False},
-            ]),
-            ("Conjugaison : Accord Participe Passé", "Les recommandations que la directrice a ___ (rédiger) ont été approuvées à l'unanimité.", SkillCategory.CONJUGATION, "B2", 3, [
-                {"content": "rédigées", "is_correct": True},
-                {"content": "rédigé", "is_correct": False},
-                {"content": "rédigés", "is_correct": False},
-            ]),
-            ("Conditionnel Passé : Le regret", "Si j'avais été prévenu à temps, j' ___ (assister) à cette conférence inaugurale.", SkillCategory.CONJUGATION, "B2", 3, [
-                {"content": "aurais assisté", "is_correct": True},
-                {"content": "avais assisté", "is_correct": False},
-                {"content": "assisterais", "is_correct": False},
-            ]),
-            ("Compréhension Rapide : Nuance Lexicale", "Dans un courriel administratif, quelle formule est appropriée pour solliciter un délai ?", SkillCategory.READING, "B1", 2, [
-                {"content": "Je sollicite bienveillamment un report d'échéance", "is_correct": True},
-                {"content": "Donnez-moi plus de temps sinon c'est impossible", "is_correct": False},
-                {"content": "Je verrai quand j'aurai le temps", "is_correct": False},
-            ]),
+            (
+                "Subjonctif Présent : Verbes d'obligation",
+                "Complétez : Il est primordial que nous ___ (prendre) cette mesure sans tarder.",
+                SkillCategory.GRAMMAR,
+                "B2",
+                3,
+                [
+                    {"content": "prenions", "is_correct": True},
+                    {"content": "prenons", "is_correct": False},
+                    {"content": "prendrons", "is_correct": False},
+                ],
+            ),
+            (
+                "Subjonctif Présent : Expressions de sentiment",
+                "Complétez : Je suis ravi qu'elle ___ (pouvoir) nous rejoindre au colloque.",
+                SkillCategory.GRAMMAR,
+                "B2",
+                3,
+                [
+                    {"content": "puisse", "is_correct": True},
+                    {"content": "peut", "is_correct": False},
+                    {"content": "pourra", "is_correct": False},
+                ],
+            ),
+            (
+                "Connecteurs Logiques : Concession",
+                "Choisissez le connecteur adéquat : ___ ses multiples mises en garde, le projet a été validé.",
+                SkillCategory.GRAMMAR,
+                "C1",
+                4,
+                [
+                    {"content": "En dépit de", "is_correct": True},
+                    {"content": "Grâce à", "is_correct": False},
+                    {"content": "Parce que", "is_correct": False},
+                ],
+            ),
+            (
+                "Pronoms Relatifs Composés",
+                "Le comité d'éthique ___ j'ai soumis mon rapport rendra son verdict vendredi.",
+                SkillCategory.GRAMMAR,
+                "C1",
+                4,
+                [
+                    {"content": "auquel", "is_correct": True},
+                    {"content": "duquel", "is_correct": False},
+                    {"content": "dont", "is_correct": False},
+                ],
+            ),
+            (
+                "Vocabulaire : Transition Écologique",
+                "Quel terme désigne la quantité totale de gaz à effet de serre émise par une activité ?",
+                SkillCategory.VOCABULARY,
+                "B2",
+                3,
+                [
+                    {"content": "L'empreinte carbone", "is_correct": True},
+                    {"content": "Le bilan financier", "is_correct": False},
+                    {"content": "L'impact acoustique", "is_correct": False},
+                ],
+            ),
+            (
+                "Vocabulaire : Registre Soutenu TEF",
+                "Trouvez le synonyme soutenu de l'expression 'commencer à faire des efforts' :",
+                SkillCategory.VOCABULARY,
+                "C1",
+                4,
+                [
+                    {"content": "S'atteler à la tâche", "is_correct": True},
+                    {"content": "Prendre du bon temps", "is_correct": False},
+                    {"content": "Passer un coup de main", "is_correct": False},
+                ],
+            ),
+            (
+                "Conjugaison : Concordance Passé Composé et Imparfait",
+                "Pendant que nous ___ (marcher) dans la forêt, un orage soudain a éclaté.",
+                SkillCategory.CONJUGATION,
+                "B1",
+                2,
+                [
+                    {"content": "marchions", "is_correct": True},
+                    {"content": "avons marché", "is_correct": False},
+                    {"content": "marcherions", "is_correct": False},
+                ],
+            ),
+            (
+                "Conjugaison : Accord Participe Passé",
+                "Les recommandations que la directrice a ___ (rédiger) ont été approuvées à l'unanimité.",
+                SkillCategory.CONJUGATION,
+                "B2",
+                3,
+                [
+                    {"content": "rédigées", "is_correct": True},
+                    {"content": "rédigé", "is_correct": False},
+                    {"content": "rédigés", "is_correct": False},
+                ],
+            ),
+            (
+                "Conditionnel Passé : Le regret",
+                "Si j'avais été prévenu à temps, j' ___ (assister) à cette conférence inaugurale.",
+                SkillCategory.CONJUGATION,
+                "B2",
+                3,
+                [
+                    {"content": "aurais assisté", "is_correct": True},
+                    {"content": "avais assisté", "is_correct": False},
+                    {"content": "assisterais", "is_correct": False},
+                ],
+            ),
+            (
+                "Compréhension Rapide : Nuance Lexicale",
+                "Dans un courriel administratif, quelle formule est appropriée pour solliciter un délai ?",
+                SkillCategory.READING,
+                "B1",
+                2,
+                [
+                    {
+                        "content": "Je sollicite bienveillamment un report d'échéance",
+                        "is_correct": True,
+                    },
+                    {
+                        "content": "Donnez-moi plus de temps sinon c'est impossible",
+                        "is_correct": False,
+                    },
+                    {"content": "Je verrai quand j'aurai le temps", "is_correct": False},
+                ],
+            ),
         ]
 
         for ex_title, ex_prompt, ex_cat, ex_lvl, ex_diff, opts in exercises_data:
@@ -589,26 +899,34 @@ async def run_seed():
                 await session.flush()
 
                 if ex_cat == SkillCategory.READING:
-                    prof_doc_tt = await session.scalar(select(TaskType).where(TaskType.code == "professional_document"))
-                    canon_context = await session.scalar(select(Skill).where(Skill.code == "reasoning_understand_context"))
-                    canon_register = await session.scalar(select(Skill).where(Skill.code == "lang_register_and_style"))
+                    prof_doc_tt = await session.scalar(
+                        select(TaskType).where(TaskType.code == "professional_document")
+                    )
+                    canon_context = await session.scalar(
+                        select(Skill).where(Skill.code == "reasoning_understand_context")
+                    )
+                    canon_register = await session.scalar(
+                        select(Skill).where(Skill.code == "lang_register_and_style")
+                    )
                     if prof_doc_tt:
                         ex.task_type_id = prof_doc_tt.id
                     if canon_context and canon_register:
-                        session.add_all([
-                            ExerciseSkill(
-                                exercise_id=ex.id,
-                                skill_id=canon_context.id,
-                                role=SkillTagRole.PRIMARY,
-                                weight=1.0,
-                            ),
-                            ExerciseSkill(
-                                exercise_id=ex.id,
-                                skill_id=canon_register.id,
-                                role=SkillTagRole.PRIMARY,
-                                weight=1.0,
-                            ),
-                        ])
+                        session.add_all(
+                            [
+                                ExerciseSkill(
+                                    exercise_id=ex.id,
+                                    skill_id=canon_context.id,
+                                    role=SkillTagRole.PRIMARY,
+                                    weight=1.0,
+                                ),
+                                ExerciseSkill(
+                                    exercise_id=ex.id,
+                                    skill_id=canon_register.id,
+                                    role=SkillTagRole.PRIMARY,
+                                    weight=1.0,
+                                ),
+                            ]
+                        )
 
                 session.add(
                     ExerciseVersion(
@@ -735,14 +1053,21 @@ async def run_seed():
 
         # 7. Automated Conformity Auditing for Questions
         from app.modules.assessments.question_validation import QuestionValidationEngine
-        all_qs = (await session.execute(
-            select(Question).options(
-                selectinload(Question.validations),
-                selectinload(Question.options),
-                selectinload(Question.skill_tags),
-                selectinload(Question.stimulus),
+
+        all_qs = (
+            (
+                await session.execute(
+                    select(Question).options(
+                        selectinload(Question.validations),
+                        selectinload(Question.options),
+                        selectinload(Question.skill_tags),
+                        selectinload(Question.stimulus),
+                    )
+                )
             )
-        )).scalars().all()
+            .scalars()
+            .all()
+        )
         audited_count = 0
         for q in all_qs:
             if not q.validations or len(q.validations) == 0:

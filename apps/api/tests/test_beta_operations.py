@@ -108,7 +108,9 @@ async def test_redeem_beta_invitation_registration(
     )
     assert fail_res.status_code == 400
     err_body = fail_res.json()
-    assert "BETA_INVITATION_EXHAUSTED" in (err_body.get("error", {}).get("code") or err_body.get("code", ""))
+    assert "BETA_INVITATION_EXHAUSTED" in (
+        err_body.get("error", {}).get("code") or err_body.get("code", "")
+    )
 
 
 @pytest.mark.asyncio
@@ -249,7 +251,9 @@ async def test_admin_adjust_global_rate(
 
     # Verify effective limit reflects new global rate
     fake_user_id = str(uuid.uuid4())
-    effective = await BetaLimitsService.get_effective_limit(fake_user_id, "ai_writing", db=db_session)
+    effective = await BetaLimitsService.get_effective_limit(
+        fake_user_id, "ai_writing", db=db_session
+    )
     assert effective == 8
 
     # 2. Check audit log
@@ -258,10 +262,14 @@ async def test_admin_adjust_global_rate(
     assert len(audit) >= 1
 
     # 3. Delete global override (revert to default)
-    del_res = await client.delete("/api/v1/admin/beta/rates/global/ai_writing", headers=admin_auth_headers)
+    del_res = await client.delete(
+        "/api/v1/admin/beta/rates/global/ai_writing", headers=admin_auth_headers
+    )
     assert del_res.status_code == 200
 
-    effective_after = await BetaLimitsService.get_effective_limit(fake_user_id, "ai_writing", db=db_session)
+    effective_after = await BetaLimitsService.get_effective_limit(
+        fake_user_id, "ai_writing", db=db_session
+    )
     assert effective_after == 3  # Default value
 
 
@@ -307,12 +315,16 @@ async def test_admin_adjust_cohort_rate(
     assert res.json()["limit_value"] == 15
 
     # Member student gets 15
-    student_limit = await BetaLimitsService.get_effective_limit(student.id, "ai_oral", db=db_session)
+    student_limit = await BetaLimitsService.get_effective_limit(
+        student.id, "ai_oral", db=db_session
+    )
     assert student_limit == 15
 
     # Other student outside cohort gets default 5
     other_user_id = str(uuid.uuid4())
-    other_limit = await BetaLimitsService.get_effective_limit(other_user_id, "ai_oral", db=db_session)
+    other_limit = await BetaLimitsService.get_effective_limit(
+        other_user_id, "ai_oral", db=db_session
+    )
     assert other_limit == 5
 
     # 4. Clean up cohort override
@@ -383,7 +395,9 @@ async def test_admin_adjust_student_rate_enforcement_and_reset(
     assert data["quotas"]["ai_writing"]["remaining"] == 2
 
     # 5. After reset, student can consume again!
-    c_after = await BetaLimitsService.check_and_increment(student.id, "ai_writing", 1, db=db_session)
+    c_after = await BetaLimitsService.check_and_increment(
+        student.id, "ai_writing", 1, db=db_session
+    )
     assert c_after == 1
 
 
@@ -405,4 +419,3 @@ async def test_admin_list_students_rates_status(
         assert "quotas" in student_obj
         assert "ai_oral" in student_obj["quotas"]
         assert "limit" in student_obj["quotas"]["ai_oral"]
-

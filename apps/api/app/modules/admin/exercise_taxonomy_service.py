@@ -87,7 +87,13 @@ class ExerciseTaxonomyService:
             row.taxonomy_status = "unresolved"
             row.resolved_skill_id = None
             row.resolved_subskill_id = None
-            row.taxonomy_issues = [p_err or {"code": "UNKNOWN_SKILL_CODE", "message": f"Compétence '{primary_str}' introuvable."}]
+            row.taxonomy_issues = [
+                p_err
+                or {
+                    "code": "UNKNOWN_SKILL_CODE",
+                    "message": f"Compétence '{primary_str}' introuvable.",
+                }
+            ]
             return False
 
         # 2. Resolve Subskill if provided
@@ -98,7 +104,13 @@ class ExerciseTaxonomyService:
                 row.taxonomy_status = "unresolved"
                 row.resolved_skill_id = primary_skill.id
                 row.resolved_subskill_id = None
-                row.taxonomy_issues = [s_err or {"code": "UNKNOWN_SUBSKILL_CODE", "message": f"Sous-compétence '{subskill_str}' introuvable."}]
+                row.taxonomy_issues = [
+                    s_err
+                    or {
+                        "code": "UNKNOWN_SUBSKILL_CODE",
+                        "message": f"Sous-compétence '{subskill_str}' introuvable.",
+                    }
+                ]
                 return False
 
             # Verify Parent-Child Hierarchy
@@ -163,12 +175,16 @@ class ExerciseTaxonomyService:
 
         if skill:
             if not skill.is_active:
-                return None, False, {
-                    "code": "INACTIVE_OR_MISSING_SKILL",
-                    "severity": "blocking",
-                    "field": "taxonomy",
-                    "message": f"La compétence '{skill.code}' est archivée et ne peut pas être assignée.",
-                }
+                return (
+                    None,
+                    False,
+                    {
+                        "code": "INACTIVE_OR_MISSING_SKILL",
+                        "severity": "blocking",
+                        "field": "taxonomy",
+                        "message": f"La compétence '{skill.code}' est archivée et ne peut pas être assignée.",
+                    },
+                )
             return skill, False, None
 
         # B. UUID Direct Match
@@ -177,12 +193,16 @@ class ExerciseTaxonomyService:
             skill = await db.get(Skill, parsed_uuid)
             if skill:
                 if not skill.is_active:
-                    return None, False, {
-                        "code": "INACTIVE_OR_MISSING_SKILL",
-                        "severity": "blocking",
-                        "field": "taxonomy",
-                        "message": f"La compétence '{skill.code}' est archivée et ne peut pas être assignée.",
-                    }
+                    return (
+                        None,
+                        False,
+                        {
+                            "code": "INACTIVE_OR_MISSING_SKILL",
+                            "severity": "blocking",
+                            "field": "taxonomy",
+                            "message": f"La compétence '{skill.code}' est archivée et ne peut pas être assignée.",
+                        },
+                    )
                 return skill, False, None
         except ValueError:
             pass
@@ -195,31 +215,43 @@ class ExerciseTaxonomyService:
         )
         aliases = list((await db.execute(alias_stmt)).scalars().all())
         if len(aliases) > 1:
-            return None, True, {
-                "code": "AMBIGUOUS_ALIAS_MATCH",
-                "severity": "blocking",
-                "field": "taxonomy",
-                "message": f"L'alias '{token}' correspond à plusieurs compétences canoniques distinctes.",
-            }
+            return (
+                None,
+                True,
+                {
+                    "code": "AMBIGUOUS_ALIAS_MATCH",
+                    "severity": "blocking",
+                    "field": "taxonomy",
+                    "message": f"L'alias '{token}' correspond à plusieurs compétences canoniques distinctes.",
+                },
+            )
 
         if len(aliases) == 1:
             alias = aliases[0]
             mapped_skill = alias.skill
             if mapped_skill and not mapped_skill.is_active:
-                return None, True, {
-                    "code": "INACTIVE_OR_MISSING_SKILL",
-                    "severity": "blocking",
-                    "field": "taxonomy",
-                    "message": f"L'alias '{token}' pointe vers la compétence archivée '{mapped_skill.code}'.",
-                }
+                return (
+                    None,
+                    True,
+                    {
+                        "code": "INACTIVE_OR_MISSING_SKILL",
+                        "severity": "blocking",
+                        "field": "taxonomy",
+                        "message": f"L'alias '{token}' pointe vers la compétence archivée '{mapped_skill.code}'.",
+                    },
+                )
             return mapped_skill, True, None
 
-        return None, False, {
-            "code": "UNKNOWN_SKILL_CODE",
-            "severity": "blocking",
-            "field": "taxonomy",
-            "message": f"Compétence ou alias '{token}' introuvable dans le référentiel actif.",
-        }
+        return (
+            None,
+            False,
+            {
+                "code": "UNKNOWN_SKILL_CODE",
+                "severity": "blocking",
+                "field": "taxonomy",
+                "message": f"Compétence ou alias '{token}' introuvable dans le référentiel actif.",
+            },
+        )
 
     # ---------------------------------------------------------------------------
     # 2. Structured AI Taxonomy Classifier
@@ -249,7 +281,11 @@ class ExerciseTaxonomyService:
         candidate_skills = await cls._get_bounded_candidate_skills(db, category)
         if not candidate_skills:
             # Fallback to all active primary skills if category specific filter returned empty
-            stmt = select(Skill).where(Skill.is_active.is_(True), Skill.parent_id.is_(None)).options(selectinload(Skill.subskills))
+            stmt = (
+                select(Skill)
+                .where(Skill.is_active.is_(True), Skill.parent_id.is_(None))
+                .options(selectinload(Skill.subskills))
+            )
             candidate_skills = list((await db.execute(stmt)).scalars().all())
 
         candidate_catalog_str = cls._format_skill_catalog(candidate_skills)
@@ -302,12 +338,20 @@ class ExerciseTaxonomyService:
                     max_tokens=1024,
                 )
             except Exception as exc:  # noqa: BLE001
-                logger.warning("ai_taxonomy_call_failed_falling_back_to_simulation", row_id=str(row.id), error=str(exc))
+                logger.warning(
+                    "ai_taxonomy_call_failed_falling_back_to_simulation",
+                    row_id=str(row.id),
+                    error=str(exc),
+                )
                 use_simulation = True
-                raw_output_text = cls._generate_deterministic_simulation(candidate_skills, prompt, passage_text)
+                raw_output_text = cls._generate_deterministic_simulation(
+                    candidate_skills, prompt, passage_text
+                )
         else:
             use_simulation = True
-            raw_output_text = cls._generate_deterministic_simulation(candidate_skills, prompt, passage_text)
+            raw_output_text = cls._generate_deterministic_simulation(
+                candidate_skills, prompt, passage_text
+            )
 
         # 3. Parse and strictly validate model output
         classifier_output = cls._parse_ai_output(raw_output_text)
@@ -318,19 +362,35 @@ class ExerciseTaxonomyService:
         issues: list[dict[str, Any]] = []
 
         if classifier_output.suggested_primary_code:
-            primary_skill, _, _ = await cls._resolve_single_skill(db, classifier_output.suggested_primary_code)
+            primary_skill, _, _ = await cls._resolve_single_skill(
+                db, classifier_output.suggested_primary_code
+            )
             if not primary_skill:
-                issues.append({"code": "AI_INVENTED_CODE", "message": f"Code primaire suggéré inconnu ou inventé par l'IA : {classifier_output.suggested_primary_code}"})
+                issues.append(
+                    {
+                        "code": "AI_INVENTED_CODE",
+                        "message": f"Code primaire suggéré inconnu ou inventé par l'IA : {classifier_output.suggested_primary_code}",
+                    }
+                )
 
         if primary_skill and classifier_output.suggested_subskill_code:
-            subskill, _, _ = await cls._resolve_single_skill(db, classifier_output.suggested_subskill_code)
+            subskill, _, _ = await cls._resolve_single_skill(
+                db, classifier_output.suggested_subskill_code
+            )
             if not subskill:
-                issues.append({"code": "AI_INVENTED_SUBSKILL", "message": f"Sous-compétence suggérée inconnue ou inventée par l'IA : {classifier_output.suggested_subskill_code}"})
+                issues.append(
+                    {
+                        "code": "AI_INVENTED_SUBSKILL",
+                        "message": f"Sous-compétence suggérée inconnue ou inventée par l'IA : {classifier_output.suggested_subskill_code}",
+                    }
+                )
             elif subskill.parent_id != primary_skill.id:
-                issues.append({
-                    "code": "INVALID_SUBSKILL_RELATION",
-                    "message": f"La sous-compétence '{subskill.code}' ne dépend pas de '{primary_skill.code}'.",
-                })
+                issues.append(
+                    {
+                        "code": "INVALID_SUBSKILL_RELATION",
+                        "message": f"La sous-compétence '{subskill.code}' ne dépend pas de '{primary_skill.code}'.",
+                    }
+                )
                 subskill = None
 
         # 5. Apply Confidence Policy
@@ -381,9 +441,15 @@ class ExerciseTaxonomyService:
         elif cat_lower == "speaking":
             domain_filter = "expression_orale"
 
-        stmt = select(Skill).where(Skill.is_active.is_(True), Skill.parent_id.is_(None)).options(selectinload(Skill.subskills))
+        stmt = (
+            select(Skill)
+            .where(Skill.is_active.is_(True), Skill.parent_id.is_(None))
+            .options(selectinload(Skill.subskills))
+        )
         if domain_filter:
-            stmt = stmt.where((Skill.domain == domain_filter) | (Skill.domain == "lexique_grammaire"))
+            stmt = stmt.where(
+                (Skill.domain == domain_filter) | (Skill.domain == "lexique_grammaire")
+            )
 
         skills = list((await db.execute(stmt)).scalars().all())
         return skills
@@ -407,27 +473,31 @@ class ExerciseTaxonomyService:
     ) -> str:
         """Generates deterministic simulation payload when provider is unavailable."""
         if not candidate_skills:
-            return json.dumps({
-                "suggested_primary_code": None,
-                "suggested_subskill_code": None,
-                "confidence": 0.0,
-                "rationale": "Aucune compétence active disponible pour classifier cet exercice.",
-                "alternatives": [],
-                "unclassifiable": True,
-            })
+            return json.dumps(
+                {
+                    "suggested_primary_code": None,
+                    "suggested_subskill_code": None,
+                    "confidence": 0.0,
+                    "rationale": "Aucune compétence active disponible pour classifier cet exercice.",
+                    "alternatives": [],
+                    "unclassifiable": True,
+                }
+            )
 
         selected_skill = candidate_skills[0]
         active_children = [c for c in getattr(selected_skill, "subskills", []) if c.is_active]
         selected_subskill = active_children[0] if active_children else None
 
-        return json.dumps({
-            "suggested_primary_code": selected_skill.code,
-            "suggested_subskill_code": selected_subskill.code if selected_subskill else None,
-            "confidence": 0.90,
-            "rationale": f"L'exercice évalue la capacité à analyser le texte conformément à l'objectif de {selected_skill.name}.",
-            "alternatives": [c.code for c in candidate_skills[1:3]],
-            "unclassifiable": False,
-        })
+        return json.dumps(
+            {
+                "suggested_primary_code": selected_skill.code,
+                "suggested_subskill_code": selected_subskill.code if selected_subskill else None,
+                "confidence": 0.90,
+                "rationale": f"L'exercice évalue la capacité à analyser le texte conformément à l'objectif de {selected_skill.name}.",
+                "alternatives": [c.code for c in candidate_skills[1:3]],
+                "unclassifiable": False,
+            }
+        )
 
     @classmethod
     def _parse_ai_output(cls, raw_output: str) -> AITaxonomyClassifierOutput:
@@ -471,7 +541,9 @@ class ExerciseTaxonomyService:
         """Runs two-stage taxonomy resolution for a staging job: deterministic first, then AI suggestions."""
         job = await db.get(ExerciseImportJob, job_id)
         if not job:
-            raise AppException(message="Job d'import introuvable.", code="NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Job d'import introuvable.", code="NOT_FOUND", status_code=404
+            )
 
         stmt = (
             select(ExerciseImportRow)
@@ -542,7 +614,9 @@ class ExerciseTaxonomyService:
         )
         row = (await db.execute(stmt)).scalar_one_or_none()
         if not row:
-            raise AppException(message="Ligne d'importation introuvable.", code="NOT_FOUND", status_code=404)
+            raise AppException(
+                message="Ligne d'importation introuvable.", code="NOT_FOUND", status_code=404
+            )
 
         now = datetime.datetime.now(datetime.UTC)
 
@@ -635,7 +709,9 @@ class ExerciseTaxonomyService:
                     )
 
             # Audit tagging rules
-            tags_to_audit = [{"skill_id": skill.id, "role": SkillTagRole.PRIMARY.value, "weight": 1.0}]
+            tags_to_audit = [
+                {"skill_id": skill.id, "role": SkillTagRole.PRIMARY.value, "weight": 1.0}
+            ]
             for sec in review.secondary_skills:
                 sec_id = sec.skill_id
                 if not sec_id and sec.code:
@@ -643,9 +719,17 @@ class ExerciseTaxonomyService:
                     if resolved_sec:
                         sec_id = resolved_sec.id
                 if sec_id:
-                    tags_to_audit.append({"skill_id": sec_id, "role": SkillTagRole.SECONDARY.value, "weight": sec.weight})
+                    tags_to_audit.append(
+                        {
+                            "skill_id": sec_id,
+                            "role": SkillTagRole.SECONDARY.value,
+                            "weight": sec.weight,
+                        }
+                    )
 
-            _, tag_issues = await TaggingValidationEngine.audit_skill_tags(db=db, tags=tags_to_audit)
+            _, tag_issues = await TaggingValidationEngine.audit_skill_tags(
+                db=db, tags=tags_to_audit
+            )
             blocking_issues = [i for i in tag_issues if i.get("severity") == "blocking"]
             if blocking_issues:
                 raise AppException(
@@ -667,7 +751,8 @@ class ExerciseTaxonomyService:
                 "subskill_code": subskill.code if subskill else None,
                 "secondary_skills": [
                     {"skill_id": str(t["skill_id"]), "weight": t["weight"]}
-                    for t in tags_to_audit if t.get("role") == SkillTagRole.SECONDARY.value
+                    for t in tags_to_audit
+                    if t.get("role") == SkillTagRole.SECONDARY.value
                 ],
                 "approved_by_user_id": str(actor_id),
                 "approved_at": now.isoformat(),

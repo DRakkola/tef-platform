@@ -956,7 +956,11 @@ async def test_direct_report_and_block(
     # Direct report
     report_res = await client.post(
         "/api/v1/practice/reports",
-        json={"session_id": session_id, "reason": "inappropriate_behavior", "details": "Peer was rude"},
+        json={
+            "session_id": session_id,
+            "reason": "inappropriate_behavior",
+            "details": "Peer was rude",
+        },
         headers=student_auth_headers,
     )
     assert report_res.status_code == 201
@@ -1001,6 +1005,3 @@ async def test_celery_cleanup_tasks_execution(db_session: AsyncSession) -> None:
     assert "tasks.cleanup_stale_practice_queue" in registered_tasks
     assert "tasks.cleanup_expired_practice_sessions" in registered_tasks
     assert "tasks.cleanup_abandoned_practice_sessions" in registered_tasks
-
-
-

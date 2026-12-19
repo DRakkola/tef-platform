@@ -18,23 +18,25 @@ if TYPE_CHECKING:
     )
 
 # Forbidden keys in student-facing views
-FORBIDDEN_STUDENT_KEYS: frozenset[str] = frozenset({
-    "is_correct",
-    "misconception_type",
-    "distractor_rationale",
-    "scoring_payload",
-    "validations",
-    "provenance",
-    "answer_key",
-    "correct_answers",
-    "correct_option_ids",
-    "bank_payload",
-    "source_metadata",
-    "provenance_payload",
-    "evaluation",
-    "feedback",
-    "option_feedback",
-})
+FORBIDDEN_STUDENT_KEYS: frozenset[str] = frozenset(
+    {
+        "is_correct",
+        "misconception_type",
+        "distractor_rationale",
+        "scoring_payload",
+        "validations",
+        "provenance",
+        "answer_key",
+        "correct_answers",
+        "correct_option_ids",
+        "bank_payload",
+        "source_metadata",
+        "provenance_payload",
+        "evaluation",
+        "feedback",
+        "option_feedback",
+    }
+)
 
 
 class QuestionSecurityViolation(Exception):
@@ -54,11 +56,13 @@ class QuestionSerializer:
         options_data = []
         if getattr(question, "options", None):
             for opt in sorted(question.options, key=lambda o: o.order_index):
-                options_data.append({
-                    "id": str(opt.id),
-                    "content": opt.content,
-                    "order_index": opt.order_index,
-                })
+                options_data.append(
+                    {
+                        "id": str(opt.id),
+                        "content": opt.content,
+                        "order_index": opt.order_index,
+                    }
+                )
 
         stimulus_data = None
         if getattr(question, "stimulus", None) and question.stimulus:
@@ -84,25 +88,31 @@ class QuestionSerializer:
         skill_tags_data = []
         if getattr(question, "skill_tags", None):
             for tag in question.skill_tags:
-                skill_tags_data.append({
-                    "id": str(tag.id),
-                    "skill_id": str(tag.skill_id),
-                    "subskill": getattr(tag, "subskill", None),
-                    "weight": tag.weight,
-                })
+                skill_tags_data.append(
+                    {
+                        "id": str(tag.id),
+                        "skill_id": str(tag.skill_id),
+                        "subskill": getattr(tag, "subskill", None),
+                        "weight": tag.weight,
+                    }
+                )
 
         q_type = question.question_type
         q_type_str = q_type.value if hasattr(q_type, "value") else str(q_type)
 
         sec_id = getattr(question, "section_id", None)
-        sec_assocs = question.__dict__.get("section_associations") if hasattr(question, "__dict__") else None
+        sec_assocs = (
+            question.__dict__.get("section_associations") if hasattr(question, "__dict__") else None
+        )
         if not sec_id and sec_assocs:
             sec_id = sec_assocs[0].assessment_section_id
 
         student_payload: dict[str, Any] = {
             "id": str(question.id),
             "section_id": str(sec_id) if sec_id else None,
-            "stimulus_id": str(question.stimulus_id) if getattr(question, "stimulus_id", None) else None,
+            "stimulus_id": str(question.stimulus_id)
+            if getattr(question, "stimulus_id", None)
+            else None,
             "stimulus": stimulus_data,
             "prompt": question.prompt,
             "instructions": question.instructions,
@@ -134,16 +144,18 @@ class QuestionSerializer:
         options_data = []
         if getattr(question, "options", None):
             for opt in sorted(question.options, key=lambda o: o.order_index):
-                options_data.append({
-                    "id": str(opt.id),
-                    "question_id": str(opt.question_id),
-                    "content": opt.content,
-                    "order_index": opt.order_index,
-                    "is_correct": opt.is_correct,
-                    "explanation": opt.explanation,
-                    "misconception_type": opt.misconception_type,
-                    "distractor_rationale": opt.distractor_rationale,
-                })
+                options_data.append(
+                    {
+                        "id": str(opt.id),
+                        "question_id": str(opt.question_id),
+                        "content": opt.content,
+                        "order_index": opt.order_index,
+                        "is_correct": opt.is_correct,
+                        "explanation": opt.explanation,
+                        "misconception_type": opt.misconception_type,
+                        "distractor_rationale": opt.distractor_rationale,
+                    }
+                )
 
         stimulus_data = None
         if getattr(question, "stimulus", None) and question.stimulus:
@@ -165,8 +177,14 @@ class QuestionSerializer:
                 "updated_at": stim.updated_at.isoformat() if stim.updated_at else None,
             }
             for field in (
-                "version", "external_id", "source_revision", "content_type", "content_blocks",
-                "student_presentation", "source_metadata", "provenance_payload",
+                "version",
+                "external_id",
+                "source_revision",
+                "content_type",
+                "content_blocks",
+                "student_presentation",
+                "source_metadata",
+                "provenance_payload",
             ):
                 stimulus_data[field] = copy.deepcopy(getattr(stim, field, None))
 
@@ -177,31 +195,37 @@ class QuestionSerializer:
                 skill_obj = getattr(tag, "skill", None)
                 s_code = getattr(tag, "skill_code", None) or (skill_obj.code if skill_obj else None)
                 s_name = getattr(tag, "skill_name", None) or (skill_obj.name if skill_obj else None)
-                skill_tags_data.append({
-                    "id": str(tag.id),
-                    "skill_id": str(tag.skill_id),
-                    "skill_code": s_code,
-                    "skill_name": s_name,
-                    "subskill_id": str(tag.subskill_id) if getattr(tag, "subskill_id", None) else None,
-                    "subskill": getattr(tag, "subskill", None),
-                    "role": role_val,
-                    "weight": tag.weight,
-                    "context": getattr(tag, "context", None),
-                })
+                skill_tags_data.append(
+                    {
+                        "id": str(tag.id),
+                        "skill_id": str(tag.skill_id),
+                        "skill_code": s_code,
+                        "skill_name": s_name,
+                        "subskill_id": str(getattr(tag, "subskill_id", None))
+                        if getattr(tag, "subskill_id", None)
+                        else None,
+                        "subskill": getattr(tag, "subskill", None),
+                        "role": role_val,
+                        "weight": tag.weight,
+                        "context": getattr(tag, "context", None),
+                    }
+                )
 
         validations_data = []
         if getattr(question, "validations", None):
             for val in question.validations:
-                validations_data.append({
-                    "id": str(val.id),
-                    "question_id": str(val.question_id),
-                    "validation_status": val.validation_status,
-                    "blocking_error_count": val.blocking_error_count,
-                    "warning_count": val.warning_count,
-                    "issues_payload": val.issues_payload or [],
-                    "checked_at": val.checked_at.isoformat() if val.checked_at else None,
-                    "validated_by_system_version": val.validated_by_system_version,
-                })
+                validations_data.append(
+                    {
+                        "id": str(val.id),
+                        "question_id": str(val.question_id),
+                        "validation_status": val.validation_status,
+                        "blocking_error_count": val.blocking_error_count,
+                        "warning_count": val.warning_count,
+                        "issues_payload": val.issues_payload or [],
+                        "checked_at": val.checked_at.isoformat() if val.checked_at else None,
+                        "validated_by_system_version": val.validated_by_system_version,
+                    }
+                )
 
         provenance_data = None
         if getattr(question, "provenance", None) and question.provenance:
@@ -215,9 +239,15 @@ class QuestionSerializer:
                 "generator_model": prov.generator_model,
                 "generator_prompt_version": prov.generator_prompt_version,
                 "generator_parameters": prov.generator_parameters,
-                "taxonomy_version_id": str(prov.taxonomy_version_id) if prov.taxonomy_version_id else None,
-                "created_by_user_id": str(prov.created_by_user_id) if prov.created_by_user_id else None,
-                "reviewed_by_user_id": str(prov.reviewed_by_user_id) if prov.reviewed_by_user_id else None,
+                "taxonomy_version_id": str(prov.taxonomy_version_id)
+                if prov.taxonomy_version_id
+                else None,
+                "created_by_user_id": str(prov.created_by_user_id)
+                if prov.created_by_user_id
+                else None,
+                "reviewed_by_user_id": str(prov.reviewed_by_user_id)
+                if prov.reviewed_by_user_id
+                else None,
                 "reviewed_at": prov.reviewed_at.isoformat() if prov.reviewed_at else None,
                 "review_notes": prov.review_notes,
                 "created_at": prov.created_at.isoformat() if prov.created_at else None,
@@ -227,7 +257,9 @@ class QuestionSerializer:
         q_type_str = q_type.value if hasattr(q_type, "value") else str(q_type)
 
         admin_sec_id = getattr(question, "section_id", None)
-        sec_assocs = question.__dict__.get("section_associations") if hasattr(question, "__dict__") else None
+        sec_assocs = (
+            question.__dict__.get("section_associations") if hasattr(question, "__dict__") else None
+        )
         if not admin_sec_id and sec_assocs:
             admin_sec_id = sec_assocs[0].assessment_section_id
 
@@ -259,14 +291,20 @@ class QuestionSerializer:
             "is_live_delivered": question.is_live_delivered,
             "item_hash": question.item_hash,
             "task_type_id": str(question.task_type_id) if question.task_type_id else None,
-            "created_by_user_id": str(question.created_by_user_id) if question.created_by_user_id else None,
-            "updated_by_user_id": str(question.updated_by_user_id) if question.updated_by_user_id else None,
+            "created_by_user_id": str(question.created_by_user_id)
+            if question.created_by_user_id
+            else None,
+            "updated_by_user_id": str(question.updated_by_user_id)
+            if question.updated_by_user_id
+            else None,
             "created_at": question.created_at.isoformat() if question.created_at else None,
             "updated_at": question.updated_at.isoformat() if question.updated_at else None,
             "options": options_data,
             "skill_tags": skill_tags_data,
             "validations": validations_data,
-            "validation_status": validations_data[0]["validation_status"] if validations_data else None,
+            "validation_status": validations_data[0]["validation_status"]
+            if validations_data
+            else None,
             "provenance": provenance_data,
         }
 
@@ -285,15 +323,17 @@ class QuestionSerializer:
         options_snapshot = []
         if getattr(question, "options", None):
             for opt in sorted(question.options, key=lambda o: o.order_index):
-                options_snapshot.append({
-                    "id": str(opt.id),
-                    "content": opt.content,
-                    "order_index": opt.order_index,
-                    "is_correct": opt.is_correct,
-                    "explanation": opt.explanation,
-                    "misconception_type": opt.misconception_type,
-                    "distractor_rationale": opt.distractor_rationale,
-                })
+                options_snapshot.append(
+                    {
+                        "id": str(opt.id),
+                        "content": opt.content,
+                        "order_index": opt.order_index,
+                        "is_correct": opt.is_correct,
+                        "explanation": opt.explanation,
+                        "misconception_type": opt.misconception_type,
+                        "distractor_rationale": opt.distractor_rationale,
+                    }
+                )
 
         stimulus_snapshot = None
         if getattr(question, "stimulus", None) and question.stimulus:
@@ -305,14 +345,18 @@ class QuestionSerializer:
         if getattr(question, "skill_tags", None):
             for tag in question.skill_tags:
                 role_val = tag.role.value if hasattr(tag.role, "value") else str(tag.role)
-                skill_tags_snapshot.append({
-                    "skill_id": str(tag.skill_id),
-                    "subskill_id": str(tag.subskill_id) if getattr(tag, "subskill_id", None) else None,
-                    "subskill": getattr(tag, "subskill", None),
-                    "role": role_val,
-                    "weight": tag.weight,
-                    "context": getattr(tag, "context", None),
-                })
+                skill_tags_snapshot.append(
+                    {
+                        "skill_id": str(tag.skill_id),
+                        "subskill_id": str(getattr(tag, "subskill_id", None))
+                        if getattr(tag, "subskill_id", None)
+                        else None,
+                        "subskill": getattr(tag, "subskill", None),
+                        "role": role_val,
+                        "weight": tag.weight,
+                        "context": getattr(tag, "context", None),
+                    }
+                )
 
         provenance_snapshot = None
         if getattr(question, "provenance", None) and question.provenance:
@@ -324,7 +368,9 @@ class QuestionSerializer:
                 "generator_model": prov.generator_model,
                 "generator_prompt_version": prov.generator_prompt_version,
                 "generator_parameters": prov.generator_parameters,
-                "taxonomy_version_id": str(prov.taxonomy_version_id) if prov.taxonomy_version_id else None,
+                "taxonomy_version_id": str(prov.taxonomy_version_id)
+                if prov.taxonomy_version_id
+                else None,
             }
 
         q_type = question.question_type
