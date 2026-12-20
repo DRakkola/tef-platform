@@ -92,7 +92,7 @@ function JobRow({
 }) {
   const href =
     job.kind === "listening_audio"
-      ? `/admin/media?tab=listening&stimulus=${job.target_id}`
+      ? `/admin/studio-audio?stimulus=${job.target_id}`
       : job.kind === "question_generation" && job.status === "succeeded"
         ? `/admin/questions/generate?job=${job.id}`
         : null;

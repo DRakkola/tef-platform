@@ -1905,7 +1905,8 @@ class BulkQuestionService:
         elif any(w in text for w in ("conjug", "verbe")) and "verb_conjugation" in skills_by_code:
                 matched.append("verb_conjugation")
 
-        if any(w in text for w in ("pronom", "antécédent", "renvoie à", "désigne", "remplace")) and "pronoun_usage" in skills_by_code:
+        if any(w in text for w in ("pronom", "antécédent", "renvoie à", "désigne", "remplace")):
+            if "pronoun_usage" in skills_by_code:
                 matched.append("pronoun_usage")
             elif "reference_resolution" in skills_by_code:
                 matched.append("reference_resolution")

@@ -13,7 +13,7 @@ from app.core.storage import StorageService
 from app.modules.admin.bank_identity import digest
 from app.modules.admin.bank_service import BankContentService
 from app.modules.admin.enums import AuditAction, ContentStatus, MediaType
-from app.modules.admin.listening_models import ListeningAudioJob
+from app.modules.admin.listening_models import ListeningAudioJob, ListeningStudio
 from app.modules.admin.listening_schemas import (
     LISTENING_REMOVED_AT,
     TranscriptRemovalPreview,
@@ -138,10 +138,12 @@ async def prepare_removal(db: AsyncSession, stimulus_id: uuid.UUID) -> RemovalPl
         if audio_ids
         else set()
     )
+    studio = await db.get(ListeningStudio, stimulus_id)
     token = digest(
         {
             "stimulus": str(stimulus.id),
             "version": stimulus.version,
+            "studio_revision": studio.revision if studio else None,
             "questions": [(str(q.id), q.version, q.status) for q in questions],
             "audio": sorted(str(asset_id) for asset_id in audio_ids),
             "removable_audio": sorted(str(asset_id) for asset_id in removable),
@@ -210,7 +212,19 @@ async def remove_transcript(
         entity_id=stimulus_id,
         payload={"reason": "listening_transcript_removed", "question_count": len(plan.questions)},
     )
+    studio = await db.get(ListeningStudio, stimulus_id)
+    if studio:
+        from app.modules.admin.studio_engine import object_keys
+        from app.modules.admin.studio_service import cleanup, release
+
+        resources = studio.resources
+        await db.delete(studio)
     await db.commit()
+    if studio:
+        await cleanup(storage, object_keys(resources))
+        await asyncio.to_thread(
+            release, [v["provider"] for v in resources.get("voices", {}).values()]
+        )
 
     # Keep the media record available for retry if object storage rejects the deletion.
     failed = 0

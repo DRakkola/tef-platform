@@ -1,0 +1,91 @@
+.studio-shell {
+  container: studio / inline-size;
+}
+.studio-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 19%) minmax(246px, 26%) minmax(0, 1fr);
+  height: max(730px, calc(100dvh - var(--admin-header-height, 72px) - 120px));
+}
+.studio-settings,
+.studio-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.studio-controls,
+.studio-lines,
+.studio-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+.studio-nav,
+.studio-only-mobile {
+  display: none;
+}
+.studio-editor [data-slot="audio-player"][data-slot="audio-player"]:has([data-slot="card-header"]) {
+  border: none;
+  background: transparent;
+}
+.studio-editor [data-slot="audio-player"] [data-slot="card-header"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  clip-path: inset(50%);
+}
+.studio-editor [data-slot="audio-player"] [data-slot="card-content"] {padding:0}
+.admin-workspace .studio-list [data-slot="button"][aria-current] {border-radius:var(--radius-panel)}
+.studio-controls {
+  margin-inline: -4px;
+  padding: 4px;
+}
+.studio-grid [data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 4px var(--border);
+}
+.studio-grid [data-slot="tabs-trigger"] {
+  height: 100%;
+  border-radius: 999px;
+}
+.studio-grid [data-slot="tabs-list"] {
+  border-radius: 999px;
+}
+@container studio (width < 860px) {
+  .studio-nav {
+    display: flex;
+  }
+  .studio-grid {
+    display: block;
+    height: auto;
+  }
+  .studio-grid:not([data-pane="list"]) .studio-list,
+  .studio-grid:not([data-pane="settings"]) .studio-settings,
+  .studio-grid:not([data-pane="editor"]) .studio-editor {
+    display: none;
+  }
+  .studio-only-mobile {
+    display: block;
+  }
+  .studio-settings {
+    border: 0;
+  }
+  .studio-controls,
+  .studio-lines,
+  .studio-list {
+    overflow: visible;
+  }
+  .studio-grid button {
+    min-height: 42px;
+  }
+  .studio-grid button:has(> svg:only-child) {
+    min-width: 40px;
+  }
+  .studio-controls {
+    margin: 0;
+  }
+}

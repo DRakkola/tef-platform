@@ -8,8 +8,20 @@ from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Integer, Str
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import TimeStampedUUIDModel
+from app.core.database import Base, TimeStampedUUIDModel
 from app.modules.admin.listening_schemas import AudioGenerationProfile, SpeakerProfile
+
+
+class ListeningStudio(Base):
+    __tablename__ = "listening_studios"
+    stimulus_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stimuli.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(Integer)
+    version: Mapped[int] = mapped_column(Integer)
+    script: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # Storage keys and provider IDs are server-only. Never merge these from user input.
+    resources: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class ListeningAudioJob(TimeStampedUUIDModel):

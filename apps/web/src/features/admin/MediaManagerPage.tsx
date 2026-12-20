@@ -52,46 +52,16 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { useSearchParams } from "react-router-dom";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ListeningTranscriptsPanel } from "./media/ListeningTranscriptsPanel";
+import { Navigate, useSearchParams } from "react-router-dom";
 
 export const MediaManagerPage: React.FC = () => {
-  const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "listening" ? "listening" : "library";
-  return (
-    <AdminLayout headerTitle="Médias et audio">
-      <Tabs
-        value={tab}
-        className="mx-auto max-w-7xl"
-        onValueChange={(value) =>
-          setParams((previous) => {
-            const next = new URLSearchParams(previous);
-            next.set("tab", value);
-            return next;
-          })
-        }
-      >
-        <TabsList
-          className="h-auto flex-wrap justify-start"
-          aria-label="Médias et audio"
-        >
-          <TabsTrigger className="min-h-11" value="library">
-            Bibliothèque de médias
-          </TabsTrigger>
-          <TabsTrigger className="min-h-11" value="listening">
-            Transcripts d’écoute
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="library" className="pt-5">
-          <MediaLibraryPanel />
-        </TabsContent>
-        <TabsContent value="listening" className="pt-5">
-          <ListeningTranscriptsPanel />
-        </TabsContent>
-      </Tabs>
-    </AdminLayout>
-  );
+  const [params] = useSearchParams();
+  if (params.get("tab")==="listening") {
+    const next = new URLSearchParams(params);
+    next.delete("tab");
+    return <Navigate replace to={{pathname:"/admin/studio-audio",search:next.toString()}} />;
+  }
+  return <AdminLayout headerTitle="Médias et audio"><div className="media-library"><MediaLibraryPanel /></div></AdminLayout>;
 };
 
 const MediaLibraryPanel: React.FC = () => {

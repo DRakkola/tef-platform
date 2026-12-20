@@ -20,7 +20,7 @@ from app.core.storage import StorageService
 from app.modules.admin.bank_identity import digest
 from app.modules.admin.bank_service import BankContentService
 from app.modules.admin.enums import MediaType
-from app.modules.admin.listening_models import ListeningAudioJob
+from app.modules.admin.listening_models import ListeningAudioJob, ListeningStudio
 from app.modules.admin.listening_profile import (
     add_oral_markers,
     delivery_style,
@@ -199,6 +199,8 @@ async def save_transcript(
 ) -> Stimulus:
     row = await get_listening_stimulus(db, stimulus_id)
     check_version(row, payload.expected_version)
+    if await db.get(ListeningStudio, stimulus_id):
+        raise AppException("Modifiez le brouillon dans Studio audio IA.", "STUDIO_MANAGED", 409)
     old, old_turns = require_transcript(row)
     if old_turns and payload.turns is None:
         raise AppException("Conservez les répliques du dialogue.", "DIALOGUE_TURNS_REQUIRED", 422)
@@ -265,6 +267,10 @@ async def queue_audio(
 ) -> tuple[ListeningAudioJob, bool]:
     row = await get_listening_stimulus(db, stimulus_id)
     check_version(row, payload.expected_version)
+    if await db.get(ListeningStudio, stimulus_id):
+        raise AppException(
+            "Utilisez Studio audio IA pour générer un aperçu.", "STUDIO_MANAGED", 409
+        )
     text, turns = require_transcript(row)
     if not text.strip() or len(text) > MAX_TRANSCRIPT_LENGTH:
         raise AppException(
@@ -447,6 +453,10 @@ async def run_audio_job(db: AsyncSession, job_id: uuid.UUID, storage) -> Listeni
         return await run_transcription_job(db, job, storage)
     uploaded_key = None
     try:
+        if "studio" in request:
+            from app.modules.admin.studio_service import render_job
+
+            return await render_job(db, job, storage)
         content, duration = await asyncio.to_thread(synthesize_speech, request)
         await db.refresh(job, with_for_update=True)
         if job.status != "running":
@@ -497,8 +507,17 @@ async def run_audio_job(db: AsyncSession, job_id: uuid.UUID, storage) -> Listeni
                 job.error_message = (
                     "Gemini limite les demandes de génération audio. Réessayez plus tard."
                 )
+            elif (
+                "studio" in request
+                and isinstance(exc, httpx.HTTPStatusError)
+                and exc.response.status_code == 404
+            ):
+                job.error_message = (
+                    "Voix indisponible. Recréez-la ou choisissez une voix de la bibliothèque."
+                )
             elif isinstance(exc, AppException) and exc.code in {
                 "AUDIO_TRANSCRIPT_CHANGED",
+                "STUDIO_STALE",
                 "CONCURRENT_MODIFICATION_CONFLICT",
             }:
                 job.error_message = (
@@ -685,7 +704,9 @@ async def attach_audio(
         raise AppException(
             "Cet audio appartient à un autre document.", "AUDIO_CONTEXT_MISMATCH", 422
         )
-    if job.operation != "generation":
+    if await db.get(ListeningStudio, stimulus_id):
+        raise AppException("Approuvez l’aperçu dans Studio audio IA.", "STUDIO_MANAGED", 409)
+    if job.operation != "generation" or "studio" in job.request_payload:
         raise AppException(
             "Le fichier d'origine est rattaché lors de la transcription.",
             "AUDIO_CONTEXT_MISMATCH",
@@ -767,9 +788,30 @@ async def revise_audio_attachment(
     asset_id: str,
     actor_id: uuid.UUID,
     audio_metadata: dict[str, str],
+    *,
+    studio_turns: list[dict] | None = None,
 ) -> Stimulus:
     asset_ref = {"id": asset_id, "revision": 1}
     blocks = copy.deepcopy(row.content_blocks or [])
+    if studio_turns:
+        original = next(
+            (
+                b
+                for b in blocks
+                if b.get("audience") == "REVIEW_ONLY" and b.get("type") in {"dialogue", "paragraph"}
+            ),
+            None,
+        )
+        blocks = [b for b in blocks if b is not original]
+        blocks.append(
+            {
+                "block_id": original["block_id"] if original else "TRANSCRIPT",
+                "type": "dialogue",
+                "audience": "REVIEW_ONLY",
+                "turns": studio_turns,
+                "audio_asset": None,
+            }
+        )
     if not blocks:
         blocks = [
             {
@@ -878,6 +920,9 @@ async def upload_transcript_audio(
             return row
         raise AppException("Cet import est déjà utilisé.", "UPLOAD_ID_CONFLICT", 409)
     check_version(row, expected_version)
+    studio = await db.get(ListeningStudio, stimulus_id)
+    if studio and (studio.version != row.version or studio.resources.get("preview")):
+        raise AppException("Vérifiez le brouillon avant de joindre cet audio.", "STUDIO_STALE", 409)
     transcript, _ = require_transcript(row)
     if not transcript.strip():
         raise AppException("Enregistrez d’abord le transcript.", "EMPTY_TRANSCRIPT", 422)
@@ -919,6 +964,9 @@ async def upload_transcript_audio(
             },
         )
         await sync_draft_questions(db, document, actor_id)
+        if studio:
+            studio.version = document.version
+            studio.revision += 1
         await db.commit()
     except Exception:
         await db.rollback()

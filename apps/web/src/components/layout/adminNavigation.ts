@@ -1,5 +1,6 @@
 import {
   Activity,
+  AudioLines,
   BarChart3,
   Clock,
   CreditCard,
@@ -68,6 +69,11 @@ export const adminContentNavigation = [
     title: "Sujets d'écriture",
     url: "/admin/writing-tasks",
     icon: PenTool,
+  },
+  {
+    title: "Studio audio IA",
+    url: "/admin/studio-audio",
+    icon: AudioLines,
   },
   {
     title: "Médias & Audio",

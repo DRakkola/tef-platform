@@ -24,6 +24,7 @@ export * from "./exercises/import/ExerciseImportJobDetailPage";
 export * from "./exercises/import/UnifiedStagedQuestionsTable";
 export * from "./WritingTasksListPage";
 export * from "./MediaManagerPage";
+export * from "./media/AudioStudioPage";
 export * from "./ReviewsManagerPage";
 export * from "./AuditLogsPage";
 

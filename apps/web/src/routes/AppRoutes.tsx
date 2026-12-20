@@ -83,6 +83,7 @@ import {
   ExerciseImportStudioPage,
   ExerciseImportJobDetailPage,
   WritingTasksListPage,
+  AudioStudioPage,
   MediaManagerPage,
   ReviewsManagerPage,
   AuditLogsPage,
@@ -138,6 +139,7 @@ function RouteFeedbackWidget() {
     /^\/admin(\/(access|usage|expenses|forecast|services|support))?\/?$/.test(pathname) ||
     pathname.startsWith("/admin/assessments") ||
     pathname.startsWith("/admin/speaking") ||
+    pathname.startsWith("/admin/studio-audio") ||
     /^\/admin\/questions\/?$/.test(pathname) ||
     pathname.startsWith("/assessments") ||
     /^\/attempts\/[^/]+$/.test(pathname)
@@ -411,6 +413,7 @@ export const AppRoutes: React.FC = () => {
         />
         <Route path="/admin/writing-tasks" element={<WritingTasksListPage />} />
         <Route path="/admin/media" element={<MediaManagerPage />} />
+        <Route path="/admin/studio-audio" element={<ProtectedRoute requiredRole="admin"><AudioStudioPage /></ProtectedRoute>} />
         <Route path="/admin/reviews" element={<ReviewsManagerPage />} />
         <Route path="/admin/audit-logs" element={<AuditLogsPage />} />
         <Route path="/admin/design-system" element={<DesignSystemPage />} />

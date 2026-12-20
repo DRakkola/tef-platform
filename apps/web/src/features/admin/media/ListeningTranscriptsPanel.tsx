@@ -111,7 +111,7 @@ const transcriptionStatuses = {
   cancelled: "Transcription annulée",
 };
 
-function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
+export function NewTranscript({ onCreated }: { onCreated: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const form = useForm<
     z.input<typeof createSchema>,

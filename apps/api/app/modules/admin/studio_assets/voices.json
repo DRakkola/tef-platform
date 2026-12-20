@@ -1,0 +1,1492 @@
+[
+  {
+    "id": "fr-fr-advisor-1",
+    "name": "Camille",
+    "accent": "Paris",
+    "age": 36,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": true
+  },
+  {
+    "id": "fr-ca-podcaster-6",
+    "name": "Lucas",
+    "accent": "Montréal",
+    "age": 25,
+    "gender": "male",
+    "pitch": "medium",
+    "tone": "Professionnelle",
+    "featured": true
+  },
+  {
+    "id": "fr-fr-tutor-12",
+    "name": "Inès",
+    "accent": "Paris",
+    "age": 26,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Précise",
+    "featured": true
+  },
+  {
+    "id": "fr-fr-podcaster-4",
+    "name": "Olivier",
+    "accent": "Paris",
+    "age": 51,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Détendue",
+    "featured": true
+  },
+  {
+    "id": "fr-ca-commercial-3",
+    "name": "Marianne",
+    "accent": "Montréal",
+    "age": 28,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Douce",
+    "featured": true
+  },
+  {
+    "id": "fr-ca-csagent-5",
+    "name": "Laurent",
+    "accent": "Montréal",
+    "age": 60,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": true
+  },
+  {
+    "id": "fr-fr-advisor-10",
+    "name": "Authoritative Advisor 10",
+    "accent": "Paris",
+    "age": 37,
+    "gender": "female",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-11",
+    "name": "Authoritative Advisor 11",
+    "accent": "Paris",
+    "age": 36,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Précise",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-12",
+    "name": "Authoritative Advisor 12",
+    "accent": "Paris",
+    "age": 33,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-2",
+    "name": "Authoritative Advisor 2",
+    "accent": "Paris",
+    "age": 38,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Accueillante",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-3",
+    "name": "Authoritative Advisor 3",
+    "accent": "Paris",
+    "age": 38,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-4",
+    "name": "Authoritative Advisor 4",
+    "accent": "Paris",
+    "age": 43,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-5",
+    "name": "Authoritative Advisor 5",
+    "accent": "Paris",
+    "age": 36,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Accueillante",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-6",
+    "name": "Authoritative Advisor 6",
+    "accent": "Paris",
+    "age": 37,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-7",
+    "name": "Authoritative Advisor 7",
+    "accent": "Paris",
+    "age": 31,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-8",
+    "name": "Authoritative Advisor 8",
+    "accent": "Paris",
+    "age": 42,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-advisor-9",
+    "name": "Authoritative Advisor 9",
+    "accent": "Paris",
+    "age": 29,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-1",
+    "name": "Digital Assistant 1",
+    "accent": "Paris",
+    "age": 35,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-10",
+    "name": "Digital Assistant 10",
+    "accent": "Paris",
+    "age": 35,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-11",
+    "name": "Digital Assistant 11",
+    "accent": "Paris",
+    "age": 33,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Précise",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-12",
+    "name": "Digital Assistant 12",
+    "accent": "Paris",
+    "age": 22,
+    "gender": "female",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-2",
+    "name": "Digital Assistant 2",
+    "accent": "Paris",
+    "age": 39,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-3",
+    "name": "Digital Assistant 3",
+    "accent": "Paris",
+    "age": 31,
+    "gender": "female",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-4",
+    "name": "Digital Assistant 4",
+    "accent": "Paris",
+    "age": 61,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-5",
+    "name": "Digital Assistant 5",
+    "accent": "Paris",
+    "age": 44,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-6",
+    "name": "Digital Assistant 6",
+    "accent": "Paris",
+    "age": 31,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Énergique",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-7",
+    "name": "Digital Assistant 7",
+    "accent": "Paris",
+    "age": 34,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-8",
+    "name": "Digital Assistant 8",
+    "accent": "Paris",
+    "age": 45,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-assistant-9",
+    "name": "Digital Assistant 9",
+    "accent": "Paris",
+    "age": 45,
+    "gender": "neutral",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-1",
+    "name": "Concierge 1",
+    "accent": "Paris",
+    "age": 43,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-10",
+    "name": "Concierge 10",
+    "accent": "Paris",
+    "age": 46,
+    "gender": "neutral",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-11",
+    "name": "Concierge 11",
+    "accent": "Paris",
+    "age": 30,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-12",
+    "name": "Concierge 12",
+    "accent": "Paris",
+    "age": 24,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Énergique",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-2",
+    "name": "Concierge 2",
+    "accent": "Paris",
+    "age": 26,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-3",
+    "name": "Concierge 3",
+    "accent": "Paris",
+    "age": 58,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-4",
+    "name": "Concierge 4",
+    "accent": "Paris",
+    "age": 55,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-5",
+    "name": "Concierge 5",
+    "accent": "Paris",
+    "age": 23,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Douce",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-6",
+    "name": "Concierge 6",
+    "accent": "Paris",
+    "age": 42,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-7",
+    "name": "Concierge 7",
+    "accent": "Paris",
+    "age": 37,
+    "gender": "male",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-8",
+    "name": "Concierge 8",
+    "accent": "Paris",
+    "age": 39,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-concierge-9",
+    "name": "Concierge 9",
+    "accent": "Paris",
+    "age": 46,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-1",
+    "name": "Call Center Agent 1",
+    "accent": "Paris",
+    "age": 37,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Accueillante",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-10",
+    "name": "Call Center Agent 10",
+    "accent": "Paris",
+    "age": 53,
+    "gender": "neutral",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-11",
+    "name": "Call Center Agent 11",
+    "accent": "Paris",
+    "age": 62,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Accueillante",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-12",
+    "name": "Call Center Agent 12",
+    "accent": "Paris",
+    "age": 59,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Détendue",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-2",
+    "name": "Call Center Agent 2",
+    "accent": "Paris",
+    "age": 28,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-3",
+    "name": "Call Center Agent 3",
+    "accent": "Paris",
+    "age": 51,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-4",
+    "name": "Call Center Agent 4",
+    "accent": "Paris",
+    "age": 60,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-5",
+    "name": "Call Center Agent 5",
+    "accent": "Paris",
+    "age": 23,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-6",
+    "name": "Call Center Agent 6",
+    "accent": "Paris",
+    "age": 35,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-7",
+    "name": "Call Center Agent 7",
+    "accent": "Paris",
+    "age": 43,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-8",
+    "name": "Call Center Agent 8",
+    "accent": "Paris",
+    "age": 45,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-csagent-9",
+    "name": "Call Center Agent 9",
+    "accent": "Paris",
+    "age": 53,
+    "gender": "neutral",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-1",
+    "name": "Podcaster 1",
+    "accent": "Paris",
+    "age": 41,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-10",
+    "name": "Podcaster 10",
+    "accent": "Paris",
+    "age": 22,
+    "gender": "neutral",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-11",
+    "name": "Podcaster 11",
+    "accent": "Paris",
+    "age": 50,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-12",
+    "name": "Podcaster 12",
+    "accent": "Paris",
+    "age": 55,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-2",
+    "name": "Podcaster 2",
+    "accent": "Paris",
+    "age": 34,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-3",
+    "name": "Podcaster 3",
+    "accent": "Paris",
+    "age": 34,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-5",
+    "name": "Podcaster 5",
+    "accent": "Paris",
+    "age": 61,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-6",
+    "name": "Podcaster 6",
+    "accent": "Paris",
+    "age": 26,
+    "gender": "male",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-7",
+    "name": "Podcaster 7",
+    "accent": "Paris",
+    "age": 46,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-8",
+    "name": "Podcaster 8",
+    "accent": "Paris",
+    "age": 28,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-podcaster-9",
+    "name": "Podcaster 9",
+    "accent": "Paris",
+    "age": 28,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-1",
+    "name": "Training Voiceover 1",
+    "accent": "Paris",
+    "age": 28,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Énergique",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-2",
+    "name": "Training Voiceover 2",
+    "accent": "Paris",
+    "age": 49,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-3",
+    "name": "Training Voiceover 3",
+    "accent": "Paris",
+    "age": 46,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Énergique",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-4",
+    "name": "Training Voiceover 4",
+    "accent": "Paris",
+    "age": 25,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-5",
+    "name": "Training Voiceover 5",
+    "accent": "Paris",
+    "age": 53,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Énergique",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-6",
+    "name": "Training Voiceover 6",
+    "accent": "Paris",
+    "age": 46,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-7",
+    "name": "Training Voiceover 7",
+    "accent": "Paris",
+    "age": 43,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-8",
+    "name": "Training Voiceover 8",
+    "accent": "Paris",
+    "age": 50,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-training-9",
+    "name": "Training Voiceover 9",
+    "accent": "Paris",
+    "age": 34,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-1",
+    "name": "Tutor 1",
+    "accent": "Paris",
+    "age": 42,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Précise",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-10",
+    "name": "Tutor 10",
+    "accent": "Paris",
+    "age": 30,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-11",
+    "name": "Tutor 11",
+    "accent": "Paris",
+    "age": 36,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-2",
+    "name": "Tutor 2",
+    "accent": "Paris",
+    "age": 54,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-3",
+    "name": "Tutor 3",
+    "accent": "Paris",
+    "age": 23,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Énergique",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-4",
+    "name": "Tutor 4",
+    "accent": "Paris",
+    "age": 41,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-5",
+    "name": "Tutor 5",
+    "accent": "Paris",
+    "age": 34,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-6",
+    "name": "Tutor 6",
+    "accent": "Paris",
+    "age": 59,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-7",
+    "name": "Tutor 7",
+    "accent": "Paris",
+    "age": 61,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-8",
+    "name": "Tutor 8",
+    "accent": "Paris",
+    "age": 52,
+    "gender": "male",
+    "pitch": "medium",
+    "tone": "Énergique",
+    "featured": false
+  },
+  {
+    "id": "fr-fr-tutor-9",
+    "name": "Tutor 9",
+    "accent": "Paris",
+    "age": 34,
+    "gender": "female",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-advisor-1",
+    "name": "Authoritative Advisor 1",
+    "accent": "Montréal",
+    "age": 31,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-advisor-2",
+    "name": "Authoritative Advisor 2",
+    "accent": "Montréal",
+    "age": 47,
+    "gender": "male",
+    "pitch": "medium",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-advisor-3",
+    "name": "Authoritative Advisor 3",
+    "accent": "Montréal",
+    "age": 60,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-advisor-4",
+    "name": "Authoritative Advisor 4",
+    "accent": "Montréal",
+    "age": 39,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-advisor-5",
+    "name": "Authoritative Advisor 5",
+    "accent": "Montréal",
+    "age": 58,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-advisor-6",
+    "name": "Authoritative Advisor 6",
+    "accent": "Montréal",
+    "age": 23,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Douce",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-advisor-7",
+    "name": "Authoritative Advisor 7",
+    "accent": "Montréal",
+    "age": 53,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-advisor-8",
+    "name": "Authoritative Advisor 8",
+    "accent": "Montréal",
+    "age": 23,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-assistant-1",
+    "name": "Digital Assistant 1",
+    "accent": "Montréal",
+    "age": 60,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Précise",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-assistant-2",
+    "name": "Digital Assistant 2",
+    "accent": "Montréal",
+    "age": 48,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-assistant-3",
+    "name": "Digital Assistant 3",
+    "accent": "Montréal",
+    "age": 86,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-assistant-4",
+    "name": "Digital Assistant 4",
+    "accent": "Montréal",
+    "age": 34,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-assistant-5",
+    "name": "Digital Assistant 5",
+    "accent": "Montréal",
+    "age": 43,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-assistant-6",
+    "name": "Digital Assistant 6",
+    "accent": "Montréal",
+    "age": 50,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-assistant-7",
+    "name": "Digital Assistant 7",
+    "accent": "Montréal",
+    "age": 61,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-assistant-8",
+    "name": "Digital Assistant 8",
+    "accent": "Montréal",
+    "age": 35,
+    "gender": "male",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-commercial-1",
+    "name": "Commercial Voiceover 1",
+    "accent": "Montréal",
+    "age": 39,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-commercial-2",
+    "name": "Commercial Voiceover 2",
+    "accent": "Montréal",
+    "age": 51,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Précise",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-commercial-4",
+    "name": "Commercial Voiceover 4",
+    "accent": "Montréal",
+    "age": 21,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-commercial-5",
+    "name": "Commercial Voiceover 5",
+    "accent": "Montréal",
+    "age": 23,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-commercial-6",
+    "name": "Commercial Voiceover 6",
+    "accent": "Montréal",
+    "age": 26,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-commercial-7",
+    "name": "Commercial Voiceover 7",
+    "accent": "Montréal",
+    "age": 60,
+    "gender": "female",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-commercial-8",
+    "name": "Commercial Voiceover 8",
+    "accent": "Montréal",
+    "age": 40,
+    "gender": "male",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-concierge-1",
+    "name": "Concierge 1",
+    "accent": "Montréal",
+    "age": 45,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-concierge-2",
+    "name": "Concierge 2",
+    "accent": "Montréal",
+    "age": 58,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-concierge-3",
+    "name": "Concierge 3",
+    "accent": "Montréal",
+    "age": 53,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-concierge-4",
+    "name": "Concierge 4",
+    "accent": "Montréal",
+    "age": 42,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-concierge-5",
+    "name": "Concierge 5",
+    "accent": "Montréal",
+    "age": 47,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-concierge-6",
+    "name": "Concierge 6",
+    "accent": "Montréal",
+    "age": 40,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-concierge-7",
+    "name": "Concierge 7",
+    "accent": "Montréal",
+    "age": 58,
+    "gender": "female",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-concierge-8",
+    "name": "Concierge 8",
+    "accent": "Montréal",
+    "age": 24,
+    "gender": "female",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-csagent-1",
+    "name": "Call Center Agent 1",
+    "accent": "Montréal",
+    "age": 36,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Précise",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-csagent-2",
+    "name": "Call Center Agent 2",
+    "accent": "Montréal",
+    "age": 37,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-csagent-3",
+    "name": "Call Center Agent 3",
+    "accent": "Montréal",
+    "age": 25,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-csagent-4",
+    "name": "Call Center Agent 4",
+    "accent": "Montréal",
+    "age": 22,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-csagent-6",
+    "name": "Call Center Agent 6",
+    "accent": "Montréal",
+    "age": 57,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-csagent-7",
+    "name": "Call Center Agent 7",
+    "accent": "Montréal",
+    "age": 41,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Douce",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-csagent-8",
+    "name": "Call Center Agent 8",
+    "accent": "Montréal",
+    "age": 24,
+    "gender": "male",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-podcaster-1",
+    "name": "Podcaster 1",
+    "accent": "Montréal",
+    "age": 25,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-podcaster-2",
+    "name": "Podcaster 2",
+    "accent": "Montréal",
+    "age": 41,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-podcaster-3",
+    "name": "Podcaster 3",
+    "accent": "Montréal",
+    "age": 25,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-podcaster-4",
+    "name": "Podcaster 4",
+    "accent": "Montréal",
+    "age": 52,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Détendue",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-podcaster-5",
+    "name": "Podcaster 5",
+    "accent": "Montréal",
+    "age": 27,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-podcaster-7",
+    "name": "Podcaster 7",
+    "accent": "Montréal",
+    "age": 49,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-podcaster-8",
+    "name": "Podcaster 8",
+    "accent": "Montréal",
+    "age": 47,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Professionnelle",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-storyteller-1",
+    "name": "Storyteller 1",
+    "accent": "Montréal",
+    "age": 29,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-storyteller-2",
+    "name": "Storyteller 2",
+    "accent": "Montréal",
+    "age": 61,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-storyteller-3",
+    "name": "Storyteller 3",
+    "accent": "Montréal",
+    "age": 65,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-techagent-1",
+    "name": "Tech Advisor 1",
+    "accent": "Montréal",
+    "age": 30,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-techagent-2",
+    "name": "Tech Advisor 2",
+    "accent": "Montréal",
+    "age": 49,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-techagent-3",
+    "name": "Tech Advisor 3",
+    "accent": "Montréal",
+    "age": 44,
+    "gender": "female",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-techagent-4",
+    "name": "Tech Advisor 4",
+    "accent": "Montréal",
+    "age": 36,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-training-1",
+    "name": "Training Voiceover 1",
+    "accent": "Montréal",
+    "age": 40,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-training-2",
+    "name": "Training Voiceover 2",
+    "accent": "Montréal",
+    "age": 34,
+    "gender": "female",
+    "pitch": "high",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-training-3",
+    "name": "Training Voiceover 3",
+    "accent": "Montréal",
+    "age": 44,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-training-4",
+    "name": "Training Voiceover 4",
+    "accent": "Montréal",
+    "age": 26,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-training-5",
+    "name": "Training Voiceover 5",
+    "accent": "Montréal",
+    "age": 45,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-tutor-1",
+    "name": "Tutor 1",
+    "accent": "Montréal",
+    "age": 43,
+    "gender": "female",
+    "pitch": "high",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-tutor-2",
+    "name": "Tutor 2",
+    "accent": "Montréal",
+    "age": 54,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Claire",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-tutor-3",
+    "name": "Tutor 3",
+    "accent": "Montréal",
+    "age": 46,
+    "gender": "female",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-tutor-4",
+    "name": "Tutor 4",
+    "accent": "Montréal",
+    "age": 25,
+    "gender": "male",
+    "pitch": "low",
+    "tone": "Chaleureuse",
+    "featured": false
+  },
+  {
+    "id": "fr-ca-tutor-5",
+    "name": "Tutor 5",
+    "accent": "Montréal",
+    "age": 25,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-tutor-6",
+    "name": "Tutor 6",
+    "accent": "Montréal",
+    "age": 28,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-tutor-7",
+    "name": "Tutor 7",
+    "accent": "Montréal",
+    "age": 37,
+    "gender": "female",
+    "pitch": "medium",
+    "tone": null,
+    "featured": false
+  },
+  {
+    "id": "fr-ca-tutor-8",
+    "name": "Tutor 8",
+    "accent": "Montréal",
+    "age": 29,
+    "gender": "male",
+    "pitch": "low",
+    "tone": null,
+    "featured": false
+  }
+]

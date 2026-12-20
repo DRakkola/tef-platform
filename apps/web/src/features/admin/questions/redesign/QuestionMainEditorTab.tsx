@@ -54,7 +54,7 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {(modalityStr === "listening" || question.task_type?.modality === "listening") && <Button asChild variant="outline" className="min-h-11"><Link to={`/admin/media?tab=listening${question.stimulus_id ? `&stimulus=${question.stimulus_id}` : ""}`}>Modifier le transcript et générer l’audio</Link></Button>}
+      {(modalityStr === "listening" || question.task_type?.modality === "listening") && <Button asChild variant="outline" className="min-h-11"><Link to={`/admin/studio-audio${question.stimulus_id ? `?stimulus=${question.stimulus_id}` : ""}`}>Modifier le transcript et générer l’audio</Link></Button>}
       {/* 1. Document support (Stimulus) */}
       {question.stimulus?.id && question.stimulus.version ? <SharedQuestionDocument disabled={disabled} question={question} onSaved={doc => onSharedDocumentSaved?.(doc)} /> : <QuestionStimulusEditor
         stimulusTitle={stimTitle}

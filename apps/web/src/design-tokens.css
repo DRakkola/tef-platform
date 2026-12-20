@@ -163,7 +163,7 @@
 }
 
 /* Admin workspace and its portaled menus, sheets and dialogs. */
-:root:has(.admin-workspace) {
+:root:has(.admin-workspace):not(:has(.studio-shell, .media-library)) {
   --primary: #3054ec;
   --primary-pressed: #1f3cc6;
   --primary-text: #2044d2;
@@ -173,12 +173,14 @@
   --ring: var(--primary);
   --input: #c8c9cf;
   --border: #dedfe3;
+  --radius-pill: 9px;
+  --radius-panel: 12px;
+}
+:root:has(.admin-workspace) {
   --sidebar: var(--background);
   --sidebar-background: var(--background);
   --sidebar-active: #181818;
   --sidebar-active-foreground: white;
-  --radius-pill: 9px;
-  --radius-panel: 12px;
   --admin-section: #f5f5f6;
   --admin-ink: #18181a;
   --admin-steel: #626266;
@@ -187,7 +189,7 @@
   --admin-down: #c52228;
   --admin-header-height: 84px;
 }
-:root.dark:has(.admin-workspace) {
+:root.dark:has(.admin-workspace):not(:has(.studio-shell, .media-library)) {
   --primary: #385be5;
   --primary-pressed: #2946ca;
   --primary-text: #afc0ff;
@@ -199,6 +201,8 @@
   --popover: #202126;
   --border: #383940;
   --input: #585a65;
+}
+:root.dark:has(.admin-workspace) {
   --sidebar-active: #f6f7fa;
   --sidebar-active-foreground: #16171b;
   --admin-section: #24252a;

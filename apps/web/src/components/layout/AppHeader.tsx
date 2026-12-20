@@ -53,6 +53,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin/questions/documents": "Documents partagés",
   "/admin/exercises": "Exercices Drill",
   "/admin/writing-tasks": "Sujets d'écriture",
+  "/admin/studio-audio": "Studio audio IA",
   "/admin/media": "Gestionnaire de Médias",
   "/admin/reviews": "File de Révision",
   "/admin/audit-logs": "Journal d'Audit",

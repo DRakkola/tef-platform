@@ -2,14 +2,14 @@
   "version": 1,
   "active": true,
   "skill": "plan",
-  "keyword": "plan the",
+  "keyword": "$plan",
   "phase": "planning",
-  "activated_at": "2026-11-25T13:03:30.582Z",
-  "updated_at": "2026-11-25T13:03:30.582Z",
+  "activated_at": "2026-12-20T00:14:30.024Z",
+  "updated_at": "2026-12-20T00:45:09.921Z",
   "source": "keyword-detector",
   "session_id": "",
-  "thread_id": "01a1f750-68ea-75c3-9001-c9bd6d2ad682",
-  "turn_id": "01a212c2-aba7-7962-9266-0d0cb05336f9",
-  "iteration": 28,
-  "last_turn_at": "2026-12-02T08:58:47.931Z"
+  "thread_id": "01a290cb-73dc-73d2-9bf0-4ae205acdc54",
+  "turn_id": "01a290e8-2527-72a1-a59e-5db6a91b2e1d",
+  "iteration": 7,
+  "last_turn_at": "2026-12-20T01:09:39.613Z"
 }
