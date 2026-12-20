@@ -12,6 +12,35 @@ def test_celery_health_check_task():
     assert data["check_id"] == "test-run-123"
 
 
+def test_worker_import_registers_all_orm_models(tmp_path):
+    """Prevent early practice-pool queries from poisoning SQLAlchemy mapper config."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = """
+import app.workers.tasks
+from sqlalchemy import select
+from sqlalchemy.orm import configure_mappers
+from app.modules.practice_pool.models import PracticeRequest
+
+configure_mappers()
+assert select(PracticeRequest) is not None
+"""
+    subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(__file__).parents[1],
+        env={
+            **os.environ,
+            "ENVIRONMENT": "testing",
+            "DATABASE_URL": f"sqlite+aiosqlite:///{tmp_path}/worker.db",
+        },
+        check=True,
+        timeout=30,
+    )
+
+
 def test_embedded_production_schedule(tmp_path):
     """Exercise the real startup shell without connecting to Redis or the deployed database."""
     import json

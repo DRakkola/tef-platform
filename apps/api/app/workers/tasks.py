@@ -27,8 +27,11 @@ from app.modules.practice_pool.models import (
 )
 from app.modules.practice_pool.presence import get_presence_manager
 from app.modules.practice_pool.transport import get_practice_media_transport
+from app.workers.model_registry import register_domain_models
 
 logger = structlog.get_logger("tef-api.workers")
+
+register_domain_models()
 
 
 def run_async(coro: Coroutine[Any, Any, Any]) -> Any:
