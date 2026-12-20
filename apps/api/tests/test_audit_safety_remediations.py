@@ -1,6 +1,6 @@
 """Tests for Audit Safety Remediations:
 - F-01: Disable dangerous hard delete & safe archival
-- F-02: Accurate skill usage aggregation (including subskill_id)
+- F-02: Accurate skill usage aggregation (including child skills)
 - F-04: Scope readiness calculation to active taxonomy
 - F-05: Unify CEFR cutoffs between assessment scoring and learning estimation
 """
@@ -166,7 +166,7 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
     assert usage_map[container.id].total_dependencies == 0
     assert usage_map[leaf.id].total_dependencies == 0
 
-    # 2. Create Assessment, Section, Question tagged with container as skill_id and leaf as subskill_id
+    # 2. Create Assessment, Section, Question tagged at both levels
     asmt = Assessment(
         id=uuid.uuid4(),
         title="Diagnostic Assessment",
@@ -191,7 +191,6 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
 
     q1 = Question(
         id=uuid.uuid4(),
-        section_id=sec.id,
         question_type=QuestionType.SINGLE_CHOICE,
         prompt="Sample Reading Question",
         order_index=1,
@@ -201,8 +200,14 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
     )
     db_session.add(q1)
     await db_session.flush()
+    from app.modules.assessments.models import AssessmentSectionQuestion
 
-    # Tag q1 with container as skill_id AND leaf as subskill_id
+    db_session.add(
+        AssessmentSectionQuestion(assessment_section_id=sec.id, question_id=q1.id, order_index=1)
+    )
+    await db_session.flush()
+
+    # Tag q1 with separate parent and leaf tags
     tag1 = QuestionSkillTag(
         id=uuid.uuid4(),
         question_id=q1.id,
@@ -213,7 +218,7 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
     db_session.add(tag1)
     await db_session.flush()
 
-    # Create Exercise tagged with leaf as subskill_id
+    # Create Exercise tagged with the same two tags
     ex1 = Exercise(
         id=uuid.uuid4(),
         title="Reading Exercise",
@@ -247,7 +252,7 @@ async def test_usage_aggregation_container_and_leaf(db_session: AsyncSession):
     assert usage_map[container.id].exercises == 1
     assert usage_map[container.id].assessments == 1
 
-    # LEAF usage must be accurately counted even though it was passed in subskill_id!
+    # The leaf must have its own counts.
     assert usage_map[leaf.id].questions == 1
     assert usage_map[leaf.id].exercises == 1
     assert usage_map[leaf.id].assessments == 1
@@ -344,7 +349,7 @@ async def test_subskill_delete_safeguards_and_archival(
     db_session.add_all([student_skill, evidence, assessment_record])
     await db_session.flush()
 
-    # 3. Attempt to hard-delete subskill via SubSkillService -> MUST FAIL with 409
+    # 3. Deleting a child with historical records must fail.
     with pytest.raises(AppException) as exc_info:
         await TaxonomyService.delete_skill_safe(db_session, child_skill.id)
     assert exc_info.value.status_code == 400

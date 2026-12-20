@@ -546,11 +546,11 @@ class AdminQuestionResponse(QuestionBankFields):
                 if rel_list not in d:
                     d[rel_list] = []
             if not d.get("stimulus_text"):
-                stim_obj = getattr(data, "stimulus", None)
+                stim_obj = d.get("stimulus")
                 if stim_obj:
                     d["stimulus_text"] = getattr(stim_obj, "content_text", None)
             if not d.get("validation_status"):
-                val_list = d.get("validations") or getattr(data, "validations", None)
+                val_list = d.get("validations")
                 if val_list and len(val_list) > 0:
                     first_val = val_list[0]
                     d["validation_status"] = getattr(first_val, "validation_status", None) or (

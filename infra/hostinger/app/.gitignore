@@ -5,3 +5,9 @@ releases/
 
 config.json
 previous.json
+state.json
+watch.lock
+release.log
+previous.log
+__pycache__/
+main.git/

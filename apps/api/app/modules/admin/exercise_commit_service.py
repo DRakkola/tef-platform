@@ -182,7 +182,7 @@ class ExerciseCommitService:
                 await TaggingValidationEngine.validate_skill_tags(db=db, tags=skill_tags)
             except AppException as e:
                 blocking_reasons.append(f"Validation taxonomique échouée : {e.message}")
-            except (ValueError, TypeError, KeyError, AppException, SQLAlchemyError) as e:
+            except (ValueError, TypeError, KeyError, SQLAlchemyError) as e:
                 blocking_reasons.append(f"Erreur de validation taxonomique : {e!s}")
 
         is_eligible = len(blocking_reasons) == 0

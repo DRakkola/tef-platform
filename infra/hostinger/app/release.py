@@ -226,11 +226,49 @@ def deploy(oship, config, sha, images):
         raise RuntimeError("Restored previous release")
 
 
-def release(config, sha):
+def checkout_main(checkout, sha):
+    # Keep the network fetch incremental. The build gets its own object store
+    # so the whole history is visible to the scanner inside Docker.
+    cache = ROOT / "main.git"
+    if not cache.exists():
+        subprocess.run(["git", "init", "--bare", str(cache)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(cache),
+            "fetch",
+            "--no-tags",
+            REPO,
+            "+refs/heads/main:refs/heads/main",
+        ],
+        check=True,
+        timeout=900,
+    )
+    subprocess.run(
+        [
+            "git",
+            "clone",
+            "--no-hardlinks",
+            "--single-branch",
+            "--branch",
+            "main",
+            "--no-tags",
+            str(cache),
+            str(checkout),
+        ],
+        check=True,
+    )
+    if output("git", "rev-parse", "HEAD", cwd=checkout) != sha:
+        raise RuntimeError("Main changed during checkout")
+
+
+def release(config, sha, before_deploy=None):
     if not re.fullmatch(r"[0-9a-f]{40}", sha) or head() != sha:
         raise RuntimeError("Expected the current main revision")
     ssh = [
         "ssh",
+        "-C",
         "-o",
         "BatchMode=yes",
         "-o",
@@ -247,21 +285,7 @@ def release(config, sha):
     ]
     with tempfile.TemporaryDirectory(prefix="tef-release-") as tmp:
         checkout = Path(tmp) / "source"
-        subprocess.run(
-            [
-                "git",
-                "clone",
-                "--single-branch",
-                "--branch",
-                "main",
-                "--no-tags",
-                REPO,
-                str(checkout),
-            ],
-            check=True,
-        )
-        if output("git", "rev-parse", "HEAD", cwd=checkout) != sha:
-            raise RuntimeError("Main changed during checkout")
+        checkout_main(checkout, sha)
         # A database change needs its separately approved one-off Alembic job.
         tree = output("git", "rev-parse", "HEAD:apps/api/alembic", cwd=checkout)
         if tree != config["approvedAlembicTree"]:
@@ -271,9 +295,13 @@ def release(config, sha):
         subprocess.run(
             ["bash", str(ROOT / "check-release.sh")], cwd=checkout, check=True
         )
+        if head() != sha:
+            raise RuntimeError("Superseded checks")
         images = publish(ssh, sha, checkout)
     desktop = Desktop(config["organization"])
     try:
+        if before_deploy:
+            before_deploy()
         deploy(desktop, config, sha, images)
     finally:
         desktop.close()

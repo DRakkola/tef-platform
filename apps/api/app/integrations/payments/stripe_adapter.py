@@ -68,7 +68,7 @@ class StripePaymentProvider(PaymentProvider):
                     )
                 line_items = [{"price": params.provider_price_id, "quantity": 1}]
 
-            checkout_params = {
+            checkout_params: dict[str, object] = {
                 "line_items": line_items,
                 "integration_identifier": "tef-checkout-qhjrmcva",
                 **(

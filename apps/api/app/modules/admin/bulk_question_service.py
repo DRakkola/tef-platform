@@ -8,7 +8,6 @@ import io
 import json
 import re
 import uuid
-from typing import ClassVar
 from typing import Any, ClassVar
 
 import structlog
@@ -682,7 +681,7 @@ class BulkQuestionService:
                                     case_sensitive=bool(g.get("case_sensitive", False)),
                                 )
                             )
-            except (TypeError,ValueError,KeyError):
+            except TypeError, ValueError, KeyError:
                 logger.warning("invalid_gap")
 
         if gaps and not options:
@@ -874,7 +873,7 @@ class BulkQuestionService:
                 if isinstance(container, str):
                     try:
                         container = json.loads(container)
-                    except (ValueError,TypeError):
+                    except ValueError, TypeError:
                         container = None
                 if isinstance(container, dict):
                     raw_gaps = (
@@ -896,7 +895,7 @@ class BulkQuestionService:
         if isinstance(raw_gaps, str):
             try:
                 raw_gaps = json.loads(raw_gaps)
-            except (ValueError,TypeError):
+            except ValueError, TypeError:
                 raw_gaps = []
 
         # If raw_gaps is a dictionary (e.g. {"1": {...}, "2": {...}} or {"gaps": [...]})
@@ -1244,7 +1243,7 @@ class BulkQuestionService:
         if isinstance(scoring_payload_dict, str):
             try:
                 scoring_payload_dict = json.loads(scoring_payload_dict)
-            except (ValueError,TypeError):
+            except ValueError, TypeError:
                 scoring_payload_dict = None
         elif not isinstance(scoring_payload_dict, dict):
             scoring_payload_dict = None
@@ -1864,8 +1863,11 @@ class BulkQuestionService:
         ):
             matched.append("paraphrase_and_synonym_recognition")
 
-        if any(w in text for w in ("associez", "correspond", "compar", "différence", "profil")) and "compare_information" in skills_by_code:
-                matched.append("compare_information")
+        if (
+            any(w in text for w in ("associez", "correspond", "compar", "différence", "profil"))
+            and "compare_information" in skills_by_code
+        ):
+            matched.append("compare_information")
 
         if (
             any(
@@ -1892,18 +1894,30 @@ class BulkQuestionService:
         ):
             matched.append("discourse_connectors")
 
-        if any(w in text for w in ("préfixe", "suffixe", "radical", "formation du mot", "dérivé")) and "word_formation" in skills_by_code:
-                matched.append("word_formation")
+        if (
+            any(w in text for w in ("préfixe", "suffixe", "radical", "formation du mot", "dérivé"))
+            and "word_formation" in skills_by_code
+        ):
+            matched.append("word_formation")
 
-        if any(w in text for w in ("grammaire", "accord", "pluriel", "féminin", "participe passé")) and "grammatical_agreement" in skills_by_code:
-                matched.append("grammatical_agreement")
+        if (
+            any(w in text for w in ("grammaire", "accord", "pluriel", "féminin", "participe passé"))
+            and "grammatical_agreement" in skills_by_code
+        ):
+            matched.append("grammatical_agreement")
 
-        if any(w in text for w in ("subjonctif", "conditionnel", "mode")) and "mood_selection" in skills_by_code:
-                matched.append("mood_selection")
-        elif any(w in text for w in ("imparfait", "passé composé", "temps du verbe", "futur")) and "tense_selection" in skills_by_code:
-                matched.append("tense_selection")
+        if (
+            any(w in text for w in ("subjonctif", "conditionnel", "mode"))
+            and "mood_selection" in skills_by_code
+        ):
+            matched.append("mood_selection")
+        elif (
+            any(w in text for w in ("imparfait", "passé composé", "temps du verbe", "futur"))
+            and "tense_selection" in skills_by_code
+        ):
+            matched.append("tense_selection")
         elif any(w in text for w in ("conjug", "verbe")) and "verb_conjugation" in skills_by_code:
-                matched.append("verb_conjugation")
+            matched.append("verb_conjugation")
 
         if any(w in text for w in ("pronom", "antécédent", "renvoie à", "désigne", "remplace")):
             if "pronoun_usage" in skills_by_code:
@@ -1911,8 +1925,11 @@ class BulkQuestionService:
             elif "reference_resolution" in skills_by_code:
                 matched.append("reference_resolution")
 
-        if any(w in text for w in ("mot", "sens", "vocabulaire", "expression", "locution")) and "vocabulary_in_context" in skills_by_code:
-                matched.append("vocabulary_in_context")
+        if (
+            any(w in text for w in ("mot", "sens", "vocabulaire", "expression", "locution"))
+            and "vocabulary_in_context" in skills_by_code
+        ):
+            matched.append("vocabulary_in_context")
 
         # 2. Filter and align with TaskType allowed skills if available
         if task_type_code and task_type_code in cls.TASK_TYPE_ALLOWED_SKILLS:
