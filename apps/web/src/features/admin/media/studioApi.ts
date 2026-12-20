@@ -8,7 +8,12 @@ import {
   parseDialogue,
 } from "./listeningTranscript";
 
-export const backgrounds: Record<string,string> = {none:"Aucune",cafe:"Café",keyboard:"Clavier",street:"Rue"};
+export const backgrounds: Record<string, string> = {
+  none: "Aucune",
+  cafe: "Café",
+  keyboard: "Clavier",
+  street: "Rue",
+};
 const root = "/admin/content/studio";
 export const cues = [
   "Pause courte",
@@ -256,20 +261,25 @@ export function applyText(
       if (prior.text === turn.text) return prior;
       const before = words(prior.text),
         after = words(turn.text);
-      const shifted = prior.cues.map((c) => {
+      // Use the nearest matching boundary, including when a word occurs twice.
+      const shift = (c: Line["cues"][number]) => {
         if (!c.pos) return c;
         if (c.pos === before.length) return { ...c, pos: after.length };
-        const next = after.indexOf(before[c.pos]);
-        return {
-          ...c,
-          pos:
-            next >= 0
-              ? next
-              : after.includes(before[c.pos - 1])
-                ? after.indexOf(before[c.pos - 1]) + 1
-                : -1,
-        };
-      });
+        let pos = -1,
+          best = Infinity;
+        for (let at = 0; at <= after.length; at++) {
+          const left = before[c.pos - 1] === after[at - 1];
+          const right = before[c.pos] === after[at];
+          if (!left && !right) continue;
+          const distance = Math.abs(at - c.pos) + (left && right ? 0 : 1);
+          if (distance < best) {
+            pos = at;
+            best = distance;
+          }
+        }
+        return { ...c, pos };
+      };
+      const shifted = prior.cues.map(shift);
       const rewrite =
         shifted.some((c) => c.pos < 0) ||
         before.filter((w) => after.includes(w)).length <
@@ -278,7 +288,12 @@ export function applyText(
         retag.push(turn.turn_id);
         return { ...empty, override: prior.override };
       }
-      return { ...prior, ...turn, cues: shifted };
+      return {
+        ...prior,
+        ...turn,
+        cues: shifted,
+        removed: prior.removed.map(shift).filter((c) => c.pos >= 0),
+      };
     },
   );
   const cast = [...new Set(lines.map((x) => x.speaker))].map(
@@ -289,5 +304,10 @@ export function applyText(
         voice: voices[i]?.id ?? previous.cast[0].voice,
       },
   );
-  return { script: script.parse({ ...previous, cast, lines }), retag };
+  const validated = script.parse({ ...previous, cast, lines });
+  // Preserve untouched blocks (including their tag selections) across raw edits.
+  validated.lines = validated.lines.map((line, index) =>
+    previous.lines.includes(lines[index]) ? lines[index] : line,
+  );
+  return { script: validated, retag };
 }

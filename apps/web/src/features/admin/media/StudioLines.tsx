@@ -210,10 +210,13 @@ export function StudioLine({
   generate: () => void;
   auto: () => void;
 }) {
-  const [cursor, move] = useState<{ pos: number; index?: number } | null>(null);
+  const [insertion, move] = useState<{ pos: number; index?: number } | null>(
+    null,
+  );
   const [delivery, showDelivery] = useState(false),
     [listening, listen] = useState(false);
   const tokens = words(line.text);
+  const cursor = active ? insertion : null;
   const selected = cursor?.index;
   const remove = (index: number) => {
     update({
@@ -313,6 +316,7 @@ export function StudioLine({
           size="icon"
           aria-label="Régénérer la réplique"
           onClick={generate}
+          title="Nouvelle prise · 1 appel Gemini"
         >
           <RefreshCw />
         </Button>

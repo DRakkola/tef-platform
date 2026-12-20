@@ -1,0 +1,2 @@
+# The API image runs the startup script with /bin/sh, including the audio worker.
+start.sh text eol=lf

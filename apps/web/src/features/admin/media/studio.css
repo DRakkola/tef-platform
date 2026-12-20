@@ -25,7 +25,7 @@
 .studio-only-mobile {
   display: none;
 }
-.studio-editor [data-slot="audio-player"][data-slot="audio-player"]:has([data-slot="card-header"]) {
+.studio-editor [data-slot="audio-player"]:has([data-slot="card-header"]) {
   border: none;
   background: transparent;
 }
@@ -37,8 +37,25 @@
   padding: 0;
   clip-path: inset(50%);
 }
-.studio-editor [data-slot="audio-player"] [data-slot="card-content"] {padding:0}
-.admin-workspace .studio-list [data-slot="button"][aria-current] {border-radius:var(--radius-panel)}
+.studio-editor [data-slot="audio-player"] [data-slot="card-content"] {
+  padding: 0;
+}
+.admin-workspace .studio-list [data-slot="button"][aria-current] {
+  border-radius: var(--radius-panel);
+}
+.studio-generate {
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+.admin-workspace .studio-generate [data-slot="button"] {
+  border-radius: 0;
+}
+.studio-editor article {
+  padding-block: 0.55rem;
+}
+.studio-settings .studio-controls [data-slot="select-trigger"] {
+  min-height: 2.25rem;
+}
 .studio-controls {
   margin-inline: -4px;
   padding: 4px;

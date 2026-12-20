@@ -257,7 +257,7 @@ export function AudioStudioPage() {
               </div>
             )}
           </aside>
-          {upload && uploaded.data?.status !== 'succeeded' ? (
+          {upload && uploaded.data?.status !== "succeeded" ? (
             <div role="status" className="col-span-2 p-6">
               {uploaded.error ? (
                 <BankError error={uploaded.error} />
@@ -311,6 +311,7 @@ function Project(props: ProjectProps) {
     queryKey: ["studio", id],
     queryFn: () => getStudio(id),
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
     staleTime: 0,
   });
@@ -387,11 +388,13 @@ function Editor({
     notify("");
     compare(false);
   }
-  function change(part: Partial<Speaker>) {
-    set({
+  function change(part: Partial<Speaker>, save = false) {
+    const next = {
       ...script,
       cast: script.cast.map((p) => (p === person ? { ...p, ...part } : p)),
-    });
+    };
+    set(next);
+    if (save) mutation.mutate({ a: "save", next });
   }
   function select(index: number) {
     focus(index);
@@ -489,6 +492,7 @@ function Editor({
       open("convert");
       return;
     }
+    close();
     mutation.mutate({ a });
   }
   function tags(ids: string[]) {
@@ -522,7 +526,7 @@ function Editor({
           ? pending.length + " réplique(s) · quota Gemini"
           : "Mixage sans nouvel appel vocal"}
       </p>
-      <div className="flex">
+      <div className="studio-generate flex">
         <Button
           disabled={busy || (!stored.enabled && !!pending.length)}
           className="min-h-11 min-w-0 flex-1 rounded-r-none px-1"
@@ -697,7 +701,7 @@ function Editor({
               title={stored.title}
               version={stored.version}
               hasAudio={!!stored.approved_id}
-              disabled={!!local || !!preview}
+              disabled={!!local || !!preview || busy}
               onAttached={() => {
                 refresh();
                 void cache.invalidateQueries({ queryKey: ["studio", id] });
@@ -752,7 +756,8 @@ function Editor({
               <ChevronDown />
             </Button>
             <span className="ml-auto text-xs text-muted-foreground">
-              {script.lines.length} réplique(s)
+              {script.lines.length}{" "}
+              {script.lines.length === 1 ? "réplique" : "répliques"}
             </span>
           </div>
           {status}
@@ -766,7 +771,7 @@ function Editor({
             const dirty = pending.includes(l);
             return (
               <StudioLine
-                key={l.turn_id + ":" + stored.revision}
+                key={l.turn_id + ":" + stored.revision + ":" + l.text}
                 active={i === selected}
                 dirty={dirty}
                 line={l}
@@ -1024,7 +1029,7 @@ function Editor({
           }
           close={close}
           accept={() => {
-            change({ voice: candidate.id });
+            change({ voice: candidate.id }, true);
             close();
           }}
           label="Utiliser cette voix"
