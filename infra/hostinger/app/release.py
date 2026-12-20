@@ -226,11 +226,12 @@ def deploy(oship, config, sha, images):
         raise RuntimeError("Restored previous release")
 
 
-def release(config, sha):
+def release(config, sha, before_deploy=None):
     if not re.fullmatch(r"[0-9a-f]{40}", sha) or head() != sha:
         raise RuntimeError("Expected the current main revision")
     ssh = [
         "ssh",
+        "-C",
         "-o",
         "BatchMode=yes",
         "-o",
@@ -271,9 +272,13 @@ def release(config, sha):
         subprocess.run(
             ["bash", str(ROOT / "check-release.sh")], cwd=checkout, check=True
         )
+        if head() != sha:
+            raise RuntimeError("Superseded checks")
         images = publish(ssh, sha, checkout)
     desktop = Desktop(config["organization"])
     try:
+        if before_deploy:
+            before_deploy()
         deploy(desktop, config, sha, images)
     finally:
         desktop.close()

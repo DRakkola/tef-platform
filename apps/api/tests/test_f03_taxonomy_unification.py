@@ -271,12 +271,19 @@ async def test_historical_item_tags_and_evidence_resolve_to_canonical_skills(
 
     question = Question(
         id=uuid.uuid4(),
-        section_id=section.id,
         question_type=QuestionType.SINGLE_CHOICE,
         prompt="Sample Reading Question",
         points=1,
     )
     db_session.add(question)
+    await db_session.flush()
+    from app.modules.assessments.models import AssessmentSectionQuestion
+
+    db_session.add(
+        AssessmentSectionQuestion(
+            assessment_section_id=section.id, question_id=question.id, order_index=1
+        )
+    )
     await db_session.flush()
 
     tag = QuestionSkillTag(

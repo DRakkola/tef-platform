@@ -143,26 +143,37 @@ Caddy reported active automatic maintenance. An empty
 `CELERY_BEAT_TASKS` setting loads the full schedule, so configure an explicit
 task list before starting Beat. Encrypted off-site recovery remains pending.
 
-## Automatic releases under review
+## Automatic app releases
 
-OpenShip Desktop has no connected GitHub App or reachable push webhook.
-The standalone workflow in `tef-main.yml` passed OpenShip preview. It reads
-only the main revision every five minutes. The proposed runner has no
-SSH credentials, Docker socket or access to TEF volumes. The workflow has
-not been activated.
+OpenShip Desktop runs the standalone workflow in `tef-main.yml` every
+five minutes while the Mac is awake. A restricted Linux container reads
+the public main branch. It has no Docker socket or deployment credentials.
+The runner needs SSH from the Mac to Hostinger. Confirm the source IP
+allowlist if Actions reports connection timeouts.
 
-The Mac release helper expects the approved commit as its sole argument
-and a private config.json alongside the installed script with organization,
-project, server, destination and approvedAlembicTree. Use the tree ID for
-apps/api/alembic from the reviewed release. The helper uses a clean clone,
-checks main again before rollout and publishes only the API and web images.
-Its four-service rollout includes both Celery processes. A failed deployment
-or health check triggers rollback. Inspect unresolved deployments manually.
-The current project uses a mounted Nginx config. Review configuration and
-database migrations separately before changing the approved release.
+The user LaunchAgent `com.prepyourtef.release` checks for scheduled runs
+every two minutes. The installed copy lives in
+`~/Library/Application Support/TEF Release`. Check `release.log` and
+`state.json` there. Keep Docker Desktop and OpenShip open. The watcher
+accepts a single commit ID from the configured runner and confirms it
+against GitHub. Manual runs, forks, stale revisions and duplicate releases
+cannot trigger a rollout. GitHub-hosted Actions are independent.
 
-The Mac helper read service health via authenticated OpenShip MCP. The
-rollout and rollback passed simulated tests only. The release gates are
-blocked by five historical Gitleaks matches and 215 baseline Ruff findings.
-The public main branch at 97c7aef also lacks the Hostinger runtime changes.
-The live images remain pinned.
+A clean checkout must match the approved Alembic tree before testing.
+Review migrations separately and update approvedAlembicTree in the private
+config after the one-off migration. The full main history scan uses five
+exact historical fingerprints in .gitleaksignore. They identify browser
+anon keys, a documentation placeholder and an intentionally invalid test
+secret. No path or rule is excluded. Backend and web checks run in parallel.
+The Mac builds linux/amd64 images and sends them by SSH to the private
+registry. OpenShip updates the API, worker, Beat and web service by digest.
+Redis, Caddy and Supabase stay outside this rollout.
+
+A failed build retries after 30 minutes. If a rollout fails its health
+checks, the helper attempts to restore the four prior digests. For
+`review` or an interrupted `deploying` state, compare the OpenShip
+deployment with `previous.json` before retrying. An unchanged commit is
+never automatically promoted again after an ambiguous deployment.
+The watcher runs the locally installed scripts. Review and reinstall
+automation changes separately. Run `python3 -B -m unittest test_release`
+from this directory to test event validation and simulated rollback.

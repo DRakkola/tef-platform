@@ -33,9 +33,10 @@ def get_client_ip(request: Request) -> str:
 
 
 # Default limits per minute by category
+RESET_REQUESTS_PER_MINUTE = 3
 DEFAULT_CATEGORY_LIMITS: dict[str, int] = {
     "auth": 10,
-    "password_reset": 3,
+    "password_reset": RESET_REQUESTS_PER_MINUTE,
     "assessment_mutations": 60,
     "writing_submissions": 10,
     "ai_operations": 10,

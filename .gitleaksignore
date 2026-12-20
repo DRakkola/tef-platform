@@ -1,0 +1,5 @@
+69e84747e2e3119bae65a94808f2c80f9ef7710d:apps/web/src/core/supabase.ts:jwt:11
+9a55c31bb4ff1c6c7ebf1dbbd286c9fd3a1a07d0:apps/web/src/core/supabase.ts:jwt:11
+9a55c31bb4ff1c6c7ebf1dbbd286c9fd3a1a07d0:apps/web/src/core/supabase.ts:generic-api-key:10
+f52ef54eacd374efbc79e548d85ec7a46d51b729:docs/DISASTER_RECOVERY.md:curl-auth-header:126
+6ef5aa65de8dd9f0b74f5e1499b4dbac97f47c11:apps/api/tests/test_production_readiness.py:generic-api-key:30

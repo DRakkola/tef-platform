@@ -38,7 +38,7 @@ class StudentSegmentationService:
         "activated_student",
         "at_risk_student",
         "new_student",
-    ]
+    )
 
     @classmethod
     async def evaluate_student_segment(

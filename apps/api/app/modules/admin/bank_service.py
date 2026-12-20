@@ -222,8 +222,8 @@ class BankContentService:
         return hashlib.sha256(content.encode()).hexdigest()
 
     @staticmethod
-    def _prepare(data: dict[str, Any]) -> dict[str, Any]:
-        if data.get("modality") not in ("reading", "listening"):
+    def _prepare(data: dict[str, Any], *, portable: bool = False) -> dict[str, Any]:
+        if not portable and data.get("modality") not in ("reading", "listening"):
             raise AppException(
                 "Les documents sont réservés à la CE et la CO.", "INVALID_MODALITY", 422
             )
@@ -272,8 +272,10 @@ class BankContentService:
         return snapshot
 
     @staticmethod
-    async def create_stimulus(db: AsyncSession, payload, actor_id=None) -> Stimulus:
-        data = BankContentService._prepare(payload.model_dump(mode="json"))
+    async def create_stimulus(
+        db: AsyncSession, payload, actor_id=None, *, portable: bool = False
+    ) -> Stimulus:
+        data = BankContentService._prepare(payload.model_dump(mode="json"), portable=portable)
         existing = await db.scalar(
             select(Stimulus).where(Stimulus.content_hash == data["content_hash"])
         )
@@ -298,7 +300,12 @@ class BankContentService:
 
     @staticmethod
     async def revise_stimulus(
-        db: AsyncSession, stimulus_id: uuid.UUID, payload: StimulusPatch, actor_id=None
+        db: AsyncSession,
+        stimulus_id: uuid.UUID,
+        payload: StimulusPatch,
+        actor_id=None,
+        *,
+        portable: bool = False,
     ) -> Stimulus:
         stimulus = await db.scalar(
             select(Stimulus)
@@ -328,7 +335,7 @@ class BankContentService:
             changes.update(content_blocks=None, student_presentation=None)
         if "content_blocks" in changes and "student_presentation" not in changes:
             changes["student_presentation"] = None
-        data = BankContentService._prepare({**before, **changes})
+        data = BankContentService._prepare({**before, **changes}, portable=portable)
         if all(before.get(key) == data.get(key) for key in STIMULUS_FIELDS):
             return stimulus
         conflict = await db.scalar(
@@ -499,9 +506,14 @@ class BankContentService:
 
     @staticmethod
     async def write_group(
-        db: AsyncSession, payload: QuestionGroupWrite, actor_id=None, group_id=None
+        db: AsyncSession,
+        payload: QuestionGroupWrite,
+        actor_id=None,
+        group_id=None,
+        *,
+        portable: bool = False,
     ) -> QuestionGroupVersion:
-        if payload.modality not in ("reading", "listening"):
+        if not portable and payload.modality not in ("reading", "listening"):
             raise AppException("Seules la CE et la CO sont acceptées.", "INVALID_MODALITY", 422)
         if payload.task_type_id:
             task = await db.get(TaskType, payload.task_type_id)

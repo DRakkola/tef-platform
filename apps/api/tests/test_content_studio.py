@@ -64,7 +64,7 @@ async def test_skills_and_subskills_taxonomy(
 
     # 2. Create subskill
     sub_resp = await client.post(
-        f"/api/v1/admin/content/skills/{skill_id}/subskills",
+        f"/api/v1/admin/taxonomy/skills/{skill_id}/children",
         headers=admin_auth_headers,
         json={
             "code": f"ident_main_idea_{unique_suffix}",
@@ -87,7 +87,7 @@ async def test_skills_and_subskills_taxonomy(
 
     # 4. Update subskill
     update_resp = await client.put(
-        f"/api/v1/admin/content/subskills/{sub_id}",
+        f"/api/v1/admin/taxonomy/skills/{sub_id}",
         headers=admin_auth_headers,
         json={"name": "Identifier l'idée générale et le ton"},
     )
@@ -96,7 +96,7 @@ async def test_skills_and_subskills_taxonomy(
 
     # 5. Delete subskill
     del_resp = await client.delete(
-        f"/api/v1/admin/content/subskills/{sub_id}", headers=admin_auth_headers
+        f"/api/v1/admin/taxonomy/skills/{sub_id}", headers=admin_auth_headers
     )
     assert del_resp.status_code == 204
 

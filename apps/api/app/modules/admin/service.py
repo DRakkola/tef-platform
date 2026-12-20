@@ -1249,8 +1249,10 @@ class AdminContentService:
                 ),
             ),
         )
-        stmt = stmt.where(bank)
-        count_stmt = count_stmt.where(bank)
+        # Default bank views are CE/CO. Explicit admin queries also cover imported modalities.
+        if not modality or modality in BANK_MODALITIES:
+            stmt = stmt.where(bank)
+            count_stmt = count_stmt.where(bank)
         if status is None:
             visible = ~Question.stimulus.has(
                 Stimulus.source_metadata[LISTENING_REMOVED_AT].as_string().is_not(None)

@@ -656,10 +656,11 @@ async def _write(db, prepared, registry, skills, tasks, storage, uploaded, actor
                             **{k: v for k, v in fields.items() if k != "media_url"},
                         ),
                         actor_id,
+                        portable=True,
                     )
                 else:
                     entity = await BankContentService.create_stimulus(
-                        db, AdminStimulusCreate(**fields), actor_id
+                        db, AdminStimulusCreate(**fields), actor_id, portable=True
                     )
                 target_id, target_version = entity.id, entity.version
                 runtime_hash = await _runtime_hash(db, collection, entity)
@@ -767,7 +768,7 @@ async def _write(db, prepared, registry, skills, tasks, storage, uploaded, actor
                     else QuestionGroupWrite(**fields)
                 )
                 frozen = await BankContentService.write_group(
-                    db, payload, actor_id, group_id=entity.id if entity else None
+                    db, payload, actor_id, group_id=entity.id if entity else None, portable=True
                 )
                 entity = await db.get(QuestionGroup, frozen.group_id)
                 target_id, target_version = entity.id, entity.version

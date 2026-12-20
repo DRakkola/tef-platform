@@ -3,7 +3,7 @@
 set -euo pipefail
 export CI=true
 test -d apps/api && test -d apps/web
-docker run --rm --network none -v "$PWD:/repo:ro" \
+docker run --rm --network none -w /repo -v "$PWD:/repo:ro" \
   ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner --log-opts=--all
 (
   cd apps/api
@@ -14,7 +14,8 @@ docker run --rm --network none -v "$PWD:/repo:ro" \
   uv run --frozen bandit -r app
   uv run --frozen pip-audit
   uv run --frozen pytest -v
-)
+) &
+backend=$!
 (
   cd apps/web
   corepack pnpm@10.4.0 install --frozen-lockfile
@@ -22,4 +23,9 @@ docker run --rm --network none -v "$PWD:/repo:ro" \
   corepack pnpm@10.4.0 exec tsc -b
   corepack pnpm@10.4.0 test
   corepack pnpm@10.4.0 build
-)
+) &
+frontend=$!
+status=0
+wait "$backend" || status=1
+wait "$frontend" || status=1
+exit "$status"

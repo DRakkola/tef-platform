@@ -470,10 +470,14 @@ async def test_relational_usage_counts_and_deletion_protection(
     sec = AssessmentSection(
         id=section_id, assessment_id=assessment_id, title="Section A", order_index=1
     )
-    q = Question(
-        section_id=section_id, prompt="Choisissez la bonne forme", difficulty=3, level="B2"
-    )
+    q = Question(prompt="Choisissez la bonne forme", difficulty=3, level="B2")
     db_session.add_all([asmt, sec, q])
+    await db_session.flush()
+    from app.modules.assessments.models import AssessmentSectionQuestion
+
+    db_session.add(
+        AssessmentSectionQuestion(assessment_section_id=section_id, question_id=q.id, order_index=1)
+    )
     await db_session.flush()
 
     tag = QuestionSkillTag(question_id=q.id, skill_id=skill_id, weight=1.0)
