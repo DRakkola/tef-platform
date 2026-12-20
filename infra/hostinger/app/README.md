@@ -159,6 +159,7 @@ accepts a single commit ID from the configured runner and confirms it
 against GitHub. Manual runs, forks, stale revisions and duplicate releases
 cannot trigger a rollout. GitHub-hosted Actions are independent.
 
+The Mac keeps Git objects in main.git and fetches main from GitHub on every new build.
 A clean checkout must match the approved Alembic tree before testing.
 Review migrations separately and update approvedAlembicTree in the private
 config after the one-off migration. The full main history scan uses five

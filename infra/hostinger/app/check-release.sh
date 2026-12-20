@@ -18,7 +18,7 @@ docker run --rm --network none -w /repo -v "$PWD:/repo:ro" \
 backend=$!
 (
   cd apps/web
-  corepack pnpm@10.4.0 install --frozen-lockfile
+  corepack pnpm@10.4.0 install --ignore-workspace --frozen-lockfile
   corepack pnpm@10.4.0 lint
   corepack pnpm@10.4.0 exec tsc -b
   corepack pnpm@10.4.0 test
