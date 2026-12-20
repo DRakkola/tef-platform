@@ -78,6 +78,7 @@ async def test_studio_preview_and_approval(client, admin_auth_headers, db_sessio
     r = await client.post(url + "/approve", headers=admin_auth_headers, json=rev(s))
     assert r.status_code == 200, r.text
     s = r.json()
+    assert s["approved_timings"] == [s["timings"][k] for k in ("T1", "T2")]
     assert s["approved_id"] and not s["preview"] and "euh…" in s["approved_text"]
     assert "euh" not in s["script"]["lines"][0]["text"]
     s["script"]["lines"][1]["text"] = "À demain."
@@ -96,5 +97,12 @@ async def test_studio_preview_and_approval(client, admin_auth_headers, db_sessio
         url + "/jobs", headers=admin_auth_headers, json={**rev(legacy), "mode": "full"}
     )
     assert r.status_code == 409
-    converted = await run(legacy, "full", convert=True)
+    partial = await run(legacy, "line", turn_ids=["T2"])
+    assert partial["pending"] == ["T1"] and not partial["preview"]
+    assert partial["approved_id"] == legacy["approved_id"] and synth.call_count == 4
+    assert len(partial["timings"]["T2"]["starts"]) == 1
+    partial = await run(partial, "line", turn_ids=["T2"])
+    assert partial["pending"] == ["T1"] and synth.call_count == 5
+    converted = await run(partial, "smart")
+    assert synth.call_count == 6
     assert converted["approved_id"] == legacy["approved_id"] and converted["preview"]

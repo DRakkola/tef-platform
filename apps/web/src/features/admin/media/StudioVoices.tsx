@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AudioLines, Check, Play, Plus, Sparkles } from "lucide-react";
+import { AudioLines, Check, Plus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -63,7 +63,7 @@ export function StudioVoices({
     search: "",
   });
   const [pick, setPick] = useState(person.voice);
-  const [url, setUrl] = useState("");
+
   const current = studio.voices.find((v) => v.id === person.voice);
   const base = current?.design.base ?? person.voice;
   const others = studio.script.cast.filter((p) => p.name !== person.name);
@@ -136,15 +136,8 @@ export function StudioVoices({
             </span>
           </span>
         </Button>
-        {v.sample && (
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={"Écouter " + v.name}
-            onClick={() => setUrl(sampleUrl(v.id))}
-          >
-            <Play className="size-3.5" />
-          </Button>
+        {v.sample && (full || !modal) && (
+          <AudioPlayer variant="button" title={v.name} src={sampleUrl(v.id)} />
         )}
       </div>
     );
@@ -163,13 +156,7 @@ export function StudioVoices({
       Essayer sur la réplique · 1 appel IA
     </Button>
   );
-  const player = url ? (
-    <AudioPlayer variant="inline" src={url} key={url} title="Extrait de voix" />
-  ) : null;
-  const close = () => {
-    open(null);
-    setUrl("");
-  };
+  const close = () => open(null);
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex items-center justify-between">
@@ -204,7 +191,6 @@ export function StudioVoices({
         </div>
       )}
       {quick.map((v) => card(v))}
-      {!modal && player}
       <Button
         variant="ghost"
         size="sm"
@@ -281,7 +267,6 @@ export function StudioVoices({
               </TabsContent>
             ))}
           </Tabs>
-          {player}
           {test(pick)}
           {others.find((x) => x.voice === pick) && (
             <p role="status">
@@ -361,14 +346,18 @@ export function StudioVoices({
           {voices.find((x) => x.id === (design.base ?? base))?.sample && (
             <AudioPlayer
               src={sampleUrl(design.base ?? base)}
-              variant="inline"
+              variant="button"
+              showButtonTitle
               title="Voix de référence"
             />
           )}
           <Button
             disabled={!studio.enabled || busy}
             className="min-h-11"
-            onClick={() => {close();run({ mode: "design", design })}}
+            onClick={() => {
+              close();
+              run({ mode: "design", design });
+            }}
           >
             <Sparkles />
             Générer un aperçu · 1 création IA

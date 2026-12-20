@@ -114,14 +114,29 @@ async def view(db: AsyncSession, id: uuid.UUID, storage: StorageService) -> Stud
     def url(item: dict) -> str:
         return signed[item["key"]]
 
+    approved_text, turns = listening.require_transcript(row) if asset else ("", [])
+    approved_timings = (
+        res.get("approved_timings", []) if str(asset) == res.get("timed_asset") else []
+    )
+    if approved_text and not approved_timings:
+        approved_timings = [
+            {"turn_id": t.turn_id, "text": t.text, "duration": 0} for t in turns
+        ] or [{"turn_id": "NARRATOR", "text": approved_text, "duration": 0}]
     return StudioView(
+        timings={
+            k: v["timing"]
+            for k, v in res.get("takes", {}).items()
+            if k not in pending and "timing" in v
+        },
+        approved_timings=approved_timings,
+        sample_timing=res.get("sample", {}).get("timing"),
         version=row.version,
         revision=state.revision,
         title=row.title,
         enabled=bool(settings.GEMINI_API_KEY),
         script=script,
         approved_id=asset,
-        approved_text=listening.require_transcript(row)[0] if asset else "",
+        approved_text=approved_text,
         needs_conversion=bool(asset and not res.get("takes")),
         pending=pending,
         takes={key: url(take) for key, take in res.get("takes", {}).items() if key not in pending},
@@ -218,6 +233,7 @@ async def queue(
         if (
             not state.resources.get("takes")
             and await approved(db, row)
+            and mode != "line"
             and (not action.convert or mode != "full")
         ):
             raise AppException(
@@ -373,6 +389,13 @@ async def approve(db: AsyncSession, id: uuid.UUID, expected: Revision, actor: uu
         studio_turns=turns,
     )
     await listening.sync_draft_questions(db, updated, actor)
+    res["timed_asset"] = str(media.id)
+    res["approved_timings"] = [
+        res["takes"][line.turn_id].get(
+            "timing", {"turn_id": line.turn_id, "text": line.text, "duration": 0}
+        )
+        for line in script.lines
+    ]
     state.version = updated.version
     state.revision += 1
     state.resources = res

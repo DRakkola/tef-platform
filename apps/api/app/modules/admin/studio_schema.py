@@ -11,7 +11,46 @@ from app.modules.admin.listening_schemas import TranscriptTurn
 
 ASSETS = Path(__file__).with_name("studio_assets")
 VOICES = {v["id"]: v for v in json.loads((ASSETS / "voices.json").read_text(encoding="utf-8"))}
-CUES = {
+VocalTag = Literal[
+    "<laugh>",
+    "<chuckle>",
+    "<giggle>",
+    "<snicker>",
+    "<cackle>",
+    "<cheer>",
+    "<breath>",
+    "<heavy breath>",
+    "<exhales>",
+    "<sigh>",
+    "<pant>",
+    "<yawn>",
+    "<phew>",
+    "<gasp>",
+    "<cry>",
+    "<sob>",
+    "<whimper>",
+    "<groan>",
+    "<moan>",
+    "<scream>",
+    "<shout>",
+    "<shriek>",
+    "<argh>",
+    "<grr>",
+    "<growl>",
+    "<grunt>",
+    "<hiss>",
+    "<pff>",
+    "<snort>",
+    "<tsk>",
+    "<cough>",
+    "<sneeze>",
+    "<throat-clearing>",
+    "<whispers>",
+    "<short pause>",
+    "<long pause>",
+]
+
+LEGACY_CUES = {
     "Pause courte": "<short pause>",
     "Pause longue": "<long pause>",
     "Inspiration": "<breath>",
@@ -34,16 +73,19 @@ class Strict(BaseModel):
 
 class Cue(Strict):
     pos: int = Field(ge=0, le=12000)
-    label: Literal[
-        "Pause courte",
-        "Pause longue",
-        "Inspiration",
-        "Soupir",
-        "Rire",
-        "Euh…",
-        "Eh bien…",
-        "Alors…",
-    ]
+    label: (
+        VocalTag
+        | Literal[
+            "Pause courte",
+            "Pause longue",
+            "Inspiration",
+            "Soupir",
+            "Rire",
+            "Euh…",
+            "Eh bien…",
+            "Alors…",
+        ]
+    )
     manual: bool = False
 
 
@@ -145,12 +187,29 @@ class Line(TranscriptTurn):
     removed: list[Cue] = Field(default_factory=list, max_length=64)
     override: Delivery | None = None
 
+    @model_validator(mode="after")
+    def one_vocal_cue_per_boundary(self) -> Self:
+        # Older drafts can contain stacked cues. Prefer a manual direction at
+        # each position, keeping spoken fillers and the author's original order.
+        vocal_at: dict[int, Cue] = {}
+        for cue in self.cues:
+            if LEGACY_CUES.get(cue.label, cue.label).startswith("<") and (
+                cue.pos not in vocal_at or cue.manual and not vocal_at[cue.pos].manual
+            ):
+                vocal_at[cue.pos] = cue
+        self.cues = [
+            cue
+            for cue in self.cues
+            if not LEGACY_CUES.get(cue.label, cue.label).startswith("<") or vocal_at[cue.pos] is cue
+        ]
+        return self
+
     def spoken(self, performance: bool = False) -> str:
         if not self.cues:
             return self.text
         words = self.text.split()
         for c in sorted(self.cues, key=lambda c: c.pos, reverse=True):
-            token = CUES[c.label]
+            token = LEGACY_CUES.get(c.label, c.label)
             if performance or not token.startswith("<"):
                 words.insert(c.pos, token)
         return " ".join(words)
@@ -211,7 +270,18 @@ class CustomVoice(Strict):
     sample: str | None = None
 
 
+class TurnTiming(Strict):
+    turn_id: str
+    text: str
+    duration: float = Field(ge=0)
+    # Estimated word onsets in seconds, indexed by the raw script words.
+    starts: list[float] = Field(default_factory=list, max_length=12000)
+
+
 class StudioView(Revision):
+    timings: dict[str, TurnTiming]
+    sample_timing: TurnTiming | None = None
+    approved_timings: list[TurnTiming] = Field(max_length=40)
     title: str
     script: Script
     approved_id: uuid.UUID | None

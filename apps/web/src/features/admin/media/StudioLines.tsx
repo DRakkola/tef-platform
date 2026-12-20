@@ -1,11 +1,10 @@
-import { Fragment, useState, type MouseEvent } from "react";
+import { Fragment, useRef, useState, type MouseEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Mic,
   Pause,
   Pencil,
-  Play,
   Plus,
   RefreshCw,
   Smile,
@@ -22,13 +21,29 @@ import { Textarea } from "@/components/ui/textarea";
 import { DeliveryDialog, SheetDialog } from "./StudioControls";
 import {
   applyText,
-  cues,
+  cueGroups,
+  isSpokenCue,
   words,
   type Line,
   type Script,
   type Voice,
   type Delivery,
 } from "./studioApi";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { formatDialogue } from "./listeningTranscript";
 
 export function TextDialog({
@@ -54,9 +69,10 @@ export function TextDialog({
         : formatDialogue(script.lines)
       : (l?.text ?? ""),
   );
+  const textField = useRef<HTMLTextAreaElement>(null);
   const [name, rename] = useState(l?.speaker ?? script.cast[0].name),
     [error, fail] = useState("");
-  function save(remove = false) {
+  function save(remove = false, split = false) {
     try {
       let result;
       if (raw) result = applyText(value, script, mono, voices);
@@ -89,6 +105,41 @@ export function TextDialog({
             },
           ];
         }
+        if (split) {
+          const at = textField.current?.selectionStart ?? 0;
+          const left = value.slice(0, at).trim();
+          const right = value.slice(at).trim();
+          if (!left || !right || (value[at]?.trim() && value[at - 1]?.trim()))
+            throw Error(
+              "Placez le curseur entre deux mots à l’endroit où le ton change.",
+            );
+          const original = result.script.lines[edit];
+          const boundary = words(left).length;
+          const secondId = "TURN_" + crypto.randomUUID();
+          const divide = (list: Line["cues"]) =>
+            list
+              .filter((c) => c.pos >= boundary)
+              .map((c) => ({ ...c, pos: c.pos - boundary }));
+          result.script.lines.splice(
+            edit,
+            1,
+            {
+              ...original,
+              text: left,
+              cues: original.cues.filter((c) => c.pos < boundary),
+              removed: original.removed.filter((c) => c.pos < boundary),
+            },
+            {
+              ...original,
+              turn_id: secondId,
+              text: right,
+              cues: divide(original.cues),
+              removed: divide(original.removed),
+            },
+          );
+          if (result.retag.includes(original.turn_id))
+            result.retag.push(secondId);
+        }
       }
       apply(result.script, result.retag);
       close();
@@ -110,7 +161,7 @@ export function TextDialog({
             : "Ajouter une réplique"
       }
       close={close}
-      description="Les mots sont synchronisés dans les deux vues. Les tags restent dans le studio. Une réécriture importante relance le balisage IA des lignes concernées."
+      description="Utilisez … pour une hésitation et les MAJUSCULES sur un seul mot pour l’accentuer. Si le ton change, créez une deuxième réplique. Une réécriture importante relance le balisage IA."
       accept={() => save()}
     >
       {raw ? (
@@ -146,10 +197,16 @@ export function TextDialog({
       </Label>
       <Textarea
         className={raw ? "min-h-64" : "min-h-32"}
+        ref={textField}
         id="studio-text"
         value={value}
         onChange={(e) => set(e.target.value)}
       />
+      {l && script.lines.length < 40 && (
+        <Button variant="outline" onClick={() => save(false, true)}>
+          Scinder au curseur
+        </Button>
+      )}
       {l && script.lines.length > 1 && (
         <Button variant="destructive" onClick={() => save(true)}>
           <Trash2 />
@@ -196,6 +253,9 @@ export function StudioLine({
   edit,
   play,
   generate,
+  canGenerate,
+  playingWord,
+  onPlaybackChange,
   auto,
 }: {
   line: Line;
@@ -208,16 +268,20 @@ export function StudioLine({
   edit: () => void;
   play?: string;
   generate: () => void;
+  canGenerate: boolean;
+  playingWord?: number;
+  onPlaybackChange: (clock: { time: number; duration: number } | null) => void;
   auto: () => void;
 }) {
   const [insertion, move] = useState<{ pos: number; index?: number } | null>(
     null,
   );
-  const [delivery, showDelivery] = useState(false),
-    [listening, listen] = useState(false);
+  const [delivery, showDelivery] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const tokens = words(line.text);
   const cursor = active ? insertion : null;
-  const selected = cursor?.index;
+  const existing = line.cues.findIndex((c) => c.pos === cursor?.pos);
+  const selected = cursor?.index ?? (existing >= 0 ? existing : undefined);
   const remove = (index: number) => {
     update({
       ...line,
@@ -243,37 +307,31 @@ export function StudioLine({
     move(null);
   }
   function shift(pos: number) {
-    if (selected !== undefined)
+    if (
+      selected !== undefined &&
+      line.cues.some((c, i) => c.pos === pos && i !== selected)
+    )
+      return;
+    if (cursor?.index !== undefined)
       update({
         ...line,
         cues: line.cues.map((c, i) =>
           i === selected ? { ...c, pos, manual: true } : c,
         ),
       });
-    move({ pos, index: selected });
+    move({ pos, index: cursor?.index });
   }
   return (
     <article
       className={
         "min-w-0 rounded-2xl border bg-card p-3 " +
-        (active ? "border-primary" : "border-border")
+        (playingWord !== undefined
+          ? "border-primary bg-accent/45 ring-1 ring-primary"
+          : active
+            ? "border-primary"
+            : "border-border")
       }
-      onKeyDown={(e) => {
-        if (!cursor) return;
-        if (e.key === "Escape") move(null);
-        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-          e.preventDefault();
-          shift(
-            Math.max(
-              0,
-              Math.min(
-                tokens.length,
-                cursor.pos + (e.key === "ArrowLeft" ? -1 : 1),
-              ),
-            ),
-          );
-        }
-      }}
+      data-playing={playingWord !== undefined || undefined}
     >
       <div className="flex flex-wrap items-center gap-1">
         <Button
@@ -292,16 +350,17 @@ export function StudioLine({
             {voice}
           </span>
         </Button>
+        {playingWord !== undefined && (
+          <small className="font-medium text-primary-text">En lecture</small>
+        )}
         {dirty && <small className="text-primary-text">Modifié</small>}
         {play && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Écouter la réplique"
-            onClick={() => listen(!listening)}
-          >
-            <Play />
-          </Button>
+          <AudioPlayer
+            variant="button"
+            title={"Réplique de " + line.speaker}
+            src={play}
+            onPlaybackChange={onPlaybackChange}
+          />
         )}
         <Button
           variant="ghost"
@@ -313,12 +372,15 @@ export function StudioLine({
         </Button>
         <Button
           variant="ghost"
-          size="icon"
-          aria-label="Régénérer la réplique"
+          size="sm"
+          disabled={!canGenerate}
+          aria-label={
+            (play ? "Régénérer" : "Générer") + " la réplique de " + line.speaker
+          }
           onClick={generate}
           title="Nouvelle prise · 1 appel Gemini"
         >
-          <RefreshCw />
+          <RefreshCw /> {play ? "Régénérer" : "Générer"}
         </Button>
       </div>
       <div
@@ -333,10 +395,12 @@ export function StudioLine({
           e.preventDefault();
           if (e.dataTransfer.getData("turn") !== line.turn_id) return;
           const ix = Number(e.dataTransfer.getData("index"));
+          const pos = locationAt(e);
+          if (line.cues.some((c, i) => c.pos === pos && i !== ix)) return;
           update({
             ...line,
             cues: line.cues.map((c, i) =>
-              i === ix ? { ...c, manual: true, pos: locationAt(e) } : c,
+              i === ix ? { ...c, manual: true, pos } : c,
             ),
           });
           move(null);
@@ -368,7 +432,7 @@ export function StudioLine({
                       move({ pos: j, index: k });
                     }}
                   >
-                    {cues.indexOf(c.label) >= 5 ? (
+                    {isSpokenCue(c.label) ? (
                       <Mic className="size-3" />
                     ) : (
                       <Pause className="size-3" />
@@ -392,61 +456,100 @@ export function StudioLine({
                 className="inline-block h-5 w-0.5 bg-primary align-middle"
               />
             )}
-            {word && <span data-word={j}>{word}</span>}{" "}
+            {word && (
+              <span
+                data-word={j}
+                className={
+                  playingWord === j
+                    ? "rounded bg-primary text-primary-foreground underline"
+                    : undefined
+                }
+                aria-current={playingWord === j ? "true" : undefined}
+              >
+                {word}
+              </span>
+            )}{" "}
           </Fragment>
         ))}
       </div>
       {cursor && (
-        <div className="mb-2 rounded-xl border bg-muted/60 p-2">
-          <div className="flex items-center gap-1 text-xs">
-            <b aria-live="polite" className="mr-auto break-words">
-              {selected === undefined ? "Insérer" : "Modifier"} ·{" "}
-              {cursor.pos === tokens.length
-                ? "à la fin"
-                : "avant « " + tokens[cursor.pos] + " »"}
-            </b>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label="Reculer le tag"
-              disabled={!cursor.pos}
-              onClick={() => shift(cursor.pos - 1)}
-            >
-              <ArrowLeft />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label="Avancer le tag"
-              disabled={cursor.pos === tokens.length}
-              onClick={() => shift(cursor.pos + 1)}
-            >
-              <ArrowRight />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Fermer les tags"
-              onClick={() => move(null)}
-            >
-              <X />
-            </Button>
-          </div>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {cues.map((c) => (
+        <Dialog
+          open
+          onOpenChange={(o) => {
+            if (!o) move(null);
+          }}
+        >
+          <DialogContent
+            className="max-h-[92dvh] w-[min(94vw,30rem)] overflow-y-auto rounded-2xl"
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              addButton.current?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Tags vocaux</DialogTitle>
+              <DialogDescription>
+                Placez un seul tag entre deux propositions. Réservez les pauses
+                aux temps forts.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex items-center gap-1 text-xs">
+              <b aria-live="polite" className="mr-auto break-words">
+                {selected === undefined ? "Insérer" : "Modifier"} ·{" "}
+                {cursor.pos === tokens.length
+                  ? "à la fin"
+                  : "avant « " + tokens[cursor.pos] + " »"}
+              </b>
               <Button
-                key={c}
-                size="sm"
                 variant="outline"
-                className="bg-card"
-                disabled={line.cues.length >= 64 && selected === undefined}
-                onClick={() => add(c)}
+                size="icon-sm"
+                aria-label="Reculer le tag"
+                disabled={!cursor.pos}
+                onClick={() => shift(cursor.pos - 1)}
               >
-                {c}
+                <ArrowLeft />
               </Button>
-            ))}
-          </div>
-        </div>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Avancer le tag"
+                disabled={cursor.pos === tokens.length}
+                onClick={() => shift(cursor.pos + 1)}
+              >
+                <ArrowRight />
+              </Button>
+            </div>
+            <Command label="Rechercher un tag" loop>
+              <CommandInput
+                aria-label="Rechercher un tag"
+                placeholder="Rechercher un tag…"
+                autoFocus
+              />
+              <CommandList>
+                <CommandEmpty className="p-3 text-muted-foreground">
+                  Aucun tag trouvé.
+                </CommandEmpty>
+                {Object.entries(cueGroups).map(([group, entries]) => (
+                  <CommandGroup key={group} heading={group}>
+                    {entries.map((tag) => (
+                      <CommandItem
+                        key={tag}
+                        value={tag}
+                        keywords={[group]}
+                        disabled={
+                          line.cues.length >= 64 && selected === undefined
+                        }
+                        onSelect={() => add(tag)}
+                      >
+                        {tag}
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ))}
+              </CommandList>
+            </Command>
+          </DialogContent>
+        </Dialog>
       )}
       {active && !cursor && (
         <p className="mb-2 text-xs text-muted-foreground">
@@ -465,6 +568,7 @@ export function StudioLine({
           {line.override ? " · personnalisé" : ""}
         </Button>
         <Button
+          ref={addButton}
           size="sm"
           variant="ghost"
           className="bg-accent text-primary-text"
@@ -479,15 +583,13 @@ export function StudioLine({
         <Button
           variant="ghost"
           size="icon"
+          disabled={!canGenerate}
           aria-label="Auto-tag de la réplique"
           onClick={auto}
         >
           <Sparkles />
         </Button>
       </div>
-      {play && listening && (
-        <AudioPlayer variant="inline" title="Voix sans effets" src={play} />
-      )}
       {delivery && (
         <DeliveryDialog
           delivery={line.override ?? profile}

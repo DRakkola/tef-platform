@@ -4,10 +4,11 @@ Open **Studio audio IA** in the admin menu at `/admin/studio-audio`. Older links
 
 ## Authoring
 
-- Edit the full script under **Transcript brut** or use the pencil on a line. Both views share the same words. Click between words or choose **Ajouter un tag** to insert a cue. Use the arrows to move it. Spoken fillers appear in the spoken transcript. Performance cues such as pauses stay out of the text.
+- Edit the full script under **Transcript brut** or use the pencil on a line. Both views share the same words. Click between words or choose **Ajouter un tag** to insert a cue. Search the six groups of English vocal tags, then press Enter to insert a cue. The arrows change its position. A new tag at an occupied boundary replaces the existing cue. Use punctuation for ordinary pacing, ellipses for hesitation and single-word capitals for emphasis. Reserve pause tags for dramatic beats. Use **Scinder au curseur** at a change of mood and give each line a short, sustained delivery. Spoken fillers appear in the spoken transcript. Performance cues such as pauses stay out of the text.
 - Choose a named voice or create one from a description. A base voice is optional. Use a different base for each speaker when you need contrasting voices. Listen before accepting a replacement. The six **Sélection TEF** recordings are bundled. Testing an actual line requests speech from Gemini.
 - Set the scene under **Général**. Set the speaker’s own background, delivery and recording effect under **Intervenant**. For a mix-only change the worker reuses existing clean takes.
-- Use **Enregistrer** to save edits without producing audio. The default generation action reuses unchanged speech. An older recording with no separate takes requires confirmation before the first full draft render. Recreating speech can change the performance.
+- Use **Enregistrer** to save edits without producing audio. The default generation action reuses unchanged speech. Use **Générer** or **Régénérer** on a line for a single take, including on an older recording. The first full render of an older recording requires confirmation. Recreating speech can change the performance.
+- Press play directly on a voice or a line to audition it. During script playback the studio follows the current line and word. New mixes use measured take lengths and estimate word onsets from speech activity. Older recordings without timing data use text-length estimates.
 - Compare **Aperçu** with **Audio actuel**. Check the spoken transcript and listen for clipped syllables, distracting sounds, mispronounced names and ambiguous speakers. **Approuver** replaces the transcript and recording for eligible draft questions together. Published snapshots remain unchanged.
 
 ## Operations

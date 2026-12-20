@@ -33,6 +33,25 @@ def dialogue():
     )
 
 
+def test_word_timing_skips_leading_silence_and_the_pause_between_words():
+    clip = np.zeros(mix.RATE * 4, dtype="float32")
+    clip[mix.RATE : mix.RATE * 2] = 0.25
+    clip[mix.RATE * 3 :] = 0.25
+    line = Line(turn_id="A", speaker="Ana", text="oui oui")
+    assert mix.turn_timing(clip, line)["starts"] == [1, 3]
+
+
+def test_single_english_vocal_cue_at_each_boundary():
+    line = Line(
+        turn_id="A",
+        speaker="Ana",
+        text="On recommence.",
+        cues=[Cue(pos=0, label="Soupir"), Cue(pos=0, label="<heavy breath>", manual=True)],
+    )
+    assert line.spoken(True) == "<heavy breath> On recommence."
+    assert line.spoken() == "On recommence."
+
+
 def test_all_presets_and_ambience():
     s = dialogue()
     voice = s.cast[0]
@@ -78,7 +97,7 @@ def test_tag_suggestions_preserve_manual_edits(monkeypatch):
                     "content": [
                         {
                             "type": "text",
-                            "text": '{"A":[{"label":"Euh…","pos":1},{"label":"Pause courte","pos":0}],"B":[{"label":"Rire","pos":1}]}',
+                            "text": '{"A":[{"label":"<giggle>","pos":1},{"label":"<short pause>","pos":0}],"B":[{"label":"<laugh>","pos":1}]}',
                         }
                     ],
                 }
@@ -92,7 +111,8 @@ def test_tag_suggestions_preserve_manual_edits(monkeypatch):
         if mode == "tags":
             assert l.spoken(True) == "<sigh> Bonjour monsieur."
         else:
-            assert l.spoken() == "Bonjour euh… monsieur."
+            assert l.spoken(True) == "<short pause> Bonjour <giggle> monsieur."
+            assert l.spoken() == "Bonjour monsieur."
             assert not l.removed
 
 

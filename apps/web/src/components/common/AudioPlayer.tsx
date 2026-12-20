@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -40,7 +40,8 @@ export interface AudioPlayerProps {
   src?: string | null;
   title: string;
   description?: string;
-  variant?: "panel" | "inline";
+  variant?: "panel" | "inline" | "button";
+  showButtonTitle?: boolean;
   allowPause?: boolean;
   allowSeek?: boolean;
   allowReplay?: boolean;
@@ -50,6 +51,9 @@ export interface AudioPlayerProps {
   preload?: "none" | "metadata" | "auto";
   onLoadedMetadata?: () => void;
   onLoadedData?: () => void;
+  onPlaybackChange?: (
+    position: { time: number; duration: number } | null,
+  ) => void;
   onMediaError?: () => void;
   onRetry?: () => void;
   className?: string;
@@ -117,12 +121,14 @@ function AudioPlayerControls({
   src,
   title,
   variant,
+  showButtonTitle,
   allowPause = true,
   allowSeek = true,
   allowReplay = true,
   allowSpeed = false,
   waveformPeaks,
-  preload = variant === "inline" ? "none" : "metadata",
+  preload = variant === "panel" ? "metadata" : "none",
+  onPlaybackChange,
   onLoadedMetadata,
   onLoadedData,
   onMediaError,
@@ -144,18 +150,34 @@ function AudioPlayerControls({
     canPause.current = allowPause;
   }, [allowPause]);
 
+  const clearPlayback = useEffectEvent(() => onPlaybackChange?.(null));
   useEffect(() => {
     const audio = audioRef.current;
     return () => {
+      clearPlayback();
       audio?.pause();
       if (audio) releaseAudio(audio);
     };
   }, []);
 
   function syncTime(audio: HTMLAudioElement) {
+    if (!audio.paused && !audio.ended && Number.isFinite(audio.duration))
+      onPlaybackChange?.({ time: audio.currentTime, duration: audio.duration });
     setElapsed(audio.currentTime);
     setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
   }
+
+  const tick = useEffectEvent(() => {
+    const audio = audioRef.current;
+    if (audio && !audio.paused && Number.isFinite(audio.duration))
+      onPlaybackChange?.({ time: audio.currentTime, duration: audio.duration });
+  });
+  const followsTranscript = !!onPlaybackChange;
+  useEffect(() => {
+    if (!followsTranscript || state !== "playing") return;
+    const timer = window.setInterval(tick, 60);
+    return () => window.clearInterval(timer);
+  }, [followsTranscript, state]);
 
   const active = state === "playing" || state === "loading";
   const finished = state === "ended";
@@ -310,192 +332,212 @@ function AudioPlayerControls({
         }}
         onPlaying={(event) => {
           if (event.currentTarget.paused) return;
+          syncTime(event.currentTarget);
           setHasPlayed(true);
           setState("playing");
         }}
         onPause={(event) => {
           const audio = event.currentTarget;
           if (!audio.paused) return;
+          onPlaybackChange?.(null);
           releaseAudio(audio);
           if (!audio.ended && !audio.error) setState("paused");
         }}
         onEnded={(event) => {
+          onPlaybackChange?.(null);
           releaseAudio(event.currentTarget);
           syncTime(event.currentTarget);
           setState("ended");
         }}
         onError={(event) => {
+          onPlaybackChange?.(null);
           releaseAudio(event.currentTarget);
           setState("error");
           onMediaError?.();
         }}
       />
 
-      <Collapsible disabled={!inline || !duration || !canSeek}>
-        <div
-          className={cn(
-            "flex min-w-0 flex-wrap items-center gap-1.5",
-            !inline && "gap-2",
-          )}
+      {variant === "button" ? (
+        <Button
+          type="button"
+          size={showButtonTitle ? "default" : "icon"}
+          variant="ghost"
+          className={touchTarget}
+          aria-label={playLabel + " · " + title}
+          title={playLabel + " · " + title}
+          aria-pressed={active}
+          aria-disabled={locked || undefined}
+          onClick={() => void togglePlayback()}
         >
-          <Button
-            type="button"
-            aria-label={`${playLabel} · ${title}`}
-            aria-disabled={locked || undefined}
-            onClick={() => {
-              void togglePlayback();
-            }}
-            size="icon"
-            variant={
-              inline ? "ghost" : finished && locked ? "secondary" : "default"
-            }
+          {playIcon} {showButtonTitle && title}
+        </Button>
+      ) : (
+        <Collapsible disabled={!inline || !duration || !canSeek}>
+          <div
             className={cn(
-              touchTarget,
-              "aria-disabled:cursor-default motion-reduce:transition-none motion-reduce:active:transform-none",
-              inline
-                ? "relative size-12 p-0 hover:bg-transparent"
-                : "w-auto gap-2 px-4",
+              "flex min-w-0 flex-wrap items-center gap-1.5",
+              !inline && "gap-2",
             )}
           >
-            {inline ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  data-slot="audio-progress-ring"
-                  className="absolute inset-0 rounded-full"
-                  style={{
-                    background: `conic-gradient(var(--primary-text) ${progress * 100}%, var(--input) 0)`,
-                  }}
-                />
-                <span
-                  className={cn(
-                    "relative flex size-10 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground group-hover/button:bg-primary-pressed",
-                    finished &&
-                      locked &&
-                      "bg-card text-foreground group-hover/button:bg-card",
-                  )}
-                >
-                  {playIcon}
-                </span>
-              </>
-            ) : (
-              <>
-                {playIcon}
-                <span>{playLabel}</span>
-              </>
-            )}
-          </Button>
-
-          {inline ? (
-            duration && canSeek ? (
-              <CollapsibleTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-label={`Position de lecture ${valueText} · ${title}`}
-                  className={cn(
-                    touchTarget,
-                    "gap-1.5 px-2 text-xs tabular-nums [&>svg]:size-3",
-                  )}
-                >
-                  {elapsedText} / {durationText}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="group-aria-expanded/button:rotate-180"
-                  />
-                </Button>
-              </CollapsibleTrigger>
-            ) : (
-              <span className="px-2 text-xs tabular-nums text-muted-foreground">
-                {elapsedText} / {durationText}
-              </span>
-            )
-          ) : (
-            <div className="flex-1" />
-          )}
-
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            aria-label={`${muted ? "Activer" : "Couper"} le son · ${title}`}
-            onClick={() => setMuted(!muted)}
-            className={cn(touchTarget, muted && "bg-muted text-foreground")}
-          >
-            {muted ? (
-              <VolumeX aria-hidden="true" />
-            ) : (
-              <Volume2 aria-hidden="true" />
-            )}
-          </Button>
-
-          {allowSpeed && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={cn(touchTarget, "px-2.5 text-xs tabular-nums")}
-                  aria-label={`Vitesse de lecture ${formatSpeed(rate)} · ${title}`}
-                >
-                  {formatSpeed(rate)}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="motion-reduce:animate-none"
-              >
-                <DropdownMenuLabel>Vitesse de lecture</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={String(rate)}
-                  onValueChange={(value) => {
-                    const nextRate = Number(value);
-                    if (audioRef.current)
-                      audioRef.current.playbackRate = nextRate;
-                    setRate(nextRate);
-                  }}
-                >
-                  {speeds.map((speed) => (
-                    <DropdownMenuRadioItem
-                      key={speed}
-                      value={String(speed)}
-                      className="min-h-11 tabular-nums"
-                    >
-                      {formatSpeed(speed)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-        {inline ? (
-          <>
-            {progressIndicator}
-            <CollapsibleContent className="mt-1 min-w-36 rounded-lg bg-surface-muted px-2">
-              {canSeek && seekSlider}
-            </CollapsibleContent>
-          </>
-        ) : (
-          <div className="mt-2 rounded-xl bg-surface-muted p-2 sm:px-3">
-            {canSeek ? (
-              seekSlider
-            ) : (
-              <div className="px-2 py-0.5">
-                {progressIndicator}
-                {waveform}
-              </div>
-            )}
-            <div
-              className="flex justify-between gap-1 px-2 text-xs font-medium tabular-nums text-muted-foreground"
-              aria-hidden="true"
+            <Button
+              type="button"
+              aria-label={`${playLabel} · ${title}`}
+              aria-disabled={locked || undefined}
+              onClick={() => {
+                void togglePlayback();
+              }}
+              size="icon"
+              variant={
+                inline ? "ghost" : finished && locked ? "secondary" : "default"
+              }
+              className={cn(
+                touchTarget,
+                "aria-disabled:cursor-default motion-reduce:transition-none motion-reduce:active:transform-none",
+                inline
+                  ? "relative size-12 p-0 hover:bg-transparent"
+                  : "w-auto gap-2 px-4",
+              )}
             >
-              <span className="text-primary-text">{elapsedText}</span>
-              <span>{durationText}</span>
-            </div>
+              {inline ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    data-slot="audio-progress-ring"
+                    className="absolute inset-0 rounded-full"
+                    style={{
+                      background: `conic-gradient(var(--primary-text) ${progress * 100}%, var(--input) 0)`,
+                    }}
+                  />
+                  <span
+                    className={cn(
+                      "relative flex size-10 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground group-hover/button:bg-primary-pressed",
+                      finished &&
+                        locked &&
+                        "bg-card text-foreground group-hover/button:bg-card",
+                    )}
+                  >
+                    {playIcon}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {playIcon}
+                  <span>{playLabel}</span>
+                </>
+              )}
+            </Button>
+
+            {inline ? (
+              duration && canSeek ? (
+                <CollapsibleTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={`Position de lecture ${valueText} · ${title}`}
+                    className={cn(
+                      touchTarget,
+                      "gap-1.5 px-2 text-xs tabular-nums [&>svg]:size-3",
+                    )}
+                  >
+                    {elapsedText} / {durationText}
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="group-aria-expanded/button:rotate-180"
+                    />
+                  </Button>
+                </CollapsibleTrigger>
+              ) : (
+                <span className="px-2 text-xs tabular-nums text-muted-foreground">
+                  {elapsedText} / {durationText}
+                </span>
+              )
+            ) : (
+              <div className="flex-1" />
+            )}
+
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={`${muted ? "Activer" : "Couper"} le son · ${title}`}
+              onClick={() => setMuted(!muted)}
+              className={cn(touchTarget, muted && "bg-muted text-foreground")}
+            >
+              {muted ? (
+                <VolumeX aria-hidden="true" />
+              ) : (
+                <Volume2 aria-hidden="true" />
+              )}
+            </Button>
+
+            {allowSpeed && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={cn(touchTarget, "px-2.5 text-xs tabular-nums")}
+                    aria-label={`Vitesse de lecture ${formatSpeed(rate)} · ${title}`}
+                  >
+                    {formatSpeed(rate)}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="motion-reduce:animate-none"
+                >
+                  <DropdownMenuLabel>Vitesse de lecture</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={String(rate)}
+                    onValueChange={(value) => {
+                      const nextRate = Number(value);
+                      if (audioRef.current)
+                        audioRef.current.playbackRate = nextRate;
+                      setRate(nextRate);
+                    }}
+                  >
+                    {speeds.map((speed) => (
+                      <DropdownMenuRadioItem
+                        key={speed}
+                        value={String(speed)}
+                        className="min-h-11 tabular-nums"
+                      >
+                        {formatSpeed(speed)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
-        )}
-      </Collapsible>
+          {inline ? (
+            <>
+              {progressIndicator}
+              <CollapsibleContent className="mt-1 min-w-36 rounded-lg bg-surface-muted px-2">
+                {canSeek && seekSlider}
+              </CollapsibleContent>
+            </>
+          ) : (
+            <div className="mt-2 rounded-xl bg-surface-muted p-2 sm:px-3">
+              {canSeek ? (
+                seekSlider
+              ) : (
+                <div className="px-2 py-0.5">
+                  {progressIndicator}
+                  {waveform}
+                </div>
+              )}
+              <div
+                className="flex justify-between gap-1 px-2 text-xs font-medium tabular-nums text-muted-foreground"
+                aria-hidden="true"
+              >
+                <span className="text-primary-text">{elapsedText}</span>
+                <span>{durationText}</span>
+              </div>
+            </div>
+          )}
+        </Collapsible>
+      )}
 
       <p
         role="status"
@@ -541,6 +583,8 @@ export function AudioPlayer({
     </Alert>
   );
 
+  if (variant === "button")
+    return <div className={cn("min-w-0", className)}>{content}</div>;
   if (variant === "inline") {
     return (
       <div

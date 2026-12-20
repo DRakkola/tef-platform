@@ -15,7 +15,49 @@ export const backgrounds: Record<string, string> = {
   street: "Rue",
 };
 const root = "/admin/content/studio";
-export const cues = [
+export const cueGroups = {
+  "Rires et amusement": [
+    "<laugh>",
+    "<chuckle>",
+    "<giggle>",
+    "<snicker>",
+    "<cackle>",
+    "<cheer>",
+  ],
+  "Respiration et soupirs": [
+    "<breath>",
+    "<heavy breath>",
+    "<exhales>",
+    "<sigh>",
+    "<pant>",
+    "<yawn>",
+    "<phew>",
+  ],
+  "Choc, douleur et détresse": [
+    "<gasp>",
+    "<cry>",
+    "<sob>",
+    "<whimper>",
+    "<groan>",
+    "<moan>",
+    "<scream>",
+    "<shout>",
+    "<shriek>",
+  ],
+  "Frustration et réactions": [
+    "<argh>",
+    "<grr>",
+    "<growl>",
+    "<grunt>",
+    "<hiss>",
+    "<pff>",
+    "<snort>",
+    "<tsk>",
+  ],
+  "Gorge et bouche": ["<cough>", "<sneeze>", "<throat-clearing>", "<whispers>"],
+  Pauses: ["<short pause>", "<long pause>"],
+} as const;
+export const legacyCues = [
   "Pause courte",
   "Pause longue",
   "Inspiration",
@@ -78,7 +120,7 @@ const ambience = z.object({
   duck: z.boolean(),
 });
 const cue = z.object({
-  label: z.enum(cues),
+  label: z.union([z.enum(Object.values(cueGroups).flat()), z.enum(legacyCues)]),
   manual: z.boolean(),
   pos: z.number().int().nonnegative(),
 });
@@ -123,7 +165,17 @@ const design = z.object({
   description: z.string().max(500),
 });
 const url = z.url({ protocol: /^https?$/ });
+const timing = z.object({
+  turn_id: z.string(),
+  text: z.string(),
+  duration: z.number().nonnegative(),
+  starts: z.array(z.number().nonnegative()),
+});
+export type TurnTiming = z.infer<typeof timing>;
 const view = z.object({
+  timings: z.record(z.string(), timing).default({}),
+  approved_timings: z.array(timing).default([]),
+  sample_timing: timing.nullable().default(null),
   title: z.string(),
   script,
   revision: z.number(),
@@ -222,11 +274,13 @@ export async function approveStudio(id: string, state: Studio) {
   );
 }
 export const words = (s: string) => s.trim().split(/\s+/);
+export const isSpokenCue = (label: string) =>
+  ["Euh…", "Eh bien…", "Alors…"].includes(label);
 export function spoken(l: Line) {
   if (!l.cues.length) return l.text;
   const w = words(l.text);
   for (const c of [...l.cues].sort((a, b) => b.pos - a.pos))
-    if (cues.indexOf(c.label) >= 5) w.splice(c.pos, 0, c.label);
+    if (isSpokenCue(c.label)) w.splice(c.pos, 0, c.label);
   return w.join(" ");
 }
 export function applyText(

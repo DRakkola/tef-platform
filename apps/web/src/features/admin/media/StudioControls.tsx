@@ -163,12 +163,16 @@ export function DeliveryFields({
           set={(strength) => set({ ...delivery, strength })}
         />
       </div>
-      <Label htmlFor={id}>Instructions facultatives</Label>
+      <Label htmlFor={id}>Direction de jeu facultative</Label>
+      <p className="text-sm text-muted-foreground">
+        Décrivez une seule intention en quelques mots. Si le ton change, scindez
+        le texte en deux répliques du même intervenant.
+      </p>
       <Textarea
         id={id}
         maxLength={450}
         value={delivery.note}
-        placeholder="Parlez doucement, comme pour rassurer un client…"
+        placeholder="Ferme et impatient…"
         onChange={(e) => set({ ...delivery, note: e.target.value })}
       />
     </>
@@ -351,7 +355,8 @@ export function AmbienceDialog({
         <>
           {signed.error && <BankError error={signed.error} />}
           <AudioPlayer
-            variant="inline"
+            variant="button"
+            showButtonTitle
             title="Écouter le son seul"
             src={custom ? signed.data?.url : sampleUrl(a.source)}
           />

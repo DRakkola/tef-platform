@@ -78,7 +78,18 @@ try {
     script: { lines, cast, ambience: { ...ambience, source: "cafe" } },
     preview: clip,
     approved_id: "media-1",
-    approved_text: "Original",
+    approved_text: lines.map((l) => l.text).join("\n"),
+    timings: Object.fromEntries(
+      lines.map((l) => [
+        l.turn_id,
+        {
+          ...l,
+          duration: 1,
+          starts: l.text.split(/\s+/).map((_, i, a) => i / a.length),
+        },
+      ]),
+    ),
+    approved_timings: lines.map((l) => ({ ...l, duration: 1, starts: [] })),
     pending: [],
     takes: { T0: clip, T1: clip, T2: clip },
     peaks: Array.from({ length: 110 }, (_, i) =>
@@ -169,6 +180,37 @@ try {
     await btn("Transcript brut").waitFor({ timeout: 25000 });
     assert.match(p.url(), /studio-audio/);
     await shot("desktop");
+    const row = p.locator(".studio-lines article").first();
+    const rows = p.locator(".studio-lines article");
+    const mix = p.getByRole("group", { name: "Aperçu du mix" });
+    const playerCount = await p.locator('[data-slot="audio-player"]').count();
+    await row.getByRole("button", { name: /Écouter · Réplique/ }).click();
+    await row.locator("[data-word][aria-current=true]").waitFor();
+    await shot("line-playing");
+    assert.equal(
+      await p.locator('[data-slot="audio-player"]').count(),
+      playerCount,
+    );
+    const voice = p
+      .locator(".studio-settings button[aria-label^='Écouter ·']")
+      .first();
+    await voice.click();
+    await row.locator("[aria-current=true]").waitFor({ state: "detached" });
+    assert.equal(
+      await p.locator('[data-slot="audio-player"]').count(),
+      playerCount,
+    );
+    await mix.getByRole("button", { name: /Écouter ·/ }).click();
+    await row.locator("[data-word][aria-current=true]").waitFor();
+    await mix.locator("audio").evaluate((a) => {
+      a.currentTime = a.duration * 0.55;
+    });
+    await rows.nth(1).locator("[data-word][aria-current=true]").waitFor();
+    await mix.getByRole("button", { name: /Pause ·/ }).click();
+    await rows
+      .nth(1)
+      .locator("[data-word][aria-current=true]")
+      .waitFor({ state: "detached" });
     await p.getByRole("tab", { name: "Général" }).click();
     await btn("Café").click();
     await p.getByRole("checkbox").click();
@@ -189,20 +231,30 @@ try {
     await p.keyboard.press("Escape");
     await p.locator("[data-word]").nth(4).click();
     await shot("tags");
-    await btn("Soupir").click();
-    await btn("Modifier Soupir").click();
-    await p.keyboard.press("ArrowLeft");
-    await btn("Rire").click();
-    await btn("Supprimer Rire").click();
+    const searchTags = p.getByRole("combobox", { name: "Rechercher un tag" });
+    await searchTags.fill("sigh");
+    await searchTags.press("Enter");
+    await btn("Modifier <sigh>").click();
+    await searchTags.fill("laugh");
+    await searchTags.press("Enter");
+    await btn("Supprimer <laugh>").click();
     await btn("Ajouter un tag").click();
     await btn("Avancer le tag").click();
-    await btn("Soupir").click();
+    await p.getByRole("option", { name: "<gasp>", exact: true }).click();
     await btn("Transcript brut").click();
     assert.ok(
-      !(await p.locator("#studio-text").inputValue()).includes("Soupir"),
+      !(await p.locator("#studio-text").inputValue()).includes("<gasp>"),
     );
     await p.keyboard.press("Escape");
-    await btn("Générer (1)").click();
+    const requestedJob = p.waitForRequest(
+      (r) => r.url().endsWith("/jobs") && r.method() === "POST",
+    );
+    await row
+      .getByRole("button", { name: "Générer la réplique de Sophie" })
+      .click();
+    const payload = (await requestedJob).postDataJSON();
+    assert.equal(payload.mode, "line");
+    assert.deepEqual(payload.turn_ids, ["T0"]);
     await btn("Approuver").click();
     await btn("Utiliser cet enregistrement").click();
     await p.getByText("Texte et audio approuvés").last().waitFor();
@@ -222,6 +274,27 @@ try {
         await btn("Studio").click();
       }
     }
+    await btn("Ajouter un tag").click();
+    await searchTags.fill("xyz");
+    await p.getByText("Aucun tag trouvé.").waitFor();
+    await searchTags.fill("pause");
+    await shot("tags-390");
+    await searchTags.press("Escape");
+    await row.getByRole("button", { name: "Modifier la réplique" }).click();
+    await p
+      .locator("#studio-text")
+      .evaluate((el) => el.setSelectionRange(8, 8));
+    await btn("Scinder au curseur").click();
+    assert.equal(await rows.count(), 4);
+    assert.equal(
+      await row.locator("[data-word]").first().innerText(),
+      "Bonjour,",
+    );
+    assert.equal(
+      await rows.nth(1).locator("[data-word]").first().innerText(),
+      "je",
+    );
+    p.once("dialog", (d) => d.accept());
     await p.goto(url + "/admin/media");
     await p.getByText("Bibliothèque de médias").first().waitFor();
     await shot("media-mobile");

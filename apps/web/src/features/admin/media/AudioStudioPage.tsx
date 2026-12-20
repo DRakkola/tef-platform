@@ -51,6 +51,7 @@ import {
   type Action,
 } from "./studioApi";
 import { StudioLine, TextDialog } from "./StudioLines";
+import { followRecording, untimedTurn } from "./studioPlayback";
 import { StudioVoices } from "./StudioVoices";
 import {
   AmbienceDialog,
@@ -367,6 +368,27 @@ function Editor({
   const [notice, notify] = useState(""),
     [current, compare] = useState(false),
     [tagIds, scope] = useState<string[]>([]);
+  const [playhead, setPlayhead] = useState<{
+    source: string;
+    turn: string;
+    text: string;
+    word: number;
+  } | null>(null);
+  function track(source: string, position: ReturnType<typeof followRecording>) {
+    if (position)
+      setPlayhead((prev) =>
+        prev?.source === source &&
+        prev.turn === position.turn &&
+        prev.word === position.word &&
+        prev.text === position.text
+          ? prev
+          : { source, ...position },
+      );
+    else
+      setPlayhead((previous) =>
+        previous?.source === source ? null : previous,
+      );
+  }
   const [panel, tab] = useState("person");
   const script = local ?? stored.script;
   const selected = Math.min(ix, script.lines.length - 1),
@@ -487,7 +509,7 @@ function Editor({
     if (
       stored.needs_conversion &&
       !a.convert &&
-      ["smart", "full", "line"].includes(a.mode)
+      ["smart", "full"].includes(a.mode)
     ) {
       open("convert");
       return;
@@ -502,6 +524,10 @@ function Editor({
   const candidate = stored.voices.at(-1);
   const preview = local ? null : stored.preview;
   const active = current || (!preview && !!stored.approved_id);
+  const draftTimeline = script.lines.map(
+    (l) => stored.timings[l.turn_id] ?? untimedTurn(l),
+  );
+  const mixTimeline = active ? stored.approved_timings : draftTimeline;
   const pending = script.lines.filter((l) => {
     const old = stored.script.lines.find((o) => o.turn_id === l.turn_id);
     const p = script.cast.find((x) => x.name === l.speaker)!,
@@ -786,6 +812,18 @@ function Editor({
                   })
                 }
                 play={dirty ? undefined : stored.takes[l.turn_id]}
+                canGenerate={stored.enabled}
+                playingWord={
+                  playhead?.turn === l.turn_id && playhead.text === l.text
+                    ? playhead.word
+                    : undefined
+                }
+                onPlaybackChange={(clock) =>
+                  track(
+                    "take/" + l.turn_id,
+                    clock && followRecording([draftTimeline[i]], clock),
+                  )
+                }
                 generate={() => run({ mode: "line", turn_ids: [l.turn_id] })}
                 auto={() => tags([l.turn_id])}
               />
@@ -846,6 +884,9 @@ function Editor({
               key={(active ? "current" : "preview") + stored.revision}
               src={active ? original.data?.url : preview}
               title={active ? "Audio approuvé" : "Aperçu du mix"}
+              onPlaybackChange={(clock) =>
+                track("mix", clock && followRecording(mixTimeline, clock))
+              }
               waveformPeaks={active ? undefined : stored.peaks}
               allowSeek
               allowSpeed
@@ -860,6 +901,11 @@ function Editor({
               Générez les répliques pour écouter le mix.
             </div>
           )}
+          {active &&
+            playhead?.source === "mix" &&
+            !script.lines.some(
+              (l) => l.turn_id === playhead.turn && l.text === playhead.text,
+            ) && <PlaybackText text={playhead.text} word={playhead.word} />}
           <div className="studio-only-mobile">{generation}</div>
         </div>
       </section>
@@ -1034,14 +1080,20 @@ function Editor({
           }}
           label="Utiliser cette voix"
         >
-          <AudioPlayer title="Nouvelle voix" src={candidate.sample} />
+          <AudioPlayer
+            variant="button"
+            showButtonTitle
+            title="Nouvelle voix"
+            src={candidate.sample}
+          />
           {script.cast
             .filter((x) => x !== person)
             .map((x) => (
               <AudioPlayer
                 key={x.name}
                 title={x.name}
-                variant="inline"
+                variant="button"
+                showButtonTitle
                 src={
                   voices.find((v) => v.id === x.voice && v.sample)
                     ? sampleUrl(x.voice)
@@ -1057,7 +1109,7 @@ function Editor({
       {popup === "audition" && (
         <SheetDialog
           title="Essai sur la réplique"
-          description={spoken(line)}
+          description="Écoutez cette réplique avec la voix proposée."
           close={close}
           label="Choisir la voix"
           accept={() => {
@@ -1065,9 +1117,51 @@ function Editor({
             close();
           }}
         >
-          <AudioPlayer title="Aperçu de la voix" src={stored.sample} />
+          <PlaybackText
+            text={line.text}
+            word={playhead?.source === "audition" ? playhead.word : -1}
+          />
+          <AudioPlayer
+            variant="button"
+            showButtonTitle
+            title="Aperçu de la voix"
+            src={stored.sample}
+            onPlaybackChange={(clock) =>
+              track(
+                "audition",
+                clock &&
+                  followRecording(
+                    [stored.sample_timing ?? untimedTurn(line)],
+                    clock,
+                  ),
+              )
+            }
+          />
         </SheetDialog>
       )}
     </>
+  );
+}
+
+function PlaybackText({ text, word }: { text: string; word: number }) {
+  return (
+    <p className="rounded-xl bg-accent p-3 leading-loose">
+      {text
+        .trim()
+        .split(/\s+/)
+        .map((token, i) => (
+          <span key={i}>
+            <span
+              className={
+                word === i
+                  ? "rounded bg-primary text-primary-foreground underline"
+                  : undefined
+              }
+            >
+              {token}
+            </span>{" "}
+          </span>
+        ))}
+    </p>
   );
 }

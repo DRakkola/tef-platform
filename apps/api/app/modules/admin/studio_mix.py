@@ -6,7 +6,7 @@ import numpy as np
 import soundfile as sf
 
 from app.modules.admin.listening_provider import MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS
-from app.modules.admin.studio_schema import Ambience, Script, Speaker
+from app.modules.admin.studio_schema import LEGACY_CUES, Ambience, Line, Script, Speaker
 
 RATE = 24000
 MAX_FRAMES = RATE * MAX_AUDIO_SECONDS
@@ -164,3 +164,28 @@ def mix_audio(
     mix /= max(1, float(np.max(np.abs(mix))) / 0.97)
     peaks = [float(np.max(np.abs(x))) for x in np.array_split(mix, min(150, frames))]
     return encode(mix), frames / RATE, peaks
+
+
+def turn_timing(clip: np.ndarray, line: Line) -> dict:
+    """Estimate onsets along voiced frames so leading silence and pauses don't advance words."""
+    hop = RATE // 100
+    energy = np.maximum.reduceat(np.abs(clip), np.arange(0, len(clip), hop))
+    voiced = np.flatnonzero(energy > max(0.002, np.percentile(energy, 90) * 0.06))
+    if not len(voiced):
+        voiced = np.arange(len(energy))
+    offsets = []
+    total = 0
+    cues = {c.pos: LEGACY_CUES.get(c.label, c.label) for c in line.cues}
+    for index, word in enumerate(line.text.split()):
+        cue = cues.get(index, "")
+        if cue and "pause>" not in cue:
+            total += 4 if cue.startswith("<") else len(cue)
+        offsets.append(total)
+        total += max(1, sum(ch.isalnum() for ch in word)) ** 0.7
+    starts = [round(int(voiced[int(pos / total * len(voiced))]) * hop / RATE, 3) for pos in offsets]
+    return {
+        "turn_id": line.turn_id,
+        "text": line.text,
+        "duration": len(clip) / RATE,
+        "starts": starts,
+    }
