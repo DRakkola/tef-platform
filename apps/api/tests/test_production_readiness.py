@@ -160,6 +160,7 @@ def test_alembic_metadata_contains_all_models() -> None:
     # Verify domain and question-bank model imports in alembic/env.py.
     for module in [
         "app.modules.admin.models",
+        "app.modules.admin.listening_models",
         "app.modules.analytics.models",
         "app.modules.assessments.models",
         "app.modules.assessments.bank_models",
@@ -175,8 +176,8 @@ def test_alembic_metadata_contains_all_models() -> None:
         assert f"import {module}" in env_content, f"alembic/env.py missing import of {module}"
 
     table_names = set(Base.metadata.tables.keys())
-    assert len(table_names) == 143, (
-        f"Expected 143 tables in Base.metadata, found {len(table_names)}"
+    assert len(table_names) == 144, (
+        f"Expected 144 tables in Base.metadata, found {len(table_names)}"
     )
 
     expected_tables = {
@@ -201,6 +202,7 @@ def test_alembic_metadata_contains_all_models() -> None:
         "assessment_section_questions",
         "assessment_versions",
         "stimuli",
+        "listening_studios",
         "stimulus_versions",
         "question_groups",
         "question_group_stimuli",
