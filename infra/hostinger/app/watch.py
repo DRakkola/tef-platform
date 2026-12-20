@@ -85,11 +85,15 @@ def check(config, inspect=False):
     state.update(run=number, attempt=sha, started=time.time())
     mark("building")
     try:
-        release(config, sha, before_deploy=lambda: mark("deploying"))
+        notice = release(config, sha, before_deploy=lambda: mark("deploying"))
     except (OSError, subprocess.SubprocessError, RuntimeError, ValueError):
         # An ambiguous deployment result needs inspection before automatic retry.
         mark("review" if state["phase"] == "deploying" else "retry")
         raise
+    if notice:
+        state["pendingMigrationReview"] = notice
+    else:
+        state.pop("pendingMigrationReview", None)
     state["deployed"] = sha
     mark("healthy")
     print(f"Verified deployment of {sha}")

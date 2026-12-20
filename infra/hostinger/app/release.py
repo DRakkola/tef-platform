@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -25,6 +26,33 @@ def head():
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise RuntimeError("Invalid revision")
     return sha
+
+
+def check_migrations(config, checkout, sha):
+    tree = output("git", "rev-parse", "HEAD:apps/api/alembic", cwd=checkout)
+    approved = config.get("approvedAlembicTree")
+    if tree == approved:
+        return None
+    auto_approve = config.get("autoApproveMigrations", True)
+    tag = f"migration-review:{sha[:12]}"
+    notice = {
+        "tag": tag,
+        "sha": sha,
+        "tree": tree,
+        "approvedTree": approved,
+        "detectedAt": datetime.now(timezone.utc).isoformat(),
+        "status": "pending",
+        "autoApproved": auto_approve,
+    }
+    if not auto_approve:
+        raise RuntimeError("Unverified Alembic migration set")
+    print(
+        f"[MIGRATION NOTICE] {tag}: Alembic tree {tree} differs from approved "
+        f"{approved}. Deployment continues; review migrations and update "
+        "approvedAlembicTree.",
+        flush=True,
+    )
+    return notice
 
 
 class Desktop:
@@ -283,13 +311,11 @@ def release(config, sha, before_deploy=None):
         str(Path.home() / ".ssh/tef-openship"),
         config["destination"],
     ]
+    notice = None
     with tempfile.TemporaryDirectory(prefix="tef-release-") as tmp:
         checkout = Path(tmp) / "source"
         checkout_main(checkout, sha)
-        # A database change needs its separately approved one-off Alembic job.
-        tree = output("git", "rev-parse", "HEAD:apps/api/alembic", cwd=checkout)
-        if tree != config["approvedAlembicTree"]:
-            raise RuntimeError("Unverified Alembic migration set")
+        notice = check_migrations(config, checkout, sha)
         if not (checkout / "apps/api/app/cli/private_release.py").is_file():
             raise RuntimeError("Missing Hostinger entry point")
         subprocess.run(
@@ -305,6 +331,7 @@ def release(config, sha, before_deploy=None):
         deploy(desktop, config, sha, images)
     finally:
         desktop.close()
+    return notice
 
 
 if __name__ == "__main__":

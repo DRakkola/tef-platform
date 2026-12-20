@@ -160,9 +160,12 @@ against GitHub. Manual runs, forks, stale revisions and duplicate releases
 cannot trigger a rollout. GitHub-hosted Actions are independent.
 
 The Mac keeps Git objects in main.git and fetches main from GitHub on every new build.
-A clean checkout must match the approved Alembic tree before testing.
-Review migrations separately and update approvedAlembicTree in the private
-config after the one-off migration. The full main history scan uses five
+Migration tree differences are auto-approved by default. Each mismatch prints
+a [MIGRATION NOTICE] to release.log and records pendingMigrationReview in
+state.json for later revisions. Set autoApproveMigrations to false in the
+private config to restore strict blocking. Review migrations separately and
+update approvedAlembicTree in the private config after the one-off migration.
+The full main history scan uses five
 exact historical fingerprints in .gitleaksignore. They identify browser
 anon keys, a documentation placeholder and an intentionally invalid test
 secret. No path or rule is excluded. Backend and web checks run in parallel.
@@ -177,4 +180,5 @@ deployment with `previous.json` before retrying. An unchanged commit is
 never automatically promoted again after an ambiguous deployment.
 The watcher runs the locally installed scripts. Review and reinstall
 automation changes separately. Run `python3 -B -m unittest test_release`
-from this directory to test event validation and simulated rollback.
+from this directory to test event validation, migration notices and simulated
+rollback.

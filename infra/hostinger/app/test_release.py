@@ -1,5 +1,6 @@
 """Offline tests for the Mac release job. No VPS, keys or Docker required."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,55 @@ import watch
 
 SHA = "a" * 40
 CONFIG = {"project": "tef", "server": "host", "workflow": "watch", "runner": "runner"}
+
+
+class MigrationNoticeTests(unittest.TestCase):
+    def test_matching_tree_has_no_notice(self):
+        config = {**CONFIG, "approvedAlembicTree": "same"}
+        with (
+            patch.object(release, "output", return_value="same"),
+            patch("builtins.print") as printed,
+        ):
+            notice = release.check_migrations(config, Path("checkout"), SHA)
+        self.assertIsNone(notice)
+        printed.assert_not_called()
+
+    def test_mismatch_is_auto_approved_by_default(self):
+        config = {**CONFIG, "approvedAlembicTree": "approved"}
+        with (
+            patch.object(release, "output", return_value="actual"),
+            patch("builtins.print") as printed,
+        ):
+            notice = release.check_migrations(config, Path("checkout"), SHA)
+        self.assertIsNotNone(notice)
+        self.assertEqual(notice["tag"], "migration-review:" + SHA[:12])
+        self.assertEqual(notice["sha"], SHA)
+        self.assertEqual(notice["tree"], "actual")
+        self.assertEqual(notice["approvedTree"], "approved")
+        self.assertEqual(notice["status"], "pending")
+        self.assertTrue(notice["autoApproved"])
+        self.assertIn("[MIGRATION NOTICE]", printed.call_args.args[0])
+
+    def test_missing_approved_tree_is_auto_approved(self):
+        with (
+            patch.object(release, "output", return_value="actual"),
+            patch("builtins.print"),
+        ):
+            notice = release.check_migrations(CONFIG, Path("checkout"), SHA)
+        self.assertIsNone(notice["approvedTree"])
+        self.assertTrue(notice["autoApproved"])
+
+    def test_strict_mode_blocks_mismatch(self):
+        config = {
+            **CONFIG,
+            "approvedAlembicTree": "approved",
+            "autoApproveMigrations": False,
+        }
+        with (
+            patch.object(release, "output", return_value="actual"),
+            self.assertRaisesRegex(RuntimeError, "Unverified Alembic migration set"),
+        ):
+            release.check_migrations(config, Path("checkout"), SHA)
 
 
 class TriggerTests(unittest.TestCase):
@@ -54,7 +104,7 @@ class TriggerTests(unittest.TestCase):
             patch.object(watch, "ROOT", Path(folder)),
             patch.object(watch, "Desktop", return_value=self.client),
             patch.object(watch, "head", side_effect=["b" * 40, SHA]),
-            patch.object(watch, "release") as promote,
+            patch.object(watch, "release", return_value=None) as promote,
         ):
             config = {**CONFIG, "organization": "workspace"}
             watch.check(config)
@@ -62,6 +112,29 @@ class TriggerTests(unittest.TestCase):
             watch.check(config)
             watch.check(config)
             promote.assert_called_once()
+
+    def test_migration_notice_is_recorded_and_cleared(self):
+        notice = {"tag": "migration-review:" + SHA[:12], "sha": SHA}
+        next_sha = "b" * 40
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(watch, "ROOT", Path(folder)),
+            patch.object(watch, "candidate", side_effect=[(SHA, 12), (next_sha, 13)]),
+            patch.object(watch, "Desktop", return_value=self.client),
+            patch.object(watch, "head", side_effect=[SHA, next_sha]),
+            patch.object(watch, "release", side_effect=[notice, None]) as promote,
+        ):
+            config = {**CONFIG, "organization": "workspace"}
+            watch.check(config)
+            state_path = Path(folder) / "state.json"
+            state = json.loads(state_path.read_text())
+            self.assertEqual(state["pendingMigrationReview"], notice)
+            self.assertEqual(state["deployed"], SHA)
+            watch.check(config)
+            state = json.loads(state_path.read_text())
+            self.assertNotIn("pendingMigrationReview", state)
+            self.assertEqual(state["deployed"], next_sha)
+        self.assertEqual(promote.call_count, 2)
 
 
 class RolloutTests(unittest.TestCase):
