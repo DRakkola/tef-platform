@@ -71,8 +71,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--samples", choices=["featured", "all"])
     args = parser.parse_args()
+    api_key = settings.GEMINI_API_KEY
+    if not api_key:
+        parser.error("GEMINI_API_KEY is required to refresh the voice catalogue")
     ROOT.mkdir(exist_ok=True)
-    with httpx.Client(headers={"x-goog-api-key": settings.GEMINI_API_KEY}, timeout=60) as client:
+    with httpx.Client(headers={"x-goog-api-key": api_key}, timeout=60) as client:
         voices = catalogue(client)
         (ROOT / "voices.json").write_text(
             json.dumps(voices, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8"
