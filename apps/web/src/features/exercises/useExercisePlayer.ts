@@ -5,9 +5,10 @@
  * TanStack Query cache invalidation, and telemetry tracking.
  */
 
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { telemetry } from "@/features/analytics/telemetry"
+import { shuffleOptions } from "./utils/shuffleOptions"
 import type {
   ExerciseDetail,
   ExerciseAttemptResult,
@@ -18,6 +19,7 @@ import type {
 
 export interface UseExercisePlayerReturn {
   exercise: ExerciseDetail | null
+  displayOptions: ExerciseDetail["options"]
   state: ExerciseState
   selectedOptionIndex: number | null
   selectedOptionIndices: number[]
@@ -59,12 +61,22 @@ export function useExercisePlayer(
   const [error, setError] = useState<string | null>(null)
   const [networkError, setNetworkError] = useState<string | null>(null)
   const [timeSpentSeconds, setTimeSpentSeconds] = useState<number>(0)
+  const [optionOrderSeed, setOptionOrderSeed] = useState<string>(() => Math.random().toString(36).slice(2))
 
   const startTimeRef = useRef<number>(Date.now())
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const submissionKeyRef = useRef<string | null>(null)
 
   const storageKey = exerciseId ? `tef_exercise_attempt_${exerciseId}` : null
+
+  const shuffledOptions = useMemo(() => {
+    if (!exercise) return []
+    return shuffleOptions(exercise.options, `${exercise.id}:${optionOrderSeed}`)
+  }, [exercise, optionOrderSeed])
+  const displayOptions = useMemo(
+    () => shuffledOptions.map((item) => ({ ...item.option, original_index: item.originalIndex })),
+    [shuffledOptions]
+  )
 
   const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
   const authHeaders = {
@@ -136,6 +148,7 @@ export function useExercisePlayer(
         if (saved) {
           try {
             const parsed = JSON.parse(saved)
+            if (parsed.optionOrderSeed) setOptionOrderSeed(parsed.optionOrderSeed)
             if (parsed.selectedOptionIndex !== undefined) setSelectedOptionIndex(parsed.selectedOptionIndex)
             if (parsed.textResponse !== undefined) setTextResponse(parsed.textResponse)
             if (parsed.result) setResult(parsed.result)
@@ -197,6 +210,7 @@ export function useExercisePlayer(
           textResponse,
           result,
           state,
+          optionOrderSeed,
           submissionKey: submissionKeyRef.current,
           recommendation,
           reassessment,
@@ -212,6 +226,7 @@ export function useExercisePlayer(
     textResponse,
     result,
     state,
+    optionOrderSeed,
     recommendation,
     reassessment,
   ])
@@ -324,6 +339,7 @@ export function useExercisePlayer(
   const retryQuestion = useCallback(() => {
     if (!exercise) return
     submissionKeyRef.current = null
+    setOptionOrderSeed(Math.random().toString(36).slice(2))
     setSelectedOptionIndex(null)
     setSelectedOptionIndices([])
     setTextResponse("")
@@ -417,6 +433,7 @@ export function useExercisePlayer(
       sessionStorage.removeItem(storageKey)
     }
     submissionKeyRef.current = null
+    setOptionOrderSeed(Math.random().toString(36).slice(2))
     setSelectedOptionIndex(null)
     setSelectedOptionIndices([])
     setTextResponse("")
@@ -432,6 +449,7 @@ export function useExercisePlayer(
 
   return {
     exercise,
+    displayOptions,
     state,
     selectedOptionIndex,
     selectedOptionIndices,

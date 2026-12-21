@@ -33,6 +33,7 @@ interface QuickPracticeRoundProps {
   choice: string;
   saving: boolean;
   saveError?: string;
+  options?: Array<{ content: string; order_index: number; original_index?: number }>;
   onReload: () => void;
   onSelect: (choice: string) => void;
   onSave: () => void;
@@ -51,6 +52,7 @@ export function QuickPracticeRound({
   choice,
   saving,
   saveError,
+  options,
   onReload,
   onSelect,
   onSave,
@@ -291,12 +293,13 @@ export function QuickPracticeRound({
                 aria-labelledby="quick-question-prompt"
                 className="gap-2"
               >
-                {question.options.map((option, i) => {
-                  const id = `quick-option-${i}`;
-                  const selected = choice === String(i);
+                {(options ?? question.options).map((option, i) => {
+                  const optionIndex = ("original_index" in option && typeof option.original_index === "number") ? option.original_index : i;
+                  const id = `quick-option-${optionIndex}`;
+                  const selected = choice === String(optionIndex);
                   return (
                     <Label
-                      key={i}
+                      key={optionIndex}
                       htmlFor={id}
                       className={cn(
                         "flex min-h-13 cursor-pointer items-center gap-3 rounded-full border px-4 py-3 leading-relaxed motion-safe:transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
@@ -307,7 +310,7 @@ export function QuickPracticeRound({
                     >
                       <RadioGroupItem
                         id={id}
-                        value={String(i)}
+                        value={String(optionIndex)}
                         className="bg-card focus-visible:ring-0 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
                       />
                       <span className="min-w-0 flex-1 break-words">

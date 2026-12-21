@@ -32,6 +32,7 @@ import {
   useRefreshLearning,
   mediaUrl,
 } from "./api";
+import { shuffleOptions } from "@/features/exercises/utils/shuffleOptions";
 import { Frame, Pending, Failure, PlanCard } from "./Shared";
 import { modalityPresentation } from "./presentation";
 import { QuickPracticeAction } from "./QuickPracticeAction";
@@ -223,6 +224,12 @@ function PracticeSession({ id }: { id?: string }) {
     Math.max(0, session?.items.findIndex((item) => !item.answered) ?? 0);
   const item = session?.items[index];
   const storageKey = `tef:practice-choice:${id}:${item?.id}`;
+  const displayOptions = item
+    ? shuffleOptions(item.question.options, String(item.id)).map((entry) => ({
+        ...entry.option,
+        original_index: entry.originalIndex,
+      }))
+    : [];
   const needsAudio = session?.modality === "listening" && !item?.answered;
   const audioReady =
     !needsAudio ||
@@ -292,6 +299,7 @@ function PracticeSession({ id }: { id?: string }) {
         choice={choice}
         saving={answer.isPending}
         saveError={answer.error?.message}
+        options={displayOptions}
         onReload={() => void query.refetch()}
         onSelect={selectAnswer}
         onSave={() => answer.mutate()}
@@ -382,19 +390,22 @@ function PracticeSession({ id }: { id?: string }) {
                   onValueChange={selectAnswer}
                   aria-label="Votre réponse"
                 >
-                  {item.question.options.map((option, i) => (
+                  {displayOptions.map((option) => {
+                    const optionIndex = option.original_index ?? option.order_index;
+                    return (
                     <Label
-                      key={i}
-                      htmlFor={`practice-option-${i}`}
+                      key={optionIndex}
+                      htmlFor={`practice-option-${optionIndex}`}
                       className="flex min-h-14 items-center gap-3 rounded-xl border p-4 cursor-pointer"
                     >
                       <RadioGroupItem
-                        id={`practice-option-${i}`}
-                        value={String(i)}
+                        id={`practice-option-${optionIndex}`}
+                        value={String(optionIndex)}
                       />
                       {option.content}
                     </Label>
-                  ))}
+                  );
+                  })}
                 </RadioGroup>
               ) : (
                 <Alert>

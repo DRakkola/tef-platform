@@ -41,6 +41,7 @@ export const ExercisePracticePage: React.FC = () => {
 
   const {
     exercise,
+    displayOptions,
     state,
     selectedOptionIndex,
     selectedOptionIndices,
@@ -302,7 +303,7 @@ export const ExercisePracticePage: React.FC = () => {
         >
           <ExerciseAnswerGroup
             questionType={exercise.question_type}
-            options={exercise.options}
+            options={displayOptions}
             selectedOptionIndex={selectedOptionIndex}
             selectedOptionIndices={selectedOptionIndices}
             textResponse={textResponse}

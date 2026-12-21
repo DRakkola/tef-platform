@@ -85,11 +85,12 @@ export const ExerciseAnswerGroup: React.FC<ExerciseAnswerGroupProps> = ({
 
       <div className="space-y-2.5">
         {options.map((option, idx) => {
+          const optionIndex = option.original_index ?? idx
           const isSelected = isMultiple
-            ? selectedOptionIndices.includes(idx)
-            : selectedOptionIndex === idx
+            ? selectedOptionIndices.includes(optionIndex)
+            : selectedOptionIndex === optionIndex
 
-          const inputId = `exercise-opt-${idx}`
+          const inputId = `exercise-opt-${optionIndex}`
 
           // Post-submission feedback styling
           let containerStyle = "border-border/80 bg-card hover:bg-muted/40 hover:border-border"
@@ -114,7 +115,7 @@ export const ExerciseAnswerGroup: React.FC<ExerciseAnswerGroupProps> = ({
 
           return (
             <label
-              key={idx}
+              key={optionIndex}
               htmlFor={inputId}
               className={cn(
                 "group relative flex items-center justify-between p-4 rounded-xl border transition-all cursor-pointer select-none min-h-[52px]",
@@ -128,14 +129,14 @@ export const ExerciseAnswerGroup: React.FC<ExerciseAnswerGroupProps> = ({
                   id={inputId}
                   type={isMultiple ? "checkbox" : "radio"}
                   name="exercise_choice_answer"
-                  value={idx}
+                  value={optionIndex}
                   checked={isSelected}
                   disabled={disabled}
                   onChange={() => {
                     if (isMultiple) {
-                      onToggleOption?.(idx)
+                      onToggleOption?.(optionIndex)
                     } else {
-                      onSelectOption(idx)
+                      onSelectOption(optionIndex)
                     }
                   }}
                   className={cn(

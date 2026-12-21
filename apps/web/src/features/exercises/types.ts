@@ -6,6 +6,7 @@ export interface ExerciseOption {
   id?: string
   content: string
   order_index?: number
+  original_index?: number
 }
 
 export interface ExerciseDetail {
