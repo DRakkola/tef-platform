@@ -11,10 +11,12 @@ export const diagnosticOverviewSchema = z.object({
   min_items: z.number().int().positive(),
   max_items: z.number().int().positive(),
   resume_window_hours: z.number().positive().default(24),
-  retake_interval_days: z.number().positive().default(7),
+  listening_available: z.boolean().default(false),
+  combined_estimated_minutes: z.number().positive().optional(),
+  active_format: z.enum(["ce", "ce_co"]).nullish(),
   active_attempt_id: id.nullish(),
   last_result_id: id.nullish(),
-  retake_available_at: z.string().nullish(),
+  attempts_remaining: z.number().int().min(0).max(2).default(2),
 });
 export const diagnosticStimulusSchema = z.object({
   id,
@@ -71,7 +73,9 @@ export const diagnosticReportSchema = z.object({
   answered_count: z.number().int().nonnegative(),
   minimum_answers: z.number().int().positive(),
   estimated_level_label: z.string().nullable(),
-  retake_available_at: z.string().nullish(),
+  scope: z.enum(["reading", "reading_listening"]).default("reading"),
+  levels_by_modality: z.record(z.string(), z.string()).default({}),
+  attempts_remaining: z.number().int().min(0).max(2).default(0),
   assessed_skills: z.array(
     z.object({
       skill_id: id,

@@ -6,13 +6,13 @@ from typing import TypedDict
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.modules.assessments.enums import AssessmentType, AttemptStatus
 from app.modules.assessments.models import Assessment, Attempt, AttemptScore
+from app.modules.assessments.schemas import DiagnosticFormat
 
 RESUME_HOURS = 24
-RETAKE_DAYS = 7
+MAX_DIAGNOSTIC_ATTEMPTS = 2
 
 
 async def lock_diagnostic_publication(db: AsyncSession) -> None:
@@ -26,7 +26,8 @@ async def lock_diagnostic_publication(db: AsyncSession) -> None:
 class DiagnosticEntryState(TypedDict):
     active_attempt_id: uuid.UUID | None
     last_result_id: uuid.UUID | None
-    retake_available_at: datetime.datetime | None
+    attempts_remaining: int
+    active_format: DiagnosticFormat | None
 
 
 def as_utc(value: datetime.datetime) -> datetime.datetime:
@@ -49,44 +50,48 @@ async def entry_state(
     state: DiagnosticEntryState = {
         "active_attempt_id": None,
         "last_result_id": None,
-        "retake_available_at": None,
+        "attempts_remaining": MAX_DIAGNOSTIC_ATTEMPTS,
+        "active_format": None,
     }
     if user_id is None and guest_session_id is None:
         return state
     owner = Attempt.user_id == user_id if user_id else Attempt.guest_session_id == guest_session_id
     now = datetime.datetime.now(datetime.UTC)
-    active = await db.scalar(
-        select(Attempt.id)
-        .join(Assessment, Assessment.id == Attempt.assessment_id)
-        .where(
-            owner,
-            Assessment.is_diagnostic.is_(True),
-            Assessment.assessment_type == AssessmentType.READING,
-            Attempt.status == AttemptStatus.STARTED,
-            Attempt.expires_at > now,
+    active = (
+        await db.execute(
+            select(Attempt.id, Attempt.diagnostic_format)
+            .join(Assessment, Assessment.id == Attempt.assessment_id)
+            .where(
+                owner,
+                Assessment.is_diagnostic.is_(True),
+                Assessment.assessment_type == AssessmentType.READING,
+                Attempt.status == AttemptStatus.STARTED,
+                Attempt.expires_at > now,
+            )
+            .order_by((Attempt.assessment_id == assessment_id).desc(), Attempt.started_at.desc())
+            .limit(1)
         )
-        .order_by((Attempt.assessment_id == assessment_id).desc(), Attempt.started_at.desc())
-        .limit(1)
-    )
-    state["active_attempt_id"] = active
-    latest = await db.scalar(
-        select(Attempt)
-        .join(Assessment, Assessment.id == Attempt.assessment_id)
-        .join(AttemptScore, AttemptScore.attempt_id == Attempt.id)
-        .where(
-            owner,
-            Assessment.is_diagnostic.is_(True),
-            Assessment.assessment_type == AssessmentType.READING,
-            Attempt.status == AttemptStatus.SUBMITTED,
-            AttemptScore.estimated_level.is_not(None),
+    ).first()
+    if active:
+        state["active_attempt_id"] = active.id
+        state["active_format"] = active.diagnostic_format or "ce"
+    completed = (
+        await db.scalars(
+            select(Attempt.id)
+            .join(Assessment, Assessment.id == Attempt.assessment_id)
+            .join(AttemptScore, AttemptScore.attempt_id == Attempt.id)
+            .where(
+                owner,
+                Assessment.is_diagnostic.is_(True),
+                Assessment.assessment_type == AssessmentType.READING,
+                Attempt.status == AttemptStatus.SUBMITTED,
+                AttemptScore.estimated_level.is_not(None),
+            )
+            .order_by(Attempt.submitted_at.desc(), Attempt.id.desc())
+            .limit(MAX_DIAGNOSTIC_ATTEMPTS)
         )
-        .options(selectinload(Attempt.score))
-        .order_by(Attempt.submitted_at.desc())
-        .limit(1)
-    )
-    if latest is not None and latest.submitted_at is not None:
-        state["last_result_id"] = latest.id
-        available = as_utc(latest.submitted_at) + datetime.timedelta(days=RETAKE_DAYS)
-        if available > now:
-            state["retake_available_at"] = available
+    ).all()
+    if completed:
+        state["last_result_id"] = completed[0]
+        state["attempts_remaining"] -= len(completed)
     return state

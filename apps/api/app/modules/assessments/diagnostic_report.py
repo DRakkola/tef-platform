@@ -1,13 +1,11 @@
 """Conservative, attempt-specific evidence for the preliminary reading report."""
 
-import datetime
 import uuid
 from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.assessments.diagnostic_policy import RETAKE_DAYS, as_utc
 from app.modules.assessments.diagnostic_service import load_delivered_questions
 from app.modules.assessments.enums import AttemptStatus
 from app.modules.assessments.models import AttemptAnswer, Skill
@@ -140,15 +138,21 @@ def build_diagnostic_report(attempt, questions, answers) -> DiagnosticReportResp
                 else "À confirmer par la pratique",
             )
         )
+    combined = getattr(attempt, "diagnostic_format", None) == "ce_co"
+    estimates = getattr(attempt.score, "modality_estimates", None) or {}
+    if estimates and complete:
+        labels[level] = f"{level} estimé en compréhension écrite"
     return DiagnosticReportResponse(
+        scope="reading_listening" if combined else "reading",
+        levels_by_modality={key: value["band"] for key, value in estimates.items()}
+        if complete
+        else {},
+        unassessed_modalities=["writing", "speaking"]
+        if combined
+        else ["listening", "writing", "speaking"],
         complete=complete,
         answered_count=len(answers),
-        minimum_answers=config.min_items,
+        minimum_answers=config.min_items * (2 if combined else 1),
         estimated_level_label=labels.get(level) if level else None,
         assessed_skills=skills,
-        retake_available_at=(
-            as_utc(attempt.submitted_at) + datetime.timedelta(days=RETAKE_DAYS)
-            if complete and attempt.submitted_at
-            else None
-        ),
     )

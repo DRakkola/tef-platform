@@ -127,7 +127,7 @@ export function DiagnosticSettingsForm({
             </div>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Lecture uniquement · A2–B2 · Quatre questions initiales de
+            Par compétence · A1–C2 · Quatre questions initiales de
             calibration, puis sélection adaptative. Le test est sans
             chronomètre.
           </p>

@@ -22,7 +22,7 @@ import {
   CollapsibleContent,
 } from "@/components/ui/collapsible";
 import { ErrorState } from "@/components/common/ErrorState";
-import { diagnosticDate, diagnosticResultsSchema } from "./diagnosticContracts";
+import { diagnosticResultsSchema } from "./diagnosticContracts";
 
 export function DiagnosticResultsPage() {
   const { id } = useParams<{ id: string }>();
@@ -72,14 +72,14 @@ export function DiagnosticResultsPage() {
             aria-label="Chargement des résultats"
           />
         ) : requiresAccount ? (
-          <Card className="rounded-2xl border-0 shadow-sm">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-2xl font-semibold">
+              <CardTitle as="h1" className="text-h2">
                 Créez un compte pour débloquer vos résultats
               </CardTitle>
               <CardDescription>
                 Votre diagnostic est sauvegardé. Retrouvez votre niveau estimé
-                en lecture et vos premières pistes de pratique après connexion.
+                et vos premières pistes de pratique après connexion.
               </CardDescription>
             </CardHeader>
             <CardFooter className="flex flex-col items-stretch gap-3">
@@ -103,14 +103,19 @@ export function DiagnosticResultsPage() {
           report &&
           data && (
             <>
-              <Card className="rounded-2xl border-0 shadow-sm">
+              <Card>
                 <CardHeader>
                   <CardDescription>
-                    Compréhension écrite · Profil préliminaire
+                    {report.scope === "reading_listening"
+                      ? "Lecture et écoute"
+                      : "Lecture"}{" "}
+                    · Profil préliminaire
                   </CardDescription>
-                  <CardTitle className="text-2xl font-semibold">
+                  <CardTitle as="h1" className="text-h2">
                     {report.complete
-                      ? report.estimated_level_label
+                      ? report.scope === "reading_listening"
+                        ? "Vos niveaux estimés"
+                        : report.estimated_level_label
                       : "Diagnostic incomplet"}
                   </CardTitle>
                 </CardHeader>
@@ -124,12 +129,27 @@ export function DiagnosticResultsPage() {
                   <Alert>
                     <AlertTitle>Ce que ce diagnostic mesure</AlertTitle>
                     <AlertDescription>
-                      La lecture uniquement, dans la plage A2–B2. Compréhension
-                      orale, expression écrite et expression orale : non
-                      évaluées. Les compétences absentes du rapport n’ont pas
-                      été évaluées.
+                      {report.scope === "reading_listening"
+                        ? "Compréhension écrite et compréhension orale. L’expression écrite et orale sera évaluée séparément."
+                        : "Compréhension écrite uniquement. L’écoute et l’expression écrite et orale seront évaluées séparément."}
                     </AlertDescription>
                   </Alert>
+                  {report.complete && report.scope === "reading_listening" && (
+                    <dl className="grid gap-3 sm:grid-cols-2">
+                      {Object.entries(report.levels_by_modality).map(
+                        ([mode, level]) => (
+                          <div key={mode} className="rounded-xl bg-muted p-4">
+                            <dt className="text-sm">
+                              {mode === "listening"
+                                ? "Compréhension orale"
+                                : "Compréhension écrite"}
+                            </dt>
+                            <dd className="font-semibold">{level} estimé</dd>
+                          </div>
+                        ),
+                      )}
+                    </dl>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     {data.disclaimer}
                   </p>
@@ -137,7 +157,7 @@ export function DiagnosticResultsPage() {
               </Card>
               {report.complete ? (
                 <>
-                  <Card className="rounded-2xl border-0 shadow-sm">
+                  <Card>
                     <CardHeader>
                       <CardTitle>Votre prochaine étape</CardTitle>
                       <CardDescription>
@@ -152,7 +172,9 @@ export function DiagnosticResultsPage() {
                       )}
                     </CardContent>
                     <CardFooter className="flex flex-wrap gap-3">
-                      <Button asChild variant="outline" className="min-h-11"><Link to="/onboarding">Personnaliser mon objectif</Link></Button>
+                      <Button asChild variant="outline" className="min-h-11">
+                        <Link to="/onboarding">Personnaliser mon objectif</Link>
+                      </Button>
                       <Button asChild className="min-h-11">
                         <Link
                           to={
@@ -170,7 +192,7 @@ export function DiagnosticResultsPage() {
                   </Card>
                   {(data.strengths.length > 0 ||
                     data.weaknesses.length > 0) && (
-                    <Card className="rounded-2xl border-0 shadow-sm">
+                    <Card>
                       <CardHeader>
                         <CardTitle>Premiers signaux observés</CardTitle>
                         <CardDescription>
@@ -208,7 +230,7 @@ export function DiagnosticResultsPage() {
                       </CardContent>
                     </Card>
                   )}
-                  <Card className="rounded-2xl border-0 shadow-sm">
+                  <Card>
                     <CardHeader>
                       <CardTitle>Compétences rencontrées</CardTitle>
                       <CardDescription>
@@ -260,11 +282,15 @@ export function DiagnosticResultsPage() {
                       </CollapsibleContent>
                     </Collapsible>
                   )}
-                  {report.retake_available_at && (
+                  {report.attempts_remaining > 0 ? (
+                    <Button asChild variant="outline" className="min-h-11">
+                      <Link to="/diagnostic">
+                        Choisir le format de mon dernier diagnostic
+                      </Link>
+                    </Button>
+                  ) : (
                     <p className="text-sm text-muted-foreground">
-                      Prochain diagnostic possible à partir du{" "}
-                      {diagnosticDate(report.retake_available_at)}. En
-                      attendant, vos exercices enrichissent votre profil.
+                      Vos deux diagnostics sont terminés.
                     </p>
                   )}
                 </>

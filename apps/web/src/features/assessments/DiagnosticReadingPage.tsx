@@ -104,7 +104,7 @@ export function DiagnosticReadingPage() {
             <CardHeader>
               <CardTitle as="h1" className="text-h2">
                 {state.completion.completed
-                  ? "Diagnostic de niveau - Lecture terminé"
+                  ? "Diagnostic terminé"
                   : "Diagnostic incomplet"}
               </CardTitle>
               <CardDescription>
@@ -112,7 +112,7 @@ export function DiagnosticReadingPage() {
                   ? "Nous n’avons pas assez de réponses pour estimer votre niveau. Vous pouvez recommencer lorsque la banque est disponible."
                   : state.completion.results_require_account
                     ? "Créez un compte pour débloquer votre niveau estimé et les premières pistes de pratique."
-                    : "Votre premier profil de lecture est prêt."}
+                    : "Votre profil de compréhension est prêt."}
               </CardDescription>
             </CardHeader>
             <CardFooter>
@@ -135,7 +135,9 @@ export function DiagnosticReadingPage() {
           <>
             <header className="space-y-2">
               <h1 ref={headingRef} tabIndex={-1} className="text-h2">
-                Diagnostic de lecture
+                {documents.some((doc) => doc.modality === "listening")
+                  ? "Diagnostic d’écoute"
+                  : "Diagnostic de lecture"}
               </h1>
               {question && (
                 <>
@@ -194,7 +196,7 @@ export function DiagnosticReadingPage() {
                   <span className="sr-only">
                     {state.finished
                       ? "Finalisation de votre diagnostic"
-                      : "Chargement du diagnostic de lecture"}
+                      : "Chargement du diagnostic"}
                   </span>
                   <Skeleton className="h-80 rounded-xl" />
                 </div>

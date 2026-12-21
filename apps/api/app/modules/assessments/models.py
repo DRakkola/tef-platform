@@ -941,6 +941,8 @@ class Attempt(TimeStampedUUIDModel):
     """
 
     __tablename__ = "attempts"
+    # NULL identifies pre-format diagnostics and ordinary assessments.
+    diagnostic_format: Mapped[str | None] = mapped_column(String(8), nullable=True)
     __table_args__ = (
         CheckConstraint(
             "(user_id IS NOT NULL AND guest_session_id IS NULL)"

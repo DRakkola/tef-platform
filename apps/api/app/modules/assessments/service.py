@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
 from app.modules.admin.models import AssessmentVersion, QuestionVersion
+from app.modules.assessments.candidate_context import assembly_key
 from app.modules.assessments.diagnostic_policy import RESUME_HOURS, entry_state
 from app.modules.assessments.diagnostic_report import (
     DIAGNOSTIC_PRACTICE_THRESHOLD,
@@ -22,11 +23,14 @@ from app.modules.assessments.diagnostic_report import (
 from app.modules.assessments.diagnostic_service import (
     delivered_only_view,
     delivered_outcome,
+    diagnostic_pool_where,
+    diagnostic_units,
     estimate_ability,
+    item_logit,
+    listening_bank_ready,
     load_delivered_items,
-    load_reading_candidates,
+    load_diagnostic_candidates,
     question_skill_ids,
-    reading_pool_where,
     select_next_question,
     should_stop,
 )
@@ -50,6 +54,7 @@ from app.modules.assessments.models import (
 from app.modules.assessments.schemas import (
     AdaptiveDiagnosticConfig,
     AnswerSubmitRequest,
+    DiagnosticFormat,
     DiagnosticNextResponse,
     DiagnosticProgressResponse,
     QuestionStudentResponse,
@@ -381,7 +386,7 @@ class AssessmentService:
 
         # Serialize the whole claim against concurrent starts/completions for
         # the same account so eligibility is decided on a stable snapshot.
-        await _acquire_owner_lock(db, namespace=2, owner_id=user_id)
+        await _acquire_owner_lock(db, namespace=1, owner_id=user_id)
 
         # Serialize concurrent claims for the same guest session on the row lock.
         guest_session = await db.scalar(
@@ -468,7 +473,7 @@ class AssessmentService:
                 .where(Attempt.id == policy["last_result_id"])
                 .options(selectinload(Attempt.score))
             )
-            if policy["retake_available_at"]
+            if policy["last_result_id"]
             else None
         )
 
@@ -570,6 +575,8 @@ class AssessmentService:
         for stale in guest_attempts[:-1]:
             if stale.user_id is not None or stale.guest_session_id is None:
                 continue
+            if account_completed is not None and stale.status == AttemptStatus.SUBMITTED:
+                stale.status = AttemptStatus.ABANDONED
             if stale.assessment_id != assessment_id:
                 stale.status = AttemptStatus.ABANDONED
                 await db.flush()
@@ -715,6 +722,7 @@ class AssessmentService:
         user_id: uuid.UUID | None = None,
         guest_session_id: uuid.UUID | None = None,
         *,
+        diagnostic_format: DiagnosticFormat = "ce",
         reservation_reference: str | None = None,
         expected_version: int | None = None,
     ) -> Attempt:
@@ -842,10 +850,10 @@ class AssessmentService:
                 )
                 if resumable is not None:
                     return resumable
-            if state["retake_available_at"]:
+            if state["attempts_remaining"] == 0:
                 raise AppException(
-                    message="Un nouveau diagnostic sera disponible après sept jours de pratique.",
-                    code="DIAGNOSTIC_RETAKE_COOLDOWN",
+                    message="Vous avez terminé vos deux diagnostics.",
+                    code="DIAGNOSTIC_ATTEMPTS_EXHAUSTED",
                     status_code=409,
                 )
             config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
@@ -853,7 +861,7 @@ class AssessmentService:
                 await db.scalar(
                     select(func.count())
                     .select_from(Question)
-                    .where(*reading_pool_where(), Question.status == "published")
+                    .where(*diagnostic_pool_where(), Question.status == "published")
                 )
                 or 0
             )
@@ -864,7 +872,14 @@ class AssessmentService:
                     status_code=409,
                 )
 
-        # Diagnostic retakes use a rolling cooldown, rather than a lifetime quota.
+            if diagnostic_format == "ce_co" and not await listening_bank_ready(db, config):
+                raise AppException(
+                    "Les questions audio du diagnostic ne sont pas encore disponibles.",
+                    "DIAGNOSTIC_LISTENING_UNAVAILABLE",
+                    409,
+                )
+
+        # Ordinary assessment quotas also count unfinished attempts.
         if not assessment.is_diagnostic and assessment.max_attempts is not None:
             attempt_count_stmt = select(func.count(Attempt.id)).where(
                 Attempt.assessment_id == assessment_id,
@@ -923,6 +938,7 @@ class AssessmentService:
         )
 
         new_attempt = Attempt(
+            diagnostic_format=diagnostic_format if assessment.is_diagnostic else None,
             assessment_id=assessment_id,
             assessment_version_id=version_id,
             assessment_version=version_num,
@@ -1232,6 +1248,16 @@ class AssessmentService:
         answer_map = {a.question_id: a for a in attempt.answers}
         answered_count = sum(1 for item in delivered if item.question_id in answer_map)
 
+        modalities = (
+            ("reading", "listening") if attempt.diagnostic_format == "ce_co" else ("reading",)
+        )
+        progress_config = config.model_copy(
+            update={
+                "min_items": config.min_items * len(modalities),
+                "max_items": config.max_items * len(modalities),
+            }
+        )
+
         def finished_payload() -> DiagnosticNextResponse:
             return DiagnosticNextResponse(
                 finished=True,
@@ -1241,7 +1267,7 @@ class AssessmentService:
                 progress=AssessmentService._diagnostic_progress(
                     answered_count=answered_count,
                     delivered_count=len(delivered),
-                    config=config,
+                    config=progress_config,
                 ),
             )
 
@@ -1301,7 +1327,9 @@ class AssessmentService:
                 },
                 order_index=unit[0].order_index,
                 progress=AssessmentService._diagnostic_progress(
-                    answered_count=answered_count, delivered_count=len(delivered), config=config
+                    answered_count=answered_count,
+                    delivered_count=len(delivered),
+                    config=progress_config,
                 ),
             )
 
@@ -1310,68 +1338,50 @@ class AssessmentService:
             if item.question_id not in answer_map:
                 return pending_payload(item)
 
-        # Estimate ability from answered delivered items.
-        outcomes: list[tuple[float, bool]] = []
-        covered_skills: set[uuid.UUID] = set()
-        for item in delivered:
-            answer = answer_map.get(item.question_id)
-            if answer is None:
-                continue
-            outcomes.append(delivered_outcome(item, answer.selected_option_id))
-            covered_skills |= question_skill_ids(item.question)
+        from app.modules.assessments.candidate_context import question_context
 
-        theta, se = (
-            estimate_ability(outcomes, config) if outcomes else (config.initial_theta, float("inf"))
-        )
-
-        pool = await load_reading_candidates(db, {item.question_id for item in delivered})
-
-        if should_stop(
-            answered_count=answered_count,
-            standard_error=se,
-            pool_exhausted=not pool,
-            config=config,
-        ):
-            await AssessmentService.submit_attempt(
-                db=db,
-                attempt_id=attempt_id,
-                current_user_id=current_user_id,
-                guest_session_id=guest_session_id,
+        excluded = {item.question_id for item in delivered}
+        for modality in modalities:
+            phase = [
+                item
+                for item in delivered
+                if (item.selection_meta or {}).get("modality", "reading") == modality
+            ]
+            outcomes = [
+                delivered_outcome(item, answer_map[item.question_id].selected_option_id)
+                for item in phase
+            ]
+            theta, se = (
+                estimate_ability(outcomes, config)
+                if outcomes
+                else (config.initial_theta, float("inf"))
             )
-            return finished_payload()
-
-        from app.modules.assessments.candidate_context import (
-            assembly_key,
-            group_contexts,
-            question_context,
-        )
-
-        contexts = await group_contexts(db, pool, selection_only=True)
-        budget = config.max_items - len(delivered)
-        # Select whole eligible document units without exceeding the configured cap.
-        units: dict[tuple[str, str], list[Any]] = {}
-        for question in pool:
-            units.setdefault(assembly_key(question, contexts), []).append(question)
-
-        def complete_unit(question):
-            unit = units[assembly_key(question, contexts)]
-            bundle = contexts.get(str(question.id))
-            if bundle and bundle.get("assembly_policy") == "KEEP_TOGETHER":
-                identities = {(str(q.id), q.version) for q in unit}
-                if any((m["id"], m["version"]) not in identities for m in bundle["questions"]):
-                    return False
-            return len(unit) <= budget
-
-        candidates = [
-            q for q in pool if (not q.requires_group or str(q.id) in contexts) and complete_unit(q)
-        ]
-        chosen = select_next_question(
-            candidates,
-            delivered_ids={item.question_id for item in delivered},
-            covered_skills=covered_skills,
-            theta=theta,
-            config=config,
-        )
+            if should_stop(
+                answered_count=len(phase), standard_error=se, pool_exhausted=False, config=config
+            ):
+                continue
+            pool = await load_diagnostic_candidates(db, excluded, modality)
+            units, contexts = await diagnostic_units(db, pool, config.max_items - len(phase))
+            covered_skills = {
+                skill for item in phase for skill in question_skill_ids(item.question)
+            }
+            chosen = select_next_question(
+                [q for unit in units.values() for q in unit],
+                delivered_ids={item.question_id for item in phase},
+                covered_skills=covered_skills,
+                theta=theta,
+                config=config,
+            )
+            if chosen is not None:
+                unit = units[assembly_key(chosen, contexts)]
+                bundle = contexts.get(str(chosen.id))
+                stage = 1 if len(phase) < config.anchor_items else 2
+                break
+            if len(phase) < config.min_items:
+                # An unpublished item may have reduced the pool mid-attempt.
+                break
+        else:
+            chosen = None
         if chosen is None:
             await AssessmentService.submit_attempt(
                 db=db,
@@ -1381,9 +1391,6 @@ class AssessmentService:
             )
             return finished_payload()
 
-        stage = 1 if len(delivered) < config.anchor_items else 2
-        unit = units[assembly_key(chosen, contexts)]
-        bundle = contexts.get(str(chosen.id))
         if bundle:
             positions = {m["id"]: i for i, m in enumerate(bundle["questions"])}
             unit.sort(key=lambda q: positions.get(str(q.id), len(positions)))
@@ -1443,6 +1450,8 @@ class AssessmentService:
                 delivered_at=now,
                 selection_meta={
                     "unit_id": str(chosen.id),
+                    "modality": modality,
+                    "difficulty_logit": item_logit(selected_question),
                     "question": delivered_question.model_dump(mode="json"),
                     "question_version_id": str(version_id) if version_id else None,
                     "stimulus_version": selected_question.stimulus.version
@@ -1856,6 +1865,7 @@ class AssessmentService:
             diagnostic_se: float | None = None
             delivered_items: list[AttemptDeliveredItem] = []
             diagnostic_complete = True
+            modality_estimates = None
             if assessment.is_diagnostic:
                 delivered_items = await load_delivered_items(db, attempt.id)
                 grade_view = delivered_only_view(
@@ -1863,20 +1873,41 @@ class AssessmentService:
                 )
                 config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
                 answer_map = {a.question_id: a for a in answers}
-                outcomes: list[tuple[float, bool]] = []
-                for item in delivered_items:
-                    ans = answer_map.get(item.question_id)
-                    if ans is None:
-                        continue
-                    outcomes.append(delivered_outcome(item, ans.selected_option_id))
-                diagnostic_theta, diagnostic_se = (
-                    estimate_ability(outcomes, config)
-                    if outcomes
-                    else (config.initial_theta, float("inf"))
+                modalities = (
+                    ("reading", "listening")
+                    if attempt.diagnostic_format == "ce_co"
+                    else ("reading",)
                 )
-                diagnostic_complete = not is_late and len(outcomes) >= config.min_items
+                estimates = {}
+                for modality in modalities:
+                    items = [
+                        item
+                        for item in delivered_items
+                        if (item.selection_meta or {}).get("modality", "reading") == modality
+                        and item.question_id in answer_map
+                    ]
+                    outcomes = [
+                        delivered_outcome(item, answer_map[item.question_id].selected_option_id)
+                        for item in items
+                    ]
+                    if len(outcomes) < config.min_items:
+                        continue
+                    theta, se = estimate_ability(outcomes, config)
+                    band = config.theta_to_band(theta)
+                    if modality == "reading":
+                        diagnostic_theta, diagnostic_se = theta, se
+                    estimates[modality] = {
+                        "band": band,
+                        "accuracy": round(
+                            100 * sum(correct for _, correct in outcomes) / len(outcomes), 1
+                        ),
+                        "calculation_version": "diagnostic-adaptive-v2",
+                    }
+                diagnostic_complete = not is_late and len(estimates) == len(modalities)
                 if diagnostic_complete:
-                    estimated_level_override = config.theta_to_band(diagnostic_theta)
+                    # Existing reading-baseline consumers continue to receive the CE estimate.
+                    estimated_level_override = estimates["reading"]["band"]
+                    modality_estimates = estimates
                 elif not is_late:
                     attempt.status = AttemptStatus.ABANDONED
 
@@ -1906,7 +1937,6 @@ class AssessmentService:
             if existing_score:
                 score = existing_score
             else:
-                modality_estimates = None
                 if not assessment.is_diagnostic and not is_late and attempt.assessment_version_id:
                     from app.modules.assessments.cefr_calibration import calibrated_modalities
 
@@ -2050,6 +2080,13 @@ class AssessmentService:
             delivered_questions = await load_diagnostic_result_questions(db, attempt_id, answer_map)
             sections_source = delivered_only_view(attempt.assessment, delivered_questions).sections
             diagnostic_report = build_diagnostic_report(attempt, delivered_questions, answer_map)
+            owner_state = await entry_state(
+                db,
+                assessment_id=attempt.assessment_id,
+                user_id=attempt.user_id,
+                guest_session_id=attempt.guest_session_id,
+            )
+            diagnostic_report.attempts_remaining = owner_state["attempts_remaining"]
 
         for section in sections_source:
             questions_data: list[dict[str, Any]] = []

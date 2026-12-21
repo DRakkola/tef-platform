@@ -3,7 +3,7 @@
 Selects questions one at a time for a diagnostic attempt, estimates the
 student's ability between items, and decides when to stop. The item pool is
 the published reading bank: single-choice questions tagged with an active,
-assessable reading skill in the active taxonomy, targeting A2-B2. Unversioned
+assessable reading skill in the active taxonomy, targeting A1-C2. Unversioned
 reasoning tags remain supported until a taxonomy is activated.
 
 Estimation model: 1PL (Rasch) MAP with a fixed normal prior around the
@@ -38,8 +38,7 @@ from app.modules.assessments.models import (
 )
 from app.modules.assessments.schemas import AdaptiveDiagnosticConfig
 
-# Bands the diagnostic can target (bank depth verified: A2/B1/B2 only).
-DIAGNOSTIC_BANDS: tuple[str, ...] = ("A2", "B1", "B2")
+DIAGNOSTIC_BANDS: tuple[str, ...] = ("A1", "A2", "B1", "B2", "C1", "C2")
 
 # Question.difficulty is a 1-5 scale; map it to logits centered at 3.
 DIFFICULTY_CENTER = 3.0
@@ -49,7 +48,7 @@ DIFFICULTY_LOGIT_SCALE = 0.9
 PRIOR_SD = 1.2
 
 
-def reading_pool_where() -> list[ColumnElement[bool]]:
+def diagnostic_pool_where(modality: str = "reading") -> list[ColumnElement[bool]]:
     """Return WHERE clauses identifying a question as part of the reading pool.
 
     Shared by the publish CLI and the adaptive selection engine so the bank
@@ -58,7 +57,7 @@ def reading_pool_where() -> list[ColumnElement[bool]]:
     active_release = select(TaxonomyVersion.id).where(
         TaxonomyVersion.status == TaxonomyLifecycleStatus.ACTIVE
     )
-    reading_skill = select(SkillModality.skill_id).where(SkillModality.modality == "reading")
+    reading_skill = select(SkillModality.skill_id).where(SkillModality.modality == modality)
     reasoning_tag_exists = (
         select(QuestionSkillTag.question_id)
         .join(Skill, Skill.id == QuestionSkillTag.skill_id)
@@ -71,7 +70,7 @@ def reading_pool_where() -> list[ColumnElement[bool]]:
                 # Unversioned installations remain usable before a catalog is activated.
                 (Skill.taxonomy_version_id.is_(None))
                 & ~active_release.exists()
-                & (Skill.domain == "reasoning"),
+                & (Skill.domain == ("reasoning" if modality == "reading" else "listening")),
             ),
         )
         .exists()
@@ -82,7 +81,9 @@ def reading_pool_where() -> list[ColumnElement[bool]]:
     )
     return [
         reasoning_tag_exists,
-        reading_stimulus,
+        reading_stimulus
+        if modality == "reading"
+        else Question.stimulus_id.in_(select(Stimulus.id).where(Stimulus.modality == "listening")),
         Question.response_type == "single_choice",
         Question.target_cefr.in_(DIAGNOSTIC_BANDS),
     ]
@@ -91,7 +92,7 @@ def reading_pool_where() -> list[ColumnElement[bool]]:
 def reading_pool_statement(*, statuses: tuple[str, ...]) -> Select[Any]:
     """Build a SELECT of reading-pool questions restricted to given statuses."""
     stmt = select(Question).where(
-        *reading_pool_where(),
+        *diagnostic_pool_where(),
         Question.status.in_(statuses),
     )
     return stmt
@@ -136,11 +137,34 @@ class DiagnosticCandidate:
     requires_group: bool = False
 
 
-async def load_reading_candidates(
-    db: AsyncSession, excluded: set[uuid.UUID]
+async def load_diagnostic_candidates(
+    db: AsyncSession, excluded: set[uuid.UUID], modality: str
 ) -> list[DiagnosticCandidate]:
     from app.modules.assessments.bank_models import QuestionGroupQuestion
 
+    playable = None
+    if modality == "listening":
+        # Only candidate-facing audio qualifies; scripts and staff previews do not.
+        stimuli = await db.execute(
+            select(Stimulus.id, Stimulus.content_blocks, Stimulus.media_url).where(
+                Stimulus.id.in_(
+                    select(Question.stimulus_id).where(
+                        *diagnostic_pool_where(modality), Question.status == "published"
+                    )
+                )
+            )
+        )
+        playable = [
+            s.id
+            for s in stimuli
+            if s.media_url
+            or any(
+                b.get("type") == "audio" and b.get("audience") == "CANDIDATE" and b.get("asset")
+                for b in s.content_blocks or []
+            )
+        ]
+        if not playable:
+            return []
     rows = (
         await db.execute(
             select(
@@ -155,7 +179,10 @@ async def load_reading_candidates(
                 Question.bank_payload["targets"].label("targets"),
             )
             .where(
-                *reading_pool_where(), Question.status == "published", Question.id.not_in(excluded)
+                *diagnostic_pool_where(modality),
+                Question.status == "published",
+                Question.id.not_in(excluded),
+                *([Question.stimulus_id.in_(playable)] if playable is not None else []),
             )
             .order_by(Question.target_cefr, Question.difficulty, Question.id)
         )
@@ -184,6 +211,42 @@ async def load_reading_candidates(
         )
         for row in rows
     ]
+
+
+async def diagnostic_units(db, pool, budget):
+    """Keep complete, published bank groups within the remaining section budget."""
+    from app.modules.assessments.candidate_context import assembly_key, group_contexts
+
+    contexts = await group_contexts(db, pool, selection_only=True)
+    units = {}
+    for candidate in pool:
+        if not candidate.requires_group or str(candidate.id) in contexts:
+            units.setdefault(assembly_key(candidate, contexts), []).append(candidate)
+    eligible = {}
+    for key, unit in units.items():
+        if len(unit) > budget:
+            continue
+        bundle = contexts.get(str(unit[0].id))
+        if bundle and bundle.get("assembly_policy") == "KEEP_TOGETHER":
+            members = {(str(q.id), q.version) for q in unit}
+            if any((m["id"], m["version"]) not in members for m in bundle["questions"]):
+                continue
+        eligible[key] = unit
+    return eligible, contexts
+
+
+async def listening_bank_ready(db: AsyncSession, config: AdaptiveDiagnosticConfig) -> bool:
+    pool = await load_diagnostic_candidates(db, set(), "listening")
+    if len(pool) < config.min_items:
+        return False
+    units, _ = await diagnostic_units(db, pool, config.max_items)
+    # Whole groups must fit in a valid section, including when group sizes vary.
+    sizes = {0}
+    for unit in units.values():
+        sizes.update(n + len(unit) for n in tuple(sizes) if n + len(unit) <= config.max_items)
+        if any(n >= config.min_items for n in sizes):
+            return True
+    return False
 
 
 async def load_delivered_items(
@@ -215,6 +278,12 @@ async def load_delivered_questions(db: AsyncSession, attempt_id: uuid.UUID) -> l
 def difficulty_to_logit(difficulty: int) -> float:
     """Map the bank's 1-5 difficulty integer onto the logit (theta) scale."""
     return (float(difficulty) - DIFFICULTY_CENTER) * DIFFICULTY_LOGIT_SCALE
+
+
+def item_logit(question: Question | DiagnosticCandidate) -> float:
+    """Use the authored CEFR target and the difficulty within that band."""
+    band = DIAGNOSTIC_BANDS.index(question.target_cefr)
+    return (band - 2.5) * 0.8 + difficulty_to_logit(question.difficulty) * 0.3
 
 
 def _sigmoid(x: float) -> float:
@@ -300,7 +369,7 @@ def select_anchor_question(
     target = config.theta_min + (delivered_count + 0.5) * step
 
     def anchor_key(q: Question | DiagnosticCandidate) -> tuple[float, str]:
-        return (abs(difficulty_to_logit(q.difficulty) - target), str(q.id))
+        return (abs(item_logit(q) - target), str(q.id))
 
     return min(remaining, key=anchor_key)
 
@@ -328,7 +397,7 @@ def select_next_question(
     best: Question | DiagnosticCandidate | None = None
     best_key: tuple[float, float, float] | None = None
     for q in remaining:
-        difficulty_logit = difficulty_to_logit(q.difficulty)
+        difficulty_logit = item_logit(q)
         p = _sigmoid(theta - difficulty_logit)
         info = p * (1.0 - p)
         uncovered = 1.0 if (_primary_skill_ids(q) - covered_skills) else 0.0
@@ -363,7 +432,7 @@ def delivered_outcome(
         )
     else:
         correct = bool(outcome_is_correct(item.question, selected_option_id))
-    return difficulty_to_logit(difficulty), correct
+    return meta.get("difficulty_logit", difficulty_to_logit(difficulty)), correct
 
 
 def delivered_only_view(assessment: Any, questions: list[Question]) -> Any:

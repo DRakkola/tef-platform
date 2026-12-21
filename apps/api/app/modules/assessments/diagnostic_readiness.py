@@ -31,7 +31,7 @@ async def diagnostic_bank_readiness(
         reasons.append(
             f"Il faut au moins {config.min_items} questions de lecture admissibles et publiées ; {total} sont disponibles."
         )
-    missing = [band for band in DIAGNOSTIC_BANDS if counts[band] == 0]
+    missing = [band for band in ("A2", "B1", "B2") if counts[band] == 0]
     if missing:
         reasons.append(
             "La banque doit couvrir les niveaux A2, B1 et B2. Niveaux manquants : "

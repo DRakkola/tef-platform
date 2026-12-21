@@ -2,7 +2,7 @@
 
 import datetime
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -15,11 +15,19 @@ from app.modules.assessments.enums import (
     ScoringPolicy,
 )
 
+DiagnosticFormat = Literal["ce", "ce_co"]
+
+
+class DiagnosticStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    format: DiagnosticFormat = "ce"
+
 
 class AdaptiveDiagnosticConfig(BaseModel):
     """Admin-configurable parameters for the adaptive reading diagnostic.
 
-    Defaults encode the approved v1 design: A2-B2 theta range starting from an
+    Defaults encode the approved v1 design: A1-C2 theta bands starting from an
     A2/B1 prior, ~10-15 items, SE-based stopping, info-gain + skill-coverage selection.
     Stored as JSONB on assessments.adaptive_config; absent/null means defaults.
     """
@@ -35,7 +43,14 @@ class AdaptiveDiagnosticConfig(BaseModel):
     se_stop: float = Field(default=0.5, gt=0.0, le=1.5)
     skill_coverage_weight: float = Field(default=0.4, ge=0.0, le=1.0)
     band_thresholds: dict[str, float] = Field(
-        default_factory=lambda: {"A2": -1.5, "B1": -0.5, "B2": 0.7}
+        default_factory=lambda: {
+            "A1": -2,
+            "A2": -1.5,
+            "B1": -0.5,
+            "B2": 0.7,
+            "C1": 1.25,
+            "C2": 1.75,
+        }
     )
 
     @model_validator(mode="after")
@@ -60,7 +75,13 @@ class AdaptiveDiagnosticConfig(BaseModel):
     @classmethod
     def from_assessment(cls, adaptive_config: dict[str, Any] | None) -> AdaptiveDiagnosticConfig:
         """Build the effective config for an assessment (null/absent = defaults)."""
-        return cls.model_validate(adaptive_config or {})
+        values = dict(adaptive_config or {})
+        if values.get("band_thresholds") == {"A2": -1.5, "B1": -0.5, "B2": 0.7} and (
+            values.get("theta_min", -2) <= -2 and values.get("theta_max", 2) >= 1.75
+        ):
+            # Previously published definitions explicitly stored the old defaults.
+            values.pop("band_thresholds")
+        return cls.model_validate(values)
 
     def theta_to_band(self, theta: float) -> str:
         """Map a theta estimate to a CEFR band label (highest threshold <= theta, floored at lowest band)."""
@@ -485,7 +506,8 @@ class DiagnosticReportResponse(BaseModel):
     unassessed_modalities: list[str] = Field(
         default_factory=lambda: ["listening", "writing", "speaking"]
     )
-    retake_available_at: datetime.datetime | None = None
+    attempts_remaining: int = 0
+    levels_by_modality: dict[str, str] = Field(default_factory=dict)
 
 
 class AttemptResultsResponse(BaseModel):
@@ -582,10 +604,12 @@ class GuestDiagnosticOverviewResponse(BaseModel):
     min_items: int
     max_items: int
     resume_window_hours: int = 24
-    retake_interval_days: int = 7
+    listening_available: bool
+    combined_estimated_minutes: int
+    active_format: DiagnosticFormat | None = None
     active_attempt_id: uuid.UUID | None = None
     last_result_id: uuid.UUID | None = None
-    retake_available_at: datetime.datetime | None = None
+    attempts_remaining: int
 
 
 class GuestDiagnosticCompletionResponse(BaseModel):

@@ -89,6 +89,26 @@ ports are `127.0.0.1:18081:8080` and `127.0.0.1:18446:8443`. The API
 maps both domain names to `host-gateway`. Leave OpenShip public routing
 off so Caddy retains ownership of ports 80 and 443.
 
+### Student checkout in the Stripe sandbox
+
+Use the same Stripe sandbox for the monthly EUR prices, API key and
+webhook endpoint. Register the events in the
+[billing guide](../../../docs/BILLING_SYSTEM_GUIDE.md) at
+`https://www.prepyourtef.com/api/v1/billing/webhooks/stripe`. Each endpoint
+has its own signing secret, even when two deployments use the same sandbox.
+
+Set `PAYMENT_PROVIDER=stripe`, `STRIPE_TEST_MODE_ONLY=true`,
+`BILLING_PRODUCTION_ENABLED=false` and `LEARNING_PAID_PACKAGES_ENABLED=true`
+in the protected runtime configuration. Supply `STRIPE_SECRET_KEY`, the
+endpoint's `STRIPE_WEBHOOK_SECRET` and the SKU-to-price mapping in
+`STRIPE_LEARNING_PRICE_IDS`. Apply these settings to the source runtime file
+and both mounted copies. Restart the API, worker and Beat to load them.
+
+Verify that `/api/v1/system/release` reports `live: false` and that all
+three plans at `/api/v1/learning/packages` have a checkout price ID.
+Complete a test-card purchase as a student. The student's order should
+be paid and their subscription active after the webhook arrives.
+
 ## Roll back the application to the previous Compose release
 
 The original Compose web and API containers are stopped. They share the
@@ -132,8 +152,9 @@ app metadata. Sign-in, profile retrieval, signed audio and byte ranges passed.
 Anonymous profile, WebSocket and unsigned audio access were denied.
 
 The original services can still receive writes. Compare both databases and
-storage again before cutover. The VPS currently uses Mailpit, closed signup
-and disabled checkout. Redis migrated from an offline AOF copy and
+storage again before cutover. At cutover the VPS used Mailpit, with signup
+closed and checkout disabled. Student checkout was enabled in the Stripe
+sandbox on December 21. Redis migrated from an offline AOF copy and
 denied unauthenticated requests. One worker listens on `celery` and
 `listening_audio`. One Beat schedules learning projection, simulation
 reservation release and four practice cleanup tasks. The worker processed

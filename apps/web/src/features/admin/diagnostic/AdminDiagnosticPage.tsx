@@ -315,7 +315,7 @@ export function AdminDiagnosticPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {["A2", "B1", "B2"].map((level) => (
+                      {["A1", "A2", "B1", "B2", "C1", "C2"].map((level) => (
                         <TableRow key={level}>
                           <TableCell>{level}</TableCell>
                           <TableCell className="text-right">
@@ -363,14 +363,13 @@ export function AdminDiagnosticPage() {
                     <div>
                       <dt className="font-medium">Nouveau diagnostic</dt>
                       <dd className="mt-1 text-muted-foreground">
-                        Après {data.retake_interval_days} jours pour un résultat
-                        complet.
+                        {data.max_completed_attempts} diagnostics complets, avec un nouveau choix de format.
                       </dd>
                     </div>
                     <div>
                       <dt className="font-medium">Résultats</dt>
                       <dd className="mt-1 text-muted-foreground">
-                        Compte requis. Estimation préliminaire en lecture, sans
+                        Compte requis. Estimation préliminaire par compétence, sans
                         valeur de certification officielle.
                       </dd>
                     </div>

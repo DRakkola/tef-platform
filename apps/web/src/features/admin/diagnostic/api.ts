@@ -38,7 +38,7 @@ const setupSchema = z.object({
   }),
   defaults: diagnosticSettingsSchema,
   resume_window_hours: z.number(),
-  retake_interval_days: z.number(),
+  max_completed_attempts: z.number().default(2),
 });
 export type DiagnosticSetup = z.infer<typeof setupSchema>;
 const endpoint = "/admin/diagnostic";

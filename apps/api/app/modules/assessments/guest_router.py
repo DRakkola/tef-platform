@@ -28,7 +28,8 @@ from app.modules.assessments.dependencies import (
     get_assessment_actor,
     get_optional_assessment_actor,
 )
-from app.modules.assessments.diagnostic_policy import RESUME_HOURS, RETAKE_DAYS, entry_state
+from app.modules.assessments.diagnostic_policy import RESUME_HOURS, entry_state
+from app.modules.assessments.diagnostic_service import listening_bank_ready
 from app.modules.assessments.enums import AttemptStatus
 from app.modules.assessments.models import Attempt, AttemptDeliveredItem, GuestSession, Question
 from app.modules.assessments.schemas import (
@@ -38,6 +39,7 @@ from app.modules.assessments.schemas import (
     AttemptResultsResponse,
     AttemptStateResponse,
     DiagnosticNextResponse,
+    DiagnosticStartRequest,
     GuestClaimResponse,
     GuestDiagnosticCompletionResponse,
     GuestDiagnosticOverviewResponse,
@@ -259,11 +261,12 @@ async def get_public_diagnostic(
         title=assessment.title,
         description=assessment.description,
         duration_seconds=RESUME_HOURS * 3600,
-        estimated_completion_time_minutes=15,
+        estimated_completion_time_minutes=config.max_items,
+        combined_estimated_minutes=config.max_items * 3,
+        listening_available=await listening_bank_ready(db, config),
         min_items=config.min_items,
         max_items=config.max_items,
         resume_window_hours=RESUME_HOURS,
-        retake_interval_days=RETAKE_DAYS,
         **state,
     )
 
@@ -276,6 +279,7 @@ async def get_public_diagnostic(
 async def start_public_diagnostic(
     request: Request,
     response: Response,
+    body: DiagnosticStartRequest | None = None,
     db: AsyncSession = Depends(get_db),
     actor: AssessmentActor = Depends(get_assessment_actor),
 ) -> AttemptDetailResponse:
@@ -285,6 +289,7 @@ async def start_public_diagnostic(
     attempt = await AssessmentService.create_attempt(
         db=db,
         assessment_id=assessment.id,
+        diagnostic_format=body.format if body else "ce",
         user_id=actor.user_id,
         guest_session_id=actor.guest_session_id,
     )

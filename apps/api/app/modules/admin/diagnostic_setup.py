@@ -12,8 +12,8 @@ from app.modules.admin.enums import ContentStatus
 from app.modules.admin.schemas import AdminAssessmentCreate, AdminAssessmentUpdate
 from app.modules.admin.service import AdminContentService
 from app.modules.assessments.diagnostic_policy import (
+    MAX_DIAGNOSTIC_ATTEMPTS,
     RESUME_HOURS,
-    RETAKE_DAYS,
     as_utc,
     lock_diagnostic_publication,
 )
@@ -74,7 +74,7 @@ class DiagnosticSetupResponse(BaseModel):
     bank: DiagnosticBankReadiness
     defaults: DiagnosticSetupWrite = Field(default_factory=DiagnosticSetupWrite)
     resume_window_hours: int = RESUME_HOURS
-    retake_interval_days: int = RETAKE_DAYS
+    max_completed_attempts: int = MAX_DIAGNOSTIC_ATTEMPTS
 
 
 class PublishDiagnosticRequest(BaseModel):

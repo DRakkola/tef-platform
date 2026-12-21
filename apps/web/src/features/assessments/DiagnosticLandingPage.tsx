@@ -1,7 +1,10 @@
+import { useState } from "react";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { ArrowRight, BookOpen, Clock, ListChecks } from "lucide-react";
+import { ArrowRight, BookOpen, Headphones } from "lucide-react";
 import { apiClient } from "@/core/api";
 import { useAuth } from "@/features/auth";
 import {
@@ -16,12 +19,10 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/common/ErrorState";
-import {
-  diagnosticDate,
-  diagnosticOverviewSchema,
-} from "./diagnosticContracts";
+import { diagnosticOverviewSchema } from "./diagnosticContracts";
 
 export function DiagnosticLandingPage() {
+  const [format, setFormat] = useState("ce");
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const overview = useQuery({
@@ -41,6 +42,7 @@ export function DiagnosticLandingPage() {
         });
       return z.object({ id: z.string() }).parse(
         await apiClient("/guest/diagnostic/attempts", {
+          body: JSON.stringify({ format }),
           method: "POST",
           credentials: "include",
         }),
@@ -53,7 +55,7 @@ export function DiagnosticLandingPage() {
   });
   const data = overview.data;
   const canResume = Boolean(data?.active_attempt_id);
-  const coolingDown = Boolean(data?.retake_available_at && !canResume);
+  const exhausted = data?.attempts_remaining === 0 && !canResume;
   return (
     <main className="min-h-dvh bg-background px-4 py-8 sm:py-16">
       <div className="mx-auto max-w-3xl space-y-6">
@@ -83,74 +85,101 @@ export function DiagnosticLandingPage() {
           />
         ) : (
           data && (
-            <Card className="rounded-2xl border-0 shadow-sm">
-              <CardHeader className="space-y-3 p-6 sm:p-8">
-                <CardDescription>
-                  Compréhension écrite · Premier repère
-                </CardDescription>
-                <CardTitle className="text-2xl font-semibold sm:text-3xl">
-                  {data.title}
+            <Card>
+              <CardHeader>
+                <CardTitle as="h1" className="text-h2">
+                  Diagnostic de compréhension
                 </CardTitle>
-                <CardDescription className="text-base leading-relaxed">
-                  Découvrez votre niveau estimé en lecture et les premières
-                  pistes pour progresser.
+                <CardDescription>
+                  {canResume
+                    ? "Reprenez votre diagnostic à la dernière réponse validée."
+                    : exhausted
+                      ? "Vous avez terminé vos deux diagnostics."
+                      : data.last_result_id
+                        ? "Choisissez le format de votre second et dernier diagnostic."
+                        : "Choisissez les compétences à évaluer. Les questions s’adaptent à vos réponses, du niveau A1 au niveau C2."}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-6 px-6 sm:px-8">
-                <dl className="grid gap-5 sm:grid-cols-3">
-                  <div>
-                    <dt className="flex items-center gap-2 text-sm font-medium">
-                      <ListChecks className="size-4" />
-                      {data.min_items} à {data.max_items} questions
-                    </dt>
-                    <dd className="mt-1 text-sm text-muted-foreground">
-                      La difficulté s’adapte à vos réponses.
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="flex items-center gap-2 text-sm font-medium">
-                      <Clock className="size-4" />
-                      Sans chronomètre
-                    </dt>
-                    <dd className="mt-1 text-sm text-muted-foreground">
-                      Environ {data.estimated_completion_time_minutes} minutes,
-                      à votre rythme.
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="flex items-center gap-2 text-sm font-medium">
-                      <BookOpen className="size-4" />
-                      Lecture uniquement
-                    </dt>
-                    <dd className="mt-1 text-sm text-muted-foreground">
-                      Un repère préliminaire dans la plage A2–B2.
-                    </dd>
-                  </div>
-                </dl>
-                <Alert>
-                  <AlertTitle>Avant de commencer</AlertTitle>
-                  <AlertDescription className="space-y-2">
-                    <p>
-                      Vous pouvez reprendre votre session pendant{" "}
-                      {data.resume_window_hours} heures, depuis ce navigateur.
-                      Vos réponses validées sont sauvegardées et deviennent
-                      définitives.
-                    </p>
-                    <p>
-                      {isAuthenticated
-                        ? "Votre résultat sera enregistré dans votre compte."
-                        : "Aucun compte requis pour commencer. À la fin, créez un compte gratuit ou connectez-vous pour consulter vos résultats."}
-                    </p>
-                  </AlertDescription>
-                </Alert>
-                {coolingDown && (
+              <CardContent className="space-y-5">
+                {!canResume && !exhausted && (
+                  <fieldset className="space-y-3">
+                    <legend className="font-semibold">
+                      Format du diagnostic
+                    </legend>
+                    <RadioGroup
+                      value={format}
+                      onValueChange={setFormat}
+                      aria-label="Format du diagnostic"
+                      disabled={start.isPending}
+                    >
+                      {[
+                        {
+                          value: "ce",
+                          title: "Lecture (CE)",
+                          minutes: data.estimated_completion_time_minutes,
+                          available: true,
+                          icon: BookOpen,
+                        },
+                        {
+                          value: "ce_co",
+                          title: "Lecture et écoute (CE + CO)",
+                          minutes: data.combined_estimated_minutes,
+                          available: data.listening_available,
+                          icon: Headphones,
+                        },
+                      ].map(
+                        ({ value, title, minutes, available, icon: Icon }) => (
+                          <Label
+                            key={value}
+                            htmlFor={value}
+                            className="flex min-h-16 items-center gap-3 rounded-xl border border-border p-4 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent"
+                          >
+                            <RadioGroupItem
+                              value={value}
+                              id={value}
+                              disabled={!available}
+                            />
+                            <Icon
+                              aria-hidden="true"
+                              className="size-5 shrink-0"
+                            />
+                            <span className="grid gap-1">
+                              <span>{title}</span>
+                              <span className="text-sm font-normal text-muted-foreground">
+                                {minutes && `Environ ${minutes} min · `}
+                                {available
+                                  ? `${data.min_items * (value === "ce" ? 1 : 2)} à ${data.max_items * (value === "ce" ? 1 : 2)} questions`
+                                  : "Disponible après validation des questions audio"}
+                              </span>
+                            </span>
+                          </Label>
+                        ),
+                      )}
+                    </RadioGroup>
+                  </fieldset>
+                )}
+                {canResume && (
+                  <p className="font-medium">
+                    {data.active_format === "ce_co"
+                      ? "Lecture et écoute (CE + CO)"
+                      : "Lecture (CE)"}
+                  </p>
+                )}
+                {!exhausted && (
                   <Alert>
-                    <AlertTitle>
-                      Votre dernier diagnostic est disponible
-                    </AlertTitle>
-                    <AlertDescription>
-                      Continuez la pratique. Vous pourrez refaire le diagnostic
-                      le {diagnosticDate(data.retake_available_at!)}.
+                    <AlertTitle>À votre rythme, sans chronomètre</AlertTitle>
+                    <AlertDescription className="space-y-2">
+                      <p>
+                        Vous pouvez reprendre votre session pendant{" "}
+                        {data.resume_window_hours} heures, depuis ce navigateur.
+                        Vos réponses validées sont sauvegardées et deviennent
+                        définitives.
+                      </p>
+                      <p>
+                        {isAuthenticated
+                          ? "Votre résultat sera enregistré dans votre compte."
+                          : "Aucun compte requis pour commencer. À la fin, créez un compte gratuit ou connectez-vous pour consulter vos résultats."}
+                      </p>
                     </AlertDescription>
                   </Alert>
                 )}
@@ -162,7 +191,7 @@ export function DiagnosticLandingPage() {
                 )}
               </CardContent>
               <CardFooter className="flex flex-col items-stretch gap-3 p-6 sm:p-8">
-                {!coolingDown && (
+                {!exhausted && (
                   <Button
                     className="min-h-11 gap-2"
                     disabled={start.isPending}
@@ -176,7 +205,9 @@ export function DiagnosticLandingPage() {
                       ? "Démarrage…"
                       : canResume
                         ? "Reprendre mon diagnostic"
-                        : "Démarrer le diagnostic"}
+                        : data.last_result_id
+                          ? "Démarrer mon dernier diagnostic"
+                          : "Démarrer le diagnostic"}
                     <ArrowRight className="size-4" />
                   </Button>
                 )}
@@ -187,15 +218,14 @@ export function DiagnosticLandingPage() {
                     </Link>
                   </Button>
                 )}
-                {coolingDown && isAuthenticated && (
+                {exhausted && isAuthenticated && (
                   <Button asChild className="min-h-11">
                     <Link to="/practice">Continuer la pratique</Link>
                   </Button>
                 )}
                 <CardDescription className="text-center text-xs">
                   Estimation indicative interne, sans valeur de certification
-                  officielle. Un nouveau diagnostic est possible après{" "}
-                  {data.retake_interval_days} jours.
+                  officielle. Vous pouvez effectuer deux diagnostics complets.
                 </CardDescription>
               </CardFooter>
             </Card>
