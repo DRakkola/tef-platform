@@ -140,7 +140,7 @@ def build_diagnostic_report(attempt, questions, answers) -> DiagnosticReportResp
         )
     combined = getattr(attempt, "diagnostic_format", None) == "ce_co"
     estimates = getattr(attempt.score, "modality_estimates", None) or {}
-    if estimates and complete:
+    if estimates and level is not None:
         labels[level] = f"{level} estimé en compréhension écrite"
     return DiagnosticReportResponse(
         scope="reading_listening" if combined else "reading",

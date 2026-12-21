@@ -1,6 +1,6 @@
 """Publish the reading diagnostic item bank.
 
-Selects the shared reading pool (see ``diagnostic_service.reading_pool_where``),
+Selects the shared reading pool (see ``diagnostic_service.diagnostic_pool_where``),
 validates each question through the bulk publish action, and flips eligible
 drafts to ``published``. Idempotent: already-published items are skipped.
 
@@ -29,7 +29,7 @@ import app.modules.writing.models  # noqa: F401
 from app.core.database import async_session_factory
 from app.modules.admin.bulk_question_schemas import BulkActionRequest, BulkActionType
 from app.modules.admin.bulk_question_service import BulkQuestionService
-from app.modules.assessments.diagnostic_service import reading_pool_statement
+from app.modules.assessments.diagnostic_service import DIAGNOSTIC_BANDS, reading_pool_statement
 from app.modules.assessments.models import Question
 
 CHUNK_SIZE = 200
@@ -59,7 +59,7 @@ async def run(dry_run: bool, limit: int | None) -> int:
         print(f"Reading pool total      : {len(pool)}")
         print(f"  already published     : {len(already)}")
         print(f"  to publish            : {len(to_publish)}")
-        for band in ("A2", "B1", "B2"):
+        for band in DIAGNOSTIC_BANDS:
             band_n = sum(1 for q in pool if q.target_cefr == band)
             print(f"    {band}: {band_n}")
 

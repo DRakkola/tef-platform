@@ -21,6 +21,7 @@ from app.modules.assessments.diagnostic_report import (
     load_diagnostic_result_questions,
 )
 from app.modules.assessments.diagnostic_service import (
+    DIAGNOSTIC_BANDS,
     delivered_only_view,
     delivered_outcome,
     diagnostic_pool_where,
@@ -388,6 +389,7 @@ class AssessmentService:
         # the same account so eligibility is decided on a stable snapshot.
         await _acquire_owner_lock(db, namespace=1, owner_id=user_id)
 
+        await _acquire_owner_lock(db, namespace=1, owner_id=guest_session_id)
         # Serialize concurrent claims for the same guest session on the row lock.
         guest_session = await db.scalar(
             select(GuestSession).where(GuestSession.id == guest_session_id).with_for_update()
@@ -416,6 +418,7 @@ class AssessmentService:
                         selectinload(Attempt.score),
                     )
                     .order_by(Attempt.created_at)
+                    .with_for_update()
                 )
             )
             .scalars()
@@ -577,13 +580,15 @@ class AssessmentService:
                 continue
             if account_completed is not None and stale.status == AttemptStatus.SUBMITTED:
                 stale.status = AttemptStatus.ABANDONED
-            if stale.assessment_id != assessment_id:
+            if stale.status in (AttemptStatus.CREATED, AttemptStatus.STARTED):
                 stale.status = AttemptStatus.ABANDONED
-                await db.flush()
-                continue
             stale.user_id = user_id
             stale.guest_session_id = None
             await db.flush()
+            if _diagnostic_has_authoritative_result(stale):
+                await AssessmentService._replay_learning_for_claimed_attempt(
+                    db, attempt=stale, user_id=user_id
+                )
 
         if outcome == "account_completed_preserved" and account_completed is not None:
             delivered = await load_delivered_items(db, primary.id)
@@ -685,17 +690,9 @@ class AssessmentService:
             grade_view = delivered_only_view(
                 assessment, [item.question for item in delivered_items]
             )
-            config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
-            answer_map = {a.question_id: a for a in answers}
-            outcomes: list[tuple[float, bool]] = []
-            for item in delivered_items:
-                ans = answer_map.get(item.question_id)
-                if ans is None:
-                    continue
-                outcomes.append(delivered_outcome(item, ans.selected_option_id))
-            if outcomes:
-                diagnostic_theta, _se = estimate_ability(outcomes, config)
-                estimated_level_override = config.theta_to_band(diagnostic_theta)
+            estimated_level_override = await db.scalar(
+                select(AttemptScore.estimated_level).where(AttemptScore.attempt_id == attempt.id)
+            )
 
         score_result = ScoringEngine.calculate_score(assessment=grade_view, answers=answers)
         if estimated_level_override is not None:
@@ -1361,7 +1358,9 @@ class AssessmentService:
             ):
                 continue
             pool = await load_diagnostic_candidates(db, excluded, modality)
-            units, contexts = await diagnostic_units(db, pool, config.max_items - len(phase))
+            units, contexts = await diagnostic_units(
+                db, pool, config.max_items - len(phase), config.min_items - len(phase)
+            )
             covered_skills = {
                 skill for item in phase for skill in question_skill_ids(item.question)
             }
@@ -1451,6 +1450,7 @@ class AssessmentService:
                 selection_meta={
                     "unit_id": str(chosen.id),
                     "modality": modality,
+                    "target_cefr": selected_question.target_cefr,
                     "difficulty_logit": item_logit(selected_question),
                     "question": delivered_question.model_dump(mode="json"),
                     "question_version_id": str(version_id) if version_id else None,
@@ -1878,7 +1878,7 @@ class AssessmentService:
                     if attempt.diagnostic_format == "ce_co"
                     else ("reading",)
                 )
-                estimates = {}
+                estimates: dict[str, dict[str, Any]] = {}
                 for modality in modalities:
                     items = [
                         item
@@ -1894,6 +1894,19 @@ class AssessmentService:
                         continue
                     theta, se = estimate_ability(outcomes, config)
                     band = config.theta_to_band(theta)
+                    # Do not extrapolate above the hardest band actually answered.
+                    observed = [
+                        DIAGNOSTIC_BANDS.index(target)
+                        for item in items
+                        if (
+                            target := (item.selection_meta or {}).get(
+                                "target_cefr", item.question.target_cefr
+                            )
+                        )
+                        in DIAGNOSTIC_BANDS
+                    ]
+                    if observed and band in DIAGNOSTIC_BANDS:
+                        band = DIAGNOSTIC_BANDS[min(DIAGNOSTIC_BANDS.index(band), max(observed))]
                     if modality == "reading":
                         diagnostic_theta, diagnostic_se = theta, se
                     estimates[modality] = {
@@ -2320,7 +2333,13 @@ class AssessmentService:
             if not ex:
                 continue
             if diagnostic_report is not None and (
-                not ex.is_published or str(getattr(ex.category, "value", ex.category)) != "reading"
+                not ex.is_published
+                or str(getattr(ex.category, "value", ex.category))
+                not in (
+                    ("reading", "listening")
+                    if diagnostic_report.scope == "reading_listening"
+                    else ("reading",)
+                )
             ):
                 continue
             ex_title = ex.title

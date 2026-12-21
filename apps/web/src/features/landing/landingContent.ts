@@ -51,12 +51,12 @@ export const questions = [
   {
     question: "Dois-je créer un compte avant de commencer ?",
     answer:
-      "Non. Vous pouvez passer le diagnostic de lecture sans compte. À la fin, créez un compte gratuit ou connectez-vous pour consulter vos résultats et les conserver.",
+      "Non. Vous pouvez passer le diagnostic sans compte. À la fin, créez un compte gratuit ou connectez-vous pour consulter vos résultats et les conserver.",
   },
   {
     question: "Que mesure ce premier diagnostic ?",
     answer:
-      "Il donne un repère préliminaire en compréhension écrite, dans la plage A2–B2. Il ne mesure pas encore la compréhension orale, l’expression écrite ou l’expression orale. Votre profil s’affine ensuite avec la pratique.",
+      "Il estime votre niveau de lecture de A1 à C2. Lorsque le format lecture et écoute est disponible, vous obtenez aussi une estimation en compréhension orale. Votre profil s’affine ensuite avec la pratique.",
   },
   {
     question: "Comment ma préparation est-elle personnalisée ?",
@@ -76,6 +76,6 @@ export const questions = [
   {
     question: "Puis-je m’arrêter et reprendre plus tard ?",
     answer:
-      "Oui. Vos réponses validées sont sauvegardées. Vous pouvez reprendre le diagnostic pendant 24 heures, depuis le même navigateur si vous n’avez pas encore de compte. Après un diagnostic complet, un nouveau test est possible après sept jours.",
+      "Oui. Vos réponses validées sont sauvegardées. Vous pouvez reprendre le diagnostic pendant 24 heures, depuis le même navigateur si vous n’avez pas encore de compte. Après un premier diagnostic complet, vous pouvez le repasser une fois et choisir à nouveau le format.",
   },
 ];

@@ -1,9 +1,8 @@
 """Adaptive reading diagnostic engine (MST-lite).
 
 Selects questions one at a time for a diagnostic attempt, estimates the
-student's ability between items, and decides when to stop. The item pool is
-the published reading bank: single-choice questions tagged with an active,
-assessable reading skill in the active taxonomy, targeting A1-C2. Unversioned
+student's ability between items, and decides when to stop. The pool contains published single-choice questions tagged with an active,
+assessable skill for the selected modality in the active taxonomy, targeting A1-C2. Unversioned
 reasoning tags remain supported until a taxonomy is activated.
 
 Estimation model: 1PL (Rasch) MAP with a fixed normal prior around the
@@ -22,8 +21,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlsplit
 
-from sqlalchemy import ColumnElement, Select, or_, select
+from sqlalchemy import ColumnElement, Select, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -137,6 +137,91 @@ class DiagnosticCandidate:
     requires_group: bool = False
 
 
+def playable_media_url(value: str | None) -> bool:
+    if not value:
+        return False
+    try:
+        url = urlsplit(value)
+        return bool(
+            url.hostname
+            and not url.username
+            and not url.password
+            and (
+                url.scheme == "https"
+                or (url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1"))
+            )
+        )
+    except ValueError:
+        return False
+
+
+async def listening_stimuli_with_audio(db: AsyncSession) -> set[uuid.UUID]:
+    """Match published CO items to the audio revisions available to candidates."""
+    from app.modules.admin.models import MediaAsset
+    from app.modules.assessments.bank_models import QuestionBankAsset, QuestionBankRevision
+
+    stimuli = (
+        await db.execute(
+            select(
+                Stimulus.id,
+                Stimulus.content_blocks,
+                Stimulus.media_url,
+                Stimulus.student_presentation,
+            ).where(
+                Stimulus.id.in_(
+                    select(Question.stimulus_id).where(
+                        *diagnostic_pool_where("listening"), Question.status == "published"
+                    )
+                )
+            )
+        )
+    ).all()
+    playable = set()
+    references = {}
+    for stimulus in stimuli:
+        audio = {
+            (b["asset"]["id"], b["asset"]["revision"])
+            for b in stimulus.content_blocks or []
+            if b.get("type") == "audio" and b.get("audience") == "CANDIDATE" and b.get("asset")
+        }
+        if audio:
+            references[stimulus.id] = audio
+        elif not stimulus.student_presentation and playable_media_url(stimulus.media_url):
+            playable.add(stimulus.id)
+    if references:
+        pairs = set.union(*references.values())
+        available = set(
+            (
+                await db.execute(
+                    select(QuestionBankAsset.external_id, QuestionBankAsset.source_revision)
+                    .join(MediaAsset, MediaAsset.id == QuestionBankAsset.media_asset_id)
+                    .join(
+                        QuestionBankRevision,
+                        (QuestionBankRevision.entity_kind == "assets")
+                        & (QuestionBankRevision.external_id == QuestionBankAsset.external_id)
+                        & (
+                            QuestionBankRevision.source_revision
+                            == QuestionBankAsset.source_revision
+                        ),
+                    )
+                    .where(
+                        tuple_(
+                            QuestionBankAsset.external_id, QuestionBankAsset.source_revision
+                        ).in_(pairs),
+                        MediaAsset.is_public.is_(False),
+                        MediaAsset.content_type.like("audio/%"),
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+        playable.update(
+            identity for identity, required in references.items() if required <= available
+        )
+    return playable
+
+
 async def load_diagnostic_candidates(
     db: AsyncSession, excluded: set[uuid.UUID], modality: str
 ) -> list[DiagnosticCandidate]:
@@ -144,25 +229,7 @@ async def load_diagnostic_candidates(
 
     playable = None
     if modality == "listening":
-        # Only candidate-facing audio qualifies; scripts and staff previews do not.
-        stimuli = await db.execute(
-            select(Stimulus.id, Stimulus.content_blocks, Stimulus.media_url).where(
-                Stimulus.id.in_(
-                    select(Question.stimulus_id).where(
-                        *diagnostic_pool_where(modality), Question.status == "published"
-                    )
-                )
-            )
-        )
-        playable = [
-            s.id
-            for s in stimuli
-            if s.media_url
-            or any(
-                b.get("type") == "audio" and b.get("audience") == "CANDIDATE" and b.get("asset")
-                for b in s.content_blocks or []
-            )
-        ]
+        playable = await listening_stimuli_with_audio(db)
         if not playable:
             return []
     rows = (
@@ -213,7 +280,26 @@ async def load_diagnostic_candidates(
     ]
 
 
-async def diagnostic_units(db, pool, budget):
+def viable_unit_sizes(sizes: list[int], minimum: int, budget: int) -> set[int]:
+    """Select a unit only when some combination of remaining units can finish the phase."""
+    unique = set(sizes)
+    if minimum <= 0:
+        return unique
+    viable = set()
+    for first in unique:
+        remaining = sizes.copy()
+        remaining.remove(first)
+        totals = {first}
+        for size in remaining:
+            if any(total >= minimum for total in totals):
+                break
+            totals.update(total + size for total in tuple(totals) if total + size <= budget)
+        if any(total >= minimum for total in totals):
+            viable.add(first)
+    return viable
+
+
+async def diagnostic_units(db, pool, budget, minimum=0):
     """Keep complete, published bank groups within the remaining section budget."""
     from app.modules.assessments.candidate_context import assembly_key, group_contexts
 
@@ -232,21 +318,16 @@ async def diagnostic_units(db, pool, budget):
             if any((m["id"], m["version"]) not in members for m in bundle["questions"]):
                 continue
         eligible[key] = unit
-    return eligible, contexts
+    sizes = viable_unit_sizes([len(unit) for unit in eligible.values()], minimum, budget)
+    return {key: unit for key, unit in eligible.items() if len(unit) in sizes}, contexts
 
 
 async def listening_bank_ready(db: AsyncSession, config: AdaptiveDiagnosticConfig) -> bool:
     pool = await load_diagnostic_candidates(db, set(), "listening")
     if len(pool) < config.min_items:
         return False
-    units, _ = await diagnostic_units(db, pool, config.max_items)
-    # Whole groups must fit in a valid section, including when group sizes vary.
-    sizes = {0}
-    for unit in units.values():
-        sizes.update(n + len(unit) for n in tuple(sizes) if n + len(unit) <= config.max_items)
-        if any(n >= config.min_items for n in sizes):
-            return True
-    return False
+    units, _ = await diagnostic_units(db, pool, config.max_items, config.min_items)
+    return bool(units)
 
 
 async def load_delivered_items(
@@ -282,7 +363,7 @@ def difficulty_to_logit(difficulty: int) -> float:
 
 def item_logit(question: Question | DiagnosticCandidate) -> float:
     """Use the authored CEFR target and the difficulty within that band."""
-    band = DIAGNOSTIC_BANDS.index(question.target_cefr)
+    band = DIAGNOSTIC_BANDS.index(str(question.target_cefr))
     return (band - 2.5) * 0.8 + difficulty_to_logit(question.difficulty) * 0.3
 
 

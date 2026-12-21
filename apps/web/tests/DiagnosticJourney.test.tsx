@@ -264,7 +264,7 @@ describe("Public Adaptive Diagnostic Journey", () => {
     render(takingScreen());
     fireEvent.click(await screen.findByRole("button", { name: "Réessayer" }));
     expect(
-      await screen.findByText("Diagnostic de niveau - Lecture terminé"),
+      await screen.findByText("Diagnostic terminé"),
     ).toBeInTheDocument();
     expect(submits).toBe(2);
   });
@@ -490,7 +490,7 @@ describe("Public Adaptive Diagnostic Journey", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Diagnostic de niveau - Lecture terminé/i),
+        screen.getByText(/Diagnostic terminé/i),
       ).toBeInTheDocument();
     });
 

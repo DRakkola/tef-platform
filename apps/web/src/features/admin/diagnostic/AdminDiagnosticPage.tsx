@@ -100,12 +100,10 @@ export function AdminDiagnosticPage() {
   };
 
   return (
-    <AdminLayout headerTitle="Diagnostic de lecture">
+    <AdminLayout headerTitle="Diagnostic de compréhension">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Diagnostic de lecture
-          </h1>
+          <h1 className="text-h1">Diagnostic de compréhension</h1>
           <p className="text-sm leading-relaxed text-muted-foreground">
             Configurez le test d’entrée et sa disponibilité publique, à partir
             de votre banque de questions.
@@ -151,7 +149,7 @@ export function AdminDiagnosticPage() {
           )}
           <div className="grid items-start gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
-              <Card className="rounded-2xl border-0 shadow-sm">
+              <Card>
                 <CardHeader>
                   <Badge variant="secondary" className="w-fit">
                     {data.published ? "En ligne" : "Non publié"}
@@ -197,7 +195,7 @@ export function AdminDiagnosticPage() {
                   return save.mutateAsync(values);
                 }}
               />
-              <Card className="rounded-2xl border-0 shadow-sm">
+              <Card>
                 <CardHeader>
                   <CardTitle>Publication</CardTitle>
                   <CardDescription>
@@ -298,7 +296,7 @@ export function AdminDiagnosticPage() {
               </Card>
             </div>
             <aside className="space-y-6">
-              <Card className="rounded-2xl border-0 shadow-sm">
+              <Card>
                 <CardHeader>
                   <CardTitle>Banque admissible</CardTitle>
                   <CardDescription>
@@ -348,7 +346,7 @@ export function AdminDiagnosticPage() {
                   </Button>
                 </CardFooter>
               </Card>
-              <Card className="rounded-2xl border-0 shadow-sm">
+              <Card>
                 <CardHeader>
                   <CardTitle>Règles du parcours</CardTitle>
                 </CardHeader>
@@ -363,14 +361,15 @@ export function AdminDiagnosticPage() {
                     <div>
                       <dt className="font-medium">Nouveau diagnostic</dt>
                       <dd className="mt-1 text-muted-foreground">
-                        {data.max_completed_attempts} diagnostics complets, avec un nouveau choix de format.
+                        {data.max_completed_attempts} diagnostics complets, avec
+                        un nouveau choix de format.
                       </dd>
                     </div>
                     <div>
                       <dt className="font-medium">Résultats</dt>
                       <dd className="mt-1 text-muted-foreground">
-                        Compte requis. Estimation préliminaire par compétence, sans
-                        valeur de certification officielle.
+                        Compte requis. Estimation préliminaire par compétence,
+                        sans valeur de certification officielle.
                       </dd>
                     </div>
                   </dl>

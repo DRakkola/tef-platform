@@ -73,7 +73,7 @@ describe("Landing and account journey", () => {
       fetch.mock.calls.filter(([input]) => !String(input).endsWith("/auth/me")),
     ).toHaveLength(0);
   });
-  it("explains the account gate and the reading-only estimate before starting", async () => {
+  it("explains the account gate and the available estimates before starting", async () => {
     renderJourney();
     await userEvent.click(
       screen.getByRole("button", {
@@ -90,7 +90,7 @@ describe("Landing and account journey", () => {
     );
     expect(
       screen.getByText(
-        /Il donne un repère préliminaire en compréhension écrite/,
+        /Il estime votre niveau de lecture de A1 à C2/,
       ),
     ).toBeInTheDocument();
   });

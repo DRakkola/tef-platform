@@ -45,7 +45,7 @@ async def entry_state(
 
     Retakes are limited across published reading diagnostics, including when a
     newer assessment replaces the previous one. Incomplete work never consumes
-    the cooldown.
+    a completed attempt.
     """
     state: DiagnosticEntryState = {
         "active_attempt_id": None,

@@ -255,8 +255,10 @@ async def test_overview_exposes_published_diagnostic_without_session(
     assert body["min_items"] == DIAGNOSTIC_CONFIG["min_items"]
     assert body["max_items"] == DIAGNOSTIC_CONFIG["max_items"]
     assert body["resume_window_hours"] == 24
-    assert body["retake_interval_days"] == 7
-    assert body["estimated_completion_time_minutes"] == 15
+    assert body["attempts_remaining"] == 2
+    assert body["listening_available"] is False
+    assert body["estimated_completion_time_minutes"] == DIAGNOSTIC_CONFIG["max_items"]
+    assert body["combined_estimated_minutes"] > body["estimated_completion_time_minutes"]
     assert body["active_attempt_id"] is None
 
 
@@ -440,7 +442,7 @@ async def test_refresh_keeps_the_delivered_question_projection_after_a_bank_edit
 
 
 @pytest.mark.asyncio
-async def test_diagnostic_can_be_retaken_after_seven_days_despite_legacy_lifetime_quota(
+async def test_diagnostic_can_be_retaken_immediately_despite_legacy_assessment_quota(
     client, db_session
 ):
     await _seed_diagnostic(db_session, max_attempts=1)
@@ -449,22 +451,18 @@ async def test_diagnostic_can_be_retaken_after_seven_days_despite_legacy_lifetim
     await _answer_until_finished(client, attempt_id)
     overview = (await client.get("/api/v1/guest/diagnostic")).json()
     assert overview["last_result_id"] == attempt_id
-    assert overview["retake_available_at"] is not None
-    assert (await _start(client)).status_code == 409
-    attempt = await db_session.get(Attempt, uuid.UUID(attempt_id))
-    attempt.submitted_at = datetime.datetime.now(datetime.UTC) - datetime.timedelta(
-        days=7, seconds=1
-    )
-    await db_session.commit()
+    assert overview["attempts_remaining"] == 1
     next_attempt = await _start(client)
     assert next_attempt.status_code == 200, next_attempt.text
     assert next_attempt.json()["id"] != attempt_id
 
 
 @pytest.mark.asyncio
-async def test_publishing_another_diagnostic_does_not_bypass_reading_cooldown(client, db_session):
+async def test_publishing_another_diagnostic_does_not_reset_the_retry(client, db_session):
     await _seed_diagnostic(db_session)
     await _bootstrap(client)
+    attempt_id = (await _start(client)).json()["id"]
+    await _answer_until_finished(client, attempt_id)
     attempt_id = (await _start(client)).json()["id"]
     await _answer_until_finished(client, attempt_id)
     newer = await _seed_diagnostic(db_session)
@@ -588,7 +586,7 @@ async def test_diagnostic_asset_access_requires_ownership_and_delivery(
     await db_session.flush()
     questions = list((await db_session.scalars(select(Question))).all())
     for index, question in enumerate(questions):
-        question.stimulus_id = stimulus.id if index < 2 else None
+        question.stimulus_id = stimulus.id
         question.difficulty = 2 if index < 2 else 5
     await db_session.commit()
     calls = []
@@ -773,7 +771,7 @@ async def test_guest_submit_is_idempotent(client: AsyncClient, db_session: Async
 
 
 @pytest.mark.asyncio
-async def test_guest_cannot_restart_after_submission(
+async def test_guest_cannot_restart_after_two_completed_attempts(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
     await _seed_diagnostic(db_session, max_attempts=1)
@@ -781,9 +779,11 @@ async def test_guest_cannot_restart_after_submission(
     attempt_id = (await _start(client)).json()["id"]
     await _answer_until_finished(client, attempt_id)
 
+    second = await _start(client)
+    await _answer_until_finished(client, second.json()["id"])
     restart = await _start(client)
     assert restart.status_code == 409
-    assert restart.json()["error"]["code"] == "DIAGNOSTIC_RETAKE_COOLDOWN"
+    assert restart.json()["error"]["code"] == "DIAGNOSTIC_ATTEMPTS_EXHAUSTED"
 
 
 @pytest.mark.asyncio
@@ -984,3 +984,71 @@ async def test_authenticated_user_can_unlock_results_for_user_owned_attempt(
     body = results.json()
     assert body["score"]["estimated_level"] in {"A2", "B1", "B2"}
     assert body["user_id"] == str(test_student.id)
+
+
+@pytest.mark.asyncio
+async def test_student_reselects_combined_format_after_reading_then_exhausts_retry(
+    client, db_session, test_student
+):
+    await _seed_diagnostic(db_session)
+    client.headers["Authorization"] = (
+        f"Bearer {create_access_token(subject=test_student.id, role=test_student.role.value)}"
+    )
+    path = "/api/v1/guest/diagnostic"
+    first = (await _start(client)).json()["id"]
+    await _answer_until_finished(client, first)
+    assert (await client.get(path)).json()["attempts_remaining"] == 1
+
+    stimulus = Stimulus(
+        title="Annonce",
+        modality="listening",
+        content_hash=uuid.uuid4().hex,
+        content_blocks=[
+            {
+                "type": "audio",
+                "audience": "CANDIDATE",
+                "asset": {"id": "missing-recording", "revision": 1},
+            }
+        ],
+    )
+    db_session.add(stimulus)
+    await db_session.flush()
+    listening = []
+    for i in range(DIAGNOSTIC_CONFIG["min_items"]):
+        question = await _make_question(db_session, i)
+        question.stimulus_id = stimulus.id
+        question.target_cefr = "C2"
+        skill_id = await db_session.scalar(
+            select(QuestionSkillTag.skill_id).where(QuestionSkillTag.question_id == question.id)
+        )
+        db_session.add(SkillModality(skill_id=skill_id, modality="listening"))
+        listening.append(question)
+    await db_session.commit()
+    assert not (await client.get(path)).json()["listening_available"]
+    blocked = await client.post(f"{path}/attempts", json={"format": "ce_co"})
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "DIAGNOSTIC_LISTENING_UNAVAILABLE"
+    stimulus.content_blocks = []
+    stimulus.media_url = "https://media.example.test/annonce.mp3"
+    listening[0].status = "draft"
+    await db_session.commit()
+    assert not (await client.get(path)).json()["listening_available"]
+    listening[0].status = "published"
+    await db_session.commit()
+    assert (await client.get(path)).json()["listening_available"]
+    second = (await client.post(f"{path}/attempts", json={"format": "ce_co"})).json()["id"]
+    assert (await client.post(f"{path}/attempts", json={"format": "ce"})).json()["id"] == second
+    assert (await client.get(path)).json()["active_format"] == "ce_co"
+    progress = await _answer_until_finished(client, second)
+    assert progress["progress"]["answered_count"] == 2 * DIAGNOSTIC_CONFIG["min_items"]
+    result = (await client.get(f"{path}/attempts/{second}/results")).json()["diagnostic"]
+    assert result["complete"]
+    assert result["scope"] == "reading_listening"
+    assert result["levels_by_modality"]["listening"] == "C2"
+    assert set(result["levels_by_modality"]) == {"reading", "listening"}
+    assert result["unassessed_modalities"] == ["writing", "speaking"]
+    assert result["attempts_remaining"] == 0
+    assert (await client.get(f"{path}/attempts/{first}/results")).json()["diagnostic"][
+        "attempts_remaining"
+    ] == 0
+    assert (await _start(client)).status_code == 409

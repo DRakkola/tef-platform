@@ -250,11 +250,6 @@ class LearningService:
                                 "weighting_model": "question_diagnostic_v1",
                                 "document_cluster": document_cluster(question, ans),
                                 "attribution": "ASSOCIATED_ITEM_OUTCOME",
-                                "modality": getattr(
-                                    getattr(assessment, "assessment_type", None),
-                                    "value",
-                                    getattr(assessment, "assessment_type", None),
-                                ),
                                 "evidence_type": (tag_value(tag, "context") or {}).get(
                                     "evidence_type"
                                 ),

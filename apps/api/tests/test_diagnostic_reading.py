@@ -116,7 +116,8 @@ async def test_adaptive_config_schema_and_defaults() -> None:
         AdaptiveDiagnosticConfig(anchor_items=12)
 
     band = AdaptiveDiagnosticConfig().theta_to_band(-2.0)
-    assert band == "A2"
+    assert band == "A1"
+    assert cfg.theta_to_band(2.0) == "C2"
 
 
 @pytest.mark.asyncio
@@ -165,7 +166,8 @@ async def test_diagnostic_selection_deterministic_no_repeat(
     a2 = select_anchor_question(pool, delivered_count=1, config=cfg)
     a3 = select_anchor_question(pool, delivered_count=2, config=cfg)
     a4 = select_anchor_question(pool, delivered_count=3, config=cfg)
-    assert len({a.id for a in (a1, a2, a3, a4)}) == 4
+    assert a1.difficulty <= a2.difficulty <= a3.difficulty <= a4.difficulty
+    assert a1.difficulty < a4.difficulty
 
     chosen = select_next_question(
         pool,
@@ -212,14 +214,14 @@ async def test_diagnostic_pool_filter(
     db_session.add_all(
         [QuestionOption(question_id=bad_rt.id, content="A", order_index=0, is_correct=True)]
     )
-    # Wrong CEFR
-    bad_cefr = await _make_reading_pool_question(db_session, target_cefr="C1", difficulty=3)
+    # Advanced CEFR
+    advanced = await _make_reading_pool_question(db_session, target_cefr="C1", difficulty=3)
     # No reasoning skill
     no_reason = await _make_reading_pool_question(
         db_session, target_cefr="A2", difficulty=2, skill_domain="listening"
     )
     await db_session.commit()
-    for q in (ok, bad_rt, bad_cefr, no_reason):
+    for q in (ok, bad_rt, advanced, no_reason):
         await db_session.refresh(q)
     from app.modules.assessments.diagnostic_service import load_reading_pool
 
@@ -227,7 +229,7 @@ async def test_diagnostic_pool_filter(
     ids = {q.id for q in pool}
     assert ok.id in ids
     assert bad_rt.id not in ids
-    assert bad_cefr.id not in ids
+    assert advanced.id in ids
     assert no_reason.id not in ids
 
 

@@ -42,6 +42,8 @@ export function DiagnosticResultsPage() {
       return { ...result, resultId: result.attempt_id || resultId };
     },
     retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
     enabled: Boolean(id),
   });
   const requiresAccount =
@@ -130,8 +132,8 @@ export function DiagnosticResultsPage() {
                     <AlertTitle>Ce que ce diagnostic mesure</AlertTitle>
                     <AlertDescription>
                       {report.scope === "reading_listening"
-                        ? "Compréhension écrite et compréhension orale. L’expression écrite et orale sera évaluée séparément."
-                        : "Compréhension écrite uniquement. L’écoute et l’expression écrite et orale seront évaluées séparément."}
+                        ? "Ce format évalue séparément votre compréhension écrite et votre compréhension orale."
+                        : "Ce format évalue uniquement votre compréhension écrite."}
                     </AlertDescription>
                   </Alert>
                   {report.complete && report.scope === "reading_listening" && (

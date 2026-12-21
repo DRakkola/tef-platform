@@ -1,7 +1,6 @@
-# Preliminary reading diagnostic
+# Preliminary comprehension diagnostic
 
-Agreed product flow, implemented November 2026. Eligibility follows the completed
-result and cooldown rules below.
+Students choose reading (CE) or reading and listening (CE+CO). Both formats share the same attempt allowance.
 
 The public landing and account journey is described in
 [Landing, account, and diagnostic entry journey](DIAGNOSTIC_READING_FLOW.md).
@@ -11,7 +10,7 @@ Administrators can configure and publish the test using the
 ## Student journey
 
 1. Open `/diagnostic` from the homepage, dashboard, or practice page.
-2. Read the scope, 10–15 question range, account requirement, and resume window.
+2. Choose the format. At the default settings CE takes about 15 minutes and CE+CO about 45 minutes. Each modality has 10–15 adaptive questions.
 3. Start as a guest or use the signed-in account. Resume an existing attempt
    before creating another one.
 4. Answer four initial calibration questions followed by adaptive questions.
@@ -23,8 +22,7 @@ Administrators can configure and publish the test using the
    assessment, not an estimated level.
 7. Guests register or sign in before viewing results. Claim the existing attempt
    and return to its persisted report. Signed-in students skip this gate.
-8. Read the preliminary reading estimate, observed evidence, and explanations;
-   start one recommended reading exercise or browse reading practice.
+8. Read the estimated level for each tested modality. After the first complete result, return to the format chooser for the optional final diagnostic.
 
 ## Timing, eligibility, and recovery
 
@@ -32,22 +30,14 @@ Administrators can configure and publish the test using the
   not an exam countdown. Refreshing, leaving, and reconnecting do not extend it.
 - The browser shows the absolute deadline. Guest identity remains in an HttpOnly
   cookie; owned attempts and validated answers remain in PostgreSQL.
-- A completed, usable reading result starts a seven-day cooldown. This applies
-  across diagnostic definitions, so publishing another definition cannot bypass
-  it. An incomplete or expired attempt starts no cooldown.
-- A legacy `max_attempts` value no longer imposes a lifetime diagnostic quota.
-  Other assessment types retain their existing quotas and timers.
+- Each guest session or student account has two completed diagnostics across formats and published definitions. The retry is available immediately. Incomplete and expired attempts do not use it. The server resumes an active attempt in its original format.
 - Starting requires at least the configured minimum number of eligible published
   questions. The API rejects late answers and answers to undelivered questions.
 - If the answer saves but loading the next question fails, retry fetching the
   next question. Do not submit the previous selection again. A lost save response
   can be retried safely with the same selected option.
 - If finalization fails, the screen exposes a retry action.
-- Guests who sign into an account with a usable result still inside its cooldown
-  retain that account result. The duplicate is kept as abandoned history and
-  creates no new learning records. Its result link resolves to the preserved
-  account result. After the cooldown, a new completed attempt may become the
-  current reading baseline.
+- When a guest signs in, an existing account result takes precedence over duplicate guest work. The student can explicitly start any remaining retry from their account.
 - Cookie loss or a different browser cannot identify an anonymous visitor.
   Account reconciliation enforces the account policy once the visitor signs in.
 
@@ -55,7 +45,7 @@ Administrators can configure and publish the test using the
 
 The assessment service treats a submitted attempt with a stored `AttemptScore` as
 an authoritative result. The reading diagnostic also requires a usable, complete
-result before starting its seven-day cooldown.
+result before counting an attempt toward the allowance.
 
 On PostgreSQL, attempt creation uses a transaction-scoped advisory lock for its
 owner. Guest claiming takes an account advisory lock and locks the guest-session
@@ -80,26 +70,19 @@ does not establish PostgreSQL concurrency behavior.
 
 ## Evidence and reporting limits
 
-- The current estimator distinguishes A2, B1, and B2 only. Boundary labels state
-  that lower or higher levels are not distinguished. No official TEF score or
-  certification claim is made.
-- This is a preliminary **reading** profile. Listening, writing, and speaking are
-  explicitly not assessed; unobserved reading skills are not assigned a score.
+- Within each modality, published A1–C2 questions are selected using their target band and difficulty. The internal estimate is bounded above by the hardest band answered. Reading and listening have separate estimates. Historical results retain their stored levels.
 - A skill seen in only one source is marked “À confirmer par la pratique”.
   Reported strengths and practice priorities require direct evidence from at
   least two independent documents. Repeated questions on one document count as
   one source. Supporting tags alone do not satisfy that condition.
 - Incomplete attempts expose no estimated level and do not update learning.
-- Recommendations in this report are published reading exercises associated with
+- Recommendations in this report are published exercises in the tested modalities associated with
   the skills observed in this attempt. The report does not borrow confidence
   labels or levels from a student's unrelated readiness profile.
 
 ## Content and setup
 
-The runtime pool uses published single-choice items targeting A2–B2 with an active,
-assessable reading skill in the active taxonomy. Its stimulus, when present, must
-be a reading document. Unversioned reasoning tags are supported only before a
-taxonomy is activated.
+The pool uses published single-choice items tagged to active, assessable skills for the relevant modality. CE+CO appears as available once the listening pool can supply a full section within its configured question limits, including whole published question groups. Listening items need a candidate recording, either an eligible media URL or a registered private audio revision. Use the normal content review and publication workflow. Draft questions and transcript-only materials do not enable listening.
 
 Delivery records pin the candidate question projection, difficulty, correct option
 identities, question-version identity when available, and stimulus version. Scoring
@@ -113,8 +96,7 @@ The normal backend seed command (`uv run seed-db`, from `apps/api`) also calls
 `ensure_reading_diagnostic`. It creates one default definition only when at least
 ten eligible published questions span A2/B1/B2. It never publishes questions,
 changes an existing definition, reactivates an intentionally unpublished managed
-  definition, publishes over an administrator's saved draft, or replaces the active taxonomy. No schema migration is needed for
-this flow change. No deployed database was changed during implementation.
+definition, publishes over an administrator's saved draft, or replaces the active taxonomy. Apply Alembic revision `0072_diagnostic_format` before the application update.
 
 ## Verification
 
@@ -148,7 +130,7 @@ creation happens before results, and existing members can sign in directly.
 
 The public homepage describes the learning journey rather than infrastructure
 health. Its primary action opens `/diagnostic`; the account gate is explained
-before the test. The introduction describes the reading-only scope, estimated
+before the test. The introduction describes the format choices, estimated
 effort, and preliminary nature of the result. FAQs explain account timing,
 resume behavior, and the absence of official certification claims.
 
@@ -196,14 +178,14 @@ Open `/admin/diagnostic` to manage the public reading definition.
 ## Operator workflow
 
 1. Review the public status and the **Banque admissible** card. It counts eligible
-   published reading questions from the active taxonomy, grouped into A2/B1/B2.
+   published reading questions from the active taxonomy, grouped from A1 to C2.
    Other response formats and questions outside this scope are not counted.
 2. Edit the public title, presentation, and minimum/maximum question counts
    (between 10 and 15). Four initial calibration items, the 24-hour resume window,
-   and the seven-day retake interval follow the agreed reading-diagnostic policy.
+   and the single retry are shared by both formats.
 3. Save a draft. This does not change the live diagnostic.
 4. Review the saved settings and publish. Publication requires enough eligible
-   questions and coverage of all three levels. Unsaved changes must be saved first.
+   questions and coverage of the core A2, B1 and B2 bands. Unsaved changes must be saved first.
    The server rechecks readiness and rejects a draft changed by another admin.
 5. Open the public page to verify its availability.
 
@@ -235,7 +217,7 @@ retired definitions; it does not silently reactivate a withdrawn diagnostic.
 
 Every route requires the admin role. Cookie-authenticated changes require CSRF
 validation. Publication and seed decisions use the same PostgreSQL transaction
-lock. No schema migration or manual database schema edits are required.
+lock.
 
 The new screen requires the updated API and web application. Restart a local API
 that is running without automatic reload; a deployed application needs the updated

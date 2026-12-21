@@ -32,6 +32,8 @@ export function DiagnosticLandingPage() {
         await apiClient("/guest/diagnostic", { credentials: "include" }),
       ),
     retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   const start = useMutation({
     mutationFn: async () => {
@@ -42,7 +44,9 @@ export function DiagnosticLandingPage() {
         });
       return z.object({ id: z.string() }).parse(
         await apiClient("/guest/diagnostic/attempts", {
-          body: JSON.stringify({ format }),
+          body: JSON.stringify({
+            format: overview.data?.listening_available ? format : "ce",
+          }),
           method: "POST",
           credentials: "include",
         }),
@@ -88,7 +92,9 @@ export function DiagnosticLandingPage() {
             <Card>
               <CardHeader>
                 <CardTitle as="h1" className="text-h2">
-                  Diagnostic de compréhension
+                  {data.title === "Votre premier diagnostic de lecture"
+                    ? "Diagnostic de compréhension"
+                    : data.title}
                 </CardTitle>
                 <CardDescription>
                   {canResume
@@ -107,7 +113,7 @@ export function DiagnosticLandingPage() {
                       Format du diagnostic
                     </legend>
                     <RadioGroup
-                      value={format}
+                      value={data.listening_available ? format : "ce"}
                       onValueChange={setFormat}
                       aria-label="Format du diagnostic"
                       disabled={start.isPending}
