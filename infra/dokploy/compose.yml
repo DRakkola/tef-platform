@@ -1,0 +1,60 @@
+services:
+  dokploy-tef-api:
+    build:
+      context: ../../apps/api
+    command: ["python", "-m", "app.cli.private_release", "api"]
+    restart: unless-stopped
+    extra_hosts:
+      - prepyourtef.com:host-gateway
+      - www.prepyourtef.com:host-gateway
+    volumes:
+      - runtime:/run/tef:ro
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client as h; c=h.HTTPConnection('127.0.0.1',8000,timeout=4); c.request('GET','/health/ready'); exit(c.getresponse().status!=200)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+
+  dokploy-tef-web:
+    build:
+      context: ../../apps/web
+      args:
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?Set the publishable key in Dokploy}
+    restart: unless-stopped
+    depends_on:
+      dokploy-tef-api:
+        condition: service_healthy
+    volumes:
+      - tls:/run/tef:ro
+    configs:
+      - source: web-nginx
+        target: /etc/nginx/conf.d/default.conf
+    ports:
+      - "127.0.0.1:18082:8080"
+    networks: [private, dokploy-network]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health/ready"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+
+configs:
+  web-nginx:
+    file: ./web.conf
+
+volumes:
+  runtime:
+    external: true
+    name: tef-private_runtime
+  tls:
+    external: true
+    name: tef-private_tls
+
+networks:
+  private:
+    external: true
+    name: openship-tef-private
+  dokploy-network:
+    external: true
