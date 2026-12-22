@@ -5,7 +5,10 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from pydantic import ValidationError
+from sqlalchemy import create_engine, text
 
 from app.cli import private_release
 from app.core.config import Settings, settings
@@ -89,3 +92,21 @@ def test_private_runtime_refuses_missing_or_privileged_configuration(monkeypatch
     os.chmod(env, 0o600)
     with pytest.raises(SystemExit, match="Migration credentials"):
         private_release.main("worker")
+
+
+def test_private_release_requires_database_at_image_heads():
+    scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        with pytest.raises(SystemExit, match="Database revision"):
+            private_release.check_schema(connection)
+        connection.exec_driver_sql("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY)")
+        connection.exec_driver_sql("INSERT INTO alembic_version VALUES ('0072_diagnostic_format')")
+        with pytest.raises(SystemExit, match="0072_diagnostic_format"):
+            private_release.check_schema(connection)
+        connection.exec_driver_sql("DELETE FROM alembic_version")
+        connection.execute(
+            text("INSERT INTO alembic_version VALUES (:revision)"),
+            [{"revision": head} for head in scripts.get_heads()],
+        )
+        private_release.check_schema(connection)

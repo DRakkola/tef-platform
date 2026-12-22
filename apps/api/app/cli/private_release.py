@@ -1,14 +1,43 @@
 """Linux entry point for the private TEF release. Each container owns one process."""
 
+import asyncio
 import fcntl
 import os
 import socket
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dotenv import dotenv_values
 
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Connection
+
 RUNTIME = Path("/run/tef")
+
+
+def check_schema(connection: Connection) -> None:
+    from alembic.config import Config
+    from alembic.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+
+    expected = set(ScriptDirectory.from_config(Config("alembic.ini")).get_heads())
+    current = set(MigrationContext.configure(connection).get_current_heads())
+    if current != expected:
+        raise SystemExit(
+            f"Database revision {sorted(current)} differs from image revision {sorted(expected)}. "
+            "Verify the selected image and apply pending migrations before starting this release."
+        )
+
+
+async def verify_database_revision() -> None:
+    from app.core.database import engine
+
+    try:
+        async with engine.connect() as connection:
+            await connection.run_sync(check_schema)
+    finally:
+        await engine.dispose()
 
 
 def main(role: str) -> None:
@@ -39,6 +68,9 @@ def main(role: str) -> None:
         TEF_EMBEDDED_BEAT="0",
     )
     from app.core.config import settings
+
+    if role in {"api", "worker", "beat"}:
+        asyncio.run(verify_database_revision())
 
     if role == "api":
         import uvicorn

@@ -20,8 +20,12 @@ TCP 80 and 443 to the Docker bridge used by its published ports.
 The production Compose definitions in Dokploy pin images by digest. For a
 release, publish checked Linux AMD64 images to the existing VPS registry at
 `127.0.0.1:15873`. Update the web image in the first deployment and use the
-same API digest for API, worker and Beat across both deployments. Review
-database migrations separately before redeploying. The former Mac release
+same API digest for API, worker and Beat across both deployments. Before
+redeploying, review and apply pending Alembic migrations with the target
+API image using the one-off job under **Bootstrap and migrations** below.
+The API, worker and Beat check the database revision at startup. A mismatch
+stops the process and logs the database and image revisions. Check both
+revisions when selecting a rollback image. The former Mac release
 watcher targets OpenShip and should stay off.
 
 For rollback to the December 21 cutover images, the six stopped OpenShip
