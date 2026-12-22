@@ -63,7 +63,7 @@ class QuestionLifecycleService:
             .where(Question.id == question_id)
             .options(
                 selectinload(Question.options),
-                selectinload(Question.skill_tags),
+                selectinload(Question.skill_tags).selectinload(QuestionSkillTag.skill),
                 selectinload(Question.stimulus),
                 selectinload(Question.provenance),
                 selectinload(Question.validations),

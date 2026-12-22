@@ -950,6 +950,9 @@ async def test_admin_api_question_lifecycle_routes(
     assert resp_student.status_code == 403
 
     # 2. Admin submits for review (200)
+    expected_skills = {skill.code: skill.name for skill in (sk_rea, sk_lang)}
+    # Each request in production starts without the fixture's cached Skill objects.
+    db_session.expunge_all()
     resp_review = await client.post(
         f"/api/v1/admin/content/questions/{q.id}/submit-review",
         headers=admin_auth_headers,
@@ -957,8 +960,12 @@ async def test_admin_api_question_lifecycle_routes(
     )
     assert resp_review.status_code == 200
     assert resp_review.json()["status"] == "in_review"
+    assert {
+        tag["skill_code"]: tag["skill_name"] for tag in resp_review.json()["skill_tags"]
+    } == expected_skills
 
     # 3. Admin approves (200)
+    db_session.expunge_all()
     resp_appr = await client.post(
         f"/api/v1/admin/content/questions/{q.id}/approve",
         headers=admin_auth_headers,
@@ -966,6 +973,9 @@ async def test_admin_api_question_lifecycle_routes(
     )
     assert resp_appr.status_code == 200
     assert resp_appr.json()["status"] == "approved"
+    assert {
+        tag["skill_code"]: tag["skill_name"] for tag in resp_appr.json()["skill_tags"]
+    } == expected_skills
 
     # 4. Admin publishes (200)
     resp_pub = await client.post(
