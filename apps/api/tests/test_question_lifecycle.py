@@ -886,6 +886,51 @@ async def test_every_lifecycle_transition_records_audit_event(db_session: AsyncS
 
 
 @pytest.mark.asyncio
+async def test_approve_listening_question_with_uploaded_audio(
+    client, admin_auth_headers, db_session
+):
+    from tests.test_listening_authoring import ROOT, create_transcript, wav_bytes
+
+    document = await create_transcript(client, admin_auth_headers)
+    target = uuid.UUID(document["id"])
+    uploaded = await client.post(
+        f"{ROOT}/stimuli/{target}/transcript/audio",
+        headers=admin_auth_headers,
+        data={"expected_version": "1", "upload_id": str(uuid.uuid4())},
+        files={"file": ("gare.wav", wav_bytes(), "audio/wav")},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    stimulus = await db_session.get(Stimulus, target)
+    task, _, reasoning, language = await _make_test_fixtures(db_session)
+    task.modality = "listening"
+    question = await _create_valid_draft_question(db_session, task, stimulus, reasoning, language)
+    question.status = "in_review"
+    blocks = stimulus.content_blocks
+    audio, transcript = blocks
+    endpoint = f"{ROOT}/questions/{question.id}/approve"
+
+    # Only the candidate recording at the exact linked revision can satisfy approval.
+    for unavailable_blocks, expected_code in [
+        ([transcript], "ERR_STIMULUS_EMPTY"),
+        (
+            [dict(audio, asset={**audio["asset"], "revision": 2}), transcript],
+            "ERR_LISTENING_MEDIA_PENDING",
+        ),
+    ]:
+        stimulus.content_blocks = unavailable_blocks
+        await db_session.commit()
+        rejected = await client.post(endpoint, headers=admin_auth_headers, json={})
+        assert rejected.status_code == 422, rejected.text
+        assert expected_code in {issue["code"] for issue in rejected.json()["error"]["details"]}
+
+    stimulus.content_blocks = blocks
+    await db_session.commit()
+    approved = await client.post(endpoint, headers=admin_auth_headers, json={})
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+
+
+@pytest.mark.asyncio
 async def test_admin_api_question_lifecycle_routes(
     client: AsyncClient,
     admin_auth_headers: dict[str, str],

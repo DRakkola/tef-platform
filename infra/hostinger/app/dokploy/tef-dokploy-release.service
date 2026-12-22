@@ -1,0 +1,11 @@
+[Unit]
+Description=Build checked TEF main and release it through Dokploy
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/var/lib/tef-dokploy-release
+ExecStart=/usr/bin/python3 -u /opt/tef-dokploy-release/deploy.py
+UMask=0077
+TimeoutStartSec=3h

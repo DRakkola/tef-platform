@@ -17,6 +17,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.admin.models import MediaAsset
 from app.modules.admin.question_formats import standard_option_count_for
 from app.modules.admin.tagging_service import TaggingValidationEngine
 from app.modules.assessments.bank_models import QuestionBankAsset
@@ -281,8 +282,7 @@ class QuestionValidationEngine:
 
         # 6. Task Type & Stimulus checks (async DB queries)
         task_type = await cls._validate_task_type(db, data, result)
-        await cls._validate_stimulus(db, data, result, task_type)
-        await cls._validate_listening_assets(db, question, data.stimulus_id, result)
+        await cls._validate_stimulus(db, data, result, task_type, question)
 
         # 7. Taxonomy & Skills checks (calls canonical TaggingValidationEngine)
         await cls._validate_skills(db, data, result, task_type)
@@ -1163,6 +1163,7 @@ class QuestionValidationEngine:
         data: _NormalizedQuestionData,
         result: ValidationResult,
         task_type: TaskType | None,
+        question: Question | Any,
     ) -> None:
         """Validate stimulus presence, content, and modality alignment."""
         if data.stimulus_id is not None:
@@ -1177,6 +1178,12 @@ class QuestionValidationEngine:
             else:
                 has_text = bool(stimulus.content_text and stimulus.content_text.strip())
                 has_media = bool(stimulus.media_url or stimulus.media_asset_id)
+                if stimulus.modality == "listening":
+                    await cls._validate_listening_assets(db, question, stimulus, result)
+                    has_media = has_media or any(
+                        block.get("type") == "audio" and block.get("audience") == "CANDIDATE"
+                        for block in stimulus.content_blocks or []
+                    )
                 if not has_text and not has_media:
                     result.add_error(
                         code="ERR_STIMULUS_EMPTY",
@@ -1218,7 +1225,7 @@ class QuestionValidationEngine:
         cls,
         db: AsyncSession,
         question: Question | Any,
-        stimulus_id: uuid.UUID | None,
+        stimulus: Stimulus,
         result: ValidationResult,
     ) -> None:
         bank = (
@@ -1226,13 +1233,8 @@ class QuestionValidationEngine:
             if isinstance(question, dict)
             else getattr(question, "bank_payload", None)
         )
-        if not isinstance(bank, dict) or not stimulus_id:
-            return
-        stimulus = await db.get(Stimulus, stimulus_id)
-        if not stimulus or stimulus.modality != "listening":
-            return
         blocks = list(stimulus.content_blocks or [])
-        if bank.get("format_code") == "CO_AUDIO_IMAGE_MC4":
+        if isinstance(bank, dict) and bank.get("format_code") == "CO_AUDIO_IMAGE_MC4":
             blocks.extend(
                 block
                 for option in bank.get("options") or []
@@ -1241,7 +1243,7 @@ class QuestionValidationEngine:
                 if isinstance(block, dict)
             )
         references = {
-            (block["asset"]["id"], block["asset"]["revision"])
+            (block["asset"]["id"], block["asset"]["revision"], block["type"])
             for block in blocks
             if block.get("audience") == "CANDIDATE" and block.get("type") in {"audio", "image"}
         }
@@ -1249,10 +1251,17 @@ class QuestionValidationEngine:
             return
         available = (
             await db.execute(
-                select(QuestionBankAsset.external_id, QuestionBankAsset.source_revision).where(
+                select(
+                    QuestionBankAsset.external_id,
+                    QuestionBankAsset.source_revision,
+                    MediaAsset.media_type,
+                )
+                .join(MediaAsset, MediaAsset.id == QuestionBankAsset.media_asset_id)
+                .where(
+                    MediaAsset.is_public.is_(False),
                     tuple_(QuestionBankAsset.external_id, QuestionBankAsset.source_revision).in_(
-                        references
-                    )
+                        {(asset_id, revision) for asset_id, revision, _ in references}
+                    ),
                 )
             )
         ).all()

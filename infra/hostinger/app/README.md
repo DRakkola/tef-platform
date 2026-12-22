@@ -1,11 +1,41 @@
 # TEF on Hostinger
 
-OpenShip Desktop on the Mac manages the live `tef-private` project on
-`TEF Hostinger`. Its Services view manages `tef-api`, `tef-web`,
-`tef-cache`, `tef-worker`, `tef-beat` and `tef-caddy`.
-Each service uses a Linux AMD64 image pinned by digest. The registry
-listens on VPS loopback at `127.0.0.1:15873`. The private gateway and Supabase
-remain under Compose. Caddy handles public HTTPS.
+## Production in Dokploy
+
+Since December 21, 2026, the `production` environment of the **TEF Platform**
+project in Dokploy manages two Compose deployments on the Hostinger VPS.
+**TEF web and API** serves the SPA and FastAPI. **TEF queue and scheduler**
+runs Redis, one Celery worker and one Beat scheduler using the existing queue
+and schedule volumes. Supabase and the private gateway run in their existing
+Compose projects.
+
+Traefik serves `prepyourtef.com` and `www.prepyourtef.com`. Each domain
+uses Dokploy's Let's Encrypt provider and routes to the web container on port
+8080. Nginx redirects the apex to www and preserves the request URI.
+Certificate state persists at `/etc/dokploy/traefik/dynamic/acme.json` on
+the VPS. Preserve this mode-0600 file across proxy updates. Traefik uses
+`dokploy-network` to reach the web container. The VPS firewall permits public
+TCP 80 and 443 to the Docker bridge used by its published ports.
+
+The production Compose definitions in Dokploy pin images by digest. For a
+release, publish checked Linux AMD64 images to the existing VPS registry at
+`127.0.0.1:15873`. Update the web image in the first deployment and use the
+same API digest for API, worker and Beat across both deployments. Review
+database migrations separately before redeploying. The former Mac release
+watcher targets OpenShip and should stay off.
+
+For rollback to the December 21 cutover images, the six stopped OpenShip
+containers and Caddy certificate volumes are retained. Check schema
+compatibility if a later release has run migrations. On the VPS, run
+`sudo /root/tef-dokploy-handoff/rollback.sh --restore-openship`.
+It stops Traefik and the Dokploy background services, starts the original
+containers with the current data volumes, restores the Caddy firewall
+rules and checks HTTPS readiness. Verify the public redirect, worker queues
+and scheduler after rollback.
+
+## Previous OpenShip deployment
+
+The sections below describe the previous deployment and its recovery path.
 
 ## Build on the Mac
 
@@ -164,7 +194,7 @@ Caddy reported active automatic maintenance. An empty
 `CELERY_BEAT_TASKS` setting loads the full schedule, so configure an explicit
 task list before starting Beat. Encrypted off-site recovery remains pending.
 
-## Automatic app releases
+## Previous OpenShip automatic releases
 
 OpenShip Desktop runs the standalone workflow in `tef-main.yml` every
 five minutes while the Mac is awake. A restricted Linux container reads
