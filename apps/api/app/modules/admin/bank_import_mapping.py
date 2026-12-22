@@ -125,7 +125,7 @@ def snapshot_hash(snapshot: dict) -> str:
     data = {
         k: v
         for k, v in snapshot.items()
-        if k not in {"snapshot_timestamp", "changelog", "stimulus"}
+        if k not in {"snapshot_timestamp", "changelog", "stimulus", "tef_section"}
     }
     data["stimulus_id"] = (snapshot.get("stimulus") or {}).get("id")
     return digest(data)

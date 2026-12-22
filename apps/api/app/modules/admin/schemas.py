@@ -16,6 +16,7 @@ from app.modules.assessments.enums import (
     ScoringPolicy,
 )
 from app.modules.assessments.schemas import AdaptiveDiagnosticConfig
+from app.modules.assessments.tef_sections import TefSection
 from app.modules.learning.enums import SkillCategory
 from app.modules.users.models import UserRole
 from app.modules.writing.enums import WritingTaskType
@@ -332,6 +333,7 @@ class AdminExerciseSkillTagCreate(BaseModel):
 
 
 class AdminQuestionCreate(QuestionBankFields):
+    tef_section: TefSection | None = None
     section_id: uuid.UUID | None = None
     stimulus_id: uuid.UUID | None = None
     question_type: QuestionType = QuestionType.SINGLE_CHOICE
@@ -360,6 +362,7 @@ class AdminQuestionCreate(QuestionBankFields):
 
 
 class AdminStandaloneQuestionCreate(QuestionBankFields):
+    tef_section: TefSection | None = None
     section_id: uuid.UUID | None = None
     stimulus_id: uuid.UUID | None = None
     question_type: QuestionType = QuestionType.SINGLE_CHOICE
@@ -388,6 +391,7 @@ class AdminStandaloneQuestionCreate(QuestionBankFields):
 
 
 class AdminStandaloneQuestionUpdate(QuestionBankFields):
+    tef_section: TefSection | None = None
     expected_version: int | None = None
     expected_updated_at: datetime.datetime | None = None
     section_id: uuid.UUID | None = None
@@ -494,6 +498,7 @@ class AdminQuestionSkillTagResponse(BaseModel):
 
 
 class AdminQuestionResponse(QuestionBankFields):
+    tef_section: TefSection | None = None
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID

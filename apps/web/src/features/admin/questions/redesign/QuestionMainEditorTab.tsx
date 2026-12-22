@@ -50,7 +50,8 @@ export const QuestionMainEditorTab: React.FC<QuestionMainEditorTabProps> = ({
   const rawStimulus: any = question.stimulus || {};
   const stimTitle = (question as any).stimulus_title || rawStimulus.title;
   const stimText = question.stimulus_text || rawStimulus.content_text || rawStimulus.content || "";
-  const modalityStr = (question as any).modality || rawStimulus.modality || "reading";
+  const modalityStr = question.task_type?.modality || rawStimulus.modality ||
+    (question.tef_section?.startsWith("CO") ? "listening" : "reading");
 
   return (
     <div className="space-y-6">

@@ -197,6 +197,11 @@ export const QuestionWorkspaceRedesign: React.FC<
     const missingImageDescription = question.options?.findIndex(
       (option) => option.image && !optionImageEditSchema.safeParse(option.image).success,
     ) ?? -1;
+    if (mode === "create" && !question.tef_section) {
+      setAlertMsg({ type: "error", text: "Choisissez la section TEF de cette question." });
+      handleTabChange("settings");
+      return;
+    }
     if (missingImageDescription >= 0) {
       setAlertMsg({
         type: "error",
@@ -211,6 +216,7 @@ export const QuestionWorkspaceRedesign: React.FC<
     try {
       if (mode === "create" || !question.id) {
         await createQuestion({
+          tef_section: question.tef_section || undefined,
           prompt: question.prompt.trim(),
           question_type: question.question_type || "single_choice",
           response_type: question.response_type,

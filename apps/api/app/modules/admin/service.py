@@ -10,7 +10,7 @@ import uuid
 from typing import Any, ClassVar
 
 import structlog
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -1039,7 +1039,7 @@ class AdminContentService:
         stim_text = getattr(payload, "stimulus_text", None)
         if not stim_id and stim_text and stim_text.strip():
             modality_val = "reading"
-            if getattr(payload, "audio_url", None):
+            if getattr(payload, "audio_url", None) or (payload.tef_section or "").startswith("CO"):
                 modality_val = "listening"
             from app.modules.admin.schemas import AdminStimulusCreate
 
@@ -1062,6 +1062,7 @@ class AdminContentService:
             raise AppException("Portable question ID already exists", "EXTERNAL_ID_CONFLICT", 409)
         q = Question(
             stimulus_id=stim_id,
+            tef_section=payload.tef_section,
             external_id=payload.external_id,
             source_revision=payload.source_revision,
             bank_payload=payload.bank_payload,
@@ -1092,6 +1093,10 @@ class AdminContentService:
         )
         db.add(q)
         await db.flush()
+        if not q.tef_section:
+            raise AppException(
+                "Choisissez une section TEF pour cette question.", "TEF_SECTION_REQUIRED", 422
+            )
 
         if section_id:
             asq = AssessmentSectionQuestion(
@@ -1224,6 +1229,7 @@ class AdminContentService:
         sort_order: str = "desc",
         page: int = 1,
         page_size: int = 20,
+        tef_section: str | None = None,
     ) -> tuple[list[Question], int]:
         stmt = select(Question).options(
             selectinload(Question.options),
@@ -1269,9 +1275,20 @@ class AdminContentService:
                     Question.task_type_id.is_(None),
                     Question.stimulus.has(Stimulus.modality == modality),
                 ),
+                and_(
+                    Question.task_type_id.is_(None),
+                    Question.stimulus_id.is_(None),
+                    Question.tef_section.startswith("CE" if modality == "reading" else "CO")
+                    if modality in BANK_MODALITIES
+                    else false(),
+                ),
             )
             stmt = stmt.where(modality_clause)
             count_stmt = count_stmt.where(modality_clause)
+
+        if tef_section:
+            stmt = stmt.where(Question.tef_section == tef_section)
+            count_stmt = count_stmt.where(Question.tef_section == tef_section)
 
         if section_id:
             stmt = stmt.join(
@@ -1512,7 +1529,9 @@ class AdminContentService:
                 from app.modules.admin.schemas import AdminStimulusCreate
 
                 modality_val = "reading"
-                if q.task_type and q.task_type.modality == "listening":
+                if (q.task_type and q.task_type.modality == "listening") or (
+                    payload.tef_section or q.tef_section or ""
+                ).startswith("CO"):
                     modality_val = "listening"
                 stim_create = AdminStimulusCreate(
                     title=getattr(payload, "stimulus_title", None) or f"Document {q.level}",
@@ -1563,6 +1582,8 @@ class AdminContentService:
 
         if payload.task_type_id is not None:
             q.task_type_id = payload.task_type_id
+        if payload.tef_section is not None:
+            q.tef_section = payload.tef_section
 
         # Replace skill tags if provided
         if payload.skill_tags is not None:

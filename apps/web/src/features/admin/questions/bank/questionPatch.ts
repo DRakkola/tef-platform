@@ -18,6 +18,7 @@ export function questionPatch(
     "difficulty",
     "cognitive_complexity",
     "task_type_id",
+    "tef_section",
     "explanation",
     "points",
     "penalty_points",

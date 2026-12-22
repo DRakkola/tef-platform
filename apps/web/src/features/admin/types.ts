@@ -150,6 +150,7 @@ export interface QuestionVersionItem {
 }
 
 export interface QuestionFilterParams {
+  tef_section?: import("./questions/TefSectionSelect").TefSection;
   page?: number;
   page_size?: number;
   search?: string;
@@ -166,6 +167,7 @@ export interface QuestionFilterParams {
 }
 
 export interface QuestionItem {
+  tef_section?: import("./questions/TefSectionSelect").TefSection | null;
   instructions?: string | null;
   external_id?: string | null;
   source_revision?: number | null;
@@ -218,6 +220,7 @@ export interface QuestionItem {
 }
 
 export interface QuestionCreatePayload {
+  tef_section?: import("./questions/TefSectionSelect").TefSection;
   section_id?: string | null;
   prompt: string;
   question_type: QuestionResponseType;

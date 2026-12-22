@@ -281,6 +281,7 @@ export async function fetchQuestions(
   const query = new URLSearchParams();
   if (params?.search) query.set("search", params.search);
   if (params?.section_id) query.set("section_id", params.section_id);
+  if (params?.tef_section) query.set("tef_section", params.tef_section);
   if (params?.modality && params.modality !== "all") query.set("modality", params.modality);
   if (params?.task_type_id && params.task_type_id !== "all") query.set("task_type_id", params.task_type_id);
   if (params?.response_type && params.response_type !== "all") query.set("response_type", params.response_type);

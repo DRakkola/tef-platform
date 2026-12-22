@@ -380,6 +380,7 @@ class QuestionSerializer:
 
         return {
             "snapshot_schema_version": 1,
+            "tef_section": question.tef_section,
             "snapshot_version": "2.0.0",
             "snapshot_timestamp": now_iso,
             "changelog": changelog,

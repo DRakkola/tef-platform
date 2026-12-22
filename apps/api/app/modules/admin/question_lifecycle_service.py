@@ -552,6 +552,7 @@ class QuestionLifecycleService:
 
         new_q = Question(
             prompt=new_prompt,
+            tef_section=source_q.tef_section,
             bank_payload=copy.deepcopy(source_q.bank_payload),
             instructions=source_q.instructions,
             question_type=source_q.question_type,

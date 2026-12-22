@@ -143,6 +143,7 @@ from app.modules.admin.service import (
     PublishingValidationEngine,
 )
 from app.modules.assessments.enums import QuestionType
+from app.modules.assessments.tef_sections import TefSection
 from app.modules.auth.dependencies import require_role
 from app.modules.learning.models import Exercise, ExerciseSkill
 from app.modules.users.models import User, UserRole
@@ -583,6 +584,7 @@ async def create_question_endpoint(
     summary="List questions across sections with advanced filtering and search",
 )
 async def list_questions(
+    tef_section: TefSection | None = None,
     section_id: uuid.UUID | None = None,
     modality: Literal["reading", "listening", "writing", "speaking", "lexique_structure"]
     | None = None,
@@ -603,6 +605,7 @@ async def list_questions(
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> AdminQuestionListResponse:
     items, total = await AdminContentService.list_questions(
+        tef_section=tef_section,
         db=db,
         section_id=section_id,
         modality=modality,

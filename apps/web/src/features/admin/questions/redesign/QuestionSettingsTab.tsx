@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/collapsible";
 import { BankError } from "../bank/BankFeedback";
 import { QuestionBankContext } from "../bank/QuestionBankContext";
+import { TefSectionSelect } from "../TefSectionSelect";
 
 const difficulties = [
   "Très facile",
@@ -67,6 +68,9 @@ export function QuestionSettingsTab({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          <TefSectionSelect value={question.tef_section}
+            modality={question.task_type?.modality || question.stimulus?.modality}
+            disabled={disabled} onChange={(tef_section) => onPatch({ tef_section })} />
           <div className="space-y-2">
             <Label htmlFor="question-task">Famille de tâche</Label>
             <Select
@@ -75,6 +79,9 @@ export function QuestionSettingsTab({
               onValueChange={(value) => {
                 const task = tasks.data?.find((t) => t.id === value);
                 onPatch({
+                  ...(task && question.tef_section && task.modality !==
+                    (question.tef_section.startsWith("CE") ? "reading" : "listening")
+                    ? { tef_section: null } : {}),
                   task_type_id: task?.id || null,
                   task_type: task
                     ? {

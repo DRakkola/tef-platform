@@ -143,6 +143,7 @@ describe("Question Create Redesign Suite (/admin/questions/new)", () => {
     });
 
     render(
+      <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={["/admin/questions/new"]}>
         <Routes>
           <Route
@@ -154,7 +155,8 @@ describe("Question Create Redesign Suite (/admin/questions/new)", () => {
             element={<div>Questions Table Page Redirected</div>}
           />
         </Routes>
-      </MemoryRouter>,
+      </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     // Fill in prompt
@@ -169,12 +171,21 @@ describe("Question Create Redesign Suite (/admin/questions/new)", () => {
     const createBtn = screen.getByText("Créer la question");
     fireEvent.click(createBtn);
 
+    expect(await screen.findByText("Choisissez la section TEF de cette question.")).toBeInTheDocument();
+    const section = screen.getByRole("combobox", { name: "Section TEF" });
+    section.focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("option", { name: /CE1 · Documents de la vie quotidienne/ });
+    await userEvent.keyboard("{Enter}");
+    fireEvent.click(createBtn);
+
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalled();
     });
 
     // Check payload includes prompt
     const sentPayload = createSpy.mock.calls[0][0];
+    expect(sentPayload.tef_section).toBe("CE1");
     expect(sentPayload.prompt).toBe("Quel est l'horaire de départ ?");
 
     // Check redirected to /admin/questions

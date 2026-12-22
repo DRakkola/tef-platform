@@ -55,6 +55,25 @@ import { BulkImportModal } from "./questions/BulkImportModal";
 import { QuestionQuickPreviewModal } from "./questions/QuestionQuickPreviewModal";
 import { QuestionSheetGuideModal } from "./questions/QuestionSheetGuideModal";
 import { BankNavigation } from "./questions/bank/BankNavigation";
+import { TefSectionSelect, tefSections, type TefSection } from "./questions/TefSectionSelect";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+
+function BankFilter({label, value, onChange, options}: {
+  label: string; value: string; onChange: (value: string) => void; options: readonly (readonly [string, string])[];
+}) {
+  const id = React.useId();
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="min-h-11"><SelectValue /></SelectTrigger>
+        <SelectContent>{options.map(([key, text]) => <SelectItem key={key} value={key}>{text}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 export const QuestionsListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -79,6 +98,7 @@ export const QuestionsListPage: React.FC = () => {
   // Filter params
   const [search, setSearch] = useState("");
   const [modality, setModality] = useState("all");
+  const [tefSection, setTefSection] = useState<TefSection | null>(null);
   const [taskTypeId, setTaskTypeId] = useState("all");
   const [responseType, setResponseType] = useState("all");
   const [targetCefr, setTargetCefr] = useState("all");
@@ -110,6 +130,7 @@ export const QuestionsListPage: React.FC = () => {
       const data = await fetchQuestions({
         search: search.trim() || undefined,
         modality: modality !== "all" ? modality : undefined,
+        tef_section: tefSection || undefined,
         task_type_id: taskTypeId !== "all" ? taskTypeId : undefined,
         response_type: responseType !== "all" ? responseType : undefined,
         target_cefr: targetCefr !== "all" ? targetCefr : undefined,
@@ -137,6 +158,7 @@ export const QuestionsListPage: React.FC = () => {
   }, [
     search,
     modality,
+    tefSection,
     taskTypeId,
     responseType,
     targetCefr,
@@ -148,6 +170,12 @@ export const QuestionsListPage: React.FC = () => {
     page,
     pageSize,
   ]);
+
+  function changeFilter<T>(setValue: (value: T) => void, value: T) {
+    setValue(value);
+    setPage(1);
+    setSelectedIds(new Set());
+  }
 
   // Selection handlers
   const handleSelectAll = () => {
@@ -425,7 +453,7 @@ export const QuestionsListPage: React.FC = () => {
 
   return (
     <AdminLayout>
-      <div className="space-y-6 max-w-7xl mx-auto pb-24">
+      <div className="space-y-6 min-w-0 max-w-7xl mx-auto pb-24">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-4">
           <div>
@@ -443,9 +471,9 @@ export const QuestionsListPage: React.FC = () => {
               variant="outline"
               size="sm"
               onClick={() => setIsBulkImportOpen(true)}
-              className="gap-1.5 shadow-2xs font-semibold text-xs h-9"
+              className="gap-1.5 shadow-2xs font-semibold text-xs min-h-11"
             >
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <FileSpreadsheet className="h-4 w-4 text-success" />
               Importer en masse
             </Button>
 
@@ -473,37 +501,25 @@ export const QuestionsListPage: React.FC = () => {
               variant="outline"
               size="sm"
               onClick={() => navigate("/admin/questions/generate")}
-              className="gap-1.5 shadow-2xs font-semibold text-xs h-9 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-800 hover:bg-purple-50 dark:hover:bg-purple-950/30"
+              className="gap-1.5 shadow-2xs font-semibold text-xs h-9 text-primary"
             >
               <Sparkles className="h-4 w-4" /> Générer par IA
             </Button>
 
-            <Link to="/admin/questions/new">
-              <Button size="sm" className="gap-1.5 shadow-xs font-semibold text-xs h-9">
+            <Button asChild size="sm" className="gap-1.5 shadow-xs font-semibold text-xs min-h-11"><Link to="/admin/questions/new">
                 <Plus className="h-4 w-4" /> Nouvelle question
-              </Button>
-            </Link>
+              </Link></Button>
           </div>
         </div>
 
         <BankNavigation active="questions" />
         {/* Global Feedback Banner */}
         {msg && (
-          <div
-            className={`p-3 rounded-xl text-xs flex items-center justify-between ${
-              msg.type === "success"
-                ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                : "bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300"
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              {msg.type === "success" ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-              {msg.text}
-            </span>
-            <button onClick={() => setMsg(null)} className="text-muted-foreground hover:text-foreground font-semibold px-1">
-              ✕
-            </button>
-          </div>
+          <Alert variant={msg.type === "error" ? "destructive" : "default"} className="pr-14" aria-live="polite">
+            <AlertTitle>{msg.type === "error" ? "Action requise" : "Terminé"}</AlertTitle>
+            <AlertDescription>{msg.text}</AlertDescription>
+            <Button variant="ghost" size="icon" aria-label="Fermer le message" className="absolute right-2 top-1" onClick={() => setMsg(null)}>✕</Button>
+          </Alert>
         )}
 
         {/* Filter Bar */}
@@ -513,6 +529,7 @@ export const QuestionsListPage: React.FC = () => {
             <div className="relative flex-1 w-full">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Rechercher une question"
                 placeholder="Rechercher par énoncé, mot clé ou texte..."
                 value={search}
                 onChange={(e) => {
@@ -533,11 +550,12 @@ export const QuestionsListPage: React.FC = () => {
                   aria-pressed={modality === mod}
                   onClick={() => {
                     setModality(mod);
+                    setTefSection(null);
                     setTaskTypeId("all");
                     setSelectedIds(new Set());
                     setPage(1);
                   }}
-                  className={`min-h-11 px-3 rounded-lg font-medium transition text-xs whitespace-nowrap ${
+                  className={`min-h-11 px-3 rounded-full font-medium transition text-xs whitespace-nowrap ${
                     modality === mod
                       ? "bg-primary text-primary-foreground shadow-2xs"
                       : "bg-muted text-muted-foreground hover:text-foreground"
@@ -550,108 +568,34 @@ export const QuestionsListPage: React.FC = () => {
           </div>
 
           {/* Granular Filters Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
-            {/* Task Type */}
-            <select
-              value={taskTypeId}
-              onChange={(e) => {
-                setTaskTypeId(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-md border border-border bg-background p-1.5 text-2xs text-foreground"
-            >
-              <option value="all">Tous types de tâche</option>
-              {taskTypes.map((tt) => (
-                <option key={tt.id} value={tt.id}>
-                  {tt.name}
-                </option>
-              ))}
-            </select>
-
-            {/* Response Type */}
-            <select
-              value={responseType}
-              onChange={(e) => {
-                setResponseType(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-md border border-border bg-background p-1.5 text-2xs text-foreground"
-            >
-              <option value="all">Tous formats de réponse</option>
-              <option value="single_choice">Choix unique (QCM)</option>
-              <option value="multiple_choice">Choix multiple</option>
-              <option value="matching">Appariement</option>
-              <option value="ordering">Ordonnancement</option>
-              <option value="gap_fill">Texte à trous</option>
-              <option value="short_text">Réponse courte</option>
-            </select>
-
-            {/* Target CEFR */}
-            <select
-              value={targetCefr}
-              onChange={(e) => {
-                setTargetCefr(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-md border border-border bg-background p-1.5 text-2xs text-foreground font-semibold"
-            >
-              <option value="all">Tous niveaux CEFR</option>
-              <option value="A1">Niveau A1</option>
-              <option value="A2">Niveau A2</option>
-              <option value="B1">Niveau B1</option>
-              <option value="B2">Niveau B2</option>
-              <option value="C1">Niveau C1</option>
-              <option value="C2">Niveau C2</option>
-            </select>
-
-            {/* Difficulty */}
-            <select
-              value={difficulty !== undefined ? String(difficulty) : "all"}
-              onChange={(e) => {
-                setDifficulty(e.target.value === "all" ? undefined : parseInt(e.target.value, 10));
-                setPage(1);
-              }}
-              className="rounded-md border border-border bg-background p-1.5 text-2xs text-foreground"
-            >
-              <option value="all">Toutes difficultés (1-5)</option>
-              <option value="1">Difficulté 1 (Très facile)</option>
-              <option value="2">Difficulté 2 (Facile)</option>
-              <option value="3">Difficulté 3 (Intermédiaire)</option>
-              <option value="4">Difficulté 4 (Difficile)</option>
-              <option value="5">Difficulté 5 (Expert)</option>
-            </select>
-
-            {/* Lifecycle Status */}
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-md border border-border bg-background p-1.5 text-2xs text-foreground font-semibold"
-            >
-              <option value="all">Tous statuts</option>
-              <option value="draft">Brouillon</option>
-              <option value="in_review">En révision</option>
-              <option value="approved">Approuvé</option>
-              <option value="published">Publié</option>
-              <option value="archived">Archivé</option>
-            </select>
-
-            {/* Validation Status */}
-            <select
-              value={validationFilter}
-              onChange={(e) => {
-                setValidationFilter(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-md border border-border bg-background p-1.5 text-2xs text-foreground"
-            >
-              <option value="all">Toutes conformités</option>
-              <option value="valid">Conforme</option>
-              <option value="warning">Avertissements</option>
-              <option value="invalid">Bloquant</option>
-            </select>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+            <div className="col-span-2">
+              <TefSectionSelect filter value={tefSection} modality={modality}
+                onChange={(section) => changeFilter(setTefSection, section)} />
+            </div>
+            <BankFilter label="Famille de tâche" value={taskTypeId} onChange={value => changeFilter(setTaskTypeId, value)} options={[
+              ["all", "Tous types de tâche"], ...taskTypes.map(t => [t.id, t.name] as const),
+            ]} />
+            <BankFilter label="Format de réponse" value={responseType} onChange={value => changeFilter(setResponseType, value)} options={[
+              ["all", "Tous formats de réponse"], ["single_choice", "Choix unique (QCM)"],
+              ["multiple_choice", "Choix multiple"], ["matching", "Appariement"],
+              ["ordering", "Ordonnancement"], ["gap_fill", "Texte à trous"], ["short_text", "Réponse courte"],
+            ]} />
+            <BankFilter label="Niveau CECR" value={targetCefr} onChange={value => changeFilter(setTargetCefr, value)} options={[
+              ["all", "Tous niveaux CEFR"], ...["A1","A2","B1","B2","C1","C2"].map(level => [level, level] as const),
+            ]} />
+            <BankFilter label="Difficulté" value={String(difficulty ?? "all")}
+              onChange={value => changeFilter(setDifficulty, value === "all" ? undefined : Number(value))} options={[
+                ["all", "Toutes difficultés"], ["1", "1 · Très facile"], ["2", "2 · Facile"],
+                ["3", "3 · Intermédiaire"], ["4", "4 · Difficile"], ["5", "5 · Expert"],
+              ]} />
+            <BankFilter label="Statut" value={statusFilter} onChange={value => changeFilter(setStatusFilter, value)} options={[
+              ["all", "Tous statuts"], ["draft", "Brouillon"], ["in_review", "En révision"],
+              ["approved", "Approuvé"], ["published", "Publié"], ["rejected", "Rejeté"], ["archived", "Archivé"],
+            ]} />
+            <BankFilter label="Conformité" value={validationFilter} onChange={value => changeFilter(setValidationFilter, value)} options={[
+              ["all", "Toutes conformités"], ["valid", "Conforme"], ["warning", "Avertissements"], ["invalid", "Bloquant"],
+            ]} />
           </div>
         </div>
 
@@ -673,11 +617,9 @@ export const QuestionsListPage: React.FC = () => {
               <Button size="sm" variant="outline" onClick={() => setIsBulkImportOpen(true)} className="gap-1 text-xs">
                 <FileSpreadsheet className="h-3.5 w-3.5" /> Importer en masse
               </Button>
-              <Link to="/admin/questions/new">
-                <Button size="sm" className="gap-1 text-xs">
+              <Button asChild size="sm" className="gap-1 text-xs"><Link to="/admin/questions/new">
                   <Plus className="h-3.5 w-3.5" /> Créer une question
-                </Button>
-              </Link>
+                </Link></Button>
             </div>
           </div>
         ) : (
@@ -700,9 +642,8 @@ export const QuestionsListPage: React.FC = () => {
                   <TableHead className="p-3 min-w-[280px] text-2xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Énoncé & Item
                   </TableHead>
-                  <TableHead className="p-3 text-2xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Modalité & Format
-                  </TableHead>
+                  <TableHead scope="col" className="p-3">Section TEF</TableHead>
+                  <TableHead scope="col" className="p-3">Modalité et format</TableHead>
                   <TableHead
                     className="p-3 cursor-pointer hover:text-foreground text-2xs font-semibold text-muted-foreground uppercase tracking-wider"
                     onClick={() => {
@@ -784,7 +725,7 @@ export const QuestionsListPage: React.FC = () => {
                               </Badge>
                             )}
                             {(q.media_url || q.stimulus?.media_url) && (
-                              <Badge variant="accent" size="sm" className="inline-flex items-center gap-1 font-medium text-purple-600 dark:text-purple-400 bg-purple-500/10 border-purple-500/20">
+                              <Badge variant="accent" size="sm" className="inline-flex items-center gap-1 font-medium ">
                                 <Music className="h-2.5 w-2.5" /> Audio
                               </Badge>
                             )}
@@ -794,10 +735,16 @@ export const QuestionsListPage: React.FC = () => {
                       </TableCell>
 
                       {/* Modality & Format */}
+                      <TableCell className="min-w-40 max-w-60 whitespace-normal p-3">
+                        {q.tef_section ? (
+                          <><span className="block font-semibold">{q.tef_section}</span>
+                            <span className="text-muted-foreground">{tefSections[q.tef_section]}</span></>
+                        ) : <span className="text-muted-foreground">À classer</span>}
+                      </TableCell>
                       <TableCell className="p-3">
                         <div className="space-y-0.5">
                           <span className="font-semibold capitalize text-foreground block">
-                            {q.task_type?.modality || q.stimulus?.modality || "reading"}
+                            {(q.task_type?.modality || q.stimulus?.modality || (q.tef_section?.startsWith("CO") ? "listening" : "reading")) === "listening" ? "Écoute" : "Lecture"}
                           </span>
                           <span className="text-2xs text-muted-foreground block">
                             {getFormatLabel(q)}
@@ -843,7 +790,7 @@ export const QuestionsListPage: React.FC = () => {
                               setPreviewQuestion(q);
                               setIsPreviewOpen(true);
                             }}
-                            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                            className="h-11 w-11 p-0 text-muted-foreground hover:text-foreground"
                             title="Aperçu rapide"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -853,7 +800,7 @@ export const QuestionsListPage: React.FC = () => {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleQuickValidate(q)}
-                            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                            className="h-11 w-11 p-0 text-muted-foreground hover:text-foreground"
                             title="Valider la conformité"
                           >
                             <Play className="h-3.5 w-3.5" />
@@ -863,22 +810,20 @@ export const QuestionsListPage: React.FC = () => {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleFork(q)}
-                            className="h-7 w-7 p-0 text-purple-600 hover:text-purple-700 dark:text-purple-400"
+                            className="h-11 w-11 p-0 text-primary"
                             title="Dupliquer (Fork)"
                           >
                             <GitFork className="h-3.5 w-3.5" />
                           </Button>
 
-                          <Link to={`/admin/questions/${q.id}?tab=editor`}>
-                            <Button
+                          <Button asChild
                               size="sm"
                               variant="outline"
                               className="h-7 px-2 text-2xs gap-1 font-semibold"
                               title="Ouvrir l'atelier"
-                            >
+                            ><Link to={`/admin/questions/${q.id}?tab=editor`}>
                               <Edit2 className="h-3 w-3" /> Ouvrir l'atelier
-                            </Button>
-                          </Link>
+                            </Link></Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -895,7 +840,7 @@ export const QuestionsListPage: React.FC = () => {
                   {Math.min(page * pageSize, total)} sur {total} question{total > 1 ? "s" : ""}
                 </span>
                 <span>•</span>
-                <select
+                <select aria-label="Questions par page"
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(parseInt(e.target.value, 10));
@@ -941,7 +886,7 @@ export const QuestionsListPage: React.FC = () => {
         {/* STICKY BULK ACTIONS BAR */}
         {/* ============================================================== */}
         {selectedIds.size > 0 && (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-card border border-border/80 rounded-2xl shadow-2xl p-2.5 flex items-center gap-3 text-xs animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <div className="fixed bottom-4 w-max max-w-[calc(100%-2rem)] flex-wrap justify-center left-1/2 -translate-x-1/2 z-40 bg-card border border-border/80 rounded-2xl shadow-2xl p-2.5 flex items-center gap-3 text-xs animate-in fade-in slide-in-from-bottom-3 duration-200">
             <span className="font-semibold text-foreground px-2 flex items-center gap-1.5">
               <Check className="h-4 w-4 text-primary" />
               {selectedIds.size} sélectionnée{selectedIds.size > 1 ? "s" : ""}
@@ -956,7 +901,7 @@ export const QuestionsListPage: React.FC = () => {
               disabled={isBulkActing}
               className="h-8 text-xs gap-1.5"
             >
-              <Play className="h-3.5 w-3.5 text-sky-600" /> Valider
+              <Play className="h-3.5 w-3.5 text-info" /> Valider
             </Button>
 
             <Button
@@ -964,7 +909,7 @@ export const QuestionsListPage: React.FC = () => {
               variant="outline"
               onClick={() => handleBulkAction("publish")}
               disabled={isBulkActing}
-              className="h-8 text-xs gap-1.5 text-emerald-600 dark:text-emerald-400"
+              className="h-8 text-xs gap-1.5 text-success"
             >
               <CheckCircle2 className="h-3.5 w-3.5" /> Publier
             </Button>
@@ -974,7 +919,7 @@ export const QuestionsListPage: React.FC = () => {
               variant="outline"
               onClick={() => handleBulkAction("archive")}
               disabled={isBulkActing}
-              className="h-8 text-xs gap-1.5 text-zinc-600 dark:text-zinc-400"
+              className="h-8 text-xs gap-1.5 text-muted-foreground"
             >
               <Archive className="h-3.5 w-3.5" /> Archiver
             </Button>
@@ -994,7 +939,7 @@ export const QuestionsListPage: React.FC = () => {
               variant="outline"
               onClick={() => handleBulkAction("delete")}
               disabled={isBulkActing}
-              className="h-8 text-xs gap-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+              className="h-8 text-xs gap-1.5 text-destructive hover:bg-destructive/10"
             >
               <Trash2 className="h-3.5 w-3.5" /> Supprimer
             </Button>

@@ -28,6 +28,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
+    inspect,
+    select,
     text,
 )
 from sqlalchemy import (
@@ -37,6 +40,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import SQLEnumValues, TimeStampedUUIDModel, UUIDModel
+from app.core.exceptions import AppException
 from app.modules.admin.enums import SkillDimension, SkillTagRole
 from app.modules.assessments.enums import (
     AssessmentType,
@@ -45,6 +49,7 @@ from app.modules.assessments.enums import (
     QuestionType,
     ScoringPolicy,
 )
+from app.modules.assessments.tef_sections import infer_tef_section
 from app.modules.learning.enums import SkillCategory
 from app.modules.users.models import User
 
@@ -457,7 +462,15 @@ class Question(TimeStampedUUIDModel):
     """Assessment question with metadata, points, difficulty, and options."""
 
     __tablename__ = "questions"
-    __table_args__ = (Index("uq_questions_external_id", "external_id", unique=True),)
+    __table_args__ = (
+        Index("uq_questions_external_id", "external_id", unique=True),
+        CheckConstraint(
+            "tef_section IN ('CE1','CE2','CE3','CE4','CE5','CO1','CO2','CO3','CO4')",
+            name="ck_questions_tef_section",
+        ),
+    )
+
+    tef_section: Mapped[str | None] = mapped_column(String(3), nullable=True, index=True)
 
     external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     source_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -664,6 +677,44 @@ class QuestionOption(TimeStampedUUIDModel):
         "Question",
         back_populates="options",
     )
+
+
+@event.listens_for(Question, "before_insert")
+@event.listens_for(Question, "before_update")
+def assign_question_section(mapper, connection, question: Question) -> None:
+    state = inspect(question)
+    task_changed = state.attrs.task_type_id.history.has_changes()
+    explicit = state.attrs.tef_section.history.has_changes() and question.tef_section is not None
+    if not (
+        state.pending or task_changed or explicit or state.attrs.stimulus_id.history.has_changes()
+    ):
+        return
+    task = (
+        connection.execute(
+            select(TaskType.code, TaskType.modality).where(TaskType.id == question.task_type_id)
+        ).one()
+        if question.task_type_id
+        else None
+    )
+    modality = task.modality if task else None
+    if not modality and question.stimulus_id:
+        modality = connection.scalar(
+            select(Stimulus.modality).where(Stimulus.id == question.stimulus_id)
+        )
+    section = question.tef_section
+    if not explicit and (not section or task_changed):
+        section = infer_tef_section(task.code if task else None, question.bank_payload)
+    if (
+        section
+        and modality
+        and modality != ("reading" if section.startswith("CE") else "listening")
+    ):
+        raise AppException(
+            "La section TEF doit correspondre à la modalité de la question.",
+            "TEF_SECTION_MODALITY",
+            422,
+        )
+    question.tef_section = section
 
 
 class AssessmentSectionQuestion(UUIDModel):

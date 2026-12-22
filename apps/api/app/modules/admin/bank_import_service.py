@@ -57,6 +57,7 @@ from app.modules.assessments.models import (
     TaskType,
 )
 from app.modules.assessments.question_serializer import QuestionSerializer
+from app.modules.assessments.tef_sections import infer_tef_section
 from app.modules.users.models import User, UserRole
 
 TAXONOMY_ID = uuid.UUID("00000000-0000-4000-a000-000000000001")
@@ -691,6 +692,7 @@ async def _write(db, prepared, registry, skills, tasks, storage, uploaded, actor
                 entity.stimulus_id = registry[("stimuli", *context)].target_id if context else None
                 task = tasks.get(prepared.question_tasks[key(record)])
                 entity.task_type_id = task.id if task else None
+                entity.tef_section = infer_tef_section(task.code if task else None, record)
                 entity.created_by_user_id = entity.created_by_user_id or actor_id
                 entity.updated_by_user_id = actor_id
                 await db.flush()
