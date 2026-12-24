@@ -77,6 +77,8 @@ try {
     revision: 1,
     script: { lines, cast, ambience: { ...ambience, source: "cafe" } },
     preview: clip,
+    preview_version: 1,
+    preview_generated_at: "2026-12-24T10:30:00+00:00",
     approved_id: "media-1",
     approved_text: lines.map((l) => l.text).join("\n"),
     timings: Object.fromEntries(
@@ -137,6 +139,8 @@ try {
         state = {
           ...state,
           preview: null,
+          preview_version: null,
+          preview_generated_at: null,
           script: req.postDataJSON().script,
           revision: state.revision + 1,
           pending: ["T0"],
@@ -145,6 +149,8 @@ try {
         state = {
           ...state,
           preview: clip,
+          preview_version: 1,
+          preview_generated_at: "2026-12-24T10:30:00+00:00",
           revision: state.revision + 1,
           pending: [],
         };
@@ -163,6 +169,8 @@ try {
             ...state,
             version: 2,
             preview: null,
+            preview_version: null,
+            preview_generated_at: null,
             revision: state.revision + 1,
           };
         data = state;
@@ -179,6 +187,7 @@ try {
     await p.goto(url + "/admin/media?tab=listening&stimulus=doc-0");
     await btn("Transcript brut").waitFor({ timeout: 25000 });
     assert.match(p.url(), /studio-audio/);
+    await p.getByText("Version 1 · Aperçu généré le 24 déc. 2026").waitFor();
     await shot("desktop");
     const row = p.locator(".studio-lines article").first();
     const rows = p.locator(".studio-lines article");
@@ -258,6 +267,7 @@ try {
     await btn("Approuver").click();
     await btn("Utiliser cet enregistrement").click();
     await p.getByText("Texte et audio approuvés").last().waitFor();
+    assert.equal(await p.getByText(/Aperçu généré le/).count(), 0);
     await p.locator("html").evaluate((n) => n.classList.add("dark"));
     await shot("dark");
     for (const width of [1024, 768, 390]) {

@@ -9,7 +9,7 @@ Open **Studio audio IA** in the admin menu at `/admin/studio-audio`. Older links
 - Set the scene under **Général**. Set the speaker’s own background, delivery and recording effect under **Intervenant**. For a mix-only change the worker reuses existing clean takes.
 - Use **Enregistrer** to save edits without producing audio. The default generation action reuses unchanged speech. Use **Générer** or **Régénérer** on a line for a single take, including on an older recording. The first full render of an older recording requires confirmation. Recreating speech can change the performance.
 - Press play directly on a voice or a line to audition it. During script playback the studio follows the current line and word. New mixes use measured take lengths and estimate word onsets from speech activity. Older recordings without timing data use text-length estimates.
-- Compare **Aperçu** with **Audio actuel**. Check the spoken transcript and listen for clipped syllables, distracting sounds, mispronounced names and ambiguous speakers. **Approuver** replaces the transcript and recording for eligible draft questions together. Published snapshots remain unchanged.
+- Compare **Aperçu** with **Audio actuel**. The editor header shows the preview’s version and generation date whenever an aperçu exists. Check the spoken transcript and listen for clipped syllables, distracting sounds, mispronounced names and ambiguous speakers. **Approuver** replaces the transcript and recording for eligible draft questions together. Published snapshots remain unchanged.
 
 ## Operations
 

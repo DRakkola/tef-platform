@@ -1,5 +1,6 @@
 """Bounded contracts for private, editable listening projects."""
 
+import datetime
 import json
 import uuid
 from pathlib import Path
@@ -287,6 +288,8 @@ class StudioView(Revision):
     approved_id: uuid.UUID | None
     approved_text: str
     preview: str | None
+    preview_version: int | None = None
+    preview_generated_at: datetime.datetime | None = None
     takes: dict[str, str]
     sample: str | None
     voices: list[CustomVoice]

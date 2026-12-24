@@ -1,5 +1,6 @@
 """The authoring draft is not the student-facing document."""
 
+import datetime
 import uuid
 from unittest.mock import Mock
 
@@ -7,7 +8,7 @@ import pytest
 
 from app.core.config import settings
 from app.modules.admin import listening_provider, listening_service
-from app.modules.admin.listening_models import ListeningStudio
+from app.modules.admin.listening_models import ListeningAudioJob, ListeningStudio
 from app.modules.assessments.models import Stimulus
 from app.workers.tasks import run_listening_audio_job_task
 from tests.conftest import mock_storage
@@ -66,6 +67,12 @@ async def test_studio_preview_and_approval(client, admin_auth_headers, db_sessio
     s["script"]["ambience"]["source"] = "cafe"
     s = await run(await save(s))
     assert s["preview"] and not s["approved_id"] and len(s["takes"]) == 2
+    state = await db_session.get(ListeningStudio, id)
+    job = await db_session.get(ListeningAudioJob, uuid.UUID(state.resources["preview"]["job"]))
+    assert s["preview_version"] == job.stimulus_version == 1
+    assert datetime.datetime.fromisoformat(s["preview_generated_at"]).replace(
+        tzinfo=None
+    ) == job.completed_at.replace(tzinfo=None)
     assert synth.call_count == 2
     assert "<sigh>" in synth.call_args_list[0].args[1]["transcript"]
     old = rev(s)
@@ -80,6 +87,7 @@ async def test_studio_preview_and_approval(client, admin_auth_headers, db_sessio
     s = r.json()
     assert s["approved_timings"] == [s["timings"][k] for k in ("T1", "T2")]
     assert s["approved_id"] and not s["preview"] and "euh…" in s["approved_text"]
+    assert s["preview_version"] is None and s["preview_generated_at"] is None
     assert "euh" not in s["script"]["lines"][0]["text"]
     s["script"]["lines"][1]["text"] = "À demain."
     s = await run(await save(s))

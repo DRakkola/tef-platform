@@ -181,6 +181,8 @@ const view = z.object({
   revision: z.number(),
   version: z.number(),
   preview: url.nullable(),
+  preview_version: z.number().int().positive().nullable().default(null),
+  preview_generated_at: z.string().nullable().default(null),
   approved_id: z.string().nullable(),
   approved_text: z.string(),
   takes: z.record(z.string(), url),

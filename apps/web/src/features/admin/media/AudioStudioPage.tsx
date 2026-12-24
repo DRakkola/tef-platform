@@ -545,6 +545,9 @@ function Editor({
         JSON.stringify([old.cues, old.override ?? before.delivery])
     );
   });
+  const previewGenerated = stored.preview_generated_at
+    ? formatPreviewDate(stored.preview_generated_at)
+    : null;
   const generation = (
     <div className="space-y-1.5">
       <p className="text-xs text-muted-foreground">
@@ -751,7 +754,20 @@ function Editor({
       <section className="studio-editor min-w-0 bg-muted/30">
         <div className="space-y-3 p-4 pb-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-h4 break-words">{stored.title}</h2>
+            <div className="min-w-0">
+              <h2 className="text-h4 break-words">{stored.title}</h2>
+              {stored.preview_version != null && previewGenerated && (
+                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                  Version {stored.preview_version} · Aperçu généré le{" "}
+                  <time
+                    dateTime={stored.preview_generated_at!}
+                    title={previewGenerated.full}
+                  >
+                    {previewGenerated.short}
+                  </time>
+                </p>
+              )}
+            </div>
             <Button
               variant="outline"
               size="sm"
@@ -1141,6 +1157,22 @@ function Editor({
       )}
     </>
   );
+}
+
+function formatPreviewDate(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return {
+    short: new Intl.DateTimeFormat("fr-FR", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(date),
+    full: new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "long",
+      timeStyle: "short",
+    }).format(date),
+  };
 }
 
 function PlaybackText({ text, word }: { text: string; word: number }) {

@@ -110,6 +110,12 @@ async def view(db: AsyncSession, id: uuid.UUID, storage: StorageService) -> Stud
             return key, await asyncio.to_thread(storage.generate_presigned_url, key, 900)
 
     signed = dict(await asyncio.gather(*(sign(k) for k in object_keys(res))))
+    preview_job = None
+    if preview and not pending and preview.get("job"):
+        try:
+            preview_job = await db.get(ListeningAudioJob, uuid.UUID(str(preview["job"])))
+        except ValueError:
+            preview_job = None
 
     def url(item: dict) -> str:
         return signed[item["key"]]
@@ -141,6 +147,8 @@ async def view(db: AsyncSession, id: uuid.UUID, storage: StorageService) -> Stud
         pending=pending,
         takes={key: url(take) for key, take in res.get("takes", {}).items() if key not in pending},
         preview=url(preview) if preview and not pending else None,
+        preview_version=preview_job.stimulus_version if preview_job else None,
+        preview_generated_at=preview_job.completed_at if preview_job else None,
         peaks=preview["peaks"] if preview else [],
         sample=url(res["sample"]) if "sample" in res else None,
         voices=[
