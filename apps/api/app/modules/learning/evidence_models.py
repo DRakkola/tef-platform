@@ -8,13 +8,13 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, String, Float, UniqueConstraint, CheckConstraint, DateTime, Index
+from sqlalchemy import JSON, CheckConstraint, DateTime, Float, Index, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 
-__all__ = ["EvidenceEvent", "EvidenceContribution"]
+__all__ = ["EvidenceContribution", "EvidenceEvent"]
 
 
 class EvidenceEvent(Base):
@@ -57,12 +57,8 @@ class EvidenceEvent(Base):
         nullable=False,
     )
     stimulus_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    question_version_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), nullable=True
-    )
-    activity_attempt_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), nullable=True
-    )
+    question_version_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    activity_attempt_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     policy_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
 
@@ -72,9 +68,7 @@ class EvidenceContribution(Base):
     __tablename__ = "evidence_contributions"
 
     __table_args__ = (
-        UniqueConstraint(
-            "event_id", "skill_code", "cefr_level", name="uq_evidence_contrib_key"
-        ),
+        UniqueConstraint("event_id", "skill_code", "cefr_level", name="uq_evidence_contrib_key"),
         CheckConstraint(
             "activation_state IN ('active','superseded','voided')",
             name="ck_evidence_contrib_state",

@@ -57,9 +57,7 @@ async def rebuild_shadow_mastery_projections(db) -> list:
     grouped: dict[tuple, list[EvidenceContribution]] = defaultdict(list)
     for row in rows:
         cefr_level = (
-            row.cefr_level
-            if isinstance(row.cefr_level, CEFRLevel)
-            else CEFRLevel(row.cefr_level)
+            row.cefr_level if isinstance(row.cefr_level, CEFRLevel) else CEFRLevel(row.cefr_level)
         )
         activation_state = (
             row.activation_state
@@ -89,7 +87,5 @@ async def rebuild_shadow_mastery_projections(db) -> list:
     projections = []
     for key in sorted(grouped, key=lambda k: (str(k[0]), k[1], k[2].value)):
         learner_id, skill_code, cefr_level = key
-        projections.append(
-            project_mastery(learner_id, skill_code, cefr_level, grouped[key])
-        )
+        projections.append(project_mastery(learner_id, skill_code, cefr_level, grouped[key]))
     return projections

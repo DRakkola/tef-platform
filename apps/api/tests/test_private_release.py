@@ -110,3 +110,14 @@ def test_private_release_requires_database_at_image_heads():
             [{"revision": head} for head in scripts.get_heads()],
         )
         private_release.check_schema(connection)
+
+
+def test_release_without_fcntl_fails_closed_for_beat(monkeypatch):
+    import runpy
+    import sys
+
+    monkeypatch.setitem(sys.modules, "fcntl", None)
+    release = runpy.run_path(private_release.__file__)
+    for role in ("beat", "check-beat"):
+        with pytest.raises(SystemExit, match="fcntl"):
+            release["main"](role)

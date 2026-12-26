@@ -73,6 +73,7 @@ from app.modules.billing.models import (  # noqa: F401
     TeacherEarning,
     UserEntitlementGrant,
 )
+from app.modules.learning.evidence_models import EvidenceContribution, EvidenceEvent  # noqa: F401
 from app.modules.learning.models import (  # noqa: F401
     Exercise,
     ExerciseAttempt,
@@ -82,7 +83,6 @@ from app.modules.learning.models import (  # noqa: F401
     SkillAssessment,
     StudentSkill,
 )
-from app.modules.learning.evidence_models import EvidenceEvent, EvidenceContribution  # noqa: F401
 from app.modules.learning.readiness_models import (  # noqa: F401
     ReadinessProfile,
     ReadinessSnapshot,
@@ -423,3 +423,22 @@ async def legacy_oral(db_session):
         await db_session.commit()
 
     return restore
+
+
+@pytest.fixture(autouse=True)
+def isolate_async_resources(monkeypatch):
+    """Each test owns its loop. Keep Redis traffic off developer and CI services."""
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    from app.core.redis import redis_service
+    from app.modules.assessments.service import AssessmentService
+
+    monkeypatch.setattr(AssessmentService, "_submit_lock", asyncio.Lock())
+    monkeypatch.setattr(
+        redis_service.client.connection_pool,
+        "get_connection",
+        AsyncMock(side_effect=RedisConnectionError("Redis offline in tests")),
+    )

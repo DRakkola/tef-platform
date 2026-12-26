@@ -31,6 +31,7 @@ from app.modules.assessments.models import (
     QuestionSkillTag,
     Skill,
 )
+from app.modules.learning.journey_models import LearningCompletion
 from app.modules.learning.models import SkillAssessment, StudentSkill
 from app.modules.learning.readiness_models import SkillEvidence
 from app.modules.users.models import User
@@ -309,6 +310,10 @@ async def test_repeated_claim_is_idempotent(
     attempt_id = (await _start(client)).json()["id"]
     await _answer_until_finished(client, attempt_id)
 
+    completions = select(LearningCompletion).where(
+        LearningCompletion.source_id == uuid.UUID(attempt_id)
+    )
+    assert await db_session.scalar(completions) is None
     first = await _claim(client, test_student)
     assert first.status_code == 200
     assert first.json()["claimed"] is True
@@ -317,6 +322,8 @@ async def test_repeated_claim_is_idempotent(
     assert second.status_code == 200
     # Guest cookie was cleared, so a retry finds no guest session and is a no-op.
     assert second.json()["claimed"] is False
+    completion = (await db_session.scalars(completions)).one()
+    assert (completion.user_id, completion.source_type) == (test_student.id, "diagnostic")
 
     total = await db_session.scalar(select(func.count(Attempt.id)))
     assert total == 1

@@ -47,6 +47,7 @@ from app.modules.assessments.models import (
     Skill,
 )
 from app.modules.assessments.service import AssessmentService
+from app.modules.learning.journey_models import LearningCompletion
 from app.modules.learning.models import SkillAssessment
 from app.modules.users.models import User
 
@@ -447,6 +448,12 @@ async def test_concurrent_claims_do_not_duplicate_learning(
         select(func.count(Attempt.id)).where(Attempt.assessment_id == assessment.id)
     )
     assert attempt_count == 1
+    completion = (
+        await pg_session.scalars(
+            select(LearningCompletion).where(LearningCompletion.source_id == attempt.id)
+        )
+    ).one()
+    assert (completion.user_id, completion.source_type) == (user.id, "diagnostic")
     snapshot_rows = (
         await pg_session.execute(
             select(

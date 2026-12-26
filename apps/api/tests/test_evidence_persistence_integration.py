@@ -1,29 +1,20 @@
-"""Integration tests for G1 evidence persistence (Alembic 0074 tables).
-
-Covers:
-- Persistence of evidence events and contributions via the same
-  idempotency SQL used by ``process_assessment_submission``.
-- Retry/idempotency: duplicate event insert is a no-op; duplicate
-  contribution insert is a no-op.
-- Shadow mastery projection rebuild from persisted evidence, with
-  correct/incorrect/unanswered handling.
-"""
+"""Exercise the transactional 0074 writer and rebuild persisted projections."""
 
 import uuid
-from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select, text
 
+from app.core.exceptions import AppException
 from app.modules.assessments.enums import CEFRLevel
-from app.modules.learning.evidence_models import EvidenceContribution, EvidenceEvent
-from app.modules.learning.evidence_projection import rebuild_shadow_mastery_projections
 from app.modules.learning.evidence_contracts import (
     EvidenceSource,
     ObjectiveOutcome,
     ObjectiveResponse,
-    build_objective_evidence,
 )
+from app.modules.learning.evidence_models import EvidenceContribution, EvidenceEvent
+from app.modules.learning.evidence_persistence import persist_objective_evidence
+from app.modules.learning.evidence_projection import rebuild_shadow_mastery_projections
 
 
 def _make_response(learner_id, outcome=ObjectiveOutcome.CORRECT, skill_weights=None):
@@ -39,100 +30,17 @@ def _make_response(learner_id, outcome=ObjectiveOutcome.CORRECT, skill_weights=N
         outcome=outcome,
         skill_weights=skill_weights,
         exposure_index=1,
+        stimulus_id=uuid.uuid4(),
     )
-
-
-async def _persist_event(db_session, response) -> str:
-    """Persist one evidence event + contributions using the same SQL as
-    process_assessment_submission (idempotent via ON CONFLICT)."""
-    evidence_event = build_objective_evidence(response)
-    await db_session.execute(
-        text(
-            """
-            INSERT INTO evidence_events (
-                id, learner_id, source, outcome, status, event_key,
-                policy_version, source_factor, item_quality_factor,
-                exposure_factor, observation_weight, created_at,
-                stimulus_id, question_version_id, activity_attempt_id,
-                policy_snapshot
-            ) VALUES (
-                :id, :learner_id, :source, :outcome, :status, :event_key,
-                :policy_version, :source_factor, :item_quality_factor,
-                :exposure_factor, :observation_weight, :created_at,
-                :stimulus_id, :question_version_id, :activity_attempt_id,
-                :policy_snapshot
-            ) ON CONFLICT (event_key) DO NOTHING
-            """
-        ),
-        {
-            "id": str(uuid.uuid4()),
-            "learner_id": str(evidence_event.learner_id),
-            "source": evidence_event.source,
-            "outcome": evidence_event.outcome,
-            "status": evidence_event.status.value,
-            "event_key": evidence_event.event_key,
-            "policy_version": evidence_event.policy_version,
-            "source_factor": evidence_event.source_factor,
-            "item_quality_factor": evidence_event.item_quality_factor,
-            "exposure_factor": evidence_event.exposure_factor,
-            "observation_weight": evidence_event.observation_weight,
-            "created_at": datetime.now(UTC),
-            "stimulus_id": None,
-            "question_version_id": None,
-            "activity_attempt_id": None,
-            "policy_snapshot": {"policy_version": evidence_event.policy_version},
-        },
-    )
-    # Fetch the event id by event_key
-    row = await db_session.execute(
-        text("SELECT id FROM evidence_events WHERE event_key = :event_key"),
-        {"event_key": evidence_event.event_key},
-    )
-    event_id = row.scalar_one_or_none()
-    # Persist contributions
-    for contrib in evidence_event.contributions:
-        await db_session.execute(
-            text(
-                """
-                INSERT INTO evidence_contributions (
-                    id, event_id, skill_code, cefr_level, skill_weight,
-                    observation_weight, contribution_weight, outcome,
-                    weighted_success, weighted_failure, activation_state,
-                    event_key, stimulus_id
-                ) VALUES (
-                    :id, :event_id, :skill_code, :cefr_level, :skill_weight,
-                    :observation_weight, :contribution_weight, :outcome,
-                    :weighted_success, :weighted_failure, :activation_state,
-                    :event_key, :stimulus_id
-                ) ON CONFLICT (event_id, skill_code, cefr_level) DO NOTHING
-                """
-            ),
-            {
-                "id": str(uuid.uuid4()),
-                "event_id": str(event_id),
-                "skill_code": contrib.skill_code,
-                "cefr_level": contrib.cefr_level,
-                "skill_weight": contrib.skill_weight,
-                "observation_weight": contrib.observation_weight,
-                "contribution_weight": contrib.contribution_weight,
-                "outcome": contrib.outcome,
-                "weighted_success": contrib.weighted_success,
-                "weighted_failure": contrib.weighted_failure,
-                "activation_state": contrib.activation_state.value,
-                "event_key": contrib.event_key,
-                "stimulus_id": None,
-            },
-        )
-    return evidence_event.event_key
 
 
 @pytest.mark.asyncio
 async def test_evidence_persistence_idempotent_on_retry(db_session):
     learner_id = uuid.uuid4()
     response = _make_response(learner_id, outcome=ObjectiveOutcome.CORRECT)
-    key1 = await _persist_event(db_session, response)
+    key1 = await persist_objective_evidence(db_session, response)
     # Retry: same event key, must not duplicate
-    key2 = await _persist_event(db_session, response)
+    key2 = await persist_objective_evidence(db_session, response)
     assert key1 == key2
 
     events = (await db_session.scalars(select(EvidenceEvent))).all()
@@ -140,13 +48,16 @@ async def test_evidence_persistence_idempotent_on_retry(db_session):
 
     contribs = (await db_session.scalars(select(EvidenceContribution))).all()
     assert len(contribs) == 1
+    assert events[0].policy_snapshot == response.model_dump(mode="json")
+    assert events[0].stimulus_id == contribs[0].stimulus_id == response.stimulus_id
+    assert key1 == f"{response.attempt_item_id}:{response.policy_version}"
 
 
 @pytest.mark.asyncio
 async def test_incorrect_answer_persists_negative_evidence(db_session):
     learner_id = uuid.uuid4()
     response = _make_response(learner_id, outcome=ObjectiveOutcome.INCORRECT)
-    await _persist_event(db_session, response)
+    await persist_objective_evidence(db_session, response)
     contribs = (await db_session.scalars(select(EvidenceContribution))).all()
     assert len(contribs) == 1
     # Incorrect: weighted_success == 0, weighted_failure > 0
@@ -158,7 +69,7 @@ async def test_incorrect_answer_persists_negative_evidence(db_session):
 async def test_unanswered_produces_no_contributions(db_session):
     learner_id = uuid.uuid4()
     response = _make_response(learner_id, outcome=ObjectiveOutcome.UNANSWERED)
-    await _persist_event(db_session, response)
+    await persist_objective_evidence(db_session, response)
     events = (await db_session.scalars(select(EvidenceEvent))).all()
     assert len(events) == 1
     # UNANSWERED -> BEHAVIOR_ONLY, no contributions
@@ -172,8 +83,8 @@ async def test_shadow_projection_rebuild_deterministic(db_session):
     learner_id = uuid.uuid4()
     correct = _make_response(learner_id, outcome=ObjectiveOutcome.CORRECT)
     incorrect = _make_response(learner_id, outcome=ObjectiveOutcome.INCORRECT)
-    await _persist_event(db_session, correct)
-    await _persist_event(db_session, incorrect)
+    await persist_objective_evidence(db_session, correct)
+    await persist_objective_evidence(db_session, incorrect)
 
     projections1 = await rebuild_shadow_mastery_projections(db_session)
     projections2 = await rebuild_shadow_mastery_projections(db_session)
@@ -199,11 +110,9 @@ async def test_shadow_projection_rebuild_deterministic(db_session):
 async def test_voided_contribution_yields_not_assessed(db_session):
     learner_id = uuid.uuid4()
     response = _make_response(learner_id, outcome=ObjectiveOutcome.CORRECT)
-    await _persist_event(db_session, response)
+    await persist_objective_evidence(db_session, response)
     # Void the single contribution
-    await db_session.execute(
-        text("UPDATE evidence_contributions SET activation_state = 'voided'")
-    )
+    await db_session.execute(text("UPDATE evidence_contributions SET activation_state = 'voided'"))
     projections = await rebuild_shadow_mastery_projections(db_session)
     # The (learner, skill, cefr) group now has no active contributions.
     assert len(projections) == 1
@@ -221,8 +130,8 @@ async def test_superseded_contribution_is_excluded(db_session):
     learner_id = uuid.uuid4()
     correct = _make_response(learner_id, outcome=ObjectiveOutcome.CORRECT)
     incorrect = _make_response(learner_id, outcome=ObjectiveOutcome.INCORRECT)
-    await _persist_event(db_session, correct)
-    incorrect_key = await _persist_event(db_session, incorrect)
+    await persist_objective_evidence(db_session, correct)
+    incorrect_key = await persist_objective_evidence(db_session, incorrect)
     # Supersede only the incorrect event's contribution (same event key).
     await db_session.execute(
         text(
@@ -246,3 +155,23 @@ async def test_superseded_contribution_is_excluded(db_session):
 async def test_shadow_projection_rebuild_no_evidence(db_session):
     projections = await rebuild_shadow_mastery_projections(db_session)
     assert projections == []
+
+
+@pytest.mark.parametrize("change", ["parent", "mapping", "missing_child", "changed_child"])
+async def test_conflicting_retry_is_rejected(db_session, change):
+    response = _make_response(uuid.uuid4(), skill_weights={"a": 0.7, "b": 0.3})
+    await persist_objective_evidence(db_session, response)
+    if change == "parent":
+        response = response.model_copy(update={"learner_id": uuid.uuid4()})
+    elif change == "mapping":
+        response = response.model_copy(update={"skill_weights": {"a": 0.7, "c": 0.3}})
+    elif change == "missing_child":
+        await db_session.execute(text("DELETE FROM evidence_contributions WHERE skill_code = 'b'"))
+    else:
+        await db_session.execute(text("UPDATE evidence_contributions SET weighted_success = 0"))
+    with pytest.raises(AppException) as error:
+        await persist_objective_evidence(db_session, response)
+    assert (error.value.status_code, error.value.code) == (409, "EVIDENCE_DUPLICATE_CONFLICT")
+    assert set(await db_session.scalars(select(EvidenceContribution.skill_code))) == (
+        {"a"} if change == "missing_child" else {"a", "b"}
+    )

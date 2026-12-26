@@ -823,17 +823,12 @@ class AssessmentService:
                 return existing_active
             else:
                 # Expire previous attempt and auto-finalize
-                existing_active.status = AttemptStatus.EXPIRED
-                await db.flush()
-                try:
-                    await AssessmentService.submit_attempt(
-                        db=db,
-                        attempt_id=existing_active.id,
-                        current_user_id=existing_active.user_id,
-                        guest_session_id=existing_active.guest_session_id,
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    logger.debug("auto_submit_previous_attempt_failed", error=str(exc))
+                await AssessmentService.submit_attempt(
+                    db=db,
+                    attempt_id=existing_active.id,
+                    current_user_id=existing_active.user_id,
+                    guest_session_id=existing_active.guest_session_id,
+                )
 
         if assessment.is_diagnostic:
             state = await entry_state(
@@ -1036,17 +1031,14 @@ class AssessmentService:
         now = datetime.datetime.now(datetime.UTC)
         exp = _ensure_utc(attempt.expires_at)
         if attempt.status == AttemptStatus.STARTED and exp and now > exp:
-            attempt.status = AttemptStatus.EXPIRED
-            await db.flush()
-            try:
-                await AssessmentService.submit_attempt(
-                    db=db,
-                    attempt_id=attempt.id,
-                    current_user_id=attempt.user_id,
-                    guest_session_id=attempt.guest_session_id,
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("auto_expire_attempt_failed", error=str(exc))
+            await AssessmentService.submit_attempt(
+                db=db,
+                attempt_id=attempt.id,
+                current_user_id=attempt.user_id,
+                guest_session_id=attempt.guest_session_id,
+            )
+            # The locked re-read expires previously loaded relationships.
+            await db.refresh(attempt, attribute_names=["answers"])
             logger.info("attempt_auto_expired", attempt_id=str(attempt.id))
 
         return attempt
@@ -1093,18 +1085,15 @@ class AssessmentService:
         is_expired = bool(exp and now > exp)
 
         if attempt.status == AttemptStatus.STARTED and is_expired:
-            attempt.status = AttemptStatus.EXPIRED
-            await db.flush()
-            try:
-                await AssessmentService.submit_attempt(
-                    db=db,
-                    attempt_id=attempt_id,
-                    current_user_id=attempt.user_id,
-                    guest_session_id=attempt.guest_session_id,
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("auto_submit_expired_state_failed", error=str(exc))
-            await db.refresh(attempt)
+            await AssessmentService.submit_attempt(
+                db=db,
+                attempt_id=attempt_id,
+                current_user_id=attempt.user_id,
+                guest_session_id=attempt.guest_session_id,
+            )
+            attempt = (
+                await db.execute(stmt.execution_options(populate_existing=True))
+            ).scalar_one()
 
         remaining = 0
         if not is_expired and exp and exp > now and attempt.status == AttemptStatus.STARTED:
@@ -1541,17 +1530,12 @@ class AssessmentService:
             )
 
         if attempt.status == AttemptStatus.EXPIRED or (exp and now > exp):
-            attempt.status = AttemptStatus.EXPIRED
-            await db.flush()
-            try:
-                await AssessmentService.submit_attempt(
-                    db=db,
-                    attempt_id=attempt_id,
-                    current_user_id=current_user_id,
-                    guest_session_id=guest_session_id,
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("auto_submit_expired_answer_failed", error=str(exc))
+            await AssessmentService.submit_attempt(
+                db=db,
+                attempt_id=attempt_id,
+                current_user_id=current_user_id,
+                guest_session_id=guest_session_id,
+            )
             raise AppException(
                 message="Attempt time has expired",
                 code="ATTEMPT_EXPIRED",
@@ -1789,7 +1773,12 @@ class AssessmentService:
         """Finalize attempt, grade all questions, and save score with concurrency locking."""
         async with AssessmentService._submit_lock:
             # Row-level lock attempt for update to guarantee transaction safety
-            stmt = select(Attempt).where(Attempt.id == attempt_id).with_for_update()
+            stmt = (
+                select(Attempt)
+                .where(Attempt.id == attempt_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
             result = await db.execute(stmt)
             attempt = result.scalar_one_or_none()
             if not attempt:
@@ -2054,7 +2043,9 @@ class AssessmentService:
                     current_user_id=attempt.user_id,
                     guest_session_id=attempt.guest_session_id,
                 )
-                await db.refresh(attempt)
+                attempt = (
+                    await db.execute(stmt.execution_options(populate_existing=True))
+                ).scalar_one()
             else:
                 raise AppException(
                     message="Results are only available after submission or expiration",

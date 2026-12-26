@@ -1,12 +1,12 @@
 """Linux entry point for the private TEF release. Each container owns one process."""
 
 import asyncio
-import fcntl
 import os
 import socket
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TextIO
 
 from dotenv import dotenv_values
 
@@ -40,11 +40,25 @@ async def verify_database_revision() -> None:
         await engine.dispose()
 
 
+def _beat_lock(*, probe: bool) -> Callable[[TextIO], None]:
+    if sys.platform == "win32":
+        raise SystemExit("Beat requires Unix fcntl locking")
+    try:
+        import fcntl
+    except ImportError as exc:
+        raise SystemExit("Beat requires Unix fcntl locking") from exc
+
+    flags = fcntl.LOCK_EX | (fcntl.LOCK_NB if probe else 0)
+    return lambda lock: fcntl.flock(lock, flags)
+
+
 def main(role: str) -> None:
+    if role in {"beat", "check-beat"}:
+        acquire = _beat_lock(probe=role == "check-beat")
     if role == "check-beat":
         with Path("/var/lib/tef-beat/scheduler.lock").open("r") as lock:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquire(lock)
             except BlockingIOError:
                 return
         raise SystemExit("Beat does not hold the scheduler lock")
@@ -110,7 +124,7 @@ def main(role: str) -> None:
 
     # Share the lock across releases. The kernel releases it if Beat exits.
     with Path("/var/lib/tef-beat/scheduler.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        acquire(lock)
         raise SystemExit(
             celery_app.start(
                 argv=[

@@ -6,3 +6,6 @@ globalThis.ResizeObserver ??= class ResizeObserver {
   unobserve() {}
   disconnect() {}
 };
+
+// Radix Select scrolls the focused option into view. jsdom has no layout.
+Element.prototype.scrollIntoView ??= () => {};

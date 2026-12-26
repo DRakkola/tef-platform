@@ -419,6 +419,7 @@ async def test_create_question_with_canonical_skill_tags(
 
     # 3. Add question with multi-skill canonical tags
     q_payload = {
+        "tef_section": "CE1",
         "prompt": "Quel est le sujet principal de ce texte?",
         "question_type": "single_choice",
         "points": 2,
@@ -470,6 +471,7 @@ async def test_create_question_with_task_type_id(
     section_id = sec_resp.json()["id"]
 
     q_payload = {
+        "tef_section": "CE1",
         "prompt": "Identify the main idea.",
         "question_type": "single_choice",
         "points": 1,

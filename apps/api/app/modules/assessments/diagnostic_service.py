@@ -537,6 +537,7 @@ def delivered_only_view(assessment: Any, questions: list[Question]) -> Any:
         title=assessment.title,
         description=assessment.description,
         assessment_type=assessment.assessment_type,
+        is_diagnostic=True,
         duration_seconds=assessment.duration_seconds,
         navigation_policy=assessment.navigation_policy,
         scoring_policy=assessment.scoring_policy,

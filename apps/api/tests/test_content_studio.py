@@ -152,6 +152,7 @@ async def test_assessment_fail_closed_validation(
         headers=admin_auth_headers,
         json={
             "prompt": "Quel est le but de ce document ?",
+            "tef_section": "CE1",
             "question_type": "single_choice",
             "difficulty": 3,
             "points": 1,
@@ -202,11 +203,12 @@ async def test_assessment_publishing_and_snapshot_versioning(
     )
     sec_id = sec_resp.json()["id"]
 
-    await client.post(
+    q_resp = await client.post(
         f"/api/v1/admin/content/sections/{sec_id}/questions",
         headers=admin_auth_headers,
         json={
             "prompt": "Où se déroule la scène décrite dans l'article ?",
+            "tef_section": "CE5",
             "question_type": "single_choice",
             "difficulty": 3,
             "points": 2,
@@ -218,6 +220,7 @@ async def test_assessment_publishing_and_snapshot_versioning(
         },
     )
 
+    assert q_resp.status_code == 201, q_resp.text
     # 3. Publish assessment
     pub_resp = await client.post(
         f"/api/v1/admin/content/assessments/{asmt_id}/publish",

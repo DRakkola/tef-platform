@@ -872,6 +872,7 @@ async def test_admin_validate_question_endpoint(
             json={
                 "prompt": "Que recommande le spécialiste pour optimiser le sommeil ?",
                 "question_type": "single_choice",
+                "tef_section": "CE1",
                 "level": "B2",
                 "difficulty": 4,
                 "options": [
