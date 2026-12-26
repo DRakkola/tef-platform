@@ -5,6 +5,8 @@
 
 ## How to use this documentation
 
+Start with the [product vision](PRODUCT_VISION.md) for the learner journey and the purpose of each implementation stage.
+
 This folder is the intended documentation structure for the TEF assessment and Global Learner Progress System. Each document owns a defined domain. Cross-document rules should be referenced, not copied with slightly different wording.
 
 ### Document map
@@ -60,4 +62,4 @@ Start with metadata/versioning and the attempt/evidence foundations. Do not begi
 
 ## Product vision and audit boundary
 
-The 25 December 2026 *TEF Platform Partner Briefing* defines the intended learner experience. Use [the page-by-page alignment review](audit/VISION_ALIGNMENT.md) to trace it to these domain contracts. Version 1.0 remains the audit baseline. The appended learner journey clarifications are draft specifications. They confer no commercial, assessment or release approval. Apply the authority rules above and record decisions in [15](15_OPEN_DECISIONS_AND_CONFIG.md).
+The 25 December 2026 *TEF Platform Partner Briefing* defines the intended learner experience. Use [the page-by-page alignment review](PRODUCT_VISION.md#briefing-alignment) to trace it to these domain contracts. Version 1.0 remains the audit baseline. The appended learner journey clarifications are draft specifications. They confer no commercial, assessment or release approval. Apply the authority rules above and record decisions in [15](15_OPEN_DECISIONS_AND_CONFIG.md).

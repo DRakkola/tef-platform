@@ -1,6 +1,6 @@
 # Specification compliance matrix
 
-Baseline 2026-12-26. Each ID is one behavior or deliverable. The assessment covers the original 18 files. [Vision alignment](VISION_ALIGNMENT.md) traces subsequent clarifications to the same rows. Counts describe observations of different scopes and risks, never a completion percentage.
+Baseline 2026-12-26. Each ID is one behavior or deliverable. The assessment covers the original 18 files. [Vision alignment](../PRODUCT_VISION.md#briefing-alignment) traces subsequent clarifications to the same rows. Counts describe observations of different scopes and risks, never a completion percentage.
 
 **How to read the table.** The linked file and section own each rule. Implementation paths default to `apps/api/app/modules/`. A = assessments, L = learning, B = billing. W = `apps/web/src/features/`. Paths beginning app/ or tests/ are under apps/api. 0074 = `apps/api/alembic/versions/0074_evidence_events_and_contributions.py`. Symbols or ranges locate the relevant step. For an absence the nearest existing operation shows where the rule should apply.
 
