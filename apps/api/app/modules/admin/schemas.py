@@ -320,7 +320,7 @@ class AdminQuestionProvenanceResponse(BaseModel):
 class AdminQuestionSkillTagCreate(BaseModel):
     skill_id: uuid.UUID
     role: str = "primary"  # SkillTagRole.PRIMARY
-    weight: float = 1.0
+    weight: float = Field(default=1.0, strict=True, allow_inf_nan=False)
     context: dict | None = None
 
 
@@ -345,7 +345,7 @@ class AdminQuestionCreate(QuestionBankFields):
     audio_url: str | None = None
     media_url: str | None = None
     order_index: int = 0
-    difficulty: int = 3
+    difficulty: int = Field(default=3, strict=True, ge=1, le=5)
     difficulty_rating: int | None = None
     level: str = "B1"
     target_cefr: str | None = None
@@ -374,7 +374,7 @@ class AdminStandaloneQuestionCreate(QuestionBankFields):
     audio_url: str | None = None
     media_url: str | None = None
     order_index: int = 0
-    difficulty: int = 3
+    difficulty: int = Field(default=3, strict=True, ge=1, le=5)
     difficulty_rating: int | None = None
     level: str = "B1"
     target_cefr: str | None = None
@@ -402,7 +402,7 @@ class AdminStandaloneQuestionUpdate(QuestionBankFields):
     instructions: str | None = None
     question_type: QuestionType | None = None
     response_type: str | None = None
-    difficulty: int | None = None
+    difficulty: int | None = Field(default=None, strict=True, ge=1, le=5)
     difficulty_rating: int | None = None
     level: str | None = None
     target_cefr: str | None = None

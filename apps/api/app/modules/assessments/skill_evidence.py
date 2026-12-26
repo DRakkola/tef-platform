@@ -6,6 +6,8 @@ import hashlib
 import re
 from typing import Any
 
+from app.core.exceptions import AppException
+
 
 def tag_value(tag: Any, field: str, default=None):
     return tag.get(field, default) if isinstance(tag, dict) else getattr(tag, field, default)
@@ -13,7 +15,16 @@ def tag_value(tag: Any, field: str, default=None):
 
 def delivered_snapshot(answer) -> dict | None:
     version = getattr(answer, "question_version", None) if answer is not None else None
-    return version.snapshot_payload if version is not None else None
+    if version is None:
+        return None
+    if (
+        getattr(version, "question_id", None)
+        and getattr(answer, "question_id", version.question_id) != version.question_id
+    ):
+        raise AppException(
+            "Answer belongs to a different question revision.", "QUESTION_VERSION_MISMATCH", 409
+        )
+    return version.snapshot_payload
 
 
 def delivered_tags(question, answer=None) -> list:

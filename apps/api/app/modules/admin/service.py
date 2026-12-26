@@ -717,11 +717,30 @@ class AdminContentService:
             )
         ):
             return asmt
-        await freeze_sections(db, asmt, actor_id)
+        try:
+            async with db.begin_nested():
+                await freeze_sections(db, asmt, actor_id)
+        except AppException as exc:
+            if exc.code != "PUBLISHED_METADATA_INVALID" or not isinstance(exc.details, dict):
+                raise
+            raise AppException(
+                "Assessment metadata failed publication validation",
+                "PUBLISHING_VALIDATION_FAILED",
+                422,
+                details=[
+                    {
+                        "errors": [
+                            {"field": issue.split(":")[0], "message": issue, "severity": "error"}
+                            for issue in exc.details["issues"]
+                        ],
+                        "warnings": [],
+                    }
+                ],
+            ) from exc
 
         # 2. Build sections snapshot
         sections_snapshot = []
-        for sec in await section_views(db, asmt):
+        for sec in await section_views(db, asmt, publishing=True):
             questions_data = []
             for q in sec.questions:
                 options_data = [
@@ -737,6 +756,12 @@ class AdminContentService:
                 questions_data.append(
                     {
                         "id": str(q.id),
+                        "question_group_version_id": str(q.question_group_version_id)
+                        if getattr(q, "question_group_version_id", None)
+                        else None,
+                        "question_version_id": str(q.question_version_id)
+                        if getattr(q, "question_version_id", None)
+                        else None,
                         "prompt": q.prompt,
                         "question_type": getattr(q.question_type, "value", q.question_type),
                         "difficulty": q.difficulty,
@@ -789,7 +814,7 @@ class AdminContentService:
                     422,
                 )
 
-        # 3. Create or update immutable AssessmentVersion record
+        # 3. Never overwrite a published assessment revision.
         existing_version = (
             await db.execute(
                 select(AssessmentVersion).where(
@@ -800,11 +825,11 @@ class AdminContentService:
         ).scalar_one_or_none()
 
         if existing_version:
-            existing_version.sections_snapshot = sections_snapshot
-            existing_version.cefr_calibration = asmt.cefr_calibration
-            existing_version.title = asmt.title
-            existing_version.description = asmt.description
-            existing_version.duration_seconds = asmt.duration_seconds
+            raise AppException(
+                "Create a new assessment revision before publishing changes.",
+                "CONCURRENT_MODIFICATION_CONFLICT",
+                409,
+            )
         else:
             version_record = AssessmentVersion(
                 assessment_id=asmt.id,
@@ -1478,6 +1503,8 @@ class AdminContentService:
                 "DELIVERED_QUESTION_IMMUTABLE",
                 409,
             )
+        if not published and payload.status == ContentStatus.PUBLISHED:
+            raise AppException("Use the publication workflow.", "LIFECYCLE_STATE_CONFLICT", 409)
         if published and payload.status not in (None, ContentStatus.PUBLISHED):
             raise AppException(
                 "Utilisez les actions du cycle de publication pour modifier le statut.",
@@ -2571,6 +2598,7 @@ class AdminContentService:
             max_words=payload.max_words,
             duration_minutes=payload.duration_minutes,
             target_level=payload.target_level,
+            evaluation_criteria=payload.evaluation_criteria,
             status=payload.status.value,
             version=1,
             is_published=(payload.status == ContentStatus.PUBLISHED),
@@ -2590,6 +2618,8 @@ class AdminContentService:
             entity_id=task.id,
             payload={"title": task.title, "type": task.task_type.value, "status": task.status},
         )
+        if task.is_published:
+            return await AdminContentService.publish_writing_task(db, task.id, actor_id)
         return task
 
     @staticmethod
@@ -2599,11 +2629,25 @@ class AdminContentService:
         payload: AdminWritingTaskUpdate,
         actor_id: uuid.UUID | None = None,
     ) -> WritingTask:
-        stmt = select(WritingTask).where(WritingTask.id == writing_task_id)
+        stmt = (
+            select(WritingTask)
+            .where(WritingTask.id == writing_task_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         task = (await db.execute(stmt)).scalar_one_or_none()
         if not task:
             raise AppException(message="Writing task not found", code="NOT_FOUND", status_code=404)
 
+        if payload.model_fields_set - {"status"} and await db.scalar(
+            select(WritingTaskVersion.id).where(
+                WritingTaskVersion.writing_task_id == task.id,
+                WritingTaskVersion.version == task.version,
+            )
+        ):
+            task.version += 1
+        if payload.evaluation_criteria is not None:
+            task.evaluation_criteria = payload.evaluation_criteria
         if payload.title is not None:
             task.title = payload.title
         if payload.task_type is not None:
@@ -2636,6 +2680,8 @@ class AdminContentService:
             entity_id=task.id,
             payload={"title": task.title, "status": task.status},
         )
+        if task.is_published:
+            return await AdminContentService.publish_writing_task(db, task.id, actor_id)
         return task
 
     @staticmethod
@@ -2644,7 +2690,12 @@ class AdminContentService:
         writing_task_id: uuid.UUID,
         actor_id: uuid.UUID | None = None,
     ) -> WritingTask:
-        stmt = select(WritingTask).where(WritingTask.id == writing_task_id)
+        stmt = (
+            select(WritingTask)
+            .where(WritingTask.id == writing_task_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         task = (await db.execute(stmt)).scalar_one_or_none()
         if not task:
             raise AppException(message="Writing task not found", code="NOT_FOUND", status_code=404)
@@ -2658,23 +2709,17 @@ class AdminContentService:
                 message="Invalid word count constraints", code="VALIDATION_FAILED", status_code=422
             )
 
-        ver = WritingTaskVersion(
-            writing_task_id=task.id,
-            version=task.version,
-            title=task.title,
-            instructions="",
-            prompt=task.prompt,
-            stimulus_text=task.stimulus_text,
-            task_type=task.task_type.value,
-            level=task.target_level,
-            min_words=task.min_words,
-            max_words=task.max_words,
-            duration_minutes=task.duration_minutes,
-            evaluation_criteria=[],
-            created_by_user_id=actor_id,
-            created_at=datetime.datetime.now(datetime.UTC),
-        )
-        db.add(ver)
+        from app.modules.assessments.enums import CEFRLevel
+        from app.modules.writing.service import WritingService
+
+        if task.target_level not in CEFRLevel:
+            raise AppException(
+                "Invalid writing target level",
+                "PUBLISHED_METADATA_INVALID",
+                422,
+                details={"issues": ["target_level: choose A1 through C2"]},
+            )
+        await WritingService.pin_task_version(db, task, actor_id=actor_id)
 
         task.status = ContentStatus.PUBLISHED.value
         task.is_published = True
@@ -2698,7 +2743,12 @@ class AdminContentService:
         writing_task_id: uuid.UUID,
         actor_id: uuid.UUID | None = None,
     ) -> WritingTask:
-        stmt = select(WritingTask).where(WritingTask.id == writing_task_id)
+        stmt = (
+            select(WritingTask)
+            .where(WritingTask.id == writing_task_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         task = (await db.execute(stmt)).scalar_one_or_none()
         if not task:
             raise AppException(message="Writing task not found", code="NOT_FOUND", status_code=404)

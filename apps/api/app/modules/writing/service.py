@@ -171,7 +171,9 @@ class WritingService:
         return new_attempt
 
     @staticmethod
-    async def pin_task_version(db: AsyncSession, task: WritingTask) -> WritingTaskVersion:
+    async def pin_task_version(
+        db: AsyncSession, task: WritingTask, *, actor_id: uuid.UUID | None = None
+    ) -> WritingTaskVersion:
         from sqlalchemy.exc import IntegrityError
 
         version = await db.scalar(
@@ -187,6 +189,9 @@ class WritingService:
                         writing_task_id=task.id,
                         version=task.version,
                         title=task.title,
+                        evaluation_criteria=task.evaluation_criteria or [],
+                        created_by_user_id=actor_id,
+                        instructions="",
                         prompt=task.prompt,
                         stimulus_text=task.stimulus_text,
                         task_type=task.task_type.value,

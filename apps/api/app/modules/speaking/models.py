@@ -685,6 +685,9 @@ class SpeakingRevision(TimeStampedUUIDModel):
     """Immutable authoring history. A draft never changes a running or published scenario."""
 
     __tablename__ = "speaking_revisions"
+    rubric_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("speaking_revisions.id", name="fk_speaking_rubric_revision", ondelete="RESTRICT")
+    )
     item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
     kind: Mapped[str] = mapped_column(String(24), index=True)
     version: Mapped[int] = mapped_column(Integer)

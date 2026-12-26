@@ -1,17 +1,48 @@
 """Published bank revisions used for authoring review, delivery, and scoring."""
 
+import uuid
 from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.modules.admin.models import QuestionVersion
+from app.core.exceptions import AppException
+from app.modules.admin.models import AssessmentVersion, QuestionVersion
 from app.modules.assessments.diagnostic_report import frozen_result_question
 from app.modules.assessments.models import AssessmentSection, AssessmentSectionQuestion, Question
+from app.modules.assessments.published_metadata import (
+    validate_published_question_metadata,
+)
 from app.modules.assessments.schemas import QuestionStudentResponse
 
 
-async def section_views(db, assessment, *, student=False):
+async def fixed_pins(db, attempt):
+    if not attempt.assessment_version_id:
+        return {}
+    version = await db.get(AssessmentVersion, attempt.assessment_version_id)
+    if not version or version.assessment_id != attempt.assessment_id:
+        raise AppException("Incorrect assessment revision.", "ASSESSMENT_VERSION_MISMATCH", 409)
+    return {
+        uuid.UUID(q["id"]): uuid.UUID(q["question_version_id"])
+        for section in version.sections_snapshot or []
+        for q in section["questions"]
+        if q.get("question_version_id")
+    }
+
+
+async def fixed_grade_view(db, assessment, attempt):
+    return SimpleNamespace(
+        id=assessment.id,
+        title=assessment.title,
+        assessment_type=assessment.assessment_type,
+        is_diagnostic=False,
+        scoring_policy=assessment.scoring_policy,
+        pass_percentage=assessment.pass_percentage,
+        sections=await section_views(db, assessment, attempt=attempt),
+    )
+
+
+async def section_views(db, assessment, *, student=False, attempt=None, publishing=False):
     rows = (
         await db.execute(
             select(AssessmentSectionQuestion, QuestionVersion)
@@ -25,7 +56,18 @@ async def section_views(db, assessment, *, student=False):
             .where(AssessmentSection.assessment_id == assessment.id)
         )
     ).all()
+    for link, revision in rows:
+        if link.question_version_id and (not revision or revision.question_id != link.question_id):
+            raise AppException(
+                "Question revision does not match the assignment.", "QUESTION_VERSION_MISMATCH", 409
+            )
     pinned = {(a.assessment_section_id, a.question_id): (a, v) for a, v in rows}
+    if attempt:
+        pins = await fixed_pins(db, attempt)
+        if pins and pins != {a.question_id: a.question_version_id for a, _ in rows}:
+            raise AppException(
+                "Assessment question pins changed.", "QUESTION_VERSION_MISMATCH", 409
+            )
     sections = []
     from app.modules.assessments.candidate_context import group_contexts, question_context
 
@@ -39,6 +81,7 @@ async def section_views(db, assessment, *, student=False):
                 )
             )
     contexts = await group_contexts(db, identities) if student else {}
+    groups = await group_contexts(db, identities, selection_only=True) if publishing else {}
     for section in sorted(assessment.sections, key=lambda section: section.order_index):
         questions = []
         for question in section.questions:
@@ -50,6 +93,8 @@ async def section_views(db, assessment, *, student=False):
             )
             if association is not None and isinstance(view, SimpleNamespace):
                 view.order_index = association.order_index
+                view.question_version_id = association.question_version_id
+                view.question_group_version_id = groups.get(str(question.id), {}).get("_version_id")
             if student:
                 values = {
                     field: getattr(view, field, None)
@@ -128,7 +173,7 @@ async def section_views(db, assessment, *, student=False):
 
 async def freeze_sections(db, assessment, actor_id=None):
     """Pin inline legacy questions too, without publishing them into the bank."""
-    from app.modules.assessments.question_serializer import QuestionSerializer
+    from app.modules.admin.question_versioning import publication_snapshot, write_snapshot
 
     questions = {q.id: q for section in assessment.sections for q in section.questions}
     associations = list(
@@ -165,22 +210,48 @@ async def freeze_sections(db, assessment, actor_id=None):
             )
         )
         if version is None:
-            snapshot = QuestionSerializer.to_frozen_snapshot(question)
-            version = QuestionVersion(
-                question_id=question.id,
-                version=question.version,
-                prompt=question.prompt,
-                explanation=question.explanation,
-                question_type=getattr(question.question_type, "value", question.question_type),
-                difficulty=question.difficulty,
-                level=question.level,
-                points=question.points,
-                options_snapshot=snapshot["options"],
-                snapshot_payload=snapshot,
-                created_by_user_id=actor_id,
-            )
-            db.add(version)
+            try:
+                data = await publication_snapshot(db, question, actor_id, inline=True)
+            except AppException as exc:
+                if exc.code != "PUBLISHED_METADATA_INVALID" or not isinstance(exc.details, dict):
+                    raise
+                raise AppException(
+                    "Invalid inline question metadata",
+                    exc.code,
+                    422,
+                    details={
+                        "issues": [
+                            f"questions.{question.id}.{issue}" for issue in exc.details["issues"]
+                        ]
+                    },
+                ) from exc
+            version = write_snapshot(db, question, None, actor_id, data=data)
             await db.flush()
         association.question_version_id = version.id
         question.is_live_delivered = True
     await db.flush()
+    for association in associations:
+        revision = await db.get(QuestionVersion, association.question_version_id)
+        if not revision or revision.question_id != association.question_id:
+            raise AppException(
+                "Question revision does not match the assignment.", "QUESTION_VERSION_MISMATCH", 409
+            )
+        data = revision.snapshot_payload or {}
+        if data.get("snapshot_schema_version", 1) != 1:
+            validate_published_question_metadata(data)
+            if (
+                data["question_id"] != str(revision.question_id)
+                or data["version"] != revision.version
+            ):
+                raise AppException("Snapshot identity mismatch.", "QUESTION_VERSION_MISMATCH", 409)
+            if assessment.assessment_type.value not in ("mixed", data["modality"]):
+                raise AppException(
+                    "Question modality does not match assessment.",
+                    "PUBLISHED_METADATA_INVALID",
+                    422,
+                    details={
+                        "issues": [
+                            f"questions.{revision.question_id}.tef_section: incompatible modality"
+                        ]
+                    },
+                )

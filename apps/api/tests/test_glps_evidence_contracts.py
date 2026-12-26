@@ -352,3 +352,13 @@ def test_non_mastery_events_do_not_require_signed_spaced_refresh_policy():
     assert event.status == EvidenceEventStatus.BEHAVIOR_ONLY
     assert event.exposure_factor == 0.0
     assert event.contributions == []
+
+
+@pytest.mark.parametrize("weight", [True, "1", float("nan"), float("inf"), -0.1, 1.1])
+def test_metadata_rejects_unsafe_weight_without_echoing_payload(weight):
+    issues = audit_published_question_metadata(
+        snapshot(
+            skill_tags=[{"skill_id": "a", "weight": weight}], scoring_payload={"answer": "private"}
+        )
+    )
+    assert "skill_tags.0.weight" in issues[0] and "private" not in str(issues)

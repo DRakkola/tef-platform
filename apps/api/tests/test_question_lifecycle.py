@@ -1113,3 +1113,220 @@ async def test_student_delivery_privacy_and_snapshot_schema(db_session: AsyncSes
     assert any(opt["is_correct"] for opt in snapshot["options"])
     assert any(opt["misconception_type"] for opt in snapshot["options"] if not opt["is_correct"])
     assert len(snapshot["skill_tags"]) == 2
+
+
+async def _mapped_question(db, actor_id):
+    task, stimulus, first, second = await _make_test_fixtures(db)
+    second.dimension = first.dimension
+    q = await _create_valid_draft_question(db, task, stimulus, first, second, actor_id)
+    q.tef_section = "CE1"
+    q.status = "approved"
+    q.skill_tags[0].weight = 0.7
+    q.skill_tags[1].weight = 0.3
+    q.skill_tags[1].role = SkillTagRole.SECONDARY
+    await db.commit()
+    return q, task, stimulus, first, second
+
+
+@pytest.mark.asyncio
+async def test_versioned_publication_rejects_imprecise_total(
+    client, admin_auth_headers, db_session, test_admin
+):
+    from app.modules.admin.question_versioning import current_snapshot
+
+    q, *_ = await _mapped_question(db_session, test_admin.id)
+    q.skill_tags[1].weight = 0.2999
+    await db_session.commit()
+    result = await client.post(
+        f"/api/v1/admin/content/questions/{q.id}/publish", headers=admin_auth_headers, json={}
+    )
+    assert result.status_code == 422
+    assert result.json()["error"]["code"] == "QUESTION_VALIDATION_FAILED"
+    assert "sum to 1" in result.text and q.prompt not in result.text
+    assert await current_snapshot(db_session, q) is None
+
+
+@pytest.mark.asyncio
+async def test_versioned_publication_freezes_taxonomy_and_stimulus(db_session, test_admin):
+    from app.modules.admin.question_versioning import can_edit_question, current_snapshot
+    from app.modules.assessments.bank_models import StimulusVersion
+    from app.modules.assessments.published_metadata import validate_published_question_metadata
+
+    q, task, stim, first, second = await _mapped_question(db_session, test_admin.id)
+    await QuestionLifecycleService.publish_question(db_session, q.id, test_admin.id)
+    revision = await current_snapshot(db_session, q)
+    assert not await can_edit_question(db_session, q)
+    assert revision.created_by_user_id == test_admin.id
+    first.is_active = False
+    first.name = "Retired"
+    await db_session.commit()
+    await db_session.refresh(revision)
+    data = validate_published_question_metadata(revision.snapshot_payload)
+    assert (data.snapshot_schema_version, data.version, data.section, data.task_code) == (
+        2,
+        1,
+        "CE",
+        task.code,
+    )
+    assert (await db_session.get(StimulusVersion, data.stimulus_version_id)).stimulus_id == stim.id
+    assert data.taxonomy_version_id == first.taxonomy_version_id
+    assert {t.skill_code for t in data.skill_tags} == {first.code, second.code}
+    assert sorted(t.weight for t in data.skill_tags) == [0.3, 0.7]
+    assert "Retired" not in str(revision.snapshot_payload)
+    assert any(o["is_correct"] for o in revision.snapshot_payload["options"])
+
+    # No answer exists for an omitted adaptive item. The delivery still determines its revision.
+    from types import SimpleNamespace
+
+    from app.modules.assessments.diagnostic_report import delivered_revision_questions
+
+    item = SimpleNamespace(
+        question=q, question_id=q.id, selection_meta={"question_version_id": str(revision.id)}
+    )
+    q.prompt = "Later draft"
+    [historical] = await delivered_revision_questions(db_session, [item])
+    assert historical.prompt == revision.snapshot_payload["prompt"] != q.prompt
+    assert historical.question_version_id == revision.id
+    assert {t.skill.name for t in historical.skill_tags} == {
+        "Identify Main Idea",
+        "Lexical Context",
+    }
+    item.question_id = uuid.uuid4()
+    with pytest.raises(AppException) as mismatch:
+        await delivered_revision_questions(db_session, [item])
+    assert mismatch.value.code == "QUESTION_VERSION_MISMATCH"
+    item.selection_meta["question_version_id"] = "malformed"
+    with pytest.raises(AppException) as malformed:
+        await delivered_revision_questions(db_session, [item])
+    assert malformed.value.code == "QUESTION_VERSION_MISMATCH"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fault", ["inactive", "mixed_release", "modality", "missing", "duplicate", "model"]
+)
+async def test_versioned_publication_invalid_mapping(db_session, test_admin, fault):
+    from app.modules.admin.question_versioning import publication_snapshot
+
+    q, task, _, first, second = await _mapped_question(db_session, test_admin.id)
+    if fault == "inactive":
+        first.is_active = False
+    elif fault == "mixed_release":
+        second.taxonomy_version_id = (await _make_test_fixtures(db_session))[2].taxonomy_version_id
+    elif fault == "modality":
+        task.modality = "listening"
+    elif fault == "missing":
+        q.target_cefr = None
+    elif fault == "duplicate":
+        q.skill_tags[1].skill_id = q.skill_tags[0].skill_id
+    else:
+        q.skill_tags[0].context = {"weighting_model": "question_diagnostic_v1", "basis": "REVIEWED"}
+    if fault in ("inactive", "mixed_release", "modality"):
+        await db_session.flush()
+    with pytest.raises(AppException) as error:
+        await publication_snapshot(db_session, q, test_admin.id)
+    assert error.value.code == "PUBLISHED_METADATA_INVALID"
+    assert error.value.details["issues"]
+
+
+@pytest.mark.asyncio
+async def test_versioned_publication_bulk_isolates_invalid_item(db_session, test_admin):
+    from app.modules.admin.bulk_question_schemas import BulkActionRequest
+    from app.modules.admin.bulk_question_service import BulkQuestionService
+    from app.modules.admin.question_versioning import current_snapshot
+
+    valid, *_ = await _mapped_question(db_session, test_admin.id)
+    invalid, *_ = await _mapped_question(db_session, test_admin.id)
+    invalid.skill_tags[1].weight = 0.2999
+    await db_session.commit()
+    result = await BulkQuestionService.execute_bulk_action(
+        db_session,
+        BulkActionRequest(question_ids=[valid.id, invalid.id], action="publish"),
+        test_admin.id,
+    )
+    assert result.affected_ids == [valid.id]
+    assert result.errors[0].code == "PUBLISHED_METADATA_INVALID"
+    assert "sum to 1" in result.errors[0].message
+    assert await current_snapshot(db_session, invalid) is None
+    assert (await current_snapshot(db_session, valid)).snapshot_payload[
+        "snapshot_schema_version"
+    ] == 2
+
+
+@pytest.mark.asyncio
+async def test_versioned_publication_inline_and_scoring(db_session, test_admin, test_student):
+    from app.modules.admin.models import AssessmentVersion
+    from app.modules.assessments.publication_views import section_views
+
+    q, *_ = await _mapped_question(db_session, test_admin.id)
+    skipped, *_ = await _mapped_question(db_session, test_admin.id)
+    exam = Assessment(
+        title="Reading practice",
+        assessment_type=AssessmentType.READING,
+        duration_seconds=3600,
+        navigation_policy=NavigationPolicy.FREE,
+        scoring_policy=ScoringPolicy.STANDARD_POINTS,
+        is_published=False,
+    )
+    db_session.add(exam)
+    await db_session.flush()
+    section = AssessmentSection(assessment_id=exam.id, title="Lecture", order_index=1)
+    db_session.add(section)
+    await db_session.flush()
+    links = [
+        AssessmentSectionQuestion(
+            assessment_section_id=section.id, question_id=item.id, order_index=i
+        )
+        for i, item in enumerate((q, skipped), 1)
+    ]
+    db_session.add_all(links)
+    q.skill_tags[1].weight = 0.2999
+    await db_session.commit()
+    with pytest.raises(AppException) as error:
+        await AdminContentService.publish_assessment(db_session, exam.id, test_admin.id)
+    assert error.value.code == "PUBLISHING_VALIDATION_FAILED"
+    assert "sum to 1" in str(error.value.details)
+    q.skill_tags[1].weight = 0.3
+    await db_session.commit()
+    exam = await AdminContentService.publish_assessment(db_session, exam.id, test_admin.id)
+    await db_session.commit()
+    attempt = await AssessmentService.create_attempt(db_session, exam.id, test_student.id)
+    version = await db_session.get(AssessmentVersion, attempt.assessment_version_id)
+    assert version.sections_snapshot[0]["questions"][0]["question_version_id"] == str(
+        links[0].question_version_id
+    )
+    correct = next(o.id for o in q.options if o.is_correct)
+    q.points = 10
+    skipped.points = 20
+    q.prompt = "Edited after publication"
+    await db_session.commit()
+    public = (await section_views(db_session, exam, student=True))[0].questions[0].model_dump_json()
+    for private in (
+        "is_correct",
+        "skill_code",
+        "taxonomy_version_id",
+        "scoring_payload",
+        "Edited after publication",
+    ):
+        assert private not in public
+    pin = links[0].question_version_id
+    links[0].question_version_id = links[1].question_version_id
+    await db_session.flush()
+
+    async def answer():
+        return await AssessmentService.submit_answer(
+            db=db_session,
+            attempt_id=attempt.id,
+            current_user_id=test_student.id,
+            question_id=q.id,
+            selected_option_id=correct,
+        )
+
+    with pytest.raises(AppException) as mismatch:
+        await answer()
+    assert mismatch.value.code == "QUESTION_VERSION_MISMATCH"
+    links[0].question_version_id = pin
+    await db_session.flush()
+    assert (await answer()).question_version_id == pin
+    _, score = await AssessmentService.submit_attempt(db_session, attempt.id, test_student.id)
+    assert (score.total_points, score.max_points, score.percentage) == (1, 2, 50)

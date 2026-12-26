@@ -4,6 +4,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.core.exceptions import AppException
 from app.modules.assessments.enums import ScoringPolicy, ScoringStatus
 from app.modules.assessments.models import Assessment, AttemptAnswer, Question
 from app.modules.assessments.scoring_strategies import ScoringStrategyRegistry
@@ -59,8 +60,9 @@ def extract_question_data(
             "points": points_val,
             "response_type": str(resp_type),
             "options": snapshot.get("options", []),
-            "scoring_payload": snapshot.get("scoring_payload")
-            or getattr(question, "scoring_payload", None)
+            "scoring_payload": snapshot.get(
+                "scoring_payload", getattr(question, "scoring_payload", None)
+            )
             or {},
         }
 
@@ -126,6 +128,16 @@ class ScoringEngine:
         for section in assessment.sections:
             for question in section.questions:
                 answer = answer_map.get(question.id)
+                pin = getattr(question, "question_version_id", None)
+                if (
+                    pin
+                    and answer
+                    and answer.question_version_id
+                    and pin != answer.question_version_id
+                ):
+                    raise AppException(
+                        "Answer revision differs from delivery.", "QUESTION_VERSION_MISMATCH", 409
+                    )
                 tags = delivered_tags(question, answer)
                 q_points = delivered_points(question, answer)
                 max_points += q_points
@@ -158,6 +170,7 @@ class ScoringEngine:
                     # Unanswered question
                     unanswered = AttemptAnswer(
                         question_id=question.id,
+                        question_version_id=pin,
                         is_correct=False,
                         points_awarded=0.0,
                         scoring_status=ScoringStatus.MISSING.value,

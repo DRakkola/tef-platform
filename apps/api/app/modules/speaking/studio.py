@@ -241,15 +241,22 @@ async def save(edit: Edit, db: AsyncSession = Depends(get_db), user: User = Depe
         for section in ("section_a", "section_b"):
             if (await published(db, getattr(edit.data, section), "scenario"))["section"] != section:
                 raise AppException("Section incorrecte.", "SECTION_MISMATCH", 422)
+    rubric_revision_id = None
     if edit.publish and edit.kind == "scenario":
         if edit.data.rubric_id:
-            await published(db, edit.data.rubric_id, "rubric")
+            rubric = await db.scalar(
+                latest("rubric").where(SpeakingRevision.item_id == edit.data.rubric_id)
+            )
+            if not rubric:
+                raise AppException("Publiez d’abord la grille associée.", "NOT_PUBLISHED", 409)
+            rubric_revision_id = rubric.id
         if edit.data.persona_id:
             await published(db, edit.data.persona_id, "persona")
         await project_scene(db, key, edit.data, user.id)
     row = SpeakingRevision(
         item_id=key,
         version=edit.version + 1,
+        rubric_revision_id=rubric_revision_id,
         author_id=user.id,
         kind=edit.kind,
         published=edit.publish,
@@ -469,9 +476,29 @@ async def snapshot(db, scene, mode, coach=False):
         document="Présentez une activité que vous aimez et expliquez pourquoi.",
     ).model_dump(mode="json")
     if row:
-        data = {**row.data, "version": row.version, "id": str(scene.id)}
+        data = {
+            **row.data,
+            "version": row.version,
+            "id": str(scene.id),
+            "scenario_revision_id": str(row.id),
+        }
         if data["rubric_id"]:
-            rubric = await published(db, uuid.UUID(data["rubric_id"]), "rubric")
+            if row.rubric_revision_id:
+                pinned = await db.get(SpeakingRevision, row.rubric_revision_id)
+                if (
+                    not pinned
+                    or not pinned.published
+                    or pinned.kind != "rubric"
+                    or str(pinned.item_id) != data["rubric_id"]
+                ):
+                    raise AppException(
+                        "Révision de grille indisponible.", "RUBRIC_REVISION_MISMATCH", 409
+                    )
+                rubric = pinned.data
+                data["rubric_revision_id"] = str(pinned.id)
+            else:
+                # Legacy scenarios had only a logical rubric reference.
+                rubric = await published(db, uuid.UUID(data["rubric_id"]), "rubric")
             data["rules"] = rubric["rules"] + data["rules"]
             data["rubric_scope"] = rubric["scope"]
             import hashlib

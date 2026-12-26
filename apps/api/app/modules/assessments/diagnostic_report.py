@@ -6,7 +6,9 @@ from types import SimpleNamespace
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.assessments.diagnostic_service import load_delivered_questions
+from app.core.exceptions import AppException
+from app.modules.admin.models import QuestionVersion
+from app.modules.assessments.diagnostic_service import load_delivered_items
 from app.modules.assessments.enums import AttemptStatus
 from app.modules.assessments.models import AttemptAnswer, Skill
 from app.modules.assessments.schemas import (
@@ -24,10 +26,48 @@ from app.modules.assessments.skill_evidence import (
 DIAGNOSTIC_PRACTICE_THRESHOLD = 70.0
 
 
+def delivery_pin(item):
+    raw = (item.selection_meta or {}).get("question_version_id")
+    if raw is None:
+        return None
+    try:
+        return uuid.UUID(str(raw))
+    except ValueError as exc:
+        raise AppException(
+            "Invalid delivered question revision.", "QUESTION_VERSION_MISMATCH", 409
+        ) from exc
+
+
+async def delivered_revision_questions(db, items):
+    """Resolve even unanswered items against their recorded delivery."""
+    pins = {item.question_id: delivery_pin(item) for item in items}
+    ids = {pin for pin in pins.values() if pin}
+    revisions = (
+        {
+            v.id: v
+            for v in await db.scalars(select(QuestionVersion).where(QuestionVersion.id.in_(ids)))
+        }
+        if ids
+        else {}
+    )
+    result = []
+    for item in items:
+        pin = pins[item.question_id]
+        revision = revisions.get(pin)
+        if pin and (not revision or revision.question_id != item.question_id):
+            raise AppException(
+                "Incorrect delivered question revision.", "QUESTION_VERSION_MISMATCH", 409
+            )
+        result.append(
+            frozen_result_question(item.question, SimpleNamespace(question_version=revision), {})
+        )
+    return result
+
+
 async def load_diagnostic_result_questions(
     db: AsyncSession, attempt_id: uuid.UUID, answers: dict[uuid.UUID, AttemptAnswer]
 ):
-    questions = await load_delivered_questions(db, attempt_id)
+    questions = await delivered_revision_questions(db, await load_delivered_items(db, attempt_id))
     skill_ids = {
         uuid.UUID(str(tag_value(tag, "skill_id")))
         for question in questions
@@ -62,6 +102,9 @@ def frozen_result_question(question, answer, skills):
             "media_url",
             "response_type",
             "target_cefr",
+            "tef_section",
+            "scoring_payload",
+            "version",
             "difficulty_rating",
             "cognitive_complexity",
         )
@@ -70,6 +113,8 @@ def frozen_result_question(question, answer, skills):
         **fields,
         id=question.id,
         section_id=None,
+        question_version_id=getattr(answer.question_version, "id", None),
+        stimulus_id=uuid.UUID(snapshot["stimulus_id"]) if snapshot.get("stimulus_id") else None,
         stimulus=SimpleNamespace(**snapshot["stimulus"]) if snapshot.get("stimulus") else None,
         options=[
             SimpleNamespace(
@@ -84,7 +129,12 @@ def frozen_result_question(question, answer, skills):
         skill_tags=[
             SimpleNamespace(
                 skill_id=uuid.UUID(tag["skill_id"]),
-                skill=skills.get(str(tag["skill_id"])),
+                skill=SimpleNamespace(name=tag["skill_name"], code=tag["skill_code"])
+                if tag.get("skill_name") and tag.get("skill_code")
+                else skills.get(str(tag["skill_id"])),
+                subskill_id=tag.get("subskill_id"),
+                weight=tag.get("weight", 1.0),
+                role=tag.get("role"),
                 subskill=tag.get("subskill"),
                 context=tag.get("context") or {},
             )

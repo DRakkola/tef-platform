@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.core.exceptions import AppException
 from app.modules.admin.bulk_question_schemas import (
     AIAutoTagAndFormatRequest,
     AIAutoTagAndFormatResponse,
@@ -33,9 +34,7 @@ from app.modules.admin.bulk_question_schemas import (
 )
 from app.modules.admin.enums import AuditAction, ContentStatus, SkillTagRole
 from app.modules.admin.question_versioning import (
-    current_snapshot,
-    revision_is_pinned,
-    write_snapshot,
+    publish_revision,
 )
 from app.modules.admin.service import AdminContentService, AuditService
 from app.modules.assessments.enums import QuestionAuthorType, QuestionType
@@ -72,6 +71,7 @@ class BulkQuestionService:
             .where(Question.id.in_(payload.question_ids))
             .order_by(Question.id)
             .with_for_update(of=Question)
+            .execution_options(populate_existing=True)
             .options(
                 selectinload(Question.options),
                 selectinload(Question.skill_tags),
@@ -118,26 +118,34 @@ class BulkQuestionService:
                         continue
 
                     old_status = q.status
-                    q.status = ContentStatus.PUBLISHED.value
-                    q.updated_by_user_id = actor_id
-                    q.updated_at = now
-
-                    snapshot = await current_snapshot(db, q)
-                    if snapshot is None or not await revision_is_pinned(db, q, snapshot):
-                        write_snapshot(db, q, snapshot, actor_id, payload.notes)
-
-                    await AuditService.log_event(
-                        db=db,
-                        actor_user_id=actor_id,
-                        action=AuditAction.PUBLISH,
-                        entity_type="question",
-                        entity_id=q.id,
-                        payload={
-                            "old_status": old_status,
-                            "new_status": q.status,
-                            "notes": payload.notes,
-                        },
-                    )
+                    try:
+                        async with db.begin_nested():
+                            await publish_revision(db, q, actor_id, payload.notes)
+                            q.updated_at = now
+                            await AuditService.log_event(
+                                db=db,
+                                actor_user_id=actor_id,
+                                action=AuditAction.PUBLISH,
+                                entity_type="question",
+                                entity_id=q.id,
+                                payload={
+                                    "old_status": old_status,
+                                    "new_status": q.status,
+                                    "version": q.version,
+                                    "notes": payload.notes,
+                                },
+                            )
+                    except AppException as exc:
+                        errors.append(
+                            BulkActionErrorDetail(
+                                question_id=q.id,
+                                code=exc.code,
+                                message="; ".join(exc.details.get("issues", [])) or exc.message
+                                if isinstance(exc.details, dict)
+                                else exc.message,
+                            )
+                        )
+                        continue
                     affected_ids.append(q.id)
 
                 elif payload.action == BulkActionType.ARCHIVE:
@@ -189,13 +197,17 @@ class BulkQuestionService:
                     await db.delete(q)
                     affected_ids.append(q.id)
 
-            except Exception as ex:  # noqa: BLE001
-                logger.error("bulk_action_item_error", question_id=str(q.id), error=str(ex))
+            except Exception as ex:
+                if payload.action == BulkActionType.PUBLISH:
+                    raise
+                logger.error(
+                    "bulk_action_item_error", question_id=str(q.id), error=type(ex).__name__
+                )
                 errors.append(
                     BulkActionErrorDetail(
                         question_id=q.id,
                         code="ACTION_ERROR",
-                        message=str(ex),
+                        message="Question action failed.",
                     )
                 )
 

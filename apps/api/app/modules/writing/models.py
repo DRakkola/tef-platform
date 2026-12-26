@@ -2,7 +2,7 @@
 
 import datetime
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     JSON,
@@ -73,6 +73,7 @@ class WritingTask(TimeStampedUUIDModel):
         default=60,
         nullable=False,
     )
+    evaluation_criteria: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     target_level: Mapped[str] = mapped_column(
         String(20),
         default="B2",

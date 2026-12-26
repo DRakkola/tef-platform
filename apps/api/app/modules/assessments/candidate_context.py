@@ -20,6 +20,13 @@ TAG_REVISION_FIELDS = (
     "version",
     "changelog",
     "skill_tags",
+    "snapshot_schema_version",
+    "taxonomy_version_id",
+    "task_code",
+    "section",
+    "modality",
+    "stimulus_id",
+    "stimulus_version_id",
     "is_live_delivered",
     "snapshot_timestamp",
 )

@@ -29,7 +29,7 @@ from app.modules.admin.enums import ContentAuditEventType, ContentStatus
 from app.modules.admin.models import AuditEvent, QuestionVersion
 from app.modules.admin.question_versioning import (
     current_snapshot,
-    revision_is_pinned,
+    publish_revision,
     unversioned_assignments,
     write_snapshot,
 )
@@ -377,14 +377,18 @@ class QuestionLifecycleService:
                 },
             )
 
-        now = datetime.datetime.now(datetime.UTC)
-        q.status = ContentStatus.PUBLISHED.value
-        q.updated_by_user_id = actor_id
-        q.updated_at = now
-
-        existing_ver = await current_snapshot(db, q)
-        if existing_ver is None or not await revision_is_pinned(db, q, existing_ver):
-            write_snapshot(db, q, existing_ver, actor_id, changelog)
+        try:
+            await publish_revision(db, q, actor_id, changelog)
+        except AppException as exc:
+            if exc.code != "PUBLISHED_METADATA_INVALID":
+                raise
+            raise AppException(
+                "Question metadata failed publication validation.",
+                "QUESTION_VALIDATION_FAILED",
+                422,
+                details=exc.details,
+            ) from exc
+        q.updated_at = datetime.datetime.now(datetime.UTC)
 
         await AuditService.log_event(
             db=db,

@@ -18,6 +18,8 @@ from app.modules.assessments.diagnostic_policy import RESUME_HOURS, entry_state
 from app.modules.assessments.diagnostic_report import (
     DIAGNOSTIC_PRACTICE_THRESHOLD,
     build_diagnostic_report,
+    delivered_revision_questions,
+    delivery_pin,
     load_diagnostic_result_questions,
 )
 from app.modules.assessments.diagnostic_service import (
@@ -688,12 +690,16 @@ class AssessmentService:
         if assessment.is_diagnostic:
             delivered_items = await load_delivered_items(db, attempt.id)
             grade_view = delivered_only_view(
-                assessment, [item.question for item in delivered_items]
+                assessment, await delivered_revision_questions(db, delivered_items)
             )
             estimated_level_override = await db.scalar(
                 select(AttemptScore.estimated_level).where(AttemptScore.attempt_id == attempt.id)
             )
 
+        if not assessment.is_diagnostic:
+            from app.modules.assessments.publication_views import fixed_grade_view
+
+            grade_view = await fixed_grade_view(db, assessment, attempt)
         score_result = ScoringEngine.calculate_score(assessment=grade_view, answers=answers)
         if estimated_level_override is not None:
             score_result.estimated_level = estimated_level_override
@@ -1438,6 +1444,9 @@ class AssessmentService:
                 delivered_at=now,
                 selection_meta={
                     "unit_id": str(chosen.id),
+                    "question_group_version_id": str(bundle["_version_id"])
+                    if bundle and bundle.get("_version_id")
+                    else None,
                     "modality": modality,
                     "target_cefr": selected_question.target_cefr,
                     "difficulty_logit": item_logit(selected_question),
@@ -1629,6 +1638,36 @@ class AssessmentService:
                 )
                 .limit(1)
             )
+            from app.modules.assessments.publication_views import fixed_pins
+
+            pins = await fixed_pins(db, attempt)
+            if pins and (
+                not standard_version or pins.get(target_question_id) != standard_version.id
+            ):
+                raise AppException(
+                    "Assessment question pins changed.", "QUESTION_VERSION_MISMATCH", 409
+                )
+        elif delivered_row is not None:
+            pin = delivery_pin(delivered_row)
+            if pin:
+                standard_version = await db.get(QuestionVersion, pin)
+                if not standard_version:
+                    raise AppException(
+                        "Missing question revision.", "QUESTION_VERSION_MISMATCH", 409
+                    )
+        if standard_version and standard_version.question_id != target_question_id:
+            raise AppException("Incorrect question revision.", "QUESTION_VERSION_MISMATCH", 409)
+        delivered_version_id = standard_version.id if standard_version else None
+        if not attempt.assessment.is_diagnostic and not delivered_version_id:
+            # Retain legacy fixed-test linkage only for pre-schema revisions.
+            legacy = await db.scalar(
+                select(QuestionVersion).where(
+                    QuestionVersion.question_id == target_question_id,
+                    QuestionVersion.version == target_question.version,
+                )
+            )
+            if legacy and (legacy.snapshot_payload or {}).get("snapshot_schema_version", 1) == 1:
+                delivered_version_id = legacy.id
         if target_selected_option_id:
             delivered_question = (
                 (delivered_row.selection_meta or {}).get("question") if delivered_row else None
@@ -1658,6 +1697,12 @@ class AssessmentService:
             )
         )
 
+        if (
+            existing_answer
+            and existing_answer.question_version_id
+            and existing_answer.question_version_id != delivered_version_id
+        ):
+            raise AppException("Answer revision changed.", "QUESTION_VERSION_MISMATCH", 409)
         option_ids_str = [str(opt_id) for opt_id in target_selected_option_ids]
 
         if delivered_row is not None:
@@ -1691,31 +1736,6 @@ class AssessmentService:
                     client_time=client_time.isoformat(),
                 )
                 return existing_answer
-
-        # Resolve delivered question version for immutable attempt tracking
-        delivered_version_id = standard_version.id if standard_version is not None else None
-        if delivered_row is not None:
-            pinned_version = (delivered_row.selection_meta or {}).get("question_version_id")
-            delivered_version_id = uuid.UUID(pinned_version) if pinned_version else None
-        sec_ids = [sec.id for sec in attempt.assessment.sections]
-        if sec_ids and delivered_version_id is None:
-            asq_version_id = await db.scalar(
-                select(AssessmentSectionQuestion.question_version_id).where(
-                    AssessmentSectionQuestion.assessment_section_id.in_(sec_ids),
-                    AssessmentSectionQuestion.question_id == target_question_id,
-                )
-            )
-            if asq_version_id:
-                delivered_version_id = asq_version_id
-
-        if not delivered_version_id:
-            qv_id = await db.scalar(
-                select(QuestionVersion.id).where(
-                    QuestionVersion.question_id == target_question_id,
-                    QuestionVersion.version == target_question.version,
-                )
-            )
-            delivered_version_id = qv_id
 
         if existing_answer:
             existing_answer.selected_option_id = target_selected_option_id
@@ -1858,7 +1878,7 @@ class AssessmentService:
             if assessment.is_diagnostic:
                 delivered_items = await load_delivered_items(db, attempt.id)
                 grade_view = delivered_only_view(
-                    assessment, [item.question for item in delivered_items]
+                    assessment, await delivered_revision_questions(db, delivered_items)
                 )
                 config = AdaptiveDiagnosticConfig.from_assessment(assessment.adaptive_config)
                 answer_map = {a.question_id: a for a in answers}
@@ -1914,6 +1934,10 @@ class AssessmentService:
                     attempt.status = AttemptStatus.ABANDONED
 
             # Grade using isolated scoring engine
+            if not assessment.is_diagnostic:
+                from app.modules.assessments.publication_views import fixed_grade_view
+
+                grade_view = await fixed_grade_view(db, assessment, attempt)
             score_result = ScoringEngine.calculate_score(assessment=grade_view, answers=answers)
             if estimated_level_override is not None:
                 # Diagnostic: theta-band replaces the percentage-based estimate.
@@ -2079,7 +2103,7 @@ class AssessmentService:
         if not attempt.assessment.is_diagnostic:
             from app.modules.assessments.publication_views import section_views
 
-            sections_source = await section_views(db, attempt.assessment)
+            sections_source = await section_views(db, attempt.assessment, attempt=attempt)
         if attempt.assessment.is_diagnostic:
             delivered_questions = await load_diagnostic_result_questions(db, attempt_id, answer_map)
             sections_source = delivered_only_view(attempt.assessment, delivered_questions).sections
