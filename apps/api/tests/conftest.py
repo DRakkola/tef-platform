@@ -82,6 +82,7 @@ from app.modules.learning.models import (  # noqa: F401
     SkillAssessment,
     StudentSkill,
 )
+from app.modules.learning.evidence_models import EvidenceEvent, EvidenceContribution  # noqa: F401
 from app.modules.learning.readiness_models import (  # noqa: F401
     ReadinessProfile,
     ReadinessSnapshot,

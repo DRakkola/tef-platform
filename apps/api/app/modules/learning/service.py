@@ -350,6 +350,190 @@ class LearningService:
 
         from app.modules.learning.journey_service import JourneyService
 
+        # 5. Persist canonical G1 objective evidence & contributions (Alembic 0074)
+        # Local imports only: avoid ruff format/lint breakage on module reload.
+        # Decisions still marked OPEN in 15_OPEN_DECISIONS_AND_CONFIG.md are
+        # fail-closed by construction: spaced-refresh factor, audited quality
+        # reduction, and mastery bands all require unsigned sign-off.
+        from app.modules.learning.evidence_contracts import (
+            EvidenceSource,
+            ObjectiveOutcome,
+            ObjectiveResponse,
+            build_objective_evidence,
+        )
+        from uuid import UUID
+        from sqlalchemy import text
+        import uuid
+
+        for ans in score_result.evaluated_answers:
+            # Skip answers without a valid question mapping or without delivered tags
+            question = question_map.get(ans.question_id)
+            if not question or not delivered_tags(question, ans):
+                continue
+
+            from app.modules.assessments.diagnostic_report import frozen_result_question
+
+            question = frozen_result_question(question, ans, {})
+
+            # Determine outcome enum
+            if ans.is_correct is True:
+                outcome = ObjectiveOutcome.CORRECT
+            elif ans.is_correct is False:
+                outcome = ObjectiveOutcome.INCORRECT
+            else:
+                outcome = ObjectiveOutcome.UNANSWERED
+
+            # Derive CEFR level from question.target_cefr (str) or default B2
+            from app.modules.assessments.enums import CEFRLevel
+
+            target_cefr_raw = getattr(question, "target_cefr", None)
+            if isinstance(target_cefr_raw, str):
+                try:
+                    target_cefr = CEFRLevel(target_cefr_raw)
+                except ValueError:
+                    target_cefr = CEFRLevel.B2
+            elif target_cefr_raw is not None:
+                target_cefr = target_cefr_raw
+            else:
+                target_cefr = CEFRLevel.B2
+
+            # Derive source: questions in this pipeline carry no source; default
+            # to focused_drill (FOCUSED_DRILL) per DECIDED source factor rules.
+            source = EvidenceSource.FOCUSED_DRILL
+
+            # Build attempt_item_id: stable per-attempt-per-item key
+            attempt_item_id = getattr(ans, "id", None)
+            if not attempt_item_id:
+                attempt_item_id = uuid.uuid5(attempt.id, str(question.id))
+
+            # Build skill_weights from delivered tags, normalized to sum to 1
+            tag_weights: dict[str, float] = {}
+            total = 0.0
+            for tag in delivered_tags(question, ans):
+                w = float(tag_value(tag, "weight", 1.0))
+                code = str(tag_value(tag, "skill_id"))
+                tag_weights[code] = tag_weights.get(code, 0.0) + w
+                total += w
+            skill_weights = {
+                code: round(w / total, 6) for code, w in tag_weights.items()
+            } if total > 0 else {}
+            if not skill_weights:
+                # No skill tags delivered: nothing to persist as evidence.
+                continue
+
+            # Build the immutable ObjectiveResponse contract
+            response = ObjectiveResponse(
+                attempt_item_id=UUID(str(attempt_item_id)),
+                activity_attempt_id=UUID(str(attempt.id)),
+                question_version_id=UUID(str(question.id)),
+                learner_id=UUID(str(user_id)),
+                target_cefr=target_cefr,
+                source=source,
+                outcome=outcome,
+                skill_weights=skill_weights,
+                exposure_index=1,
+                days_since_first_exposure=0.0,
+                item_quality_factor=1.0,
+                quality_audit_ref=None,
+                stimulus_id=getattr(question, "stimulus_id", None),
+                policy_version="glps-evidence-v1",
+                spaced_refresh_factor=None,  # OPEN decision: fail-closed; no default
+            )
+
+            # Build the evidence event and its per-skill contributions
+            evidence_event = build_objective_evidence(response)
+            event_key = evidence_event.event_key
+
+            # Persist EvidenceEvent with idempotency via event_key unique constraint
+            await db.execute(
+                text(
+                    """
+                    INSERT INTO evidence_events (
+                        id, learner_id, source, outcome, status, event_key,
+                        policy_version, source_factor, item_quality_factor,
+                        exposure_factor, observation_weight, created_at,
+                        stimulus_id, question_version_id, activity_attempt_id,
+                        policy_snapshot
+                    ) VALUES (
+                        :id, :learner_id, :source, :outcome, :status, :event_key,
+                        :policy_version, :source_factor, :item_quality_factor,
+                        :exposure_factor, :observation_weight, :created_at,
+                        :stimulus_id, :question_version_id, :activity_attempt_id,
+                        :policy_snapshot
+                    ) ON CONFLICT (event_key) DO NOTHING
+                    """
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "learner_id": str(evidence_event.learner_id),
+                    "source": evidence_event.source,
+                    "outcome": evidence_event.outcome,
+                    "status": evidence_event.status.value,
+                    "event_key": event_key,
+                    "policy_version": evidence_event.policy_version,
+                    "source_factor": evidence_event.source_factor,
+                    "item_quality_factor": evidence_event.item_quality_factor,
+                    "exposure_factor": evidence_event.exposure_factor,
+                    "observation_weight": evidence_event.observation_weight,
+                    "created_at": now,
+                    "stimulus_id": str(evidence_event.stimulus_id) if evidence_event.stimulus_id else None,
+                    "question_version_id": str(evidence_event.question_version_id) if evidence_event.question_version_id else None,
+                    "activity_attempt_id": str(evidence_event.activity_attempt_id) if evidence_event.activity_attempt_id else None,
+                    "policy_snapshot": {
+                        "policy_version": evidence_event.policy_version,
+                        "event_key": event_key,
+                    },
+                },
+            )
+
+            # Retrieve the persisted event id by event_key (the event may have
+            # already existed from a previous retry).
+            event_id_result = await db.execute(
+                text("SELECT id FROM evidence_events WHERE event_key = :event_key"),
+                {"event_key": event_key},
+            )
+            event_id = event_id_result.scalar_one_or_none() if event_id_result else None
+            if event_id is None:
+                # The event must exist (just inserted or pre-existing);
+                # otherwise contributions cannot be linked.
+                continue
+
+            # Persist EvidenceContributions, one per skill weight, with idempotency
+            # via the unique constraint on (event_id, skill_code, cefr_level).
+            for contrib in evidence_event.contributions:
+                await db.execute(
+                    text(
+                        """
+                        INSERT INTO evidence_contributions (
+                            id, event_id, skill_code, cefr_level, skill_weight,
+                            observation_weight, contribution_weight, outcome,
+                            weighted_success, weighted_failure, activation_state,
+                            event_key, stimulus_id
+                        ) VALUES (
+                            :id, :event_id, :skill_code, :cefr_level, :skill_weight,
+                            :observation_weight, :contribution_weight, :outcome,
+                            :weighted_success, :weighted_failure, :activation_state,
+                            :event_key, :stimulus_id
+                        ) ON CONFLICT (event_id, skill_code, cefr_level) DO NOTHING
+                        """
+                    ),
+                    {
+                        "id": str(uuid.uuid4()),
+                        "event_id": str(event_id) if event_id is not None else None,
+                        "skill_code": contrib.skill_code,
+                        "cefr_level": contrib.cefr_level,
+                        "skill_weight": contrib.skill_weight,
+                        "observation_weight": contrib.observation_weight,
+                        "contribution_weight": contrib.contribution_weight,
+                        "outcome": contrib.outcome,
+                        "weighted_success": contrib.weighted_success,
+                        "weighted_failure": contrib.weighted_failure,
+                        "activation_state": contrib.activation_state.value,
+                        "event_key": contrib.event_key,
+                        "stimulus_id": str(contrib.stimulus_id) if contrib.stimulus_id else None,
+                    },
+                )
+
         await JourneyService.complete(
             db,
             user_id,

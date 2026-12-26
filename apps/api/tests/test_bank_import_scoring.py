@@ -1,6 +1,7 @@
 """Imported contracts retain exact response policies in the reusable assessment engine."""
 
 import copy
+import importlib
 import json
 import uuid
 from pathlib import Path
@@ -31,6 +32,22 @@ def score(kind, *, selected=None, payload=None, text=None, configure=None):
         selected_option_ids=selected or [], response_payload=payload, text_response=text
     )
     return ScoringStrategyRegistry.get_strategy(fields["response_type"]).score(fields, answer)
+
+
+def test_bank_scoring_module_imports_and_score_portable_handles_invalid_contract():
+    """P0 regression: module must import and malformed contracts must fail closed."""
+    module = importlib.import_module("app.modules.assessments.bank_scoring")
+    score_portable = module.score_portable
+
+    result = score_portable(
+        {"points": 1, "scoring_payload": {}},
+        AttemptAnswer(text_response="hello"),
+    )
+
+    assert result.scoring_status == ScoringStatus.INVALID_RESPONSE
+    assert result.raw_score == 0
+    assert result.max_score == 1.0
+    assert result.is_correct is False
 
 
 @pytest.mark.parametrize(

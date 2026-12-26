@@ -1,15 +1,13 @@
 {
   "version": 1,
   "active": true,
-  "skill": "plan",
-  "keyword": "$plan",
+  "skill": "cancel",
+  "keyword": "stop",
   "phase": "planning",
-  "activated_at": "2026-12-20T00:14:30.024Z",
-  "updated_at": "2026-12-21T15:49:47.784Z",
+  "activated_at": "2026-12-26T08:02:07.308Z",
+  "updated_at": "2026-12-26T08:08:43.344Z",
   "source": "keyword-detector",
   "session_id": "",
-  "thread_id": "01a2994b-659a-7d90-82f6-8d808f8c63fc",
-  "turn_id": "01a2994b-6655-7953-a7bf-36ade9b346b1",
-  "iteration": 8,
-  "last_turn_at": "2026-12-22T09:54:59.842Z"
+  "thread_id": "01a2b156-56ec-7913-89fb-d5ef2d56fd05",
+  "turn_id": "01a2b15f-b449-7f90-8452-1034a0387312"
 }
