@@ -210,22 +210,9 @@ async def start_attempt(
     current_user: User = Depends(get_current_user),
 ) -> AttemptDetailResponse:
     """Initialize or resume an exam attempt with server-controlled start and expiration timestamps."""
-    if body is not None:
-        from app.modules.learning.journey_service import JourneyService
-        from app.modules.learning.simulations import assessment_quote
-
-        await JourneyService.lock_user(db, current_user.id)
-        quote = await assessment_quote(db, current_user, assessment_id)
-        if not quote["allowed"] or quote["quote_key"] != body.quote_key:
-            raise AppException(
-                "L’accès a changé. Vérifiez les conditions avant de démarrer.",
-                "SIMULATION_QUOTE_CHANGED",
-                409,
-            )
     attempt = await AssessmentService.create_attempt(
-        db=db,
-        assessment_id=assessment_id,
-        user_id=current_user.id,
+        db=db,assessment_id=assessment_id,user_id=current_user.id,
+        confirmed_quote=body.quote_key if body else None,
     )
     now = datetime.datetime.now(datetime.UTC)
     remaining = 0

@@ -995,6 +995,7 @@ class Attempt(TimeStampedUUIDModel):
     """
 
     __tablename__ = "attempts"
+    confirmation_id: Mapped[str | None] = mapped_column(String(64),unique=True,index=True)
     form_snapshot: Mapped[dict[str, Any] | None] = mapped_column(
         JSON(none_as_null=True), nullable=True
     )

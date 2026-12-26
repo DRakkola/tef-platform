@@ -185,6 +185,7 @@ class SimulationQuote(BaseModel):
     referral_cost: int
     referral_balance: int
     quote_key: str | None
+    quote_expires_at: dt.datetime | None = None
     message: str | None
 
 

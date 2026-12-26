@@ -10,13 +10,13 @@ from app.modules.admin.models import AssessmentVersion, WritingTaskVersion
 from app.modules.admin.speaking_scenario_models import SpeakingScenario
 from app.modules.assessments.enums import AssessmentType, AttemptStatus, CEFRLevel
 from app.modules.assessments.models import Assessment, Attempt, AttemptAnswer, AttemptScore
+from app.modules.billing.assessment_quotes import bind_quote,confirmation_id,changed
 from app.modules.billing.learning_access import LearningAccess, utc
 from app.modules.billing.learning_access_models import LearningUsage
 from app.modules.billing.simulation_access import (
     COMPONENT_FEATURE,
     component_decision,
     full_quote,
-    quote_key,
     quote_line,
     reserve_components,
 )
@@ -78,7 +78,7 @@ async def comprehension_mock(db, assessment_id=None):
     return None
 
 
-async def assessment_quote(db, user, assessment_id):
+async def assessment_quote(db, user, assessment_id, confirmation=None):
     assessment = await db.get(Assessment, assessment_id)
     if not assessment or not assessment.is_published:
         raise AppException("Simulation introuvable.", "ASSESSMENT_NOT_FOUND", 404)
@@ -110,7 +110,11 @@ async def assessment_quote(db, user, assessment_id):
         "referral_balance": 0,
         "message": None if decision["allowed"] else "Aucun accès admissible pour cette simulation.",
     }
-    return {**data, "quote_key": quote_key(data, [assessment.id, assessment.version])}
+    content=[assessment.id,assessment.version,assessment.assessment_type.value,
+        assessment.is_diagnostic,assessment.template_config,assessment.navigation_policy.value,
+        assessment.scoring_policy.value,decision.get("period"),decision.get("unlimited_until"),
+        decision.get("referral_redemption_id")]
+    return {**data, **bind_quote(user.id,data,content,confirmation)}
 
 
 async def production_requirements(db, user_id):
@@ -283,6 +287,15 @@ async def full_content(db, user_id=None):
     }
 
 
+async def covered_quote(db,user,content):
+    quote=await full_quote(db,user)
+    # The current practice exam inserts 60 seconds between speaking tasks.
+    required=sum(part[3] for part in content.values())+60
+    if quote["allowed"] and utc(quote["deadline"])<=dt.datetime.now(dt.UTC)+dt.timedelta(seconds=required):
+        quote["allowed"]=False
+    return quote
+
+
 async def quote_full(db, user):
     content = await full_content(db, user.id)
     if not content:
@@ -295,13 +308,13 @@ async def quote_full(db, user):
             "message": "Les quatre épreuves publiées sont nécessaires.",
             "quote_key": None,
         }
-    quote = await full_quote(db, user)
+    quote = await covered_quote(db,user,content)
     return {
         **quote,
         "lines": [
             {**line, "duration_seconds": content[line["component"]][3]} for line in quote["lines"]
         ],
-        "quote_key": quote_key(quote, content),
+        **bind_quote(user.id,quote,content),
         "message": None
         if quote["allowed"]
         else "Votre accès actuel ne couvre pas toutes les épreuves.",
@@ -351,8 +364,13 @@ async def start_full(db, user, request_id, confirmed_quote):
             SimulationRun.user_id == user.id, SimulationRun.request_id == request_id
         )
     )
+    digest=confirmation_id(confirmed_quote)
     if existing:
+        if existing.confirmation_id and existing.confirmation_id!=digest:
+            raise changed()
         return await view_run(db, existing)
+    if await db.scalar(select(SimulationRun.id).where(SimulationRun.user_id==user.id,SimulationRun.confirmation_id==digest)):
+        raise changed()
     if active := await active_view(db, user.id):
         return active
     content = await full_content(db, user.id)
@@ -360,13 +378,14 @@ async def start_full(db, user, request_id, confirmed_quote):
         raise AppException(
             "Les quatre épreuves publiées sont nécessaires.", "SIMULATION_CONTENT_UNAVAILABLE", 409
         )
-    quote = await full_quote(db, user)
-    if not quote["allowed"] or quote_key(quote, content) != confirmed_quote:
+    quote = await covered_quote(db,user,content)
+    bind_quote(user.id,quote,content,confirmed_quote)
+    if not quote["allowed"]:
         raise AppException(
             "L’accès a changé. Vérifiez le nouveau devis.", "SIMULATION_QUOTE_CHANGED", 409
         )
     run = SimulationRun(
-        user_id=user.id, request_id=request_id, reservation_deadline=quote["deadline"]
+        user_id=user.id, request_id=request_id, confirmation_id=digest,reservation_deadline=quote["deadline"]
     )
     db.add(run)
     await db.flush()
@@ -630,6 +649,8 @@ async def writing_reservation(db, user_id, attempt_id):
 
 
 async def close_run(db, run):
+    if run.closed_at:
+        return
     parts = (
         await db.scalars(select(SimulationPart).where(SimulationPart.simulation_id == run.id))
     ).all()

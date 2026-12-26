@@ -1,8 +1,6 @@
 """Quotes and reservations for simulation components, using the existing ledger."""
 
 import datetime as dt
-import hashlib
-import json
 import uuid
 
 from sqlalchemy import select
@@ -29,11 +27,6 @@ COMPONENT_FEATURE = {
     "speaking": "ai_speaking",
 }
 WRITING_SCOPE = {"writing_a": "section_a", "writing_b": "section_b"}
-
-
-def quote_key(quote, content):
-    message = json.dumps({"quote": quote, "content": content}, default=str, sort_keys=True)
-    return hashlib.sha256(message.encode()).hexdigest()
 
 
 async def component_decision(db, user, component, *, mixed=True):

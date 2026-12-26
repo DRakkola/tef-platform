@@ -747,6 +747,7 @@ class AssessmentService:
         diagnostic_format: DiagnosticFormat = "ce",
         reservation_reference: str | None = None,
         expected_version: int | None = None,
+        confirmed_quote: str | None = None,
     ) -> Attempt:
         """Start a new assessment attempt and set authoritative server-side timestamps.
 
@@ -763,6 +764,15 @@ class AssessmentService:
             )
         if user_id:
             await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+        digest=None
+        if confirmed_quote is not None:
+            from app.modules.billing.assessment_quotes import confirmation_id
+            from app.modules.learning.simulations import assessment_quote
+            digest=confirmation_id(confirmed_quote)
+            replay=await db.scalar(select(Attempt).where(Attempt.user_id==user_id,Attempt.assessment_id==assessment_id,Attempt.confirmation_id==digest).options(selectinload(Attempt.answers)))
+            if replay is not None:
+                return replay
+            await assessment_quote(db,await db.get(User,user_id),assessment_id,confirmed_quote)
         owner_filter = _attempt_owner_filter(user_id=user_id, guest_session_id=guest_session_id)
         assessment = await db.scalar(
             select(Assessment).where(
@@ -962,6 +972,7 @@ class AssessmentService:
 
         new_attempt = Attempt(
             form_snapshot=form,
+            confirmation_id=digest,
             diagnostic_format=diagnostic_format if assessment.is_diagnostic else None,
             assessment_id=assessment_id,
             assessment_version_id=version_id,
@@ -1012,9 +1023,12 @@ class AssessmentService:
                 learner,
                 "mock_tests",
                 str(new_attempt.id),
+                reserve=True,
                 allow_referral=assessment.assessment_type == AssessmentType.MIXED,
             )
             usage.target_id = new_attempt.id
+            usage.status="consumed"
+            await db.flush()
 
         # Reload with answers relationship populated
         result = await db.execute(
