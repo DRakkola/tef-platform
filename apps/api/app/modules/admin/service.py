@@ -385,6 +385,21 @@ class PublishingValidationEngine:
                 )
             )
 
+        if asmt.template_config:
+            from app.modules.assessments.template_service import check_readiness
+
+            try:
+                if asmt.sections or asmt.is_diagnostic:
+                    raise AppException(
+                        "Les sections fixes sont incompatibles avec un modèle.",
+                        "FIXED_SECTIONS_PRESENT",
+                        409,
+                    )
+                await check_readiness(db, asmt)
+            except AppException as exc:
+                errors.append(ValidationIssue(field="template_config", message=exc.message))
+            return not errors, errors, warnings
+
         # Adaptive diagnostics draw from the reviewed reading pool rather than sections.
         if asmt.is_diagnostic:
             from app.modules.assessments.diagnostic_readiness import diagnostic_bank_readiness
@@ -842,6 +857,7 @@ class AdminContentService:
                 scoring_policy=asmt.scoring_policy.value,
                 pass_percentage=asmt.pass_percentage,
                 sections_snapshot=sections_snapshot,
+                template_config=asmt.template_config,
                 cefr_calibration=asmt.cefr_calibration,
                 created_by_user_id=actor_id,
                 created_at=datetime.datetime.now(datetime.UTC),

@@ -42,6 +42,7 @@ import {
   type Validation,
 } from "./api";
 import { AssessmentForm } from "./AssessmentForm";
+import { TemplateEditor } from "./TemplateEditor";
 import { AssessmentContent } from "./AssessmentContent";
 import { AssessmentTracking, AssessmentVersions } from "./AssessmentTracking";
 
@@ -53,6 +54,7 @@ export function AssessmentWorkspacePage() {
   const [validation, setValidation] = useState<Validation | null>(null);
   const [archiveConfirm, setArchiveConfirm] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [configure, setConfigure] = useState(false);
   const [dirty, setDirty] = useState(false);
   const detail = useQuery({
     queryKey: [...keys, id, "detail"],
@@ -129,10 +131,19 @@ export function AssessmentWorkspacePage() {
                 <Badge variant="outline">v{row.version}</Badge>
                 <Badge variant="outline">{types[row.assessment_type]}</Badge>
               </div>
-              <h1 className="text-2xl font-semibold">{row.title}</h1>
+              <h1 className="text-h3 font-bold break-words">{row.title}</h1>
               <p className="text-sm text-muted-foreground">
-                {row.section_count} section(s) · {row.question_count}{" "}
-                question(s) · {Math.round(row.duration_seconds / 60)} minutes
+                {configure && !row.template_config
+                  ? "Test à composition variable"
+                  : [
+                      row.section_count +
+                        " section" +
+                        (row.section_count === 1 ? "" : "s"),
+                      row.question_count +
+                        " question" +
+                        (row.question_count === 1 ? "" : "s"),
+                    ].join(" · ")}{" "}
+                · {Math.round(row.duration_seconds / 60)} minutes
               </p>
               {row.forked_from_id && (
                 <Button asChild variant="link" className="min-h-11 px-0">
@@ -175,7 +186,7 @@ export function AssessmentWorkspacePage() {
               )}
               {!row.is_published && row.status !== "archived" && (
                 <Button
-                  className="min-h-11 bg-foreground text-background hover:bg-foreground/90"
+                  className="min-h-11"
                   disabled={action.isPending || dirty || save.isPending}
                   onClick={() => action.mutate("publish")}
                 >
@@ -204,8 +215,8 @@ export function AssessmentWorkspacePage() {
             <Alert>
               <AlertTitle>Modifications non enregistrées</AlertTitle>
               <AlertDescription>
-                Enregistrez les paramètres ou annulez vos modifications avant de
-                publier ou de changer d’onglet.
+                Enregistrez ou annulez vos modifications avant de publier ou de
+                changer d’onglet.
               </AlertDescription>
             </Alert>
           )}
@@ -226,7 +237,7 @@ export function AssessmentWorkspacePage() {
             </Alert>
           )}
           {validation && (
-            <Card className="border-0 shadow-sm">
+            <Card className="border-border bg-card shadow-none">
               <CardHeader>
                 <CardTitle>
                   {validation.is_valid
@@ -234,7 +245,9 @@ export function AssessmentWorkspacePage() {
                     : "Corrections nécessaires"}
                 </CardTitle>
                 <CardDescription>
-                  Contrôles appliqués par le serveur avant publication.
+                  {row.template_config
+                    ? "Le serveur vérifie 100 tirages. Les contenus déjà vus par chaque élève seront exclus au démarrage."
+                    : "Contrôles appliqués par le serveur avant publication."}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -257,28 +270,30 @@ export function AssessmentWorkspacePage() {
               </CardContent>
             </Card>
           )}
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {[
-              ["Tentatives", row.attempt_count],
-              ["En cours", row.active_attempts],
-              ["Remises", row.completed_attempts],
-              [
-                "Score moyen des remises",
-                row.average_percentage === null
-                  ? "—"
-                  : `${Math.round(row.average_percentage)} %`,
-              ],
-            ].map(([label, value]) => (
-              <Card key={label} className="border-0 shadow-sm">
-                <CardHeader>
-                  <CardDescription>{label}</CardDescription>
-                  <CardTitle className="text-2xl sm:text-2xl">
-                    {value}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
+          {row.attempt_count > 0 && (
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {[
+                ["Tentatives", row.attempt_count],
+                ["En cours", row.active_attempts],
+                ["Remises", row.completed_attempts],
+                [
+                  "Score moyen des remises",
+                  row.average_percentage === null
+                    ? "—"
+                    : `${Math.round(row.average_percentage)} %`,
+                ],
+              ].map(([label, value]) => (
+                <Card key={label} className="border-border bg-card shadow-none">
+                  <CardHeader>
+                    <CardDescription>{label}</CardDescription>
+                    <CardTitle className="text-2xl sm:text-2xl">
+                      {value}
+                    </CardTitle>
+                  </CardHeader>
+                </Card>
+              ))}
+            </div>
+          )}
           <Tabs
             value={tab}
             onValueChange={(value) => {
@@ -303,10 +318,53 @@ export function AssessmentWorkspacePage() {
               </TabsTrigger>
             </TabsList>
             <TabsContent value="content" className="pt-5">
-              <AssessmentContent row={row} />
+              {row.template_config ||
+              (configure && row.editable && !row.section_count) ? (
+                <TemplateEditor
+                  key={row.id + row.updated_at}
+                  row={row}
+                  dirty={setDirty}
+                  cancel={() => {
+                    setConfigure(false);
+                    setDirty(false);
+                  }}
+                  saved={async () => {
+                    setValidation(null);
+                    setNotice(
+                      "Modèle enregistré. Vérifiez la banque avant publication.",
+                    );
+                    setDirty(false);
+                    await refresh();
+                  }}
+                />
+              ) : (
+                <div className="space-y-5">
+                  {row.editable && !row.section_count && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Test à composition variable</CardTitle>
+                        <CardDescription>
+                          Définissez le nombre de questions, les niveaux et les
+                          compétences. Chaque élève reçoit une sélection de la
+                          banque publiée à la première ouverture.
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <Button
+                          className="min-h-11"
+                          onClick={() => setConfigure(true)}
+                        >
+                          Configurer un modèle
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  )}
+                  <AssessmentContent row={row} />
+                </div>
+              )}
             </TabsContent>
             <TabsContent value="settings" className="pt-5">
-              <Card className="border-0 shadow-sm">
+              <Card className="border-border bg-card shadow-none">
                 <CardHeader>
                   <CardTitle>Paramètres de la version</CardTitle>
                 </CardHeader>

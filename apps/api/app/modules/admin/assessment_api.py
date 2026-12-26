@@ -24,6 +24,7 @@ from app.modules.admin.enums import ContentStatus
 from app.modules.admin.schemas import PublishValidationResponse
 from app.modules.admin.service import AdminContentService, PublishingValidationEngine
 from app.modules.assessments.enums import AssessmentType, AttemptStatus
+from app.modules.assessments.template_config import TemplateConfig
 from app.modules.auth.dependencies import require_role, verify_csrf_if_cookie
 from app.modules.users.models import User, UserRole
 
@@ -76,6 +77,22 @@ async def detail(assessment_id: uuid.UUID, db: DB, admin: Admin):
 @router.put("/{assessment_id}", response_model=AssessmentRow)
 async def update(assessment_id: uuid.UUID, payload: AssessmentSettings, db: DB, admin: Admin):
     return await management.update(db, assessment_id, payload, admin.id)
+
+
+@router.put("/{assessment_id}/template", response_model=AssessmentRow)
+async def configure_template(
+    assessment_id: uuid.UUID, payload: TemplateConfig, db: DB, admin: Admin
+):
+    from app.core.exceptions import AppException
+    from app.modules.assessments.template_service import check_template
+
+    row = await management.definition(db, assessment_id, edit=True)
+    if (await management.detail(db, assessment_id)).section_count and not row.template_config:
+        raise AppException("Créez un brouillon sans sections fixes.", "FIXED_SECTIONS_PRESENT", 409)
+    check_template(row, payload)
+    row.template_config = payload.model_dump(mode="json")
+    await management.changed(db, row, admin.id, "assessment.template", row.template_config)
+    return await management.detail(db, assessment_id)
 
 
 @router.post("/{assessment_id}/validate", response_model=PublishValidationResponse)

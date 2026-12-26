@@ -159,6 +159,7 @@ def summary_query():
 def summary_response(result) -> AssessmentRow:
     row, sections, questions, attempts, active, completed, average = result
     return AssessmentRow(
+        template_config=row.template_config,
         id=row.id,
         forked_from_id=row.forked_from_id,
         title=row.title,
@@ -172,8 +173,12 @@ def summary_response(result) -> AssessmentRow:
         status=row.status,
         is_published=row.is_published,
         version=row.version,
-        section_count=sections,
-        question_count=questions,
+        section_count=len({c["section"] for c in row.template_config["cells"]})
+        if row.template_config
+        else sections,
+        question_count=sum(c["count"] for c in row.template_config["cells"])
+        if row.template_config
+        else questions,
         attempt_count=attempts,
         active_attempts=active,
         completed_attempts=completed,
@@ -245,7 +250,7 @@ async def update(db, assessment_id, payload: AssessmentSettings, actor_id):
         .join(AssessmentSection)
         .where(AssessmentSection.assessment_id == row.id)
     )
-    if count and payload.assessment_type != row.assessment_type:
+    if (count or row.template_config) and payload.assessment_type != row.assessment_type:
         raise AppException(
             "Retirez les questions avant de changer le type d’évaluation.",
             "ASSESSMENT_TYPE_IN_USE",
@@ -280,6 +285,7 @@ async def clone_definition(db, assessment_id, actor_id=None):
     fields = {key: getattr(source, key) for key in AssessmentSettings.model_fields}
     clone = Assessment(
         **fields,
+        template_config=source.template_config,
         forked_from_id=source.id,
         version=source.version + 1,
         status="draft",
@@ -404,6 +410,8 @@ async def save_section(db, assessment_id, payload: SectionSettings, actor_id, se
         row, section = await section_record(db, assessment_id, section_id, edit=True)
     else:
         row = await definition(db, assessment_id, edit=True)
+        if row.template_config:
+            raise AppException("Ce test utilise un modèle.", "TEMPLATE_IN_USE", 409)
         next_index = await db.scalar(
             select(func.max(AssessmentSection.order_index)).where(
                 AssessmentSection.assessment_id == row.id
@@ -768,10 +776,12 @@ async def versions(db, assessment_id, *, page=1, page_size=20):
                 version=v.version,
                 title=v.title,
                 created_at=as_utc(v.created_at),
-                section_count=len(v.sections_snapshot or []),
-                question_count=sum(
-                    len(s.get("questions", [])) for s in (v.sections_snapshot or [])
-                ),
+                section_count=len({c["section"] for c in v.template_config["cells"]})
+                if v.template_config
+                else len(v.sections_snapshot or []),
+                question_count=sum(c["count"] for c in v.template_config["cells"])
+                if v.template_config
+                else sum(len(s.get("questions", [])) for s in (v.sections_snapshot or [])),
             )
             for v in records
         ],

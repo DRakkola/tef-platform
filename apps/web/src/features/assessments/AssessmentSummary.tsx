@@ -17,7 +17,7 @@ export const AssessmentSummary: React.FC<AssessmentSummaryProps> = ({
     assessment.estimated_completion_time_minutes ||
     Math.round(assessment.duration_seconds / 60)
 
-  const sectionCount = assessment.sections ? assessment.sections.length : 0
+  const sectionCount = assessment.planned_question_count ? (assessment.assessment_type === "mixed" ? 2 : 1) : assessment.sections?.length || 0
 
   return (
     <Card

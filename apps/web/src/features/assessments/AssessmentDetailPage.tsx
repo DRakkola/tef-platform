@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader,CardTitle,CardDescription } from "@/components/ui/card";
 import { ErrorState } from "@/components/common/ErrorState";
 import { AssessmentSummary } from "./AssessmentSummary";
 import { AssessmentOverview } from "./AssessmentOverview";
@@ -251,7 +251,7 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                   className="gap-1.5 text-xs font-semibold"
                 >
                   <TypeIcon className="size-3.5" />
-                  <span>{typeLabel}</span>
+                  <span>{assessment.planned_question_count ? "Test d’entraînement · " + (isListening ? "Écoute" : isReading ? "Lecture" : "Lecture et écoute") : typeLabel}</span>
                 </Badge>
 
                 <Badge
@@ -259,7 +259,7 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
                   size="sm"
                   className="font-mono text-xs font-semibold"
                 >
-                  <Award className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <Award className="size-3.5 text-primary" />
                   <span>Niveau {assessment.level || "Non précisé"}</span>
                 </Badge>
 
@@ -318,7 +318,11 @@ const AssessmentDetailPageInner: React.FC<AssessmentDetailPageProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
             {/* Main Column: Details, Sections, Skills, Rules */}
             <div className="lg:col-span-2 space-y-6 order-2 lg:order-1">
-              <AssessmentOverview assessment={assessment} />
+              {assessment.planned_question_count ? (
+                <Card><CardHeader><CardTitle>Un test à composition variable</CardTitle>
+                <CardDescription>Les questions sont sélectionnées au démarrage en tenant compte des documents déjà vus. Vous retrouverez la même sélection si vous reprenez ce test. Le résultat porte sur cette sélection et ne constitue pas une certification TEF.</CardDescription>
+                </CardHeader></Card>
+              ) : <AssessmentOverview assessment={assessment} />}
 
               <AssessmentSections
                 sections={assessment.sections}

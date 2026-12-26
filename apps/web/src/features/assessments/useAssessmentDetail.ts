@@ -87,7 +87,7 @@ export function useAssessmentDetail(assessmentId?: string) {
       ? rawRecommendation
       : null;
 
-  const totalQuestions =
+  const totalQuestions = assessment?.planned_question_count ||
     assessment?.sections?.reduce(
       (sum, s) => sum + (s.questions?.length || 0),
       0,

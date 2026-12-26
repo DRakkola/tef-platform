@@ -191,7 +191,9 @@ try {
           : null;
     else if (pathname.endsWith("/assessments"))
       data = { items: [assessment], total: 1, page: 1, page_size: 12 };
-    else if (pathname.endsWith("/assessments/student-exam")) data = assessment;
+    else if (pathname.endsWith("/assessments/student-exam/access"))
+      data = {allowed:true, quote_key:"test-quote",deadline:null,referral_cost:0,referral_balance:0,message:null,lines:[{component:"comprehension",duration_seconds:1200,source:"included",wallet_cost:0,wallet_balance:0,included_remaining:2,pack_remaining:0,referral_remaining:0,reset_at:null}]};
+    else if (pathname.endsWith("/assessments/student-exam")) data = process.env.TEMPLATE_QA ? {...assessment,planned_question_count:2,sections:started?assessment.sections:[]} : assessment;
     else if (pathname.endsWith("/assessments/student-exam/attempts")) {
       started = true;
       actions.push("start");
@@ -306,6 +308,29 @@ try {
       `Overflow: ${name}`,
     );
   };
+  if(process.env.TEMPLATE_QA){
+    page.setDefaultTimeout(10000);
+    await page.goto(base+"/assessments/student-exam");
+    await page.getByText("Un test à composition variable").waitFor();
+    assert.match(await page.getByTestId("assessment-summary-card").innerText(),/2\s*items/);
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:900});
+      await capture("preview-"+width);
+    }
+    await page.getByRole("button",{name:/Commencer l'évaluation/}).click();
+    await page.getByText(/minutes pour répondre à 2 questions/).waitFor();
+    await page.getByRole("button",{name:"Démarrer le chronomètre"}).click();
+    await page.getByRole("radio",{name:/Au moins 48 heures/}).waitFor();
+    await page.reload();
+    await page.getByRole("radio",{name:/Au moins 48 heures/}).waitFor();
+    for(const width of [390,1440]){
+      await page.setViewportSize({width,height:900});
+      await capture("attempt-"+width);
+    }
+    assert.deepEqual(actions.filter(a=>a==="start"),["start"]);
+    assert.deepEqual(errors,[]);
+    console.log("Generated test preview and resume passed");
+  } else {
   await page.goto(base + "/assessments");
   await page
     .getByRole("heading", { name: "Compréhension du quotidien", exact: true })
@@ -412,6 +437,7 @@ try {
   await capture("student-linear-resume-mobile");
   assert.equal(errors.length, 0, errors.join("\n"));
   console.log(JSON.stringify({ actions, browserErrors: errors, output }));
+  }
 } finally {
   await browser.close();
 }

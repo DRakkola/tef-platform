@@ -64,6 +64,19 @@ async def question_assets(
         )
         .limit(1)
     )
+    if attempt.form_snapshot:
+        from .models import Assessment
+        from .publication_views import fixed_pins, section_views
+
+        if question_id not in await fixed_pins(db, attempt):
+            raise AppException(
+                "Question absente de cette tentative.", "QUESTION_NOT_DELIVERED", 404
+            )
+        sections = await section_views(
+            db, await db.get(Assessment, attempt.assessment_id), student=True, attempt=attempt
+        )
+        selected = next(q for section in sections for q in section.questions if q.id == question_id)
+        return await resolve_document_assets(db, storage, selected, page, page_size)
     if record is None:
         raise AppException("Question absente de cette tentative.", "QUESTION_NOT_DELIVERED", 404)
     detail = await AssessmentService.get_assessment_for_taking(

@@ -50,7 +50,11 @@ class ReorderRequest(BaseModel):
     ids: list[uuid.UUID] = Field(max_length=300)
 
 
+from app.modules.assessments.template_config import TemplateConfig
+
+
 class AssessmentRow(BaseModel):
+    template_config: TemplateConfig | None = None
     id: uuid.UUID
     forked_from_id: uuid.UUID | None = None
     title: str

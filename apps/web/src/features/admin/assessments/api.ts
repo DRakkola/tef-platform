@@ -49,7 +49,46 @@ export const formSchema = z.object({
   pass_percentage: z.number().min(0).max(100).nullable(),
 });
 export type AssessmentForm = z.infer<typeof formSchema>;
+export const cellSchema = z.object({
+  section: z.enum(["CE", "CO"]),
+  count: z.number().int().min(1).max(80),
+  level: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).nullable(),
+  difficulty: z.number().int().min(1).max(5).nullable(),
+  category: z
+    .string()
+    .regex(/^(CE[1-5]|CO[1-4])$/)
+    .nullable(),
+  response: z.enum([
+    "single_choice",
+    "multiple_choice",
+    "gap_fill",
+    "matching",
+    "ordering",
+    "short_text",
+  ]),
+});
+export const templateSchema = z.object({
+  kind: z.literal("TEST_TEMPLATE"),
+  cells: z.array(cellSchema).min(1).max(80),
+  skills: z.record(
+    z.string().regex(/^\S+$/).max(100),
+    z.number().int().min(1).max(80),
+  ),
+});
+export async function saveTemplate(
+  id: string,
+  values: z.infer<typeof templateSchema>,
+) {
+  return rowSchema.parse(
+    await apiClient(root + "/" + id + "/template", {
+      ...options,
+      method: "PUT",
+      body: JSON.stringify(templateSchema.parse(values)),
+    }),
+  );
+}
 const rowSchema = z.object({
+  template_config: templateSchema.nullish(),
   id,
   forked_from_id: id.nullable(),
   title: z.string(),

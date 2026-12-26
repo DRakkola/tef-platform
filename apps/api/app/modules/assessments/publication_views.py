@@ -17,6 +17,10 @@ from app.modules.assessments.schemas import QuestionStudentResponse
 
 
 async def fixed_pins(db, attempt):
+    if attempt.form_snapshot:
+        return {
+            uuid.UUID(i["id"]): uuid.UUID(i["revision"]) for i in attempt.form_snapshot["items"]
+        }
     if not attempt.assessment_version_id:
         return {}
     version = await db.get(AssessmentVersion, attempt.assessment_version_id)
@@ -42,7 +46,75 @@ async def fixed_grade_view(db, assessment, attempt):
     )
 
 
+async def form_rows(db, assessment, attempt):
+    from .bank_models import QuestionGroupVersion
+
+    pins = await fixed_pins(db, attempt)
+    versions = {
+        v.id: v
+        for v in await db.scalars(
+            select(QuestionVersion).where(QuestionVersion.id.in_(pins.values()))
+        )
+    }
+    items = attempt.form_snapshot["items"]
+    group_ids = {uuid.UUID(i["group_version"]) for i in items if i["group_version"]}
+    bundles = {
+        g.id: g.snapshot_payload
+        for g in await db.scalars(
+            select(QuestionGroupVersion).where(QuestionGroupVersion.id.in_(group_ids))
+        )
+    }
+    rows = []
+    sections = {}
+    contexts = {}
+    for index, item in enumerate(items):
+        qid = uuid.UUID(item["id"])
+        version = versions.get(pins[qid])
+        if not version or version.question_id != qid or not version.snapshot_payload:
+            raise AppException("Révision indisponible.", "QUESTION_VERSION_MISMATCH", 409)
+        section = item["category"][:2]
+        if section not in sections:
+            sections[section] = SimpleNamespace(
+                id=uuid.uuid5(attempt.id, section),
+                order_index=len(sections),
+                title="Compréhension écrite" if section == "CE" else "Compréhension orale",
+                instructions=None,
+                duration_seconds=None,
+                passage_text=None,
+                media_url=None,
+                questions=[],
+            )
+        group = item["group_version"]
+        if group:
+            if uuid.UUID(group) not in bundles:
+                raise AppException("Groupe indisponible.", "QUESTION_VERSION_MISMATCH", 409)
+            contexts[str(qid)] = bundles[uuid.UUID(group)]
+        s = sections[section]
+        s.questions.append(SimpleNamespace(id=qid, version=version.version))
+        rows.append(
+            (
+                SimpleNamespace(
+                    assessment_section_id=s.id,
+                    question_id=qid,
+                    question_version_id=version.id,
+                    order_index=index,
+                ),
+                version,
+            )
+        )
+    return rows, list(sections.values()), contexts
+
+
 async def section_views(db, assessment, *, student=False, attempt=None, publishing=False):
+    if attempt is None or attempt.form_snapshot is None:
+        return await _fixed_sections(db, assessment, student, attempt, publishing)
+    rows, source_sections, contexts = await form_rows(db, assessment, attempt)
+    return await _render_sections(
+        db, assessment, student, attempt, publishing, rows, source_sections, contexts
+    )
+
+
+async def _fixed_sections(db, assessment, student, attempt, publishing):
     rows = (
         await db.execute(
             select(AssessmentSectionQuestion, QuestionVersion)
@@ -61,6 +133,14 @@ async def section_views(db, assessment, *, student=False, attempt=None, publishi
             raise AppException(
                 "Question revision does not match the assignment.", "QUESTION_VERSION_MISMATCH", 409
             )
+    return await _render_sections(
+        db, assessment, student, attempt, publishing, rows, assessment.sections, None
+    )
+
+
+async def _render_sections(
+    db, assessment, student, attempt, publishing, rows, source_sections, contexts
+):
     pinned = {(a.assessment_section_id, a.question_id): (a, v) for a, v in rows}
     if attempt:
         pins = await fixed_pins(db, attempt)
@@ -72,7 +152,7 @@ async def section_views(db, assessment, *, student=False, attempt=None, publishi
     from app.modules.assessments.candidate_context import group_contexts, question_context
 
     identities = []
-    for section in assessment.sections:
+    for section in source_sections:
         for question in section.questions:
             _, version = pinned.get((section.id, question.id), (None, None))
             identities.append(
@@ -80,9 +160,10 @@ async def section_views(db, assessment, *, student=False, attempt=None, publishi
                     id=question.id, version=version.version if version else question.version
                 )
             )
-    contexts = await group_contexts(db, identities) if student else {}
+    if contexts is None:
+        contexts = await group_contexts(db, identities) if student else {}
     groups = await group_contexts(db, identities, selection_only=True) if publishing else {}
-    for section in sorted(assessment.sections, key=lambda section: section.order_index):
+    for section in sorted(source_sections, key=lambda section: section.order_index):
         questions = []
         for question in section.questions:
             association, version = pinned.get((section.id, question.id), (None, None))
@@ -134,6 +215,7 @@ async def section_views(db, assessment, *, student=False, attempt=None, publishi
                 if (
                     version
                     and context
+                    and not (attempt and attempt.form_snapshot)
                     and not any(
                         member["id"] == str(question.id) and member["version"] == version.version
                         for member in context.get("questions", [])

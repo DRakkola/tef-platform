@@ -58,6 +58,7 @@ export interface AssessmentListItem {
 }
 
 export interface AssessmentDetail {
+  planned_question_count?: number | null;
   id: string;
   title: string;
   description?: string | null;

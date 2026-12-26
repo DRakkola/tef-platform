@@ -217,7 +217,7 @@ export function useActiveAttempt(attemptId?: string) {
       setAttempt(data);
       const assessmentId = data.assessment_id;
       const definition = await queryClient.fetchQuery({
-        queryKey: ["assessments", "detail", assessmentId],
+        queryKey: ["assessments", "detail", assessmentId, attemptId],
         queryFn: () =>
           studentRequest<AssessmentDetail>(`/assessments/${assessmentId}`),
         staleTime: 60000,

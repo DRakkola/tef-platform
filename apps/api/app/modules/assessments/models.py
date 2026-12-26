@@ -228,6 +228,9 @@ class Assessment(TimeStampedUUIDModel):
     """Reusable assessment definition for Reading, Listening, or Mixed mock exams."""
 
     __tablename__ = "assessments"
+    template_config: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
 
     forked_from_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -992,6 +995,9 @@ class Attempt(TimeStampedUUIDModel):
     """
 
     __tablename__ = "attempts"
+    form_snapshot: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
     # NULL identifies pre-format diagnostics and ordinary assessments.
     diagnostic_format: Mapped[str | None] = mapped_column(String(8), nullable=True)
     __table_args__ = (
@@ -1115,8 +1121,14 @@ class Attempt(TimeStampedUUIDModel):
         return self.user_id
 
 
+@event.listens_for(Attempt, "before_update")
+def protect_attempt_form(mapper, connection, attempt: Attempt) -> None:
+    if inspect(attempt).attrs.form_snapshot.history.has_changes():
+        raise AppException("Le tirage de cette tentative est figé.", "IMMUTABLE_CONTENT", 409)
+
+
 class AttemptDeliveredItem(TimeStampedUUIDModel):
-    """Immutable log of one question delivered during an adaptive diagnostic attempt.
+    """Immutable log of one question delivered during a diagnostic or generated test.
 
     Enforces no-repeat delivery, supports refresh/resume, and records the
     ability estimate that drove each selection for auditability.

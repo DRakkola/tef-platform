@@ -417,6 +417,9 @@ class AssessmentVersion(UUIDModel):
     """Immutable historical snapshot of a published assessment."""
 
     __tablename__ = "assessment_versions"
+    template_config: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
     __table_args__ = (UniqueConstraint("assessment_id", "version", name="uq_assessment_version"),)
 
     assessment_id: Mapped[uuid.UUID] = mapped_column(

@@ -271,6 +271,11 @@ class AssessmentService:
                 for section in a.sections
                 for q in section.questions
             }
+            if a.template_config:
+                cells = a.template_config["cells"]
+                q_count = sum(c["count"] for c in cells)
+                t_points = q_count
+                levels = {c["level"] for c in cells if c.get("level")}
             items.append(
                 {
                     "id": a.id,
@@ -284,7 +289,9 @@ class AssessmentService:
                     "scoring_policy": a.scoring_policy,
                     "max_attempts": a.max_attempts,
                     "pass_percentage": a.pass_percentage,
-                    "section_count": len(a.sections),
+                    "section_count": len({c["section"] for c in a.template_config["cells"]})
+                    if a.template_config
+                    else len(a.sections),
                     "question_count": q_count,
                     "is_diagnostic": a.is_diagnostic,
                     "total_points": t_points,
@@ -336,13 +343,25 @@ class AssessmentService:
         values = {
             column.key: getattr(assessment, column.key) for column in Assessment.__table__.columns
         }
-        sections = await section_views(db, assessment, student=True)
+        active = None
+        if assessment.template_config:
+            active = await db.scalar(
+                select(Attempt).where(
+                    Attempt.assessment_id == assessment.id,
+                    Attempt.user_id == current_user_id,
+                    Attempt.status == AttemptStatus.STARTED,
+                    Attempt.expires_at > datetime.datetime.now(datetime.UTC),
+                )
+            )
+        sections = await section_views(db, assessment, student=True, attempt=active)
+        cells = (assessment.template_config or {}).get("cells", [])
+        levels = {question.level for section in sections for question in section.questions}
+        if cells:
+            levels = {c["level"] for c in cells if c.get("level")}
         return SimpleNamespace(
             **values,
-            level="–".join(
-                sorted({question.level for section in sections for question in section.questions})
-            )
-            or "Non précisé",
+            planned_question_count=sum(c["count"] for c in cells) if cells else None,
+            level="–".join(sorted(levels)) or ("Variable" if cells else "Non précisé"),
             sections=sections,
             estimated_completion_time_minutes=max(1, round(assessment.duration_seconds / 60)),
         )
@@ -923,6 +942,12 @@ class AssessmentService:
         version_id = latest_version.id if latest_version else None
         version_num = latest_version.version if latest_version else assessment.version
 
+        form = None
+        if assessment.template_config or (latest_version and latest_version.template_config):
+            from .template_service import freeze_form
+
+            form = await freeze_form(db, assessment, latest_version, user_id)
+            now = datetime.datetime.now(datetime.UTC)
         # Initialize fresh attempt with server-controlled clock
         started_at = now
         expires_at = started_at + (
@@ -936,6 +961,7 @@ class AssessmentService:
         )
 
         new_attempt = Attempt(
+            form_snapshot=form,
             diagnostic_format=diagnostic_format if assessment.is_diagnostic else None,
             assessment_id=assessment_id,
             assessment_version_id=version_id,
@@ -971,6 +997,11 @@ class AssessmentService:
             )
             return winner
 
+        if form:
+            from .template_service import log_form
+
+            log_form(db, new_attempt)
+            await db.flush()
         if reservation:
             reservation.target_id = new_attempt.id
             reservation.status = "consumed"
@@ -1117,7 +1148,11 @@ class AssessmentService:
                 answers_map[str(a.question_id)] = a.text_response
 
         total_q = (
-            sum(len(s.questions) for s in attempt.assessment.sections) if attempt.assessment else 0
+            len(attempt.form_snapshot["items"])
+            if attempt.form_snapshot
+            else sum(len(s.questions) for s in attempt.assessment.sections)
+            if attempt.assessment
+            else 0
         )
 
         return {
@@ -1169,6 +1204,8 @@ class AssessmentService:
             )
             or 0
         )
+        if attempt.form_snapshot:
+            count = len(attempt.form_snapshot["items"])
         if question_index >= count:
             raise AppException("Question introuvable.", "INVALID_QUESTION", 422)
         if attempt.assessment.navigation_policy.value == "linear" and question_index not in (
@@ -1569,6 +1606,15 @@ class AssessmentService:
                     .where(Question.id == target_question_id)
                     .options(selectinload(Question.options))
                 )
+        elif attempt.form_snapshot:
+            from .publication_views import fixed_pins
+
+            if target_question_id in await fixed_pins(db, attempt):
+                target_question = await db.scalar(
+                    select(Question)
+                    .where(Question.id == target_question_id)
+                    .options(selectinload(Question.options))
+                )
         else:
             for section in attempt.assessment.sections:
                 for q in section.questions:
@@ -1611,6 +1657,8 @@ class AssessmentService:
                 .all()
             )
             ordered_ids = [link.question_id for link in links] or [q.id for q in ordered]
+            if attempt.form_snapshot:
+                ordered_ids = [uuid.UUID(i["id"]) for i in attempt.form_snapshot["items"]]
             cursor = attempt.current_question_index
             if cursor >= len(ordered_ids) or ordered_ids[cursor] != target_question_id:
                 raise AppException(
@@ -1641,6 +1689,8 @@ class AssessmentService:
             from app.modules.assessments.publication_views import fixed_pins
 
             pins = await fixed_pins(db, attempt)
+            if attempt.form_snapshot:
+                standard_version = await db.get(QuestionVersion, pins[target_question_id])
             if pins and (
                 not standard_version or pins.get(target_question_id) != standard_version.id
             ):
@@ -2460,7 +2510,11 @@ class AssessmentService:
             return None
 
         total_q = (
-            sum(len(s.questions) for s in attempt.assessment.sections) if attempt.assessment else 0
+            len(attempt.form_snapshot["items"])
+            if attempt.form_snapshot
+            else sum(len(s.questions) for s in attempt.assessment.sections)
+            if attempt.assessment
+            else 0
         )
         remaining = int((exp - now).total_seconds())
 
