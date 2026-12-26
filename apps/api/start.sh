@@ -30,7 +30,7 @@ if [ -n "$REDIS_URL" ] && [ "${EMBEDDED_CELERY_ENABLED:-true}" = "true" ]; then
     # metadata here. The jobs and their results remain in PostgreSQL.
     beat_dir=$(mktemp -d /tmp/tef-beat.XXXXXXXX)
     if [ "$ENVIRONMENT" = "production" ] && [ -z "$CELERY_BEAT_TASKS" ]; then
-        export CELERY_BEAT_TASKS='["tasks.process_learning_feedback","tasks.project_student_learning","tasks.purge_speaking_audio"]'
+        export CELERY_BEAT_TASKS='["tasks.process_learning_feedback","tasks.project_student_learning","tasks.purge_speaking_audio","tasks.release_simulation_reservations"]'
     fi
     # Keep the worker separate from HTTP, with one job at a time. Avoid two
     # additional forked Python interpreters on the shared 512 MiB instance.

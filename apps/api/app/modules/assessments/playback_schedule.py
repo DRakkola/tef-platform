@@ -43,6 +43,9 @@ async def group_events(db, ids):
     groups = await db.scalars(
         select(QuestionGroupVersion).where(QuestionGroupVersion.id.in_(list(ids)))
     )
+    groups = list(groups)
+    if {group.id for group in groups} != set(ids):
+        raise invalid()
     pending = []
     for group in groups:
         data = group.snapshot_payload
@@ -76,16 +79,22 @@ async def group_events(db, ids):
         )
     )
     lengths = {
-        (r.external_id, r.source_revision): r.canonical_payload["record"]["duration_ms"]
+        (r.external_id, r.source_revision): r.canonical_payload.get("record", {}).get("duration_ms")
         for r in revisions
     }
     result = {}
     for group_id, event, block in pending:
         asset = ref(block["asset"])
         segment = block.get("segment")
-        start = segment["start_ms"] if segment else 0
-        end = segment["end_ms"] if segment else lengths.get(asset)
-        if end is None or type(start) is not int or type(end) is not int:
+        duration = lengths.get(asset)
+        start = segment.get("start_ms") if segment is not None else 0
+        end = segment.get("end_ms") if segment is not None else duration
+        if (
+            type(duration) is not int
+            or type(start) is not int
+            or type(end) is not int
+            or not 0 <= start < end <= duration
+        ):
             raise invalid()
         result.setdefault(group_id, []).append(
             {

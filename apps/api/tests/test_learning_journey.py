@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import func, select
 
+from app.modules.admin.models import TaxonomyVersion
 from app.modules.assessments.models import Skill
 from app.modules.learning.enums import SkillCategory
 from app.modules.learning.journey_models import LearningCompletion
@@ -17,7 +18,12 @@ from tests.test_assessment_management import auth
 
 
 async def exercises(db, count=3):
+    # Migrated PostgreSQL requires every skill to belong to a taxonomy release.
+    release = TaxonomyVersion(version=uuid.uuid4().hex, name="Practice fixtures", status="active")
+    db.add(release)
+    await db.flush()
     skill = Skill(
+        taxonomy_version_id=release.id,
         code="reading_test_" + uuid.uuid4().hex[:8],
         name="Lecture ciblée",
         category=SkillCategory.READING,

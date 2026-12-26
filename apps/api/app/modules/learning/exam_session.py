@@ -1,10 +1,12 @@
 """Session transitions over a locked SimulationRun. Domain services own answers and grading."""
 
 import datetime as dt
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.exceptions import AppException
 from app.modules.assessments import timing
@@ -118,11 +120,16 @@ class ExamSessionService:
             required = duration + (self.data["prep"] if kind == "speaking" else 0)
         if now + dt.timedelta(seconds=required) > self.hard:
             raise conflict()
+        if kind == "speaking":
+            # The full duration must fit, but the first wakeup is the end of A.
+            duration -= self.data["oral_b"]
         self.windows[kind] = {
             "start": now.isoformat(),
             "deadline": (now + dt.timedelta(seconds=duration)).isoformat(),
         }
         self.record(f"{kind}:active", now)
+        if kind == "speaking":
+            self.record("oral:1:active", now)
         self.schedule_recovery()
 
     def finish(self, kind, when, outcome):
@@ -330,6 +337,8 @@ class ExamSessionService:
                     left += timing.remaining(end, now)
                 if kind == "speaking" and "oral:2:active" not in self.data["timeline"]:
                     left += self.data["oral_b"]
+        if self.run.closed_at:
+            deadlines.clear()
         phase = self.phase(now) if "CO" in self.windows else None
         return {
             "phase": phase[1]
@@ -352,7 +361,7 @@ class ExamSessionService:
                     ).total_seconds()
                 ),
             ),
-            "deadlines": {} if self.run.closed_at else deadlines,
+            "deadlines": deadlines,
             "outcome": self.data.get("outcome"),
         }
 
@@ -370,6 +379,19 @@ async def recover_elapsed(db, limit=50):
     from app.modules.writing.models import WritingAttempt
     from app.modules.writing.service import WritingService
 
+    failures = []
+
+    @asynccontextmanager
+    async def independent_transition():
+        # One corrupt record must not prevent other learners' deadlines from
+        # advancing. Report the failures to Celery after draining this batch.
+        try:
+            yield
+            await db.commit()
+        except (AppException, SQLAlchemyError, ValueError, KeyError, RuntimeError) as exc:
+            await db.rollback()
+            failures.append(exc)
+
     now = timing.now_utc()
     due = (
         await db.execute(
@@ -380,10 +402,10 @@ async def recover_elapsed(db, limit=50):
         )
     ).all()
     for run_id, user_id in due:
-        run = await owned_run(db, user_id, run_id)
-        if not run.closed_at and run.next_transition_at and utc(run.next_transition_at) <= now:
-            await view_run(db, run)
-        await db.commit()
+        async with independent_transition():
+            run = await owned_run(db, user_id, run_id)
+            if not run.closed_at and run.next_transition_at and utc(run.next_transition_at) <= now:
+                await view_run(db, run)
     attempts = (
         await db.execute(
             select(Attempt.id, Attempt.user_id, Attempt.guest_session_id)
@@ -397,8 +419,8 @@ async def recover_elapsed(db, limit=50):
         )
     ).all()
     for aid, uid, gid in attempts:
-        await AssessmentService.get_attempt(db, aid, uid, guest_session_id=gid)
-        await db.commit()
+        async with independent_transition():
+            await AssessmentService.get_attempt(db, aid, uid, guest_session_id=gid)
     drafts = (
         await db.execute(
             select(WritingAttempt.id, WritingAttempt.user_id)
@@ -411,29 +433,47 @@ async def recover_elapsed(db, limit=50):
         )
     ).all()
     for aid, uid in drafts:
-        await WritingService.get_attempt(db, aid, uid)
-        await db.commit()
+        async with independent_transition():
+            await WritingService.get_attempt(db, aid, uid)
+    # Separate the two queries so candidates still preparing cannot crowd out
+    # expired active sections. Use the pinned duration, including at equality.
     exams = (
         await db.execute(
             select(SpeakingExam.id, SpeakingExam.student_id)
             .join(SpeakingSection)
             .where(
                 SpeakingExam.timing_snapshot.is_not(None),
-                (
-                    (SpeakingSection.status == SpeakingSectionState.ACTIVE)
-                    & (SpeakingSection.expires_at <= now)
-                )
-                | (
-                    (SpeakingExam.status == SpeakingExamState.SECTION_B_PREPARING)
-                    & (SpeakingSection.sequence == 1)
-                    & (SpeakingSection.completed_at <= now)
-                ),
+                SpeakingSection.status == SpeakingSectionState.ACTIVE,
+                SpeakingSection.expires_at <= now,
             )
-            .order_by(SpeakingExam.id)
+            .order_by(SpeakingSection.expires_at, SpeakingExam.id)
             .limit(limit)
         )
     ).all()
-    for aid, uid in exams:
-        await SpeakingExamService.get_exam(db, aid, uid)
-        await db.commit()
-    return len(due) + len(attempts) + len(drafts) + len(exams)
+    preparing = await db.execute(
+        select(
+            SpeakingExam.id,
+            SpeakingExam.student_id,
+            SpeakingSection.completed_at,
+            SpeakingExam.timing_snapshot,
+        )
+        .join(SpeakingSection)
+        .where(
+            SpeakingExam.timing_snapshot.is_not(None),
+            SpeakingExam.status == SpeakingExamState.SECTION_B_PREPARING,
+            SpeakingSection.sequence == 1,
+            SpeakingSection.completed_at <= now,
+        )
+        .order_by(SpeakingSection.completed_at, SpeakingExam.id)
+        .limit(limit)
+    )
+    oral = dict(exams)
+    for aid, uid, completed, snapshot in preparing:
+        if utc(completed) + dt.timedelta(seconds=snapshot["prep"]) <= now:
+            oral[aid] = uid
+    for aid, uid in oral.items():
+        async with independent_transition():
+            await SpeakingExamService.get_exam(db, aid, uid)
+    if failures:
+        raise ExceptionGroup("Session recovery failed for some records", failures)
+    return len(due) + len(attempts) + len(drafts) + len(oral)

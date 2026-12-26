@@ -796,3 +796,41 @@ async def test_parallel_session_transition(pg_session, pg_session_factory):
     await pg_session.refresh(run)
     assert list(run.timing_snapshot["windows"]) == ["EE_A", "EE_B"]
     assert len(run.timing_snapshot["timeline"]) == 3
+
+
+async def test_session_worker_racing_reconnect(pg_session, pg_session_factory, monkeypatch):
+    from app.modules.assessments import timing
+    from app.modules.learning.exam_session import ExamSessionService, recover_elapsed
+    from app.modules.learning.journey_models import SimulationRun
+    from app.modules.learning.simulations import owned_run, view_run
+
+    user = await _seed_user(pg_session)
+    start = datetime.datetime.now(datetime.UTC)
+    grant = start + datetime.timedelta(hours=2)
+    run = SimulationRun(
+        user_id=user.id,
+        request_id=uuid.uuid4(),
+        reservation_deadline=grant,
+        timing_snapshot=ExamSessionService.plan({"EE"}, [], allowance=30, grant=grant, now=start),
+    )
+    pg_session.add(run)
+    await pg_session.commit()
+    now = start + datetime.timedelta(seconds=1501)
+    monkeypatch.setattr(timing, "now_utc", lambda: now)
+
+    async def reconnect():
+        async with pg_session_factory.begin() as db:
+            return await view_run(db, await owned_run(db, user.id, run.id))
+
+    async with pg_session_factory() as worker:
+        _, response = await asyncio.gather(recover_elapsed(worker), reconnect())
+        assert await recover_elapsed(worker) == 0
+    end = start + datetime.timedelta(seconds=3600)
+    assert response["timing"]["deadlines"] == {"EE_B": end}
+    await pg_session.refresh(run)
+    assert run.next_transition_at == end
+    assert run.timing_snapshot["timeline"] == {
+        "EE_A:active": start.isoformat(),
+        "EE_A:expired": (start + datetime.timedelta(seconds=1500)).isoformat(),
+        "EE_B:active": (start + datetime.timedelta(seconds=1500)).isoformat(),
+    }

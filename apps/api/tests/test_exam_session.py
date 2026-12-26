@@ -29,6 +29,121 @@ EVENT = {
 }
 
 
+async def test_ordered_session_recovers_without_first_sync(db_session, test_student, monkeypatch):
+    from app.modules.learning.journey_models import SimulationRun
+
+    now = T
+    monkeypatch.setattr(timing, "now_utc", lambda: now)
+    run = SimulationRun(
+        user_id=test_student.id,
+        request_id=uuid4(),
+        reservation_deadline=T + dt.timedelta(hours=3),
+        timing_snapshot=session(["CO", "EE"]).data,
+    )
+    db_session.add(run)
+    await db_session.commit()
+    now += dt.timedelta(milliseconds=200)
+    assert await recover_elapsed(db_session) == 1
+    await db_session.refresh(run)
+    assert run.next_transition_at.replace(tzinfo=dt.UTC) == T + dt.timedelta(milliseconds=600)
+    assert await recover_elapsed(db_session) == 0
+    now = T + dt.timedelta(hours=2)
+    assert await recover_elapsed(db_session) == 1
+    await db_session.refresh(run)
+    assert run.closed_at.replace(tzinfo=dt.UTC) == T + dt.timedelta(seconds=6000)
+    assert run.next_transition_at is None
+    assert (
+        run.timing_snapshot["timeline"]["CO:a:audio:expired"]
+        == (T + dt.timedelta(milliseconds=600)).isoformat()
+    )
+    assert await recover_elapsed(db_session) == 0
+
+
+async def test_unattended_oral_excludes_prep_and_queues_once(
+    speaking_pair, client, student_auth_headers, db_session, monkeypatch
+):
+    from uuid import UUID
+
+    from app.modules.learning.journey_models import ProductionFeedbackJob
+    from app.modules.speaking.models import SpeakingExam
+
+    now = T
+    monkeypatch.setattr(timing, "now_utc", lambda: now)
+    root = "/api/v1/speaking/exams"
+    key = (await client.post(root, json={"level": "B2"}, headers=student_auth_headers)).json()["id"]
+    assert (
+        await client.post(f"{root}/{key}/start", headers=student_auth_headers)
+    ).status_code == 200
+    monkeypatch.setattr(timing, "PRACTICE_PREP", 999)
+    now = T + dt.timedelta(seconds=300)
+    assert await recover_elapsed(db_session) == 1
+    assert await recover_elapsed(db_session) == 0
+    now += dt.timedelta(seconds=60)
+    assert await recover_elapsed(db_session) == 1
+    now += dt.timedelta(seconds=700)
+    assert await recover_elapsed(db_session) == 1
+    assert await recover_elapsed(db_session) == 0
+    exam = await db_session.get(SpeakingExam, UUID(key), populate_existing=True)
+    assert exam.completed_at.replace(tzinfo=dt.UTC) == T + dt.timedelta(seconds=960)
+    assert (
+        await db_session.scalars(select(ProductionFeedbackJob))
+    ).one().entity_id == exam.session_id
+
+
+async def test_recovery_rolls_back_one_failure_and_continues(db_session, test_student, monkeypatch):
+    from app.modules.learning import simulations
+    from app.modules.learning.journey_models import SimulationRun
+
+    monkeypatch.setattr(timing, "now_utc", lambda: T + dt.timedelta(hours=2))
+    ids = sorted([uuid4(), uuid4()])
+    for key in ids:
+        db_session.add(
+            SimulationRun(
+                id=key,
+                user_id=test_student.id,
+                request_id=uuid4(),
+                reservation_deadline=T + dt.timedelta(hours=3),
+                timing_snapshot=session(["CE"]).data,
+            )
+        )
+    await db_session.commit()
+    view = simulations.view_run
+
+    async def interrupt_first(db, run):
+        result = await view(db, run)
+        if run.id == ids[0]:
+            raise RuntimeError("injected failure after finalization")
+        return result
+
+    with monkeypatch.context() as fault:
+        fault.setattr(simulations, "view_run", interrupt_first)
+        with pytest.raises(ExceptionGroup) as caught:
+            await recover_elapsed(db_session)
+        assert len(caught.value.exceptions) == 1
+        assert str(caught.value.exceptions[0]) == "injected failure after finalization"
+    first, second = (
+        await db_session.scalars(select(SimulationRun).order_by(SimulationRun.id))
+    ).all()
+    assert first.closed_at is None and second.closed_at is not None
+    assert await recover_elapsed(db_session) == 1
+    assert await recover_elapsed(db_session) == 0
+
+
+def test_practice_schedules_first_oral_boundary():
+    grant = T + dt.timedelta(hours=1)
+    run = SimpleNamespace(
+        timing_snapshot=Clock.practice({"speaking": (None, None, None, 900)}, grant, T),
+        reservation_deadline=grant,
+        closed_at=None,
+    )
+    clock = Clock(run)
+    clock.start("speaking", T)
+    assert run.next_transition_at == T + dt.timedelta(seconds=300)
+    assert clock.projection(T)["exam_time_remaining_seconds"] == 900
+    clock.close("abandoned", T + dt.timedelta(seconds=5))
+    assert clock.projection(T + dt.timedelta(seconds=10))["phase_expires_at"] is None
+
+
 def session(sections, events=None):
     grant = T + dt.timedelta(hours=3)
     plan = Clock.plan(set(sections), events or [EVENT], allowance=90, grant=grant, now=T)
@@ -287,6 +402,26 @@ async def test_fixed_form_uses_pinned_audio_and_rejects_before_charge(db_session
     assert error.value.code == "CO_SCHEDULE_INVALID"
     assert await db.scalar(select(Attempt.id)) is None
     assert await db.scalar(select(LearningUsage.id)) is None
+
+    # A short segment cannot mask a missing asset revision or exceed its real length.
+    from copy import deepcopy
+
+    for revision, start, end in [(3, 0, 10), (2, -1, 1), (2, 118500, 118502)]:
+        payload = deepcopy(version.snapshot_payload)
+        block = payload["stimuli"][0]["snapshot"]["content_blocks"][0]
+        block["asset"]["revision"] = revision
+        block["segment"] = {"start_ms": start, "end_ms": end}
+        pinned = QuestionGroupVersion(
+            group_id=group.id, version=version.version + 1, snapshot_payload=payload
+        )
+        db.add(pinned)
+        await db.flush()
+        with pytest.raises(AppException) as invalid:
+            await fixed_schedule(
+                db, [{"questions": [{"question_group_version_id": str(pinned.id)}]}], 121
+            )
+        assert invalid.value.code == "CO_SCHEDULE_INVALID"
+        version = pinned
 
 
 async def test_persisted_phase_sync_does_not_grant_client_time(

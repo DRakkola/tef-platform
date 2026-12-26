@@ -148,10 +148,18 @@ class ProductionFeedbackJob(TimeStampedUUIDModel):
     result_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
 
 
+def _initial_transition(context):
+    """An ordered run must wake even if its first state request never arrives."""
+    plan = context.get_current_parameters().get("timing_snapshot") or {}
+    if plan.get("order") and not plan["windows"]:
+        return datetime.datetime.fromisoformat(plan["started"])
+    return None
+
+
 class SimulationRun(TimeStampedUUIDModel):
     __tablename__ = "learning_simulations"
     next_transition_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True), index=True
+        DateTime(timezone=True), index=True, default=_initial_transition
     )
     timing_snapshot: Mapped[dict[str, Any] | None] = mapped_column(
         JSON(none_as_null=True), nullable=True
