@@ -38,9 +38,9 @@ def test_learning_migration_matches_models_and_preserves_legacy_rows():
         ):
             module.upgrade()
             # Compare the frozen revision with today's models, accounting for
-            # exactly the columns added by 0060, 0061 and 0063.
+            # exactly the columns added by 0060, 0061, 0063 and 0078.
             later_columns = {
-                "learning_usage": {"referral_redemption_id", "referral_scope"},
+                "learning_usage": {"referral_redemption_id", "referral_scope", "assessment_terms"},
                 "learning_referrals": {"invitee_reward_grant_id"},
                 "learning_practice_sessions": {"mode"},
                 "learning_practice_items": {"is_review"},
@@ -80,3 +80,23 @@ def test_learning_migration_matches_models_and_preserves_legacy_rows():
             module.downgrade()
         assert connection.execute(sa.text("SELECT id FROM users")).scalar() == "legacy-user"
         assert connection.execute(sa.text("SELECT COUNT(*) FROM credit_grants")).scalar() == 1
+
+
+def test_assessment_usage_expansion_preserves_active_legacy_holds():
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as db, Operations.context(MigrationContext.configure(db)):
+        db.exec_driver_sql(
+            "CREATE TABLE learning_usage (id INTEGER PRIMARY KEY, status TEXT, units INTEGER)"
+        )
+        db.exec_driver_sql("INSERT INTO learning_usage VALUES (1,'reserved',1)")
+        module = migration("0078_assessment_usage.py")
+        for _ in range(2):
+            module.upgrade()
+            assert db.exec_driver_sql("SELECT * FROM learning_usage").one() == (
+                1,
+                "reserved",
+                1,
+                None,
+            )
+            module.downgrade()
+            assert db.exec_driver_sql("SELECT * FROM learning_usage").one() == (1, "reserved", 1)

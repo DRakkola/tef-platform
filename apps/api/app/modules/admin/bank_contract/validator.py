@@ -840,6 +840,7 @@ class BankValidator:
         events = group["presentation"]["playback_events"]
         self.unique([e["event_id"] for e in events], path, "playback event IDs")
         covered = set()
+        scheduled_ms = 0
         audio_uses: list[tuple[tuple[str, int], float, float | None]] = []
         for i, event in enumerate(events):
             ep = f"{path}/presentation/playback_events/{i}"
@@ -868,6 +869,22 @@ class BankValidator:
                         "Exam profile cannot repeat overlapping audio intervals",
                     )
                 audio_uses.append(current)
+                if exam and upper is not None:
+                    terms = (
+                        lower,
+                        upper,
+                        event["preview_ms"],
+                        event["response_ms"],
+                        event.get("transition_gap_ms", 0),
+                    )
+                    if all(v is not None for v in terms):
+                        if any(type(v) is not int for v in terms):
+                            self.error("CO_SCHEDULE_INVALID", ep, "Use integer milliseconds")
+                        scheduled_ms += upper - lower + terms[2] + terms[3] + terms[4]
+                        if scheduled_ms > 2_400_000:
+                            self.error(
+                                "CO_SCHEDULE_INVALID", ep, "Listening schedule exceeds 2400000 ms"
+                            )
             if (
                 event["preview_ms"] is None
                 or event["response_ms"] is None

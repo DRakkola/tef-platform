@@ -724,3 +724,75 @@ async def test_cleanup_cascades_to_unclaimed_attempts_only(
     assert await pg_session.get(Attempt, valid_attempt.id) is not None
 
     assert (await cleanup_expired_guest_sessions_core(pg_session))["deleted_sessions_count"] == 0
+
+
+async def test_parallel_assessments_one_remaining_credit(
+    pg_session, pg_session_factory, monkeypatch
+):
+    from app.core.config import settings
+    from app.core.exceptions import AppException
+    from app.modules.billing.learning_access_models import LearningUsage
+    from app.modules.learning.simulations import assessment_quote
+
+    monkeypatch.setattr(settings, "LEARNING_PAID_PACKAGES_ENABLED", False)
+    user = await _seed_user(pg_session)
+    rows = [
+        Assessment(
+            title=f"Practice {i}",
+            assessment_type=AssessmentType.READING,
+            duration_seconds=600,
+            is_published=True,
+        )
+        for i in range(2)
+    ]
+    pg_session.add_all(rows)
+    await pg_session.commit()
+    keys = [(await assessment_quote(pg_session, user, row.id))["quote_key"] for row in rows]
+
+    async def start(idx):
+        async with pg_session_factory() as db:
+            try:
+                attempt = await AssessmentService.create_attempt(
+                    db, rows[idx].id, user.id, confirmed_quote=keys[idx]
+                )
+                await db.commit()
+                return attempt.id
+            except AppException as exc:
+                assert exc.code == "SIMULATION_QUOTE_CHANGED"
+                return None
+
+    results = await asyncio.gather(start(0), start(1))
+    assert results.count(None) == 1
+    winner = results.index(next(r for r in results if r))
+    assert await start(winner) == results[winner]
+    assert await pg_session.scalar(select(func.count(Attempt.id))) == 1
+    usage = (await pg_session.scalars(select(LearningUsage))).one()
+    assert usage.status == "reserved" and usage.target_id == results[winner] and usage.units == 1
+
+
+async def test_parallel_session_transition(pg_session, pg_session_factory):
+    from app.modules.learning.exam_session import ExamSessionService
+    from app.modules.learning.journey_models import SimulationRun
+
+    user = await _seed_user(pg_session)
+    now = datetime.datetime.now(datetime.UTC)
+    grant = now + datetime.timedelta(hours=2)
+    plan = ExamSessionService.plan({"EE"}, [], allowance=30, grant=grant, now=now)
+    run = SimulationRun(
+        user_id=user.id, request_id=uuid.uuid4(), reservation_deadline=grant, timing_snapshot=plan
+    )
+    pg_session.add(run)
+    await pg_session.commit()
+
+    async def submit(seconds):
+        async with pg_session_factory.begin() as db:
+            locked = await ExamSessionService.owned(db, user.id, run.id)
+            clock = ExamSessionService(locked)
+            clock.submit("EE_A", now + datetime.timedelta(seconds=seconds))
+            return clock.windows["EE_B"]["deadline"]
+
+    first, second = await asyncio.gather(submit(10), submit(11))
+    assert first == second
+    await pg_session.refresh(run)
+    assert list(run.timing_snapshot["windows"]) == ["EE_A", "EE_B"]
+    assert len(run.timing_snapshot["timeline"]) == 3

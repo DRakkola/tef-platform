@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
 from app.modules.admin.models import AssessmentVersion, QuestionVersion
+from app.modules.assessments import timing
 from app.modules.assessments.candidate_context import assembly_key
 from app.modules.assessments.diagnostic_policy import RESUME_HOURS, entry_state
 from app.modules.assessments.diagnostic_report import (
@@ -350,7 +351,7 @@ class AssessmentService:
                     Attempt.assessment_id == assessment.id,
                     Attempt.user_id == current_user_id,
                     Attempt.status == AttemptStatus.STARTED,
-                    Attempt.expires_at > datetime.datetime.now(datetime.UTC),
+                    Attempt.expires_at > timing.now_utc(),
                 )
             )
         sections = await section_views(db, assessment, student=True, attempt=active)
@@ -404,7 +405,7 @@ class AssessmentService:
         Returns a minimal outcome describing what the client should do next.
         Never returns scores or answers.
         """
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
 
         # Serialize the whole claim against concurrent starts/completions for
         # the same account so eligibility is decided on a stable snapshot.
@@ -505,7 +506,7 @@ class AssessmentService:
         # status before deciding, so an abandoned timer never masquerades as a
         # resumable diagnostic.
         exp = _ensure_utc(primary.expires_at)
-        if primary.status == AttemptStatus.STARTED and exp and now > exp:
+        if primary.status == AttemptStatus.STARTED and exp and now >= exp:
             await AssessmentService.submit_attempt(
                 db=db,
                 attempt_id=primary.id,
@@ -611,6 +612,11 @@ class AssessmentService:
                     db, attempt=stale, user_id=user_id
                 )
 
+        from app.modules.billing.assessment_usage import record_diagnostic
+
+        for linked in guest_attempts:
+            if linked.user_id == user_id and linked.status == AttemptStatus.SUBMITTED:
+                await record_diagnostic(db, linked)
         if outcome == "account_completed_preserved" and account_completed is not None:
             delivered = await load_delivered_items(db, primary.id)
             if delivered:
@@ -661,7 +667,7 @@ class AssessmentService:
         from persisted answers with the shared scoring engine so the replay
         never fabricates a result.
         """
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
 
         if attempt.status != AttemptStatus.SUBMITTED:
             # Never generate completion learning rows for an incomplete attempt.
@@ -754,7 +760,9 @@ class AssessmentService:
         Exactly one owner must be provided: an authenticated ``user_id`` or an
         anonymous ``guest_session_id``.
         """
+        from app.modules.billing.assessment_usage import reserve_test
         from app.modules.billing.learning_access import LearningAccess
+        from app.modules.learning.simulations import assessment_quote
 
         if (user_id is None) == (guest_session_id is None):
             raise AppException(
@@ -764,21 +772,33 @@ class AssessmentService:
             )
         if user_id:
             await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
-        digest=None
+        digest = None
         if confirmed_quote is not None:
             from app.modules.billing.assessment_quotes import confirmation_id
-            from app.modules.learning.simulations import assessment_quote
-            digest=confirmation_id(confirmed_quote)
-            replay=await db.scalar(select(Attempt).where(Attempt.user_id==user_id,Attempt.assessment_id==assessment_id,Attempt.confirmation_id==digest).options(selectinload(Attempt.answers)))
+
+            digest = confirmation_id(confirmed_quote)
+            replay = await db.scalar(
+                select(Attempt)
+                .where(
+                    Attempt.user_id == user_id,
+                    Attempt.assessment_id == assessment_id,
+                    Attempt.confirmation_id == digest,
+                )
+                .options(selectinload(Attempt.answers))
+            )
             if replay is not None:
                 return replay
-            await assessment_quote(db,await db.get(User,user_id),assessment_id,confirmed_quote)
         owner_filter = _attempt_owner_filter(user_id=user_id, guest_session_id=guest_session_id)
-        assessment = await db.scalar(
-            select(Assessment).where(
-                Assessment.id == assessment_id,
+        assessment = await db.get(Assessment, assessment_id)
+        if assessment is not None:
+            # Re-read under the lock without expiring already-loaded section trees.
+            await db.refresh(
+                assessment,
+                attribute_names=[column.key for column in Assessment.__table__.columns],
+                with_for_update={"read": True},
             )
-        )
+        if assessment is not None and guest_session_id and not assessment.is_diagnostic:
+            raise AppException("Authentification requise.", "ATTEMPT_OWNER_REQUIRED", 401)
         if assessment is not None and not assessment.is_published and not reservation_reference:
             active = await db.scalar(
                 select(Attempt)
@@ -786,7 +806,7 @@ class AssessmentService:
                     Attempt.assessment_id == assessment_id,
                     owner_filter,
                     Attempt.status == AttemptStatus.STARTED,
-                    Attempt.expires_at > datetime.datetime.now(datetime.UTC),
+                    Attempt.expires_at > timing.now_utc(),
                 )
                 .options(selectinload(Attempt.answers))
             )
@@ -799,17 +819,32 @@ class AssessmentService:
                 code="ASSESSMENT_NOT_FOUND",
                 status_code=404,
             )
+        if confirmed_quote is not None:
+            await assessment_quote(db, await db.get(User, user_id), assessment_id, confirmed_quote)
         reservation = None
         if reservation_reference:
             from app.modules.billing.learning_access_models import LearningUsage
+            from app.modules.learning.journey_models import SimulationPart, SimulationRun
 
             reservation = await db.scalar(
-                select(LearningUsage).where(
+                select(LearningUsage)
+                .join(SimulationPart, SimulationPart.usage_reference == LearningUsage.reference)
+                .join(SimulationRun, SimulationRun.id == SimulationPart.simulation_id)
+                .where(
+                    SimulationRun.user_id == user_id,
+                    SimulationRun.closed_at.is_(None),
+                    SimulationRun.reservation_deadline > timing.now_utc(),
+                    SimulationPart.kind == "comprehension",
+                    SimulationPart.activity_id.is_(None),
+                    SimulationPart.content_id == assessment_id,
+                    SimulationPart.content_version == expected_version,
+                    LearningUsage.target_id.is_(None),
                     LearningUsage.user_id == user_id,
                     LearningUsage.feature == "mock_tests",
                     LearningUsage.reference == reservation_reference,
                     LearningUsage.status == "reserved",
                 )
+                .with_for_update(of=LearningUsage)
             )
             if (
                 not reservation
@@ -827,7 +862,7 @@ class AssessmentService:
         if lock_owner is not None:
             await _acquire_owner_lock(db, namespace=1, owner_id=lock_owner)
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
 
         # Resume the single in-flight attempt before applying the attempt quota:
         # a page refresh must never consume or be blocked by the attempt limit.
@@ -842,7 +877,7 @@ class AssessmentService:
         )
         if existing_active:
             exp = _ensure_utc(existing_active.expires_at)
-            if exp and now <= exp:
+            if exp and now < exp:
                 if reservation and reservation.target_id != existing_active.id:
                     raise AppException(
                         "Terminez la tentative de lecture et écoute déjà en cours.",
@@ -908,7 +943,17 @@ class AssessmentService:
 
         # Ordinary assessment quotas also count unfinished attempts.
         if not assessment.is_diagnostic and assessment.max_attempts is not None:
+            from app.modules.billing.learning_access_models import LearningUsage
+
+            failed = select(LearningUsage.id).where(
+                LearningUsage.target_id == Attempt.id,
+                LearningUsage.user_id == Attempt.user_id,
+                LearningUsage.feature == "mock_tests",
+                LearningUsage.status == "released",
+                LearningUsage.assessment_terms["outcome"].as_string() == "delivery_failure",
+            )
             attempt_count_stmt = select(func.count(Attempt.id)).where(
+                ~failed.exists(),
                 Attempt.assessment_id == assessment_id,
                 owner_filter,
             )
@@ -953,13 +998,19 @@ class AssessmentService:
         version_num = latest_version.version if latest_version else assessment.version
 
         form = None
+        playback = []
         if assessment.template_config or (latest_version and latest_version.template_config):
             from .template_service import freeze_form
 
             form = await freeze_form(db, assessment, latest_version, user_id)
-            now = datetime.datetime.now(datetime.UTC)
+        elif latest_version and not assessment.is_diagnostic:
+            from .playback_schedule import fixed_schedule
+
+            playback = await fixed_schedule(
+                db, latest_version.sections_snapshot, latest_version.duration_seconds
+            )
         # Initialize fresh attempt with server-controlled clock
-        started_at = now
+        started_at = timing.now_utc()
         expires_at = started_at + (
             datetime.timedelta(hours=RESUME_HOURS)
             if assessment.is_diagnostic
@@ -971,6 +1022,13 @@ class AssessmentService:
         )
 
         new_attempt = Attempt(
+            timing_snapshot={
+                "profile": "diagnostic-resume-v1"
+                if assessment.is_diagnostic
+                else "practice-countdown-v1",
+                "duration_seconds": int((expires_at - started_at).total_seconds()),
+                "playback_events": playback,
+            },
             form_snapshot=form,
             confirmation_id=digest,
             diagnostic_format=diagnostic_format if assessment.is_diagnostic else None,
@@ -983,52 +1041,43 @@ class AssessmentService:
             started_at=started_at,
             expires_at=expires_at,
         )
-        db.add(new_attempt)
-        try:
-            await db.flush()
-        except IntegrityError:
-            # A concurrent start won the partial unique index race. Roll back
-            # only if we can hand back the winning in-flight attempt.
-            await db.rollback()
-            winner = await db.scalar(
-                select(Attempt)
-                .where(
-                    Attempt.assessment_id == assessment_id,
-                    owner_filter,
-                    Attempt.status.in_((AttemptStatus.CREATED, AttemptStatus.STARTED)),
+        async with db.begin_nested():
+            try:
+                async with db.begin_nested():
+                    db.add(new_attempt)
+                    await db.flush()
+            except IntegrityError:
+                # The savepoint rolls back only the conflicting insert.
+                winner = await db.scalar(
+                    select(Attempt)
+                    .where(
+                        Attempt.assessment_id == assessment_id,
+                        owner_filter,
+                        Attempt.status.in_((AttemptStatus.CREATED, AttemptStatus.STARTED)),
+                    )
+                    .options(selectinload(Attempt.answers))
                 )
-                .options(selectinload(Attempt.answers))
-            )
-            if winner is None:
-                raise
-            logger.info(
-                "concurrent_attempt_start_resolved",
-                attempt_id=str(winner.id),
-                has_guest_owner=guest_session_id is not None,
-            )
-            return winner
+                if winner is None:
+                    raise
+                logger.info(
+                    "concurrent_attempt_start_resolved",
+                    attempt_id=str(winner.id),
+                    has_guest_owner=guest_session_id is not None,
+                )
+                return winner
 
-        if form:
-            from .template_service import log_form
+            if form:
+                from .template_service import log_form
 
-            log_form(db, new_attempt)
-            await db.flush()
-        if reservation:
-            reservation.target_id = new_attempt.id
-            reservation.status = "consumed"
-            await db.flush()
-        elif learner:
-            usage = await LearningAccess.consume(
-                db,
-                learner,
-                "mock_tests",
-                str(new_attempt.id),
-                reserve=True,
-                allow_referral=assessment.assessment_type == AssessmentType.MIXED,
-            )
-            usage.target_id = new_attempt.id
-            usage.status="consumed"
-            await db.flush()
+                log_form(db, new_attempt)
+                await db.flush()
+            if reservation:
+                reservation.target_id = new_attempt.id
+                reservation.status = "consumed"
+                await db.flush()
+            elif learner:
+                quote = await assessment_quote(db, learner, assessment_id, confirmed_quote)
+                await reserve_test(db, learner, new_attempt, assessment, quote)
 
         # Reload with answers relationship populated
         result = await db.execute(
@@ -1079,9 +1128,9 @@ class AssessmentService:
             )
 
         # Automatic expiry check
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         exp = _ensure_utc(attempt.expires_at)
-        if attempt.status == AttemptStatus.STARTED and exp and now > exp:
+        if attempt.status == AttemptStatus.STARTED and exp and now >= exp:
             await AssessmentService.submit_attempt(
                 db=db,
                 attempt_id=attempt.id,
@@ -1131,9 +1180,9 @@ class AssessmentService:
                 status_code=403,
             )
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         exp = _ensure_utc(attempt.expires_at)
-        is_expired = bool(exp and now > exp)
+        is_expired = bool(exp and now >= exp)
 
         if attempt.status == AttemptStatus.STARTED and is_expired:
             await AssessmentService.submit_attempt(
@@ -1148,7 +1197,7 @@ class AssessmentService:
 
         remaining = 0
         if not is_expired and exp and exp > now and attempt.status == AttemptStatus.STARTED:
-            remaining = int((exp - now).total_seconds())
+            remaining = timing.remaining(exp, now)
 
         answers_map: dict[str, Any] = {}
         for a in attempt.answers:
@@ -1179,6 +1228,7 @@ class AssessmentService:
             "status": attempt.status,
             "started_at": _ensure_utc(attempt.started_at),
             "expires_at": exp,
+            "timing_profile": (attempt.timing_snapshot or {}).get("profile", "legacy"),
             "server_time": now,
             "remaining_seconds": remaining,
             "is_expired": is_expired
@@ -1203,9 +1253,7 @@ class AssessmentService:
         if not _owns_attempt(attempt, user_id=user_id, guest_session_id=None):
             raise AppException("Accès refusé.", "FORBIDDEN_RESOURCE", 403)
         exp = _ensure_utc(attempt.expires_at)
-        if attempt.status != AttemptStatus.STARTED or (
-            exp and exp <= datetime.datetime.now(datetime.UTC)
-        ):
+        if attempt.status != AttemptStatus.STARTED or (exp and exp <= timing.now_utc()):
             raise AppException("Cette tentative est terminée.", "ATTEMPT_EXPIRED", 409)
         if attempt.assessment.is_diagnostic:
             raise AppException("Utilisez le parcours diagnostic.", "DIAGNOSTIC_NAVIGATION", 409)
@@ -1314,7 +1362,7 @@ class AssessmentService:
                 ),
             )
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         exp = _ensure_utc(attempt.expires_at)
         if attempt.status in (
             AttemptStatus.SUBMITTED,
@@ -1322,7 +1370,7 @@ class AssessmentService:
             AttemptStatus.ABANDONED,
         ):
             return finished_payload()
-        if exp and now > exp:
+        if exp and now >= exp:
             await AssessmentService.submit_attempt(
                 db=db,
                 attempt_id=attempt_id,
@@ -1562,6 +1610,7 @@ class AssessmentService:
                 .selectinload(Question.options)
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         result = await db.execute(stmt)
         attempt = result.scalar_one_or_none()
@@ -1580,7 +1629,7 @@ class AssessmentService:
             )
 
         # Check attempt state and expiration
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         exp = _ensure_utc(attempt.expires_at)
         if attempt.status in (AttemptStatus.SUBMITTED, AttemptStatus.ABANDONED):
             raise AppException(
@@ -1589,7 +1638,7 @@ class AssessmentService:
                 status_code=400,
             )
 
-        if attempt.status == AttemptStatus.EXPIRED or (exp and now > exp):
+        if attempt.status == AttemptStatus.EXPIRED or (exp and now >= exp):
             await AssessmentService.submit_attempt(
                 db=db,
                 attempt_id=attempt_id,
@@ -1892,11 +1941,13 @@ class AssessmentService:
                 )
                 if score:
                     return attempt, score
+                if attempt.status == AttemptStatus.ABANDONED:
+                    raise AppException("Tentative annulée.", "ATTEMPT_CLOSED", 409)
 
             # Check server-side time expiration
-            now = datetime.datetime.now(datetime.UTC)
+            now = timing.now_utc()
             exp = _ensure_utc(attempt.expires_at)
-            is_late = bool(exp and now > exp)
+            is_late = bool(exp and now >= exp)
             if is_late:
                 attempt.status = AttemptStatus.EXPIRED
             else:
@@ -2052,6 +2103,15 @@ class AssessmentService:
 
             await db.flush()
 
+            if attempt.user_id:
+                from app.modules.billing.assessment_usage import record_diagnostic, settle_test
+
+                if assessment.is_diagnostic:
+                    if diagnostic_complete:
+                        await record_diagnostic(db, attempt)
+                else:
+                    await settle_test(db, attempt)
+
             # Trigger learning engine hook for mistake logging, skill tracking & recommendations.
             # Guest-owned attempts (user_id is None) have no registered student to
             # attribute learning rows to; replaying them after account claim is
@@ -2121,9 +2181,9 @@ class AssessmentService:
             )
 
         if attempt.status in (AttemptStatus.CREATED, AttemptStatus.STARTED):
-            now = datetime.datetime.now(datetime.UTC)
+            now = timing.now_utc()
             exp = _ensure_utc(attempt.expires_at)
-            if exp and now > exp:
+            if exp and now >= exp:
                 # Expire and score
                 await AssessmentService.submit_attempt(
                     db=db,
@@ -2497,7 +2557,7 @@ class AssessmentService:
         user_id: uuid.UUID,
     ) -> dict[str, Any] | None:
         """Fetch ongoing active attempt for student with calculated remaining time."""
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         stmt = (
             select(Attempt)
             .join(Assessment)
@@ -2530,7 +2590,7 @@ class AssessmentService:
             if attempt.assessment
             else 0
         )
-        remaining = int((exp - now).total_seconds())
+        remaining = timing.remaining(exp, now)
 
         return {
             "id": attempt.id,
@@ -2540,7 +2600,10 @@ class AssessmentService:
             if attempt.assessment
             else AssessmentType.MIXED,
             "level": "B1-C1",
-            "duration_seconds": attempt.assessment.duration_seconds if attempt.assessment else 3600,
+            "duration_seconds": (attempt.timing_snapshot or {}).get(
+                "duration_seconds",
+                attempt.assessment.duration_seconds if attempt.assessment else 3600,
+            ),
             "remaining_seconds": max(0, remaining),
             "started_at": attempt.started_at,
             "expires_at": attempt.expires_at,
@@ -2557,7 +2620,7 @@ class AssessmentService:
         assessment_id: uuid.UUID | None = None,
     ) -> list[dict[str, Any]]:
         """Fetch past completed and expired assessment attempts for student history."""
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         stmt = (
             select(Attempt)
             .join(Assessment)

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import AppException
+from app.core.storage import StorageService, get_storage
 from app.modules.auth.dependencies import require_role
 from app.modules.billing.learning_access import ORAL_PRACTICE, LearningAccess
 from app.modules.billing.learning_access_models import LearningReferralCode
@@ -49,6 +50,7 @@ from app.modules.learning.journey_schemas import (
     SessionAnswer,
     SessionResponse,
     SessionStart,
+    SessionTimeline,
     SimulationComponentKind,
     SimulationConfirmation,
     SimulationQuote,
@@ -151,16 +153,19 @@ async def launch_quick(
     return result
 
 
+@router.post("/simulations/quote", response_model=SimulationQuote)
 @router.get("/students/me/simulations/full/quote", response_model=SimulationQuote)
 async def full_simulation_quote(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
     return await simulations.quote_full(db, user)
 
 
+@router.get("/exam-sessions/me/active", response_model=SimulationView | None)
 @router.get("/students/me/simulations/full/active", response_model=SimulationView | None)
 async def active_full_simulation(db: AsyncSession = Depends(get_db), user: User = Depends(student)):
     return await simulations.active_view(db, user.id)
 
 
+@router.post("/simulations/start", response_model=SimulationView, status_code=201)
 @router.post("/students/me/simulations/full", response_model=SimulationView, status_code=201)
 async def reserve_full_simulation(
     body: SimulationConfirmation, db: AsyncSession = Depends(get_db), user: User = Depends(student)
@@ -168,6 +173,8 @@ async def reserve_full_simulation(
     return await simulations.start_full(db, user, body.request_id, body.quote_key)
 
 
+@router.post("/exam-sessions/{run_id}/sync", response_model=SimulationView)
+@router.get("/exam-sessions/{run_id}/state", response_model=SimulationView)
 @router.get("/students/me/simulations/full/{run_id}", response_model=SimulationView)
 async def get_full_simulation(
     run_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)
@@ -185,6 +192,42 @@ async def start_full_simulation_part(
     return await simulations.start_part(db, user, run_id, kind)
 
 
+@router.post("/exam-sessions/{run_id}/parts/{kind}/submit", response_model=SimulationView)
+async def submit_simulation_part(
+    run_id: uuid.UUID,
+    kind: Literal["comprehension", "writing_a", "writing_b", "EO_A", "EO_B"],
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+    storage: StorageService = Depends(get_storage),
+):
+    return await simulations.submit_part(db, user, run_id, kind, storage)
+
+
+@router.get("/exam-sessions/{run_id}/timeline", response_model=SessionTimeline)
+async def session_timeline(
+    run_id: uuid.UUID,
+    page: Page = 1,
+    page_size: Size = 20,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(student),
+):
+    run = await simulations.owned_run(db, user.id, run_id)
+    await simulations.view_run(db, run)
+    entries = sorted(
+        (run.timing_snapshot or {}).get("timeline", {}).items(),
+        key=lambda pair: dt.datetime.fromisoformat(pair[1]),
+    )
+    return {
+        "items": [
+            {"key": k, "at": v} for k, v in entries[(page - 1) * page_size : page * page_size]
+        ],
+        "total": len(entries),
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@router.post("/exam-sessions/{run_id}/close", response_model=SimulationView)
 @router.post("/students/me/simulations/full/{run_id}/close", response_model=SimulationView)
 async def close_full_simulation(
     run_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(student)

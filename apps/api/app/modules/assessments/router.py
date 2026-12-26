@@ -12,8 +12,9 @@ from app.core.database import get_db
 from app.core.exceptions import AppException
 from app.core.storage import StorageService, get_storage
 from app.modules.admin.bank_asset_service import resolve_document_assets
+from app.modules.assessments import timing
 from app.modules.assessments.bank_schemas import ResolvedBankAssetList
-from app.modules.assessments.enums import AssessmentType
+from app.modules.assessments.enums import AssessmentType, AttemptStatus
 from app.modules.assessments.models import AssessmentSection, AssessmentSectionQuestion
 from app.modules.assessments.schemas import (
     ActiveAttemptResponse,
@@ -211,18 +212,20 @@ async def start_attempt(
 ) -> AttemptDetailResponse:
     """Initialize or resume an exam attempt with server-controlled start and expiration timestamps."""
     attempt = await AssessmentService.create_attempt(
-        db=db,assessment_id=assessment_id,user_id=current_user.id,
+        db=db,
+        assessment_id=assessment_id,
+        user_id=current_user.id,
         confirmed_quote=body.quote_key if body else None,
     )
-    now = datetime.datetime.now(datetime.UTC)
+    now = timing.now_utc()
     remaining = 0
     exp = (
         attempt.expires_at
         if (attempt.expires_at and attempt.expires_at.tzinfo)
         else (attempt.expires_at.replace(tzinfo=datetime.UTC) if attempt.expires_at else None)
     )
-    if exp and exp > now:
-        remaining = int((exp - now).total_seconds())
+    if attempt.status == AttemptStatus.STARTED and exp and exp > now:
+        remaining = timing.remaining(exp, now)
 
     return AttemptDetailResponse(
         id=attempt.id,
@@ -268,15 +271,15 @@ async def get_attempt(
         current_user_id=current_user.id,
         is_admin=is_admin,
     )
-    now = datetime.datetime.now(datetime.UTC)
+    now = timing.now_utc()
     remaining = 0
     exp = (
         attempt.expires_at
         if (attempt.expires_at and attempt.expires_at.tzinfo)
         else (attempt.expires_at.replace(tzinfo=datetime.UTC) if attempt.expires_at else None)
     )
-    if exp and exp > now:
-        remaining = int((exp - now).total_seconds())
+    if attempt.status == AttemptStatus.STARTED and exp and exp > now:
+        remaining = timing.remaining(exp, now)
 
     return AttemptDetailResponse(
         id=attempt.id,

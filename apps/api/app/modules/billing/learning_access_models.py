@@ -3,13 +3,22 @@
 import datetime
 import uuid
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import TimeStampedUUIDModel
 
 
 class LearningUsage(TimeStampedUUIDModel):
+    assessment_terms: Mapped[dict | None] = mapped_column(JSON)
     __tablename__ = "learning_usage"
     __table_args__ = (
         UniqueConstraint("user_id", "feature", "reference", name="uq_learning_usage_reference"),

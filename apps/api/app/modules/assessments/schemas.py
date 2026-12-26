@@ -339,6 +339,7 @@ class AttemptStateResponse(BaseModel):
     status: AttemptStatus
     started_at: datetime.datetime | None = None
     expires_at: datetime.datetime | None = None
+    timing_profile: str = "legacy"
     server_time: datetime.datetime
     remaining_seconds: int
     is_expired: bool

@@ -1167,10 +1167,16 @@ def process_learning_feedback_task():
 @celery_app.task(name="tasks.release_simulation_reservations")
 def release_simulation_reservations_task():
     async def drain():
+        from app.modules.billing.assessment_usage import settle_elapsed_holds
+        from app.modules.learning.exam_session import recover_elapsed
         from app.modules.learning.simulations import release_expired_runs
 
         async with async_session_factory() as db:
-            return {"runs": await release_expired_runs(db)}
+            runs = await release_expired_runs(db)
+            holds = await settle_elapsed_holds(db)
+            await db.commit()
+            recovered = await recover_elapsed(db)
+            return {"runs": runs, "test_holds": holds, "recovered": recovered}
 
     return run_async(drain())
 

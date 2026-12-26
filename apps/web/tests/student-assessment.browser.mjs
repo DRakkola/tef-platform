@@ -192,7 +192,7 @@ try {
     else if (pathname.endsWith("/assessments"))
       data = { items: [assessment], total: 1, page: 1, page_size: 12 };
     else if (pathname.endsWith("/assessments/student-exam/access"))
-      data = {allowed:true, quote_key:"test-quote",deadline:null,referral_cost:0,referral_balance:0,message:null,lines:[{component:"comprehension",duration_seconds:1200,source:"included",wallet_cost:0,wallet_balance:0,included_remaining:2,pack_remaining:0,referral_remaining:0,reset_at:null}]};
+      data = {allowed:true, quote_key:"test-quote",deadline:null,referral_cost:0,referral_balance:0,message:null,lines:[{component:"comprehension",reserved_units:1,unit:"activity",period_basis:"billing_period",duration_seconds:1200,source:"included",wallet_cost:0,wallet_balance:0,included_remaining:2,pack_remaining:0,referral_remaining:0,reset_at:null}]};
     else if (pathname.endsWith("/assessments/student-exam")) data = process.env.TEMPLATE_QA ? {...assessment,planned_question_count:2,sections:started?assessment.sections:[]} : assessment;
     else if (pathname.endsWith("/assessments/student-exam/attempts")) {
       started = true;
@@ -308,7 +308,97 @@ try {
       `Overflow: ${name}`,
     );
   };
-  if(process.env.TEMPLATE_QA){
+  if (process.env.BILLING_QA) {
+    page.setDefaultTimeout(15000);
+    await page.route("**/api/v1/students/me/simulations/full/*", (route) => {
+      const q = {
+        allowed: true,
+        quote_key: "a".repeat(64),
+        quote_expires_at: new Date(Date.now() + 300000).toISOString(),
+        deadline: new Date(Date.now() + 172800000).toISOString(),
+        referral_cost: 0,
+        referral_balance: 0,
+        message: null,
+        lines: ["comprehension", "writing_a", "writing_b", "speaking"].map(
+          (component, i) => ({
+            component,
+            source: "included",
+            wallet_cost: 0,
+            wallet_balance: 0,
+            included_remaining: i === 3 ? 600 : 2,
+            pack_remaining: i === 3 ? 500 : 0,
+            referral_remaining: 0,
+            reset_at: null,
+            duration_seconds: [6000, 1500, 2100, 900][i],
+            period_basis: "billing_period",
+            reserved_units: i === 3 ? 900 : 1,
+            unit: i === 3 ? "seconds" : "activity",
+          }),
+        ),
+      };
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(route.request().url().endsWith("active") ? null : q),
+      });
+    });
+    for (const width of [1440, 390]) {
+      await page.emulateMedia({
+        colorScheme: width === 390 ? "dark" : "light",
+        reducedMotion: "reduce",
+      });
+      await page.setViewportSize({ width, height: 900 });
+      for (const full of [false, true]) {
+        const name = (full ? "simulation" : "assessment") + "-" + width;
+        await page.goto(
+          base + (full ? "/simulations/full" : "/assessments/student-exam"),
+        );
+        const trigger = page.getByRole("button", {
+          name: full ? /Vérifier mon accès/ : /Commencer l'évaluation/,
+        });
+        await trigger.focus();
+        await page.keyboard.press("Enter");
+        const dialog = page.getByRole("dialog");
+        await dialog
+          .getByText(
+            full
+              ? /600 s incluses par période d’abonnement \+ 300 s du pack/
+              : /allocation incluse par période/,
+          )
+          .waitFor();
+        await dialog
+          .getByRole("button", {
+            name: full ? /Confirmer et réserver/ : /Démarrer le chronomètre/,
+          })
+          .waitFor();
+        await page.waitForTimeout(400);
+        await capture(name);
+        assert.equal(
+          await dialog.evaluate((el) => el.scrollWidth > el.clientWidth + 1),
+          false,
+        );
+        const confirm = dialog.getByRole("button", {
+          name: full ? /Confirmer et réserver/ : /Démarrer le chronomètre/,
+        });
+        await confirm.focus();
+        await confirm.scrollIntoViewIfNeeded();
+        assert.equal(await confirm.isEnabled(), true);
+        if (width === 390)
+          await page.screenshot({
+            path: path.join(output, name + "-actions.png"),
+          });
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(
+          await trigger.evaluate((el) => document.activeElement === el),
+          true,
+        );
+        console.log(name, "OK");
+      }
+    }
+    assert.equal(actions.length, 0);
+    assert.equal(errors.length, 0, errors.join("\n"));
+  } else if(process.env.TEMPLATE_QA){
     page.setDefaultTimeout(10000);
     await page.goto(base+"/assessments/student-exam");
     await page.getByText("Un test à composition variable").waitFor();

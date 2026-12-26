@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import AppException
 from app.core.storage import StorageService
 from app.modules.admin.models import WritingTaskVersion
+from app.modules.assessments import timing
 from app.modules.learning.models import (
     Mistake,
     StudentActivityEvent,
@@ -111,7 +112,7 @@ class WritingService:
         if version is None:
             task = await WritingService.get_task(db, task_id)
             version = await WritingService.pin_task_version(db, task)
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
 
         # Check for existing active draft attempt
         stmt = (
@@ -127,7 +128,7 @@ class WritingService:
 
         if existing:
             exp = _ensure_utc(existing.expires_at)
-            if exp and now <= exp:
+            if exp and now < exp:
                 logger.info(
                     "resuming_writing_attempt",
                     attempt_id=str(existing.id),
@@ -260,6 +261,8 @@ class WritingService:
             select(WritingAttempt)
             .where(WritingAttempt.id == attempt_id)
             .options(selectinload(WritingAttempt.task))
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if not attempt:
             raise AppException(
@@ -275,15 +278,15 @@ class WritingService:
                 status_code=403,
             )
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         exp = _ensure_utc(attempt.expires_at)
-        if attempt.status == WritingAttemptStatus.DRAFT and exp and now > exp:
+        if attempt.status == WritingAttemptStatus.DRAFT and exp and now >= exp:
             attempt.status = WritingAttemptStatus.EXPIRED
             await db.flush()
 
         remaining_seconds = 0
-        if exp and now < exp:
-            remaining_seconds = int((exp - now).total_seconds())
+        if attempt.status == WritingAttemptStatus.DRAFT and exp and now < exp:
+            remaining_seconds = timing.remaining(exp, now)
 
         return attempt, remaining_seconds
 
@@ -309,6 +312,8 @@ class WritingService:
                 status_code=400,
             )
 
+        if attempt.status == WritingAttemptStatus.ABANDONED:
+            raise AppException("Tentative annulée.", "ATTEMPT_CLOSED", 409)
         if attempt.status == WritingAttemptStatus.EXPIRED or remaining_seconds <= 0:
             attempt.status = WritingAttemptStatus.EXPIRED
             await db.flush()
@@ -330,7 +335,7 @@ class WritingService:
         else:
             new_rev = attempt.current_revision + 1
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         word_count = count_words_french(content)
 
         attempt.content = content
@@ -365,6 +370,7 @@ class WritingService:
                 .where(WritingAttempt.id == attempt_id)
                 .options(selectinload(WritingAttempt.submission))
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
             attempt = await db.scalar(stmt)
             if not attempt:
@@ -391,10 +397,12 @@ class WritingService:
                 if sub:
                     return attempt, sub
 
+            if attempt.status == WritingAttemptStatus.ABANDONED:
+                raise AppException("Tentative annulée.", "ATTEMPT_CLOSED", 409)
             # Server clock verification
-            now = datetime.datetime.now(datetime.UTC)
+            now = timing.now_utc()
             exp = _ensure_utc(attempt.expires_at)
-            if exp and now > exp:
+            if exp and now >= exp:
                 attempt.status = WritingAttemptStatus.EXPIRED
                 await db.flush()
                 raise AppException(

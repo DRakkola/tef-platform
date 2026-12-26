@@ -11,6 +11,7 @@ from uuid import UUID
 from app.core.exceptions import AppException
 
 from .template_config import Cell, TemplateConfig
+from .timing import CO_MS
 
 ALGORITHM = "bundle-v1"
 EXPOSURE_POLICY = "last10-or-30days-v1"
@@ -157,7 +158,7 @@ def assemble(
                 for q in unit.members:
                     if q.audio_event and q.source_ms:
                         schedule.setdefault(q.audio_event, q.source_ms)
-                if sum(schedule.values()) > 2400000:
+                if sum(schedule.values()) > CO_MS:
                     continue
                 if any(
                     q.audio_event and schedule.get(q.audio_event) != q.source_ms

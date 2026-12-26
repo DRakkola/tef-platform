@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppException
 from app.modules.admin.speaking_scenario_models import SpeakingScenario
+from app.modules.assessments import timing
 from app.modules.speaking.enums import (
     ConversationState,
     ExamSectionType,
@@ -170,6 +171,7 @@ class SpeakingExamService:
             current_section_type=ExamSectionType.SECTION_A,
             topic=topic,
             target_level=target_level,
+            timing_snapshot={"profile": "oral-practice-v1", "prep": timing.PRACTICE_PREP},
             total_duration_minutes=15,
             config_version="v2",
         )
@@ -229,6 +231,8 @@ class SpeakingExamService:
                 selectinload(SpeakingExam.evaluation),
             )
             .where(SpeakingExam.id == exam_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         res = await db.execute(stmt)
         exam = res.scalar_one_or_none()
@@ -280,16 +284,22 @@ class SpeakingExamService:
         exam = await SpeakingExamService.get_exam(db, exam_id, user_id)
         if len(exam.sections) != 2:
             raise _bad_request("Utilisez le démarrage de la session de pratique.")
+        run = None
         if not exam.started_at:
             run = await db.scalar(
                 select(SimulationRun)
                 .join(SimulationPart)
-                .where(SimulationPart.activity_id == exam_id, SimulationPart.kind == "speaking")
+                .where(
+                    SimulationPart.activity_id == exam_id,
+                    SimulationPart.kind == "speaking",
+                    SimulationRun.user_id == user_id,
+                )
+                .with_for_update(of=SimulationRun)
+                .execution_options(populate_existing=True)
             )
             if run and (
                 run.closed_at
-                or run.reservation_deadline.replace(tzinfo=datetime.UTC)
-                <= datetime.datetime.now(datetime.UTC)
+                or run.reservation_deadline.replace(tzinfo=datetime.UTC) <= timing.now_utc()
             ):
                 raise AppException(
                     "La réservation de cette simulation a expiré.",
@@ -314,9 +324,14 @@ class SpeakingExamService:
         if exam.started_at:
             return exam
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         from app.modules.billing.learning_access_models import LearningUsage
 
+        if run and run.timing_snapshot:
+            from app.modules.learning.exam_session import ExamSessionService
+
+            session_clock = ExamSessionService(run)
+            session_clock.start("speaking", now)
         marker = await db.scalar(
             select(LearningUsage).where(
                 LearningUsage.target_id == exam.session_id,
@@ -371,7 +386,7 @@ class SpeakingExamService:
         Idempotent on repeated calls.
         """
         exam = await SpeakingExamService.get_exam(db, exam_id, user_id)
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
 
         if len(exam.sections) != 2:
             raise _bad_request("Terminez la session de pratique.")
@@ -399,7 +414,7 @@ class SpeakingExamService:
 
             exam.status = SpeakingExamState.SECTION_B_PREPARING
             exam.current_section_type = ExamSectionType.SECTION_B
-            await db.commit()
+            await db.flush()
             logger.info("speaking_section_a_completed", exam_id=str(exam.id))
             return await SpeakingExamService.get_exam(db, exam_id, user_id)
 
@@ -429,7 +444,7 @@ class SpeakingExamService:
                 exam.session.status = SpeakingSessionState.COMPLETED
                 exam.session.ended_at = now
 
-            await db.commit()
+            await db.flush()
             logger.info("speaking_exam_completed", exam_id=str(exam.id))
 
             # Auto-evaluate session asynchronously or inline if service available
@@ -459,7 +474,7 @@ class SpeakingExamService:
                     f"Cannot start Section B: Exam is in state {exam.status.value}, expected SECTION_B_PREPARING."
                 )
 
-            now = datetime.datetime.now(datetime.UTC)
+            now = timing.now_utc()
             sec_b = next(
                 (s for s in exam.sections if s.section_type == ExamSectionType.SECTION_B), None
             )
@@ -493,7 +508,7 @@ class SpeakingExamService:
     ) -> SpeakingExamStateResponse:
         """Get authoritative real-time state, countdown timer, and turn permission."""
         exam = await SpeakingExamService.get_exam(db, exam_id, user_id)
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
 
         current_sec = None
         rem_sec = 0
@@ -508,17 +523,20 @@ class SpeakingExamService:
 
         sec_expires = _ensure_utc(current_sec.expires_at) if current_sec else None
         if current_sec and current_sec.status == SpeakingSectionState.ACTIVE and sec_expires:
-            delta = (sec_expires - now).total_seconds()
-            rem_sec = max(0, int(delta))
+            rem_sec = timing.remaining(sec_expires, now)
             can_submit = rem_sec > 0
             can_advance = True
         elif exam.status == SpeakingExamState.SECTION_B_PREPARING:
             completed = _ensure_utc(exam.sections[0].completed_at) or now
-            rem_sec = max(0, 60 - int((now - completed).total_seconds()))
+            rem_sec = timing.remaining(
+                completed
+                + datetime.timedelta(seconds=(exam.timing_snapshot or {}).get("prep", 60)),
+                now,
+            )
             can_submit = False
             can_advance = True
         elif exam.status in (SpeakingExamState.CREATED, SpeakingExamState.READY):
-            rem_sec = SECTION_A_DURATION_SECONDS
+            rem_sec = current_sec.duration_seconds if current_sec else SECTION_A_DURATION_SECONDS
             can_submit = False
             can_advance = True
 
@@ -528,7 +546,13 @@ class SpeakingExamService:
             exam.current_section_type == ExamSectionType.SECTION_A
             and exam.status == SpeakingExamState.SECTION_A_ACTIVE
         ):
-            total_rem += SECTION_B_DURATION_SECONDS
+            total_rem += sum(
+                s.duration_seconds
+                for s in exam.sections
+                if s.section_type == ExamSectionType.SECTION_B
+            )
+        elif exam.status == SpeakingExamState.SECTION_B_PREPARING:
+            total_rem = current_sec.duration_seconds if current_sec else SECTION_B_DURATION_SECONDS
 
         conv_state = ConversationState.IDLE
         if exam.status in (SpeakingExamState.SECTION_A_ACTIVE, SpeakingExamState.SECTION_B_ACTIVE):
@@ -557,6 +581,8 @@ class SpeakingExamService:
         prep_sec = rem_sec if exam.status == SpeakingExamState.SECTION_B_PREPARING else None
 
         return SpeakingExamStateResponse(
+            timing_profile=(exam.timing_snapshot or {}).get("profile", "legacy-practice"),
+            server_time=now,
             exam_id=exam.id,
             status=exam.status,
             current_section_type=exam.current_section_type,
@@ -598,6 +624,8 @@ class SpeakingExamService:
             existing_res = await db.execute(existing_stmt)
             existing_turn = existing_res.scalar_one_or_none()
             if existing_turn:
+                if section.status != SpeakingSectionState.ACTIVE:
+                    return existing_turn
                 dirty = False
                 if turn_data.content_text and existing_turn.content_text != turn_data.content_text:
                     existing_turn.content_text = turn_data.content_text
@@ -625,6 +653,13 @@ class SpeakingExamService:
                     await db.refresh(existing_turn)
                 return existing_turn
 
+        expiry = _ensure_utc(section.expires_at)
+        if (
+            section.status != SpeakingSectionState.ACTIVE
+            or not expiry
+            or timing.now_utc() >= expiry
+        ):
+            raise _bad_request("Cette section est terminée.")
         # Calculate next turn number for this section
         max_turn_stmt = select(func.max(SpeakingTurn.turn_number)).where(
             SpeakingTurn.section_id == section.id
@@ -644,7 +679,7 @@ class SpeakingExamService:
             SpeakingTurnState.INTERRUPTED if turn_data.interrupted else SpeakingTurnState.COMPLETED
         )
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         turn = SpeakingTurn(
             section_id=section.id,
             section=section,
@@ -728,14 +763,15 @@ class SpeakingExamService:
     @staticmethod
     async def _sync_server_timers(db: AsyncSession, exam: SpeakingExam) -> None:
         """Check active section expiration against current server timestamp."""
-        now = datetime.datetime.now(datetime.UTC)
+        now = timing.now_utc()
         dirty = False
 
+        prep = (exam.timing_snapshot or {}).get("prep", 60)
         if exam.status == SpeakingExamState.SECTION_B_PREPARING and len(exam.sections) == 2:
             first, second = sorted(exam.sections, key=lambda s: s.sequence)
             completed = _ensure_utc(first.completed_at)
-            if completed and now >= completed + datetime.timedelta(seconds=60):
-                second.started_at = completed + datetime.timedelta(seconds=60)
+            if completed and now >= completed + datetime.timedelta(seconds=prep):
+                second.started_at = completed + datetime.timedelta(seconds=prep)
                 second.expires_at = second.started_at + datetime.timedelta(
                     seconds=second.duration_seconds
                 )
@@ -755,6 +791,9 @@ class SpeakingExamService:
                 if sec.section_type == ExamSectionType.SECTION_A and len(exam.sections) > 1:
                     exam.status = SpeakingExamState.SECTION_B_PREPARING
                     exam.current_section_type = ExamSectionType.SECTION_B
+                    if now >= sec_expires + datetime.timedelta(seconds=prep):
+                        # Reconcile B relative to A's original boundary, never the reconnect.
+                        return await SpeakingExamService._sync_server_timers(db, exam)
                 else:
                     exam.status = SpeakingExamState.COMPLETED
                     exam.completed_at = sec.expires_at
@@ -770,7 +809,7 @@ class SpeakingExamService:
             if exam.status == SpeakingExamState.COMPLETED:
                 await SpeakingExamService._trigger_auto_evaluation(db, exam)
             else:
-                await db.commit()
+                await db.flush()
 
     @staticmethod
     async def _trigger_auto_evaluation(db: AsyncSession, exam: SpeakingExam) -> None:
@@ -811,4 +850,4 @@ class SpeakingExamService:
             "speaking",
         )
         exam.status = SpeakingExamState.EVALUATING
-        await db.commit()
+        await db.flush()

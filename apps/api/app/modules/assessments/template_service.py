@@ -34,6 +34,7 @@ from .models import (
     Question,
     Skill,
 )
+from .playback_schedule import playback_pool, selected_schedule
 from .published_metadata import FrozenQuestionMetadata
 from .template_config import TemplateConfig
 
@@ -173,8 +174,10 @@ async def check_readiness(db, row):
             raise AppException(
                 f"Couverture insuffisante pour la compétence {skill}.", "ASSEMBLY_INFEASIBLE", 409
             )
+    playback = await playback_pool(db, pool)
     for i in range(100):
-        assemble(config, pool, str(i), set(), Counter())
+        selected = assemble(config, pool, str(i), set(), Counter())
+        selected_schedule(selected, playback, row.duration_seconds)
 
 
 async def exposures(db, user_id):
@@ -323,7 +326,9 @@ async def freeze_form(db, row, version, user_id):
             "scoring_policy": version.scoring_policy,
             "evidence_policy": "glps-evidence-v1",
             "relaxations": [],
-            "playback_events": [],
+            "playback_events": selected_schedule(
+                selected, await playback_pool(db, selected), version.duration_seconds
+            ),
             "choices": {},
             "eligibility": [
                 {

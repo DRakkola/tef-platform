@@ -167,6 +167,20 @@ async def test_simulation_quote_and_confirm_are_atomic(
     assert stale.status_code == 409, stale.text
     assert await db_session.scalar(select(func.count()).select_from(SimulationRun)) == 0
     payload = {"request_id": key, "quote_key": quote.json()["quote_key"]}
+    # Fail after the ledger has reserved the mixed test and both corrections.
+    from app.core.exceptions import AppException
+    from app.modules.speaking.exam_service import SpeakingExamService
+
+    async def offline(*args, **kwargs):
+        raise AppException("Indisponible", "SIMULATION_CONTENT_UNAVAILABLE", 409)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(SpeakingExamService, "create_exam", offline)
+        failed = await client.post(root, headers=headers, json=payload)
+        assert failed.json()["error"]["code"] == "SIMULATION_CONTENT_UNAVAILABLE"
+    assert await db_session.scalar(select(func.count()).select_from(SimulationRun)) == 0
+    assert await db_session.scalar(select(func.count()).select_from(LearningUsage)) == 0
+    assert await CreditsService.get_balance(db_session, test_student.id) == 10
     confirm = await client.post(root, headers=headers, json=payload)
     assert confirm.status_code == 201, confirm.text
     run = confirm.json()
@@ -175,6 +189,10 @@ async def test_simulation_quote_and_confirm_are_atomic(
     assert await db_session.scalar(select(func.count()).select_from(LearningUsage)) == 4
     repeat = await client.post(root, headers=headers, json=payload)
     assert repeat.json()["id"] == run["id"]
+    for mismatch in ({"quote_key": "0" * 64}, {"request_id": str(uuid.uuid4())}):
+        replay = await client.post(root, headers=headers, json={**payload, **mismatch})
+        assert replay.status_code == 409
+    assert await db_session.scalar(select(func.count()).select_from(LearningUsage)) == 4
     assert (await client.get(f"{root}/{run['id']}", headers=auth(test_teacher))).status_code == 403
 
     assessment.version = 2
@@ -200,8 +218,48 @@ async def test_simulation_quote_and_confirm_are_atomic(
     assert resumed.json()["components"][0]["path"] == start.json()["components"][0]["path"]
     assert await db_session.scalar(select(func.count()).select_from(LearningUsage)) == 4
 
+    sync_url = f"/api/v1/exam-sessions/{run['id']}"
+    alias = await client.post("/api/v1/simulations/start", headers=headers, json=payload)
+    assert alias.json()["id"] == run["id"]
+    invalid = await client.post(
+        sync_url + "/parts/writing_b/submit", headers=headers, json={"started_at": "yesterday"}
+    )
+    assert invalid.status_code == 409
+    assert (await client.post(sync_url + "/parts/EO_B/submit", headers=headers)).status_code == 409
+    state = (await client.get(sync_url + "/state", headers=headers)).json()["timing"]
+    assert state["profile"] == "flexible-practice-v1"
+    assert set(state["deadlines"]) == {"comprehension", "writing_a"}
+    retry = await client.post(
+        sync_url + "/sync", headers=headers, json={"next": "speaking", "remaining_seconds": 999999}
+    )
+    assert retry.json()["timing"]["deadlines"] == state["deadlines"]
+    assert (
+        retry.json()["timing"]["exam_time_remaining_seconds"]
+        <= state["exam_time_remaining_seconds"]
+    )
     closed = await client.post(f"{root}/{run['id']}/close", headers=headers)
+    assert closed.json()["timing"]["outcome"] == "abandoned"
+    assert (
+        await client.post(f"{root}/{run['id']}/parts/writing_b", headers=headers)
+    ).status_code == 409
     assert closed.json()["closed"]
+    repeated = (await client.post(sync_url + "/close", headers=headers)).json()["timing"]
+    assert (
+        repeated["outcome"] == "abandoned"
+        and repeated["elapsed_seconds"] == closed.json()["timing"]["elapsed_seconds"]
+    )
+    timeline = (await client.get(sync_url + "/timeline?page_size=2", headers=headers)).json()
+    assert timeline["total"] == 6 and len(timeline["items"]) == 2
+    assert timeline["items"][0]["key"] == "reserved"
+    locked = await client.put(
+        f"/api/v1/writing/attempts/{attempt_id}/draft",
+        headers=headers,
+        json={"content": "Trop tard.", "revision_number": 1},
+    )
+    assert locked.status_code == 409, locked.text
+    assert (
+        await client.post(sync_url + "/parts/writing_a/submit", headers=headers)
+    ).status_code == 409
     assert (await client.post(f"/api/v1{speaking_path}/start", headers=headers)).status_code == 409
     usages = (await db_session.scalars(select(LearningUsage))).all()
     assert sorted(row.status for row in usages) == ["consumed", "released", "released", "released"]

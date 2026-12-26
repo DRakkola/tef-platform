@@ -167,6 +167,9 @@ class SavedBand(BaseModel):
 
 
 class SimulationQuoteLine(BaseModel):
+    reserved_units: int
+    unit: Literal["seconds", "activity"]
+    period_basis: str | None
     component: str
     duration_seconds: int | None = None
     source: str
@@ -208,7 +211,33 @@ class SimulationComponent(BaseModel):
     path: str | None
 
 
+class SessionEvent(BaseModel):
+    key: str
+    at: dt.datetime
+
+
+class SessionTimeline(BaseModel):
+    items: list[SessionEvent]
+    total: int
+    page: int
+    page_size: int
+
+
+class SessionTiming(BaseModel):
+    phase: str | None = None
+    phase_expires_at: dt.datetime | None = None
+    profile: str
+    server_time: dt.datetime
+    session_hard_deadline_at: dt.datetime
+    reservation_expires_at: dt.datetime
+    exam_time_remaining_seconds: int
+    elapsed_seconds: int
+    deadlines: dict[str, dt.datetime]
+    outcome: str | None
+
+
 class SimulationView(BaseModel):
+    timing: SessionTiming | None = None
     id: uuid.UUID
     deadline: dt.datetime
     closed: bool

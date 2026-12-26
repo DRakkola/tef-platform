@@ -349,6 +349,8 @@ class SpeakingExamStateResponse(BaseModel):
     conversation_state: ConversationState
     remaining_section_seconds: int
     active_section_remaining_seconds: int | None = None
+    timing_profile: str = "legacy-practice"
+    server_time: datetime.datetime | None = None
     prep_remaining_seconds: int | None = None
     total_remaining_seconds: int
     can_submit_turn: bool

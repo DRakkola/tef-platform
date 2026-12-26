@@ -150,7 +150,13 @@ class ProductionFeedbackJob(TimeStampedUUIDModel):
 
 class SimulationRun(TimeStampedUUIDModel):
     __tablename__ = "learning_simulations"
-    confirmation_id: Mapped[str | None] = mapped_column(String(64),unique=True,index=True)
+    next_transition_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    timing_snapshot: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
+    confirmation_id: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
     __table_args__ = (UniqueConstraint("user_id", "request_id", name="uq_simulation_request"),)
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True

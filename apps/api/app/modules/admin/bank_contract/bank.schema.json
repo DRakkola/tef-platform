@@ -2031,6 +2031,7 @@
                 "minItems": 1,
                 "uniqueItems": true
               },
+              "transition_gap_ms": {"type": "integer", "minimum": 0},
               "preview_ms": {
                 "anyOf": [
                   {

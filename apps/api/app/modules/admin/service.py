@@ -802,6 +802,9 @@ class AdminContentService:
                 }
             )
 
+        from app.modules.assessments.playback_schedule import fixed_schedule
+
+        await fixed_schedule(db, sections_snapshot, asmt.duration_seconds)
         if asmt.cefr_calibration:
             from app.modules.assessments.cefr_calibration import AssessmentCalibration
 

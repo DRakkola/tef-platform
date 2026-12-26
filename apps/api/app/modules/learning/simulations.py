@@ -8,9 +8,10 @@ from sqlalchemy import select
 from app.core.exceptions import AppException
 from app.modules.admin.models import AssessmentVersion, WritingTaskVersion
 from app.modules.admin.speaking_scenario_models import SpeakingScenario
+from app.modules.assessments import timing
 from app.modules.assessments.enums import AssessmentType, AttemptStatus, CEFRLevel
 from app.modules.assessments.models import Assessment, Attempt, AttemptAnswer, AttemptScore
-from app.modules.billing.assessment_quotes import bind_quote,confirmation_id,changed
+from app.modules.billing.assessment_quotes import bind_quote, changed, confirmation_id
 from app.modules.billing.learning_access import LearningAccess, utc
 from app.modules.billing.learning_access_models import LearningUsage
 from app.modules.billing.simulation_access import (
@@ -20,6 +21,7 @@ from app.modules.billing.simulation_access import (
     quote_line,
     reserve_components,
 )
+from app.modules.learning.exam_session import ExamSessionService
 from app.modules.learning.journey_models import ProductionFeedbackJob, SimulationPart, SimulationRun
 from app.modules.speaking.enums import SpeakingEvaluatorType, SpeakingExamState
 from app.modules.speaking.models import SpeakingEvaluation, SpeakingExam
@@ -82,11 +84,22 @@ async def assessment_quote(db, user, assessment_id, confirmation=None):
     assessment = await db.get(Assessment, assessment_id)
     if not assessment or not assessment.is_published:
         raise AppException("Simulation introuvable.", "ASSESSMENT_NOT_FOUND", 404)
+    version = await db.scalar(
+        select(AssessmentVersion)
+        .where(AssessmentVersion.assessment_id == assessment_id)
+        .order_by(AssessmentVersion.version.desc())
+        .limit(1)
+    )
     if assessment.is_diagnostic:
+        from app.modules.assessments.diagnostic_policy import entry_state
+
+        state = await entry_state(
+            db, assessment_id=assessment.id, user_id=user.id, guest_session_id=None
+        )
         decision = {
-            "allowed": True,
-            "unlimited": True,
-            "remaining": None,
+            "allowed": bool(state["active_attempt_id"] or state["attempts_remaining"]),
+            "unlimited": False,
+            "remaining": state["attempts_remaining"],
             "pack_remaining": 0,
             "referral_remaining": 0,
             "credit_cost": 0,
@@ -102,7 +115,9 @@ async def assessment_quote(db, user, assessment_id, confirmation=None):
         "lines": [
             {
                 **quote_line("comprehension", decision),
-                "duration_seconds": assessment.duration_seconds,
+                "duration_seconds": version.duration_seconds
+                if version
+                else assessment.duration_seconds,
             }
         ],
         "deadline": None,
@@ -110,11 +125,25 @@ async def assessment_quote(db, user, assessment_id, confirmation=None):
         "referral_balance": 0,
         "message": None if decision["allowed"] else "Aucun accès admissible pour cette simulation.",
     }
-    content=[assessment.id,assessment.version,assessment.assessment_type.value,
-        assessment.is_diagnostic,assessment.template_config,assessment.navigation_policy.value,
-        assessment.scoring_policy.value,decision.get("period"),decision.get("unlimited_until"),
-        decision.get("referral_redemption_id")]
-    return {**data, **bind_quote(user.id,data,content,confirmation)}
+    content = [
+        assessment.id,
+        assessment.version,
+        assessment.assessment_type.value,
+        version.id if version else None,
+        version.template_config if version else None,
+        version.sections_snapshot if version else None,
+        assessment.max_attempts,
+        assessment.adaptive_config,
+        decision.get("entitlement_version"),
+        assessment.is_diagnostic,
+        assessment.template_config,
+        assessment.navigation_policy.value,
+        assessment.scoring_policy.value,
+        decision.get("period"),
+        decision.get("unlimited_until"),
+        decision.get("referral_redemption_id"),
+    ]
+    return {**data, **bind_quote(user.id, data, content, confirmation)}
 
 
 async def production_requirements(db, user_id):
@@ -279,6 +308,9 @@ async def full_content(db, user_id=None):
             scenes[section] = (scene.id, scene.updated_at)
     if not (mock and a and b and len(scenes) == 2):
         return None
+    from app.modules.assessments.playback_schedule import fixed_schedule
+
+    await fixed_schedule(db, mock[1].sections_snapshot, mock[1].duration_seconds)
     return {
         "comprehension": (mock[0].id, mock[1].version, mock[1].id, mock[1].duration_seconds),
         "writing_a": (a.id, a.version, a.updated_at, a.duration_minutes * 60),
@@ -287,12 +319,14 @@ async def full_content(db, user_id=None):
     }
 
 
-async def covered_quote(db,user,content):
-    quote=await full_quote(db,user)
+async def covered_quote(db, user, content):
+    quote = await full_quote(db, user)
     # The current practice exam inserts 60 seconds between speaking tasks.
-    required=sum(part[3] for part in content.values())+60
-    if quote["allowed"] and utc(quote["deadline"])<=dt.datetime.now(dt.UTC)+dt.timedelta(seconds=required):
-        quote["allowed"]=False
+    required = sum(part[3] for part in content.values()) + timing.PRACTICE_PREP
+    if quote["allowed"] and utc(quote["deadline"]) <= timing.now_utc() + dt.timedelta(
+        seconds=required
+    ):
+        quote["allowed"] = False
     return quote
 
 
@@ -308,13 +342,13 @@ async def quote_full(db, user):
             "message": "Les quatre épreuves publiées sont nécessaires.",
             "quote_key": None,
         }
-    quote = await covered_quote(db,user,content)
+    quote = await covered_quote(db, user, content)
     return {
         **quote,
         "lines": [
             {**line, "duration_seconds": content[line["component"]][3]} for line in quote["lines"]
         ],
-        **bind_quote(user.id,quote,content),
+        **bind_quote(user.id, quote, content),
         "message": None
         if quote["allowed"]
         else "Votre accès actuel ne couvre pas toutes les épreuves.",
@@ -322,12 +356,10 @@ async def quote_full(db, user):
 
 
 async def owned_run(db, user_id, run_id):
-    run = await db.scalar(
-        select(SimulationRun).where(SimulationRun.id == run_id, SimulationRun.user_id == user_id)
-    )
-    if not run:
-        raise AppException("Simulation introuvable.", "SIMULATION_NOT_FOUND", 404)
-    return run
+    from app.modules.learning.journey_service import JourneyService
+
+    await JourneyService.lock_user(db, user_id)
+    return await ExamSessionService.owned(db, user_id, run_id)
 
 
 async def active_run(db, user_id):
@@ -336,7 +368,7 @@ async def active_run(db, user_id):
         .where(
             SimulationRun.user_id == user_id,
             SimulationRun.closed_at.is_(None),
-            SimulationRun.reservation_deadline > dt.datetime.now(dt.UTC),
+            SimulationRun.reservation_deadline > timing.now_utc(),
         )
         .order_by(SimulationRun.created_at.desc())
         .limit(1)
@@ -346,8 +378,10 @@ async def active_run(db, user_id):
 async def active_view(db, user_id):
     run = await active_run(db, user_id)
     if run:
-        view = await view_run(db, run)
-        if any(part["status"] in ("ready", "started", "pending") for part in view["components"]):
+        view = await view_run(db, await owned_run(db, user_id, run.id))
+        if not view["closed"] and any(
+            part["status"] in ("ready", "started", "pending") for part in view["components"]
+        ):
             return view
     return None
 
@@ -364,70 +398,87 @@ async def start_full(db, user, request_id, confirmed_quote):
             SimulationRun.user_id == user.id, SimulationRun.request_id == request_id
         )
     )
-    digest=confirmation_id(confirmed_quote)
+    digest = confirmation_id(confirmed_quote)
     if existing:
-        if existing.confirmation_id and existing.confirmation_id!=digest:
+        if existing.confirmation_id and existing.confirmation_id != digest:
             raise changed()
-        return await view_run(db, existing)
-    if await db.scalar(select(SimulationRun.id).where(SimulationRun.user_id==user.id,SimulationRun.confirmation_id==digest)):
+        return await view_run(db, await owned_run(db, user.id, existing.id))
+    if await db.scalar(
+        select(SimulationRun.id).where(
+            SimulationRun.user_id == user.id, SimulationRun.confirmation_id == digest
+        )
+    ):
         raise changed()
-    if active := await active_view(db, user.id):
-        return active
+    if await active_run(db, user.id):
+        raise changed()
     content = await full_content(db, user.id)
     if not content:
         raise AppException(
             "Les quatre épreuves publiées sont nécessaires.", "SIMULATION_CONTENT_UNAVAILABLE", 409
         )
-    quote = await covered_quote(db,user,content)
-    bind_quote(user.id,quote,content,confirmed_quote)
-    if not quote["allowed"]:
-        raise AppException(
-            "L’accès a changé. Vérifiez le nouveau devis.", "SIMULATION_QUOTE_CHANGED", 409
+    quote = await covered_quote(db, user, content)
+    bind_quote(user.id, quote, content, confirmed_quote)
+    async with db.begin_nested():
+        run = SimulationRun(
+            user_id=user.id,
+            request_id=request_id,
+            confirmation_id=digest,
+            reservation_deadline=quote["deadline"],
+            timing_snapshot=ExamSessionService.practice(
+                content, utc(quote["deadline"]), timing.now_utc()
+            ),
         )
-    run = SimulationRun(
-        user_id=user.id, request_id=request_id, confirmation_id=digest,reservation_deadline=quote["deadline"]
-    )
-    db.add(run)
-    await db.flush()
-    references = {component: str(uuid.uuid5(run.id, component)) for component in COMPONENT_FEATURE}
-    references["speaking"] = "speaking:" + references["speaking"]
-    allowed, lines, deadline = await reserve_components(
-        db, user, references, bundle=bool(quote["referral_cost"])
-    )
-    if not allowed or lines != quote["lines"] or deadline != quote["deadline"]:
-        raise AppException(
-            "L’accès a changé. Vérifiez le nouveau devis.", "SIMULATION_QUOTE_CHANGED", 409
+        db.add(run)
+        await db.flush()
+        references = {
+            component: str(uuid.uuid5(run.id, component)) for component in COMPONENT_FEATURE
+        }
+        references["speaking"] = "speaking:" + references["speaking"]
+        allowed, lines, deadline = await reserve_components(
+            db, user, references, bundle=bool(quote["referral_cost"])
         )
-    exam = await SpeakingExamService.create_exam(
-        db,
-        user.id,
-        SpeakingExamCreate(request_key=references["speaking"].removeprefix("speaking:")),
-        commit=False,
-        scenario_ids={section: info[0] for section, info in content["speaking"][2].items()},
-    )
-    for kind, (content_id, version, _, _) in content.items():
-        if kind in WRITING_COMPONENTS:
-            task = await db.get(
-                WritingTask, content_id, with_for_update=True, populate_existing=True
+        if not allowed or lines != quote["lines"] or deadline != quote["deadline"]:
+            raise AppException(
+                "L’accès a changé. Vérifiez le nouveau devis.", "SIMULATION_QUOTE_CHANGED", 409
             )
-            if task.version != version:
-                raise AppException(
-                    "Le sujet a changé. Vérifiez le nouveau devis.", "SIMULATION_QUOTE_CHANGED", 409
+        exam = await SpeakingExamService.create_exam(
+            db,
+            user.id,
+            SpeakingExamCreate(request_key=references["speaking"].removeprefix("speaking:")),
+            commit=False,
+            scenario_ids={section: info[0] for section, info in content["speaking"][2].items()},
+        )
+        from app.modules.billing.simulation_seconds import hold_seconds
+
+        oral, _ = await component_decision(db, user, "speaking")
+        if not oral["allowed"] or quote_line("speaking", oral) not in lines:
+            raise changed()
+        await hold_seconds(db, user, exam.session_id, references["speaking"], oral)
+        for kind, (content_id, version, _, _) in content.items():
+            if kind in WRITING_COMPONENTS:
+                task = await db.get(
+                    WritingTask, content_id, with_for_update=True, populate_existing=True
                 )
-            pinned = await WritingService.pin_task_version(db, task)
-            content_id = pinned.id
-        db.add(
-            SimulationPart(
-                simulation_id=run.id,
-                kind=kind,
-                content_id=content_id,
-                content_version=version,
-                usage_reference=references[kind],
-                activity_id=exam.id if kind == "speaking" else None,
+                if task.version != version:
+                    raise AppException(
+                        "Le sujet a changé. Vérifiez le nouveau devis.",
+                        "SIMULATION_QUOTE_CHANGED",
+                        409,
+                    )
+                pinned = await WritingService.pin_task_version(db, task)
+                content_id = pinned.id
+            db.add(
+                SimulationPart(
+                    simulation_id=run.id,
+                    kind=kind,
+                    content_id=content_id,
+                    content_version=version,
+                    usage_reference=references[kind],
+                    activity_id=exam.id if kind == "speaking" else None,
+                )
             )
-        )
-    await db.flush()
-    return await view_run(db, run)
+        await db.flush()
+        return await view_run(db, run)
 
 
 async def start_part(db, user, run_id, kind):
@@ -444,9 +495,9 @@ async def start_part(db, user, run_id, kind):
     )
     if part is None:
         raise AppException("Épreuve introuvable.", "SIMULATION_PART_NOT_FOUND", 404)
+    if run.closed_at or utc(run.reservation_deadline) <= timing.now_utc():
+        raise AppException("La réservation a expiré.", "SIMULATION_RESERVATION_EXPIRED", 409)
     if part.activity_id is None:
-        if run.closed_at or utc(run.reservation_deadline) <= dt.datetime.now(dt.UTC):
-            raise AppException("La réservation a expiré.", "SIMULATION_RESERVATION_EXPIRED", 409)
         if kind == "comprehension":
             activity = await AssessmentService.create_attempt(
                 db,
@@ -467,7 +518,7 @@ async def start_part(db, user, run_id, kind):
                     WritingAttempt.user_id == user.id,
                     WritingAttempt.task_id == pinned.writing_task_id,
                     WritingAttempt.status == WritingAttemptStatus.DRAFT,
-                    WritingAttempt.expires_at > dt.datetime.now(dt.UTC),
+                    WritingAttempt.expires_at > timing.now_utc(),
                 )
                 .limit(1)
             )
@@ -495,21 +546,37 @@ async def start_part(db, user, run_id, kind):
                     409,
                 )
             usage.target_id = activity.id
+        if run.timing_snapshot:
+            clock = ExamSessionService(run)
+            clock.start(kind, utc(activity.started_at))
+            if utc(activity.expires_at) != dt.datetime.fromisoformat(
+                clock.windows[kind]["deadline"]
+            ):
+                raise changed()
         part.activity_id = activity.id
         await db.flush()
     return await view_run(db, run)
 
 
-async def view_run(db, run):
-    expired = bool(run.closed_at or utc(run.reservation_deadline) <= dt.datetime.now(dt.UTC))
+async def view_run(db, run, *, reconcile=True):
+    expired = bool(run.closed_at or utc(run.reservation_deadline) <= timing.now_utc())
     parts = (
         await db.scalars(select(SimulationPart).where(SimulationPart.simulation_id == run.id))
     ).all()
+    clock = None
+    if run.timing_snapshot:
+        clock = ExamSessionService(run)
+        if reconcile and not run.closed_at:
+            await clock.reconcile(db, parts, timing.now_utc())
+            await db.flush()
+            if run.closed_at or expired or clock.data.get("outcome") == "completed":
+                await close_run(db, run, reconciled=True)
+                expired = True
     components = []
     bands = {}
     band_dates = {}
     writing = []
-    instant = dt.datetime.now(dt.UTC)
+    instant = timing.now_utc()
     for part in sorted(parts, key=lambda part: list(COMPONENT_FEATURE).index(part.kind)):
         path = None
         status = "expired" if expired else "ready"
@@ -521,12 +588,15 @@ async def view_run(db, run):
                     "graded"
                     if submitted
                     else "expired"
-                    if utc(attempt.expires_at) <= instant
+                    if attempt.status == AttemptStatus.ABANDONED
+                    or utc(attempt.expires_at) <= instant
                     else "started"
                 )
                 path = f"/attempts/{attempt.id}" + (
                     "/results" if status in ("graded", "expired") else ""
                 )
+                if attempt.status == AttemptStatus.ABANDONED:
+                    path = None
                 if submitted:
                     score = await db.scalar(
                         select(AttemptScore).where(AttemptScore.attempt_id == attempt.id)
@@ -621,6 +691,7 @@ async def view_run(db, run):
     return {
         "id": run.id,
         "deadline": run.reservation_deadline,
+        "timing": ExamSessionService(run).projection(instant) if clock else None,
         "closed": expired,
         "components": components,
         "bands": bands,
@@ -648,13 +719,27 @@ async def writing_reservation(db, user_id, attempt_id):
     )
 
 
-async def close_run(db, run):
+async def close_run(db, run, *, reconciled=False):
     if run.closed_at:
         return
     parts = (
         await db.scalars(select(SimulationPart).where(SimulationPart.simulation_id == run.id))
     ).all()
+    if run.timing_snapshot:
+        clock = ExamSessionService(run)
+        if not reconciled:
+            await clock.reconcile(db, parts, timing.now_utc())
+        if not run.closed_at and not clock.data.get("outcome"):
+            await clock.abandon_open(db, parts, timing.now_utc())
     for part in parts:
+        if part.kind == "speaking" and part.activity_id:
+            from app.modules.billing.simulation_seconds import close_seconds, find_hold
+
+            exam = await db.get(SpeakingExam, part.activity_id)
+            if exam:
+                hold = await find_hold(db, run.user_id, exam.session_id)
+                if hold:
+                    await close_seconds(db, hold)
         usage = await db.scalar(
             select(LearningUsage).where(
                 LearningUsage.user_id == run.user_id,
@@ -676,7 +761,15 @@ async def close_run(db, run):
             job = await db.get(ProductionFeedbackJob, uuid.UUID(part.usage_reference))
             if not job or job.status == "failed":
                 await LearningAccess.release(db, run.user_id, usage.feature, usage.reference)
-    run.closed_at = dt.datetime.now(dt.UTC)
+    if run.timing_snapshot:
+        clock = ExamSessionService(run)
+        now = timing.now_utc()
+        clock.close(
+            clock.data.get("outcome") or ("timeout" if now >= clock.hard else "abandoned"),
+            min(now, clock.hard),
+        )
+    else:
+        run.closed_at = timing.now_utc()
     await db.flush()
 
 
@@ -686,7 +779,7 @@ WRITING_COMPONENTS = ("writing_a", "writing_b")
 async def release_expired_runs(db, limit=100):
     from app.modules.learning.journey_service import JourneyService
 
-    now = dt.datetime.now(dt.UTC)
+    now = timing.now_utc()
     rows = (
         await db.execute(
             select(SimulationRun.id, SimulationRun.user_id)
@@ -735,10 +828,76 @@ async def latest_bands(db, user_id):
         .limit(12)
     )
     for run in runs:
-        snapshot = await view_run(db, run)
+        snapshot = await view_run(db, run, reconcile=False)
         if set(snapshot["bands"]) == {"reading", "listening", "writing", "speaking"}:
             for modality, result in snapshot["band_details"].items():
                 if modality in ("writing", "speaking"):
                     bands.setdefault(modality, result)
             break
     return bands
+
+
+async def submit_writing(db, current_user, attempt_id, storage):
+    from app.modules.learning.journey_service import JourneyService
+    from app.modules.learning.production_feedback import FeedbackService
+    from app.modules.writing.service import WritingService
+
+    reserved = await writing_reservation(db, current_user.id, attempt_id)
+    if reserved:
+        await JourneyService.lock_user(db, current_user.id)
+    _, submission = await WritingService.submit_attempt(
+        db=db,
+        attempt_id=attempt_id,
+        user_id=current_user.id,
+        storage=storage,
+    )
+    if reserved:
+        decision, _, _ = await FeedbackService.writing_access(db, current_user, submission.id)
+        if decision["allowed"]:
+            await FeedbackService.request_writing(db, current_user, submission.id)
+    return submission
+
+
+async def submit_part(db, user, run_id, kind, storage):
+    """Submit a started activity by its immutable identity. Never advance a different task on retry."""
+    from app.modules.assessments.service import AssessmentService
+    from app.modules.learning.journey_service import JourneyService
+    from app.modules.speaking.enums import ExamSectionType
+    from app.modules.speaking.exam_service import SpeakingExamService
+
+    from .exam_session import conflict
+
+    await JourneyService.lock_user(db, user.id)
+    run = await owned_run(db, user.id, run_id)
+    key = "speaking" if kind in ("EO_A", "EO_B") else kind
+    if not run.timing_snapshot:
+        raise conflict()
+    clock = ExamSessionService(run)
+    win = clock.windows.get(key)
+    if not win:
+        raise conflict()
+    if "end" in win:
+        if win["outcome"] not in ("completed", "submitted"):
+            raise conflict()
+        return await view_run(db, run)
+    if run.closed_at or timing.now_utc() >= clock.hard:
+        raise conflict()
+    part = await db.scalar(
+        select(SimulationPart).where(
+            SimulationPart.simulation_id == run.id, SimulationPart.kind == key
+        )
+    )
+    if not part or not part.activity_id:
+        raise conflict()
+    if key == "comprehension":
+        attempt, _ = await AssessmentService.submit_attempt(db, part.activity_id, user.id)
+        if attempt.status == AttemptStatus.EXPIRED:
+            raise conflict()
+    elif key in WRITING_COMPONENTS:
+        await submit_writing(db, user, part.activity_id, storage)
+    else:
+        section = ExamSectionType.SECTION_A if kind == "EO_A" else ExamSectionType.SECTION_B
+        exam = await SpeakingExamService.complete_section(db, part.activity_id, section, user.id)
+        if any(s.section_type == section and s.status.value == "expired" for s in exam.sections):
+            raise conflict()
+    return await view_run(db, run)

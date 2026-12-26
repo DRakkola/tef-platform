@@ -392,6 +392,9 @@ class SpeakingExam(TimeStampedUUIDModel):
     """
 
     __tablename__ = "speaking_exams"
+    timing_snapshot: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
 
     student_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

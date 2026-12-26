@@ -1052,3 +1052,32 @@ async def test_student_reselects_combined_format_after_reading_then_exhausts_ret
         "attempts_remaining"
     ] == 0
     assert (await _start(client)).status_code == 409
+
+
+async def test_diagnostic_entitlement_first_use_and_legacy_retake(client, db_session, test_student):
+    from app.modules.billing.learning_access_models import LearningUsage
+
+    client.headers["Authorization"] = (
+        f"Bearer {create_access_token(subject=test_student.id, role=test_student.role.value)}"
+    )
+    await _seed_diagnostic(db_session)
+    first = (await _start(client)).json()["id"]
+    assert (await _start(client)).json()["id"] == first
+    assert not await db_session.scalar(
+        select(LearningUsage).where(LearningUsage.user_id == test_student.id)
+    )
+    await _answer_until_finished(client, first)
+    second = (await _start(client)).json()["id"]
+    await _answer_until_finished(client, second)
+    assert (await _start(client)).status_code == 409
+    rows = (
+        await db_session.scalars(
+            select(LearningUsage).where(LearningUsage.user_id == test_student.id)
+        )
+    ).all()
+    assert len(rows) == 2
+    assert {r.feature: str(r.target_id) for r in rows} == {
+        "diagnostic_ce_co_baseline": first,
+        "diagnostic_legacy_retake": second,
+    }
+    assert all(r.credits == 0 and r.status == "consumed" for r in rows)

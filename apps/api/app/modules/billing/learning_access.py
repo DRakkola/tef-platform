@@ -313,6 +313,14 @@ class LearningAccess:
                 and not await db.get(Control, f"pause:{user.id}")
             )
         return {
+            "entitlement_version": (
+                grant.id if grant else None,
+                subscription.id if subscription else None,
+                subscription.current_period_start if subscription else None,
+                subscription.current_period_end if subscription else None,
+                limit,
+                cycle,
+            ),
             "feature": feature,
             "allowed": enabled
             and (
@@ -372,14 +380,26 @@ class LearningAccess:
         """Reserve at most the remaining seconds for one live Gemini connection."""
         import math
 
+        from app.modules.billing.simulation_seconds import find_hold, reserve_connection
+
         await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
         now = dt.datetime.now(dt.UTC)
+        prior = await db.scalar(
+            select(LearningUsage).where(
+                LearningUsage.user_id == user.id,
+                LearningUsage.feature == ORAL_PRACTICE,
+                LearningUsage.reference == reference,
+            )
+        )
+        if prior:
+            raise AppException("Connexion déjà réservée.", "ORAL_ALREADY_ACTIVE", 409)
         pending = (
             await db.scalars(
                 select(LearningUsage).where(
                     LearningUsage.user_id == user.id,
                     LearningUsage.feature == ORAL_PRACTICE,
                     LearningUsage.status == "reserved",
+                    LearningUsage.assessment_terms["reserved_seconds"].as_integer().is_(None),
                 )
             )
         ).all()
@@ -387,14 +407,22 @@ class LearningAccess:
         if any(
             utc(record.created_at)
             + dt.timedelta(
-                seconds=record.units + sum(row.units for row in reservations.get(record.id, []))
+                seconds=(record.assessment_terms or {}).get("cap", record.units)
+                + sum(row.units for row in reservations.get(record.id, []))
             )
             > now
             for record in pending
         ):
             raise AppException("Une pratique orale est déjà en cours.", "ORAL_ALREADY_ACTIVE", 409)
 
+        hold = await find_hold(db, user.id, session_id)
         decision = await cls.decision(db, user, ORAL_PRACTICE)
+        if hold:
+            if not decision["enabled"]:
+                raise AppException("Pratique orale indisponible.", "LEARNING_LIMIT_REACHED", 402)
+            seconds = await reserve_connection(db, hold, reference, max_seconds)
+            await db.commit()
+            return seconds
         seconds = max_seconds
         if not decision["unlimited"]:
             seconds = min(seconds, decision["remaining"] + decision["pack_remaining"])
@@ -426,14 +454,21 @@ class LearningAccess:
     ) -> None:
         await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
         record = await db.scalar(
-            select(LearningUsage).where(
+            select(LearningUsage)
+            .where(
                 LearningUsage.user_id == user_id,
                 LearningUsage.feature == ORAL_PRACTICE,
                 LearningUsage.reference == reference,
                 LearningUsage.status == "reserved",
             )
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
-        if record:
+        if record and (record.assessment_terms or {}).get("cap"):
+            from app.modules.billing.simulation_seconds import settle_connection
+
+            await settle_connection(db, record, elapsed_seconds)
+        elif record and not record.assessment_terms:
             record.units = min(record.units, max(0, elapsed_seconds))
             pack_elapsed = max(0, elapsed_seconds - record.units)
             allocations = (await pack_allocations(db, [record])).get(record.id, [])

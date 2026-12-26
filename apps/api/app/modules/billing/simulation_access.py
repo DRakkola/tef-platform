@@ -69,6 +69,10 @@ def quote_line(component, decision):
     )
     return {
         "component": component,
+        "reserved_units": (900 if component == "speaking" else 1) if decision["allowed"] else 0,
+        "unit": "seconds" if component == "speaking" else "activity",
+        "period_basis": decision.get("included_cycle"),
+        "_terms": [decision.get("period"), decision.get("entitlement_version")],
         "source": source if decision["allowed"] else "unavailable",
         "wallet_cost": decision["credit_cost"],
         "wallet_balance": decision["credit_balance"],
@@ -96,7 +100,11 @@ async def reserve_components(db, user, references, *, bundle=False):
             allowed = False
             continue
         if component == "speaking":
-            # Charged by elapsed connection seconds, never as a second fixed fee.
+            # The actual hold needs the session created by start_full.
+            if decision["reset_at"]:
+                deadline = min(deadline, utc(decision["reset_at"]))
+            if decision["unlimited_until"]:
+                deadline = min(deadline, utc(decision["unlimited_until"]))
             continue
         usage = await LearningAccess.consume(
             db,
